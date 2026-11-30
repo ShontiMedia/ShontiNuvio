@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shonti_group_title">שונטי</string>
+    <string name="shonti_group_description">מקורות צפייה וחיבור דבריד</string>
+    <string name="shonti_debrid_connect_title">חיבור דבריד</string>
+    <string name="shonti_debrid_status_free">המסלול החינמי פעיל. סרקו QR כדי לחבר Real-Debrid, TorBox, AllDebrid ועוד</string>
+    <string name="shonti_debrid_status_connected">מסלול הדבריד פעיל</string>
+    <string name="shonti_debrid_account_wins">מחוברים לחשבון Nuvio: המקורות מגיעים מהחשבון</string>
+    <string name="shonti_debrid_disconnect_title">ניתוק הדבריד</string>
+    <string name="shonti_debrid_disconnect_description">חזרה למסלול החינמי</string>
+    <string name="shonti_debrid_qr_instruction">סרקו בטלפון, או פתחו את shonti-nuvio.dev/tv והקלידו את הקוד</string>
+    <string name="shonti_debrid_qr_loading">מקבל קוד…</string>
+    <string name="shonti_debrid_qr_failed">לא התקבל קוד, או שפג תוקפו. סגרו ונסו שוב.</string>
+    <string name="shonti_telegram_title">חיבור טלגרם</string>
+    <string name="shonti_telegram_status_off">סרטונים מהערוצים והקבוצות שלכם בטלגרם יופיעו כמקור צפייה נוסף</string>
+    <string name="shonti_telegram_status_connected">טלגרם מחובר: %1$s</string>
+    <string name="shonti_telegram_disconnect_title">ניתוק טלגרם</string>
+    <string name="shonti_telegram_disconnect_description">יציאה מהחשבון במכשיר הזה ומחיקת הקבצים שנשמרו</string>
+    <string name="shonti_telegram_qr_instruction">בטלגרם בטלפון: הגדרות, מכשירים, קישור מכשיר, וסרקו את הקוד</string>
+    <string name="shonti_telegram_password_instruction">הקלידו את סיסמת האימות הדו שלבי של טלגרם</string>
+    <string name="shonti_telegram_submit">אישור</string>
+    <string name="shonti_telegram_failed">החיבור נכשל: %1$s</string>
+    <string name="shonti_build_title">הבילד של שונטי</string>
+    <string name="shonti_build_status_none">עוד לא נטען. לחצו כדי לטעון עכשיו</string>
+    <string name="shonti_build_status_ok">נטען (%1$s תוספים). לחצו כדי לרענן</string>
+    <string name="shonti_build_status_error">לא נטען: %1$s. לחצו כדי לנסות שוב</string>
+    <string name="shonti_anime_title">אנימה</string>
+    <string name="shonti_anime_description">קטלוגי אנימה בבית ובתיקיות. כיבוי מחזיר את Shonti Data הרגיל</string>
+    <string name="shonti_gemini_title">מפתח Gemini לכתוביות AI</string>
+    <string name="shonti_gemini_status_off">לא חובה. מפתח חינמי משלכם, כדי שהתרגומים שלכם לא יחכו למכסה המשותפת (במסלול דבריד)</string>
+    <string name="shonti_gemini_status_on">המפתח שלכם מחובר</string>
+    <string name="shonti_gemini_disconnect_title">ניתוק מפתח Gemini</string>
+    <string name="shonti_gemini_disconnect_description">חזרה למכסה המשותפת</string>
+    <string name="shonti_autoplay_title">ניגון אוטומטי של המקור הראשון</string>
+    <string name="shonti_autoplay_description">מדלג על רשימת המקורות ומתחיל לנגן מיד</string>
+    <string name="shonti_meta_english_title">שמות באנגלית</string>
+    <string name="shonti_meta_english_description">שמות ותיאורים באנגלית במקום בעברית</string>
+    <string name="shonti_folder_menu_subtitle">סידור התיקייה והשורה שלה במסך הבית</string>
+    <string name="shonti_folder_move_forward">הזזת התיקייה קדימה</string>
+    <string name="shonti_folder_move_back">הזזת התיקייה אחורה</string>
+    <string name="shonti_folder_move_in_row">בתוך השורה הזו</string>
+    <string name="shonti_row_move_up">העברת השורה למעלה</string>
+    <string name="shonti_row_move_down">העברת השורה למטה</string>
+    <string name="shonti_row_move_subtitle">כל השורה זזה במסך הבית</string>
+    <string name="shonti_row_hide">הסתרת השורה ממסך הבית</string>
+    <string name="shonti_row_hide_subtitle">אפשר להחזיר אותה בהגדרות, בסדר הקטלוגים</string>
+</resources>

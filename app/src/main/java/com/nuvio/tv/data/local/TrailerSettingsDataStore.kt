@@ -33,15 +33,17 @@ class TrailerSettingsDataStore @Inject constructor(
     private val playInBackgroundKey = booleanPreferencesKey("trailer_play_in_background")
     private val pauseOnScrollKey = booleanPreferencesKey("trailer_pause_on_scroll")
     private val allow4kKey = booleanPreferencesKey("trailer_allow_4k")
+    private val subtitlesEnabledKey = booleanPreferencesKey("trailer_subtitles_enabled")
 
     val settings: Flow<TrailerSettings> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
             TrailerSettings(
-                enabled = prefs[enabledKey] ?: true,
+                enabled = prefs[enabledKey] ?: false, // ShontiNuvio: trailers off by default (speed)
                 delaySeconds = prefs[delaySecondsKey] ?: 7,
                 playInBackground = prefs[playInBackgroundKey] ?: false,
                 pauseOnScroll = prefs[pauseOnScrollKey] ?: true,
-                allow4k = prefs[allow4kKey] ?: default4kTrailers
+                allow4k = prefs[allow4kKey] ?: default4kTrailers,
+                subtitlesEnabled = prefs[subtitlesEnabledKey] ?: false
             )
         }
     }
@@ -65,12 +67,17 @@ class TrailerSettingsDataStore @Inject constructor(
     suspend fun setAllow4k(enabled: Boolean) {
         store().edit { it[allow4kKey] = enabled }
     }
+
+    suspend fun setSubtitlesEnabled(enabled: Boolean) {
+        store().edit { it[subtitlesEnabledKey] = enabled }
+    }
 }
 
 data class TrailerSettings(
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val delaySeconds: Int = 7,
     val playInBackground: Boolean = false,
     val pauseOnScroll: Boolean = true,
-    val allow4k: Boolean = true
+    val allow4k: Boolean = true,
+    val subtitlesEnabled: Boolean = false
 )

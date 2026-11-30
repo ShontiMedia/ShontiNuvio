@@ -3,7 +3,7 @@ name: ShontiNuvio Build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
     paths-ignore:
       - '**/*.md'
 
@@ -36,17 +36,29 @@ jobs:
             printf '%s\n' 'NUVIO_SUPABASE_ANON_KEY=sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN'
             printf '%s\n' 'NUVIO_SUPABASE_FALLBACK_URL='
             printf '%s\n' 'AUTOSYNC_FORK=false'
+            printf '%s\n' 'NUVIO_UPDATE_GITHUB_OWNER=ShontiMedia'
+            printf '%s\n' 'NUVIO_UPDATE_GITHUB_REPO=ShontiNuvio'
           } > local.dev.properties
           touch local.properties
           echo "---- local.dev.properties ----"; cat local.dev.properties
 
       - name: Prepare CI signing config
+        env:
+          SHONTI_KEYSTORE_B64: ${{ secrets.SHONTI_KEYSTORE_B64 }}
         run: |
+          # One fixed key for every build, so the app can update itself. Without the secret, a throwaway key
+          # is made (that APK can't update an installed one).
+          if [ -n "$SHONTI_KEYSTORE_B64" ]; then
+            echo "$SHONTI_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ci-debug.jks"
+            echo "Signing with the fixed ShontiNuvio key"
+          else
+          echo "::warning::SHONTI_KEYSTORE_B64 secret missing: signing with a throwaway key"
           keytool -genkeypair -v \
             -keystore "$RUNNER_TEMP/ci-debug.jks" \
             -storepass android -alias androiddebugkey -keypass android \
             -dname "CN=ShontiNuvio,O=ShontiMedia,C=US" \
             -keyalg RSA -keysize 2048 -validity 10000
+          fi
           {
             echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/ci-debug.jks"
             echo "NUVIO_RELEASE_KEY_ALIAS=androiddebugkey"
@@ -54,8 +66,25 @@ jobs:
             echo "NUVIO_RELEASE_STORE_PASSWORD=android"
           } >> "$GITHUB_ENV"
 
+      - name: Download TDLib runtime (Telegram source)
+        run: |
+          set -e
+          base=https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/f5d401edf69e528ebc9d6b334073a7d04aeddfc1/composeApp
+          mkdir -p app/libs app/src/main/jniLibs/{arm64-v8a,armeabi-v7a,x86,x86_64}
+          curl -L --fail --retry 3 "$base/libs/tdlib.jar" -o app/libs/tdlib.jar
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            curl -L --fail --retry 3 "$base/src/androidMain/jniLibs/$abi/libtdjni.so" -o "app/src/main/jniLibs/$abi/libtdjni.so"
+          done
+          ls -lh app/libs/tdlib.jar app/src/main/jniLibs/*/libtdjni.so
+
       - name: Build fullDebug APK
-        run: ./gradlew :app:assembleFullDebug --stacktrace
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID || vars.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH || vars.TELEGRAM_API_HASH }}
+          SHONTI_BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ -n "$TELEGRAM_API_ID" ] && [ -n "$TELEGRAM_API_HASH" ]; then echo "Telegram credentials: present"; else echo "::warning::Telegram credentials missing: add TELEGRAM_API_ID and TELEGRAM_API_HASH as repository Actions secrets"; fi
+          ./gradlew :app:assembleFullDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -77,3 +106,43 @@ jobs:
           name: ShontiNuvio (base, rolling test build)
           prerelease: true
           files: ShontiNuvio-base.apk
+
+      - name: Rename dev APK
+        if: startsWith(github.ref, 'refs/heads/claude/')
+        run: cp app/build/outputs/apk/full/debug/app-full-universal-debug.apk ShontiNuvio-dev.apk
+
+      - name: Publish rolling dev release
+        if: startsWith(github.ref, 'refs/heads/claude/')
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: dev
+          name: ShontiNuvio (dev, work in progress)
+          prerelease: true
+          files: ShontiNuvio-dev.apk
+
+      - name: Versioned release for the in-app updater
+        run: |
+          base=$(grep -oP 'shontiBaseVersion = "\K[^"]+' app/build.gradle.kts)
+          echo "SHONTI_TAG=v$base-autosync.${{ github.run_number }}" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/full/debug/app-full-universal-debug.apk ShontiNuvio-universal.apk
+
+      - name: Publish versioned release
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: ${{ env.SHONTI_TAG }}
+          name: ShontiNuvio ${{ env.SHONTI_TAG }}
+          prerelease: true
+          files: ShontiNuvio-universal.apk
+
+      - name: Release feed for the in-app updater
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/${{ github.repository }}/releases?per_page=30" > releases.json && ls -l releases.json
+
+      - name: Publish release feed
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: updates
+          name: ShontiNuvio update feed (used by the app, do not delete)
+          prerelease: true
+          files: releases.json

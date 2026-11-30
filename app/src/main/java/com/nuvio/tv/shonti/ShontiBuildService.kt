@@ -1,0 +1,416 @@
+package com.nuvio.tv.shonti
+
+import android.content.Context
+import android.util.Log
+import com.google.gson.Gson
+import com.google.gson.annotations.SerializedName
+import com.nuvio.tv.LocaleCache
+import com.nuvio.tv.core.auth.AuthManager
+import com.nuvio.tv.data.local.AddonPreferences
+import com.nuvio.tv.data.local.CollectionsDataStore
+import com.nuvio.tv.domain.model.AuthState
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * ShontiNuvio: the build the app starts with when nobody is signed in to a Nuvio account.
+ *
+ * The addon list and the collections come from shonti-nuvio.dev (/api/public/app/build), the same ones a
+ * free install from the site writes, so they change without an app release. A signed-in Nuvio account always
+ * wins: this service does nothing then, and the account sync replaces the local list.
+ *
+ * Only the addons this service wrote itself are ever replaced; anything the viewer added stays.
+ */
+@dagger.hilt.EntryPoint
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+interface ShontiBuildEntryPoint {
+    fun shontiBuildService(): ShontiBuildService
+}
+
+@Singleton
+class ShontiBuildService @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val authManager: AuthManager,
+    private val addonPreferences: AddonPreferences,
+    private val collectionsDataStore: CollectionsDataStore,
+    private val pluginManager: com.nuvio.tv.core.plugin.PluginManager,
+    private val addonRepository: com.nuvio.tv.domain.repository.AddonRepository,
+    private val layoutPreferences: com.nuvio.tv.data.local.LayoutPreferenceDataStore,
+    private val okHttpClient: OkHttpClient
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val gson = Gson()
+    private val mutex = Mutex()
+    private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+
+    /** What happened the last time the build was applied, for the settings row ("ok:..." or "error:..."). */
+    val lastStatus: String?
+        get() = prefs.getString(KEY_STATUS, null)
+
+    /**
+     * Applies the build whenever the app is signed out (at start, and after a sign-out), retrying a few
+     * times when the network is not up yet or the site cannot be reached.
+     */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    fun start() {
+        scope.launch {
+            authManager.authState
+                .distinctUntilChangedBy { it is AuthState.SignedOut }
+                .collect { state ->
+                    if (state !is AuthState.SignedOut) return@collect
+                    // Let the sign-out reset (it clears profile data) finish before writing.
+                    delay(SIGN_OUT_SETTLE_MS)
+                    for (wait in RETRY_DELAYS_MS) {
+                        if (wait > 0) delay(wait)
+                        val ok = runCatching { applyIfSignedOut() }
+                            .onFailure { setStatus("error:${it.javaClass.simpleName}: ${it.message}") }
+                            .getOrDefault(false)
+                        if (ok) break
+                    }
+                }
+        }
+        // Safety net: if something wipes the add-ons after we applied them (a late sign-out reset, a
+        // profile switch), re-apply. Only when ALL of ours are gone, so a user removing one add-on stays removed.
+        scope.launch {
+            addonPreferences.installedAddonUrls
+                .debounce(WIPE_DEBOUNCE_MS)
+                .collect { urls ->
+                    val ours = readList(KEY_APPLIED)
+                    if (ours.isEmpty()) return@collect
+                    val current = urls.map(::canonical)
+                    val anyLeft = ours.any { url -> current.any { it.equals(url, true) } }
+                    if (anyLeft) return@collect
+                    if (!isBuiltInBuildActive()) return@collect
+                    Log.d(TAG, "built-in add-ons gone, re-applying")
+                    runCatching { applyIfSignedOut(force = true) }
+                        .onFailure { setStatus("error:${it.javaClass.simpleName}: ${it.message}") }
+                }
+        }
+    }
+
+    private fun setStatus(value: String) {
+        prefs.edit().putString(KEY_STATUS, value.take(300)).apply()
+        Log.d(TAG, "status $value")
+    }
+
+    /** The debrid manifest the QR pairing stored, or null on the free track. */
+    var debridManifestUrl: String?
+        get() = prefs.getString(KEY_DEBRID, null)?.takeIf { it.isNotBlank() }
+        private set(value) { prefs.edit().putString(KEY_DEBRID, value.orEmpty()).apply() }
+
+    /** Switch tracks (null = back to free) and re-apply right away. */
+    suspend fun setDebridManifestUrl(url: String?): Boolean {
+        debridManifestUrl = url
+        return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
+    }
+
+    /** True when no Nuvio account is signed in, so the built-in build (and its debrid track) is in charge. */
+    suspend fun isBuiltInBuildActive(): Boolean =
+        authManager.authState.first { it !is AuthState.Loading } is AuthState.SignedOut
+
+    data class Pairing(val code: String, val secret: String, val url: String, val expiresInSeconds: Int)
+
+    sealed class PairingResult {
+        data object Pending : PairingResult()
+        data object Expired : PairingResult()
+        data class Ready(val manifestUrl: String) : PairingResult()
+        /** A Gemini key was linked on the phone; the site keeps the key and hands back its token. */
+        data class SubsReady(val token: String) : PairingResult()
+    }
+
+    /** Token of the Gemini key the viewer linked by QR (our AI subtitles on their own key), or null. */
+    var subsToken: String?
+        get() = prefs.getString(KEY_SUBS_TOKEN, null)?.takeIf { it.isNotBlank() }
+        private set(value) { prefs.edit().putString(KEY_SUBS_TOKEN, value.orEmpty()).apply() }
+
+    suspend fun setSubsToken(token: String?): Boolean {
+        subsToken = token
+        return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
+    }
+
+    /** Titles and descriptions in Hebrew ("he", default unless the UI is English) or English ("en"). */
+    val metaLanguage: String
+        get() = prefs.getString(KEY_META_LANG, null)?.takeIf { it == "he" || it == "en" }
+            ?: if (LocaleCache.localeTag.startsWith("en", ignoreCase = true)) "en" else "he"
+
+    suspend fun setMetaLanguage(lang: String): Boolean {
+        prefs.edit().putString(KEY_META_LANG, if (lang == "en") "en" else "he").apply()
+        return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
+    }
+
+    /** Anime catalogs on (Shonti Data + Anime, the default) or off (plain Shonti Data). */
+    val animeEnabled: Boolean get() = prefs.getBoolean(KEY_ANIME, true)
+
+    suspend fun setAnimeEnabled(enabled: Boolean): Boolean {
+        prefs.edit().putBoolean(KEY_ANIME, enabled).apply()
+        return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
+    }
+
+    /** Ask the site for a pairing code; the phone page behind [Pairing.url] hands back the debrid instance. */
+    suspend fun startPairing(gemini: Boolean = false): Pairing? = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(PAIR_URL)
+            .post((if (gemini) "{\"kind\":\"gemini\"}" else "{}").toRequestBody("application/json".toMediaType()))
+            .header("User-Agent", "ShontiNuvio").build()
+        runCatching {
+            okHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val dto = gson.fromJson(response.body?.string(), PairDto::class.java) ?: return@use null
+                if (dto.code.isBlank() || dto.secret.isBlank() || dto.url.isBlank()) null
+                else Pairing(dto.code, dto.secret, dto.url, dto.expiresIn)
+            }
+        }.getOrNull()
+    }
+
+    suspend fun pollPairing(pairing: Pairing): PairingResult = withContext(Dispatchers.IO) {
+        val body = httpGet("$PAIR_URL?code=${pairing.code}&secret=${pairing.secret}") ?: return@withContext PairingResult.Pending
+        val dto = runCatching { gson.fromJson(body, PollDto::class.java) }.getOrNull() ?: return@withContext PairingResult.Pending
+        when (dto.status) {
+            "ready" -> when {
+                !dto.subsToken.isNullOrBlank() -> PairingResult.SubsReady(dto.subsToken)
+                !dto.manifestUrl.isNullOrBlank() -> PairingResult.Ready(dto.manifestUrl)
+                else -> PairingResult.Pending
+            }
+            "expired" -> PairingResult.Expired
+            else -> PairingResult.Pending
+        }
+    }
+
+    suspend fun applyIfSignedOut(force: Boolean = false): Boolean = mutex.withLock {
+        val state = authManager.authState.first { it !is AuthState.Loading }
+        if (state !is AuthState.SignedOut) {
+            setStatus("account")
+            return@withLock false
+        }
+
+        val build = fetchBuild() ?: return@withLock false
+        val wanted = build.addons.map { canonical(it.url) }.filter { it.isNotBlank() }
+        if (wanted.isEmpty()) {
+            setStatus("error:empty build")
+            return@withLock false
+        }
+
+        val previous = readList(KEY_APPLIED)
+        val repos = build.pluginRepos.orEmpty().map { it.url.trim() }.filter { it.startsWith("https://") }
+        val signature = "${build.version}|${build.track}|${wanted.joinToString(",")}|${repos.joinToString(",")}"
+        addonPreferences.ensureMigrated()
+        val current = addonPreferences.installedAddonUrls.first().map(::canonical)
+        // A sign-out wipes the profile's add-ons and collections after we may have written them, so
+        // the stored signature alone is not proof: the add-ons must still be installed.
+        val stillInstalled = wanted.all { url -> current.any { it.equals(url, true) } }
+        if (!force && stillInstalled && prefs.getString(KEY_SIGNATURE, null) == signature) {
+            setStatus("ok:${build.track}:${wanted.size}")
+            return@withLock true
+        }
+        // First run: the stock defaults make way for ours. Later: only what we wrote before is replaced.
+        val ours = STOCK_DEFAULTS + previous
+        val kept = current.filter { url -> ours.none { it.equals(url, true) } && wanted.none { it.equals(url, true) } }
+        addonPreferences.setAddonOrder(wanted + kept)
+
+        applyCollections(build.collectionsUrl)
+        applyPluginRepos(repos)
+        hideFolderCatalogsFromHome(wanted)
+
+        prefs.edit()
+            .putString(KEY_APPLIED, gson.toJson(wanted))
+            .putString(KEY_SIGNATURE, signature)
+            .apply()
+        setStatus("ok:${build.track}:${wanted.size}")
+        true
+    }
+
+    /**
+     * Our Data add-on lists every folder as a "collection" catalog too. Those are meant as folders, not as extra
+     * home rows (the site install hides them the same way), so switch them off on Home. Runs only when the build is
+     * (re)applied, so a row the user turns back on stays on until the build changes or is refreshed.
+     */
+    private suspend fun hideFolderCatalogsFromHome(wanted: List<String>) {
+        val bases = wanted.map { it.removeSuffix("/manifest.json").trimEnd('/') }
+        val ours = kotlinx.coroutines.withTimeoutOrNull(30_000L) {
+            addonRepository.getInstalledAddons().first { list ->
+                bases.all { b -> list.any { it.baseUrl.trimEnd('/').equals(b, true) } }
+            }
+        }?.filter { a -> bases.any { it.equals(a.baseUrl.trimEnd('/'), true) } } ?: return
+        val keys = ours.flatMap { addon ->
+            addon.catalogs.filter { it.apiType.equals("collection", true) }
+                .map { com.nuvio.tv.core.sync.homeCatalogKey(addon.id, it.apiType, it.id) }
+        }.distinct()
+        if (keys.isEmpty()) return
+        val disabled = layoutPreferences.disabledHomeCatalogKeys.first()
+        if (!disabled.containsAll(keys)) layoutPreferences.setDisabledHomeCatalogKeys((disabled + keys).distinct())
+    }
+
+    /** Adds our plugin repositories (Hebrew Fansubs etc.) and drops the ones we added that the build no longer lists. */
+    private suspend fun applyPluginRepos(wanted: List<String>) {
+        val previous = readList(KEY_PLUGIN_REPOS)
+        val installed = runCatching { pluginManager.repositories.first() }.getOrDefault(emptyList())
+        fun same(a: String, b: String) = a.trimEnd('/').equals(b.trimEnd('/'), true)
+        for (old in previous.filter { p -> wanted.none { same(it, p) } }) {
+            installed.firstOrNull { same(it.url, old) }?.let { runCatching { pluginManager.removeRepository(it.id) } }
+        }
+        for (url in wanted) {
+            if (installed.any { same(it.url, url) }) continue
+            pluginManager.addRepository(url).onFailure { Log.w(TAG, "plugin repo $url: ${it.message}") }
+        }
+        prefs.edit().putString(KEY_PLUGIN_REPOS, gson.toJson(wanted)).apply()
+    }
+
+    private suspend fun applyCollections(url: String?) {
+        if (url.isNullOrBlank()) return
+        val json = httpGet(url) ?: return
+        val imported = collectionsDataStore.importFromJson(json)
+        if (imported.isEmpty()) return
+        val current = collectionsDataStore.getCurrentCollections().toMutableList()
+        for (collection in imported) {
+            val index = current.indexOfFirst { it.id == collection.id }
+            val ordered = withSavedFolderOrder(collection)
+            if (index >= 0) current[index] = ordered else current.add(ordered)
+        }
+        collectionsDataStore.setCollections(current)
+    }
+
+    /** Long-press on a Home folder: move it within its row. The order survives later build refreshes. */
+    suspend fun moveFolder(collectionId: String, folderId: String, delta: Int): Boolean {
+        val current = collectionsDataStore.getCurrentCollections().toMutableList()
+        val ci = current.indexOfFirst { it.id == collectionId }
+        if (ci < 0) return false
+        val folders = current[ci].folders.toMutableList()
+        val from = folders.indexOfFirst { it.id == folderId }
+        val to = from + delta
+        if (from < 0 || to !in folders.indices) return false
+        folders.add(to, folders.removeAt(from))
+        current[ci] = current[ci].copy(folders = folders)
+        collectionsDataStore.setCollections(current)
+        val saved = savedFolderOrders().toMutableMap()
+        saved[collectionId] = folders.map { it.id }
+        prefs.edit().putString(KEY_FOLDER_ORDER, gson.toJson(saved)).apply()
+        return true
+    }
+
+    private fun savedFolderOrders(): Map<String, List<String>> = runCatching {
+        val raw = prefs.getString(KEY_FOLDER_ORDER, null) ?: return emptyMap()
+        val type = object : com.google.gson.reflect.TypeToken<Map<String, List<String>>>() {}.type
+        gson.fromJson<Map<String, List<String>>>(raw, type) ?: emptyMap()
+    }.getOrDefault(emptyMap())
+
+    private fun withSavedFolderOrder(collection: com.nuvio.tv.domain.model.Collection): com.nuvio.tv.domain.model.Collection {
+        val order = savedFolderOrders()[collection.id] ?: return collection
+        val rank = order.withIndex().associate { it.value to it.index }
+        val sorted = collection.folders.withIndex()
+            .sortedWith(compareBy({ rank[it.value.id] ?: (order.size + it.index) }, { it.index }))
+            .map { it.value }
+        return collection.copy(folders = sorted)
+    }
+
+    private fun fetchBuild(): BuildDto? {
+        val lang = metaLanguage
+        val debrid = debridManifestUrl
+        val url = buildString {
+            append(BUILD_URL).append("?lang=").append(lang)
+            if (debrid != null) append("&debrid=").append(java.net.URLEncoder.encode(debrid, "UTF-8"))
+            subsToken?.let { append("&subs=").append(java.net.URLEncoder.encode(it, "UTF-8")) }
+            if (!animeEnabled) append("&anime=0")
+        }
+        val body = try {
+            okHttpClient.newCall(Request.Builder().url(url).header("User-Agent", "ShontiNuvio").build()).execute().use { response ->
+                if (!response.isSuccessful) {
+                    setStatus("error:HTTP ${response.code}")
+                    return null
+                }
+                response.body?.string()
+            }
+        } catch (e: Exception) {
+            setStatus("error:${e.javaClass.simpleName}: ${e.message}")
+            return null
+        } ?: return null
+        return runCatching { gson.fromJson(body, BuildDto::class.java) }
+            .onFailure { setStatus("error:bad response") }
+            .getOrNull()
+    }
+
+    private fun httpGet(url: String): String? = runCatching {
+        okHttpClient.newCall(Request.Builder().url(url).header("User-Agent", "ShontiNuvio").build()).execute().use { response ->
+            if (!response.isSuccessful) null else response.body?.string()
+        }
+    }.getOrNull()
+
+    private fun readList(key: String): List<String> = runCatching {
+        gson.fromJson(prefs.getString(key, "[]"), Array<String>::class.java)?.toList().orEmpty()
+    }.getOrDefault(emptyList())
+
+    private fun canonical(url: String): String {
+        val trimmed = url.trim().trimEnd('/')
+        val queryStart = trimmed.indexOf('?')
+        val path = if (queryStart >= 0) trimmed.substring(0, queryStart) else trimmed
+        val query = if (queryStart >= 0) trimmed.substring(queryStart) else ""
+        val clean = if (path.endsWith(MANIFEST, ignoreCase = true)) path.dropLast(MANIFEST.length).trimEnd('/') else path
+        return clean + query
+    }
+
+    private data class BuildDto(
+        @SerializedName("version") val version: Int = 0,
+        @SerializedName("track") val track: String = "free",
+        @SerializedName("addons") val addons: List<AddonDto> = emptyList(),
+        @SerializedName("collectionsUrl") val collectionsUrl: String? = null,
+        @SerializedName("pluginRepos") val pluginRepos: List<PluginRepoDto>? = null
+    )
+
+    private data class PluginRepoDto(
+        @SerializedName("name") val name: String = "",
+        @SerializedName("url") val url: String = ""
+    )
+
+    private data class PairDto(
+        @SerializedName("code") val code: String = "",
+        @SerializedName("secret") val secret: String = "",
+        @SerializedName("url") val url: String = "",
+        @SerializedName("expiresIn") val expiresIn: Int = 900
+    )
+
+    private data class PollDto(
+        @SerializedName("status") val status: String = "pending",
+        @SerializedName("manifestUrl") val manifestUrl: String? = null,
+        @SerializedName("subsToken") val subsToken: String? = null
+    )
+
+    private data class AddonDto(
+        @SerializedName("name") val name: String = "",
+        @SerializedName("url") val url: String = ""
+    )
+
+    private companion object {
+        const val TAG = "ShontiBuild"
+        const val PREFS = "shonti_build"
+        const val KEY_APPLIED = "applied_addon_urls"
+        const val KEY_PLUGIN_REPOS = "applied_plugin_repos"
+        const val KEY_FOLDER_ORDER = "user_folder_order"
+        const val KEY_SUBS_TOKEN = "gemini_subs_token"
+        const val KEY_ANIME = "anime_enabled"
+        const val KEY_META_LANG = "meta_language"
+        const val KEY_SIGNATURE = "applied_signature"
+        const val KEY_DEBRID = "debrid_manifest_url"
+        const val KEY_STATUS = "last_status"
+        const val SIGN_OUT_SETTLE_MS = 4_000L
+        const val WIPE_DEBOUNCE_MS = 5_000L
+        val RETRY_DELAYS_MS = listOf(0L, 10_000L, 30_000L, 90_000L, 300_000L)
+        const val MANIFEST = "/manifest.json"
+        const val BUILD_URL = "https://shonti-nuvio.dev/api/public/app/build"
+        const val PAIR_URL = "https://shonti-nuvio.dev/api/public/app/pair"
+        val STOCK_DEFAULTS = setOf("https://v3-cinemeta.strem.io", "https://opensubtitles-v3.strem.io")
+    }
+}

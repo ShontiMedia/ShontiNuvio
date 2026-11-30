@@ -80,7 +80,8 @@ internal suspend fun PlayerRuntimeController.streamAddonsFor(videoId: String): L
     if (serverStreams.isNativeRequest(videoId)) emptyList() else addonRepository.getInstalledAddons().first().enabledAddons()
 
 internal fun PlayerRuntimeController.serverSourceNames(type: String, videoId: String): List<String> =
-    serverStreams.sources(type, videoId, season = null, episode = null).map { it.name }
+    serverStreams.sources(type, videoId, season = null, episode = null).map { it.name } +
+        com.nuvio.tv.features.telegram.TelegramStreams.sourceNames(videoId) // ShontiNuvio hook
 
 internal suspend fun PlayerRuntimeController.prepareServerStream(stream: Stream): Stream? {
     val target = stream.serverTarget ?: return stream

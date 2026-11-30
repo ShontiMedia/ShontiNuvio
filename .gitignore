@@ -65,3 +65,7 @@ docs/
 status-page/
 app/libs/sherpa-onnx-*.aar
 app/libs/sherpa-onnx-*.aar.part
+
+# ShontiNuvio: TDLib runtime is downloaded by CI
+/app/libs/tdlib.jar
+/app/src/main/jniLibs/*/libtdjni.so

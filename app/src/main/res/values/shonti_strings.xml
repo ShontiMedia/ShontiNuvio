@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shonti_group_title">Shonti</string>
+    <string name="shonti_group_description">Sources and debrid connection</string>
+    <string name="shonti_debrid_connect_title">Connect debrid</string>
+    <string name="shonti_debrid_status_free">Free track is active. Scan a QR to connect Real-Debrid, TorBox, AllDebrid and more</string>
+    <string name="shonti_debrid_status_connected">Debrid track is active</string>
+    <string name="shonti_debrid_account_wins">Signed in to a Nuvio account: sources come from the account</string>
+    <string name="shonti_debrid_disconnect_title">Disconnect debrid</string>
+    <string name="shonti_debrid_disconnect_description">Go back to the free track</string>
+    <string name="shonti_debrid_qr_instruction">Scan with your phone, or open shonti-nuvio.dev/tv and type the code</string>
+    <string name="shonti_debrid_qr_loading">Getting a code…</string>
+    <string name="shonti_debrid_qr_failed">Could not get a code, or it expired. Close and try again.</string>
+    <string name="shonti_telegram_title">Connect Telegram</string>
+    <string name="shonti_telegram_status_off">Videos from your Telegram channels and groups show up as one more source</string>
+    <string name="shonti_telegram_status_connected">Telegram connected: %1$s</string>
+    <string name="shonti_telegram_disconnect_title">Disconnect Telegram</string>
+    <string name="shonti_telegram_disconnect_description">Sign out on this device and delete the stored files</string>
+    <string name="shonti_telegram_qr_instruction">In Telegram on your phone: Settings, Devices, Link Desktop Device, then scan this code</string>
+    <string name="shonti_telegram_password_instruction">Enter your Telegram two-step verification password</string>
+    <string name="shonti_telegram_submit">Confirm</string>
+    <string name="shonti_telegram_failed">Could not connect: %1$s</string>
+    <string name="shonti_build_title">Shonti build</string>
+    <string name="shonti_build_status_none">Not loaded yet. Press to load now</string>
+    <string name="shonti_build_status_ok">Loaded (%1$s add-ons). Press to refresh</string>
+    <string name="shonti_build_status_error">Not loaded: %1$s. Press to try again</string>
+    <string name="shonti_anime_title">Anime</string>
+    <string name="shonti_anime_description">Anime catalogs on Home and in folders. Off = plain Shonti Data</string>
+    <string name="shonti_gemini_title">Gemini key for AI subtitles</string>
+    <string name="shonti_gemini_status_off">Optional. Your own free key so your translations never wait for the shared quota (debrid track)</string>
+    <string name="shonti_gemini_status_on">Your key is linked</string>
+    <string name="shonti_gemini_disconnect_title">Disconnect Gemini key</string>
+    <string name="shonti_gemini_disconnect_description">Back to the shared quota</string>
+    <string name="shonti_autoplay_title">Autoplay the first source</string>
+    <string name="shonti_autoplay_description">Skip the source list and start playing right away</string>
+    <string name="shonti_meta_english_title">Titles in English</string>
+    <string name="shonti_meta_english_description">Names and descriptions in English instead of Hebrew</string>
+    <string name="shonti_folder_menu_subtitle">Arrange this folder and its row on Home</string>
+    <string name="shonti_folder_move_forward">Move folder forward</string>
+    <string name="shonti_folder_move_back">Move folder back</string>
+    <string name="shonti_folder_move_in_row">Within this row</string>
+    <string name="shonti_row_move_up">Move row up</string>
+    <string name="shonti_row_move_down">Move row down</string>
+    <string name="shonti_row_move_subtitle">The whole row moves on Home</string>
+    <string name="shonti_row_hide">Hide row from Home</string>
+    <string name="shonti_row_hide_subtitle">Bring it back from Settings, catalog order</string>
+</resources>

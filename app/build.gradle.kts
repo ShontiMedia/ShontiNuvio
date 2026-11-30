@@ -137,8 +137,12 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1073
-        versionName = "1.1.0-beta.10"
+        // ShontiNuvio: CI stamps each build (SHONTI_BUILD_NUMBER = run number) so the in-app
+        // updater sees 1.2.0-beta.3-autosync.N as newer than the installed build.
+        val shontiBaseVersion = "1.2.0-beta.3"
+        val shontiBuildNumber = System.getenv("SHONTI_BUILD_NUMBER")?.trim()?.toIntOrNull()
+        versionCode = if (shontiBuildNumber != null) 1100 + shontiBuildNumber else 1080
+        versionName = if (shontiBuildNumber != null) "$shontiBaseVersion-autosync.$shontiBuildNumber" else shontiBaseVersion
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
@@ -184,6 +188,10 @@ android {
         // In-app updater (GitHub Releases)
         buildConfigField("String", "GITHUB_OWNER", "\"ShontiMedia\"")
         buildConfigField("String", "GITHUB_REPO", "\"ShontiNuvio\"")
+
+        // ShontiNuvio: Telegram API credentials, from CI secrets. Empty = the Telegram source stays hidden.
+        buildConfigField("String", "TELEGRAM_API_ID", buildConfigString(System.getenv("TELEGRAM_API_ID") ?: localProperties.getProperty("TELEGRAM_API_ID", "")))
+        buildConfigField("String", "TELEGRAM_API_HASH", buildConfigString(System.getenv("TELEGRAM_API_HASH") ?: localProperties.getProperty("TELEGRAM_API_HASH", "")))
     }
 
     flavorDimensions += "distribution"
@@ -555,7 +563,7 @@ dependencies {
     implementation(files("libs/nuvio-libass-release.aar"))
     // Local nextlib-mediainfo fork (static FFmpeg; no libav*.so in final AAR)
     implementation(files("libs/nextlib-mediainfo-local.aar"))
-    implementation("io.github.abdallahmehiz:mpv-android-lib:0.1.12")
+    implementation("io.github.abdallahmehiz:mpv-android-lib:0.2.1")
     implementation("dev.chrisbanes.haze:haze-android:1.7.2") {
         exclude(group = "org.jetbrains.compose.ui")
         exclude(group = "org.jetbrains.compose.foundation")
@@ -593,6 +601,10 @@ dependencies {
     implementation(libs.supabase.storage)
     implementation(libs.supabase.realtime)
     implementation(libs.ktor.client.okhttp)
+    // ShontiNuvio: Telegram source (TDLib is downloaded by CI, see .github/workflows/shonti-build.yml)
+    implementation(libs.ktor.server.core)
+    implementation(libs.ktor.server.cio)
+    implementation(files("libs/tdlib.jar"))
     implementation(libs.sentry.android)
 
     // Kotlinx Serialization
