@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shonti_group_title">Shonti</string>
+    <string name="shonti_group_description">Sources and debrid connection</string>
+    <string name="shonti_debrid_connect_title">Connect debrid</string>
+    <string name="shonti_debrid_status_free">Free track is active. Scan a QR to connect Real-Debrid, TorBox, AllDebrid and more</string>
+    <string name="shonti_debrid_status_connected">Debrid track is active</string>
+    <string name="shonti_debrid_account_wins">Signed in to a Nuvio account: sources come from the account</string>
+    <string name="shonti_debrid_disconnect_title">Disconnect debrid</string>
+    <string name="shonti_debrid_disconnect_description">Go back to the free track</string>
+    <string name="shonti_debrid_qr_instruction">Scan with your phone, or open shonti-nuvio.dev/tv and type the code</string>
+    <string name="shonti_debrid_qr_loading">Getting a code…</string>
+    <string name="shonti_debrid_qr_failed">Could not get a code, or it expired. Close and try again.</string>
+</resources>

@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import javax.inject.Inject
@@ -31,6 +34,12 @@ import javax.inject.Singleton
  *
  * Only the addons this service wrote itself are ever replaced; anything the viewer added stays.
  */
+@dagger.hilt.EntryPoint
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+interface ShontiBuildEntryPoint {
+    fun shontiBuildService(): ShontiBuildService
+}
+
 @Singleton
 class ShontiBuildService @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -56,7 +65,44 @@ class ShontiBuildService @Inject constructor(
     /** Switch tracks (null = back to free) and re-apply right away. */
     suspend fun setDebridManifestUrl(url: String?): Boolean {
         debridManifestUrl = url
-        return runCatching { applyIfSignedOut(force = true) }.getOrDefault(false)
+        return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
+    }
+
+    /** True when no Nuvio account is signed in, so the built-in build (and its debrid track) is in charge. */
+    suspend fun isBuiltInBuildActive(): Boolean =
+        authManager.authState.first { it !is AuthState.Loading } is AuthState.SignedOut
+
+    data class Pairing(val code: String, val secret: String, val url: String, val expiresInSeconds: Int)
+
+    sealed class PairingResult {
+        data object Pending : PairingResult()
+        data object Expired : PairingResult()
+        data class Ready(val manifestUrl: String) : PairingResult()
+    }
+
+    /** Ask the site for a pairing code; the phone page behind [Pairing.url] hands back the debrid instance. */
+    suspend fun startPairing(): Pairing? = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(PAIR_URL)
+            .post("{}".toRequestBody("application/json".toMediaType()))
+            .header("User-Agent", "ShontiNuvio").build()
+        runCatching {
+            okHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val dto = gson.fromJson(response.body?.string(), PairDto::class.java) ?: return@use null
+                if (dto.code.isBlank() || dto.secret.isBlank() || dto.url.isBlank()) null
+                else Pairing(dto.code, dto.secret, dto.url, dto.expiresIn)
+            }
+        }.getOrNull()
+    }
+
+    suspend fun pollPairing(pairing: Pairing): PairingResult = withContext(Dispatchers.IO) {
+        val body = httpGet("$PAIR_URL?code=${pairing.code}&secret=${pairing.secret}") ?: return@withContext PairingResult.Pending
+        val dto = runCatching { gson.fromJson(body, PollDto::class.java) }.getOrNull() ?: return@withContext PairingResult.Pending
+        when (dto.status) {
+            "ready" -> if (dto.manifestUrl.isNullOrBlank()) PairingResult.Pending else PairingResult.Ready(dto.manifestUrl)
+            "expired" -> PairingResult.Expired
+            else -> PairingResult.Pending
+        }
     }
 
     suspend fun applyIfSignedOut(force: Boolean = false): Boolean = mutex.withLock {
@@ -138,6 +184,18 @@ class ShontiBuildService @Inject constructor(
         @SerializedName("collectionsUrl") val collectionsUrl: String? = null
     )
 
+    private data class PairDto(
+        @SerializedName("code") val code: String = "",
+        @SerializedName("secret") val secret: String = "",
+        @SerializedName("url") val url: String = "",
+        @SerializedName("expiresIn") val expiresIn: Int = 900
+    )
+
+    private data class PollDto(
+        @SerializedName("status") val status: String = "pending",
+        @SerializedName("manifestUrl") val manifestUrl: String? = null
+    )
+
     private data class AddonDto(
         @SerializedName("name") val name: String = "",
         @SerializedName("url") val url: String = ""
@@ -151,6 +209,7 @@ class ShontiBuildService @Inject constructor(
         const val KEY_DEBRID = "debrid_manifest_url"
         const val MANIFEST = "/manifest.json"
         const val BUILD_URL = "https://shonti-nuvio.dev/api/public/app/build"
+        const val PAIR_URL = "https://shonti-nuvio.dev/api/public/app/pair"
         val STOCK_DEFAULTS = setOf("https://v3-cinemeta.strem.io", "https://opensubtitles-v3.strem.io")
     }
 }

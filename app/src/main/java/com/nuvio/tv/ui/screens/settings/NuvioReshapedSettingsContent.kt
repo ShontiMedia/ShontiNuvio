@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
@@ -85,8 +86,13 @@ internal fun NuvioReshapedSettingsContent(
             if (open) IndentedRows(this).rows()
         }
 
+        // ShontiNuvio hook: built-in build + debrid QR pairing
+        group("shonti", R.string.shonti_group_title, R.string.shonti_group_description,
+            Icons.Default.QrCode2, focusRequester = initialFocusRequester) {
+            shontiDebridSettingsItems()
+        }
         group("subtitles", R.string.reshaped_group_subtitles, R.string.reshaped_group_subtitles_description,
-            Icons.Default.Subtitles, focusRequester = initialFocusRequester) {
+            Icons.Default.Subtitles) {
             autoSyncSettingsItems(enabled = builtInPlayer)
             subtitleFontSettingsItems()
             autoSyncBubbleSettingsItems(enabled = builtInPlayer) // Nuvio RS hook: AutoSync bubble
