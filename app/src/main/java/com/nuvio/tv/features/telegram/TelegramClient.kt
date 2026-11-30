@@ -76,7 +76,7 @@ object TelegramClient {
             p.useSecretChats = false
             p.systemLanguageCode = "en"
             p.deviceModel = "ShontiNuvio TV"
-            p.applicationVersion = "1.0"
+            p.applicationVersion = com.nuvio.tv.BuildConfig.VERSION_NAME
         }, null)
     }
 
