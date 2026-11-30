@@ -137,8 +137,12 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1080
-        versionName = "1.2.0-beta.3"
+        // ShontiNuvio: CI stamps each build (SHONTI_BUILD_NUMBER = run number) so the in-app
+        // updater sees 1.2.0-beta.3-autosync.N as newer than the installed build.
+        val shontiBaseVersion = "1.2.0-beta.3"
+        val shontiBuildNumber = System.getenv("SHONTI_BUILD_NUMBER")?.trim()?.toIntOrNull()
+        versionCode = if (shontiBuildNumber != null) 1100 + shontiBuildNumber else 1080
+        versionName = if (shontiBuildNumber != null) "$shontiBaseVersion-autosync.$shontiBuildNumber" else shontiBaseVersion
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")

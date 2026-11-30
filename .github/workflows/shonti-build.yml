@@ -36,6 +36,8 @@ jobs:
             printf '%s\n' 'NUVIO_SUPABASE_ANON_KEY=sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN'
             printf '%s\n' 'NUVIO_SUPABASE_FALLBACK_URL='
             printf '%s\n' 'AUTOSYNC_FORK=false'
+            printf '%s\n' 'NUVIO_UPDATE_GITHUB_OWNER=ShontiMedia'
+            printf '%s\n' 'NUVIO_UPDATE_GITHUB_REPO=ShontiNuvio'
           } > local.dev.properties
           touch local.properties
           echo "---- local.dev.properties ----"; cat local.dev.properties
@@ -69,6 +71,7 @@ jobs:
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID || vars.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH || vars.TELEGRAM_API_HASH }}
+          SHONTI_BUILD_NUMBER: ${{ github.run_number }}
         run: |
           if [ -n "$TELEGRAM_API_ID" ] && [ -n "$TELEGRAM_API_HASH" ]; then echo "Telegram credentials: present"; else echo "::warning::Telegram credentials missing: add TELEGRAM_API_ID and TELEGRAM_API_HASH as repository Actions secrets"; fi
           ./gradlew :app:assembleFullDebug --stacktrace
@@ -106,3 +109,17 @@ jobs:
           name: ShontiNuvio (dev, work in progress)
           prerelease: true
           files: ShontiNuvio-dev.apk
+
+      - name: Versioned release for the in-app updater
+        run: |
+          base=$(grep -oP 'shontiBaseVersion = "\K[^"]+' app/build.gradle.kts)
+          echo "SHONTI_TAG=v$base-autosync.${{ github.run_number }}" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/full/debug/app-full-universal-debug.apk ShontiNuvio-universal.apk
+
+      - name: Publish versioned release
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: ${{ env.SHONTI_TAG }}
+          name: ShontiNuvio ${{ env.SHONTI_TAG }}
+          prerelease: true
+          files: ShontiNuvio-universal.apk
