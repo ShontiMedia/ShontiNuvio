@@ -43,12 +43,22 @@ jobs:
           echo "---- local.dev.properties ----"; cat local.dev.properties
 
       - name: Prepare CI signing config
+        env:
+          SHONTI_KEYSTORE_B64: ${{ secrets.SHONTI_KEYSTORE_B64 }}
         run: |
+          # One fixed key for every build, so the app can update itself. Without the secret, a throwaway key
+          # is made (that APK can't update an installed one).
+          if [ -n "$SHONTI_KEYSTORE_B64" ]; then
+            echo "$SHONTI_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ci-debug.jks"
+            echo "Signing with the fixed ShontiNuvio key"
+          else
+          echo "::warning::SHONTI_KEYSTORE_B64 secret missing: signing with a throwaway key"
           keytool -genkeypair -v \
             -keystore "$RUNNER_TEMP/ci-debug.jks" \
             -storepass android -alias androiddebugkey -keypass android \
             -dname "CN=ShontiNuvio,O=ShontiMedia,C=US" \
             -keyalg RSA -keysize 2048 -validity 10000
+          fi
           {
             echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/ci-debug.jks"
             echo "NUVIO_RELEASE_KEY_ALIAS=androiddebugkey"
