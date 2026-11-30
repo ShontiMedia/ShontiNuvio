@@ -15,6 +15,9 @@ import org.json.JSONObject
  * playlist is a file per source, because it can be megabytes and preferences keep everything in
  * memory and rewrite it on each save.
  */
+private const val SHONTI_SOURCE_ID = "shonti"
+private const val SHONTI_PLAYLIST_URL = "https://shonti-nuvio.dev/api/public/shonti-tv/playlist.m3u"
+
 internal class LiveTvStorage(context: Context, private val profileId: Int) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -104,7 +107,11 @@ internal class LiveTvStorage(context: Context, private val profileId: Int) {
             ).takeIf { it.stalker.isConfigured }
             null -> null
         }
-        val sources = listOfNotNull(source)
+        // ShontiNuvio: a fresh profile starts with the Shonti channels (Israeli TV first). Removing the
+        // source saves an empty list, so it does not come back.
+        val sources = listOfNotNull(source).ifEmpty {
+            listOf(LiveTvSource(SHONTI_SOURCE_ID, LiveTvSourceType.M3u, SHONTI_PLAYLIST_URL, name = "Shonti"))
+        }
         saveSources(sources)
         prefs.edit().apply {
             listOf(

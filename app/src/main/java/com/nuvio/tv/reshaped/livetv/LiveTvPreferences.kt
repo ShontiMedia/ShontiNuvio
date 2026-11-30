@@ -22,7 +22,7 @@ object LiveTvPreferences {
     /** How often a saved guide is downloaded again; the first is the default. */
     val guideRefreshOptionsHours = listOf(12, 24, 48)
 
-    private val _enabled = MutableStateFlow(false)
+    private val _enabled = MutableStateFlow(true)
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
     private val _previews = MutableStateFlow(true)
@@ -56,7 +56,7 @@ object LiveTvPreferences {
         synchronized(this) {
             if (loaded) return
             val prefs = prefs(context)
-            _enabled.value = prefs.getBoolean(KEY_ENABLED, false)
+            _enabled.value = prefs.getBoolean(KEY_ENABLED, true) // ShontiNuvio: Live TV is on from the first run
             _previews.value = prefs.getBoolean(KEY_PREVIEWS, true)
             _previewSound.value = prefs.getBoolean(KEY_PREVIEW_SOUND, true)
             _showFavorites.value = prefs.getBoolean(KEY_SHOW_FAVORITES, true)
