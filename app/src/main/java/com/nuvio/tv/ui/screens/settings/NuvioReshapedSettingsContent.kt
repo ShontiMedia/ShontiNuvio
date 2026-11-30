@@ -90,6 +90,7 @@ internal fun NuvioReshapedSettingsContent(
         group("shonti", R.string.shonti_group_title, R.string.shonti_group_description,
             Icons.Default.QrCode2, focusRequester = initialFocusRequester) {
             shontiDebridSettingsItems()
+            shontiTelegramSettingsItems()
         }
         group("subtitles", R.string.reshaped_group_subtitles, R.string.reshaped_group_subtitles_description,
             Icons.Default.Subtitles) {

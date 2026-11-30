@@ -54,7 +54,21 @@ jobs:
             echo "NUVIO_RELEASE_STORE_PASSWORD=android"
           } >> "$GITHUB_ENV"
 
+      - name: Download TDLib runtime (Telegram source)
+        run: |
+          set -e
+          base=https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/f5d401edf69e528ebc9d6b334073a7d04aeddfc1/composeApp
+          mkdir -p app/libs app/src/main/jniLibs/{arm64-v8a,armeabi-v7a,x86,x86_64}
+          curl -L --fail --retry 3 "$base/libs/tdlib.jar" -o app/libs/tdlib.jar
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            curl -L --fail --retry 3 "$base/src/androidMain/jniLibs/$abi/libtdjni.so" -o "app/src/main/jniLibs/$abi/libtdjni.so"
+          done
+          ls -lh app/libs/tdlib.jar app/src/main/jniLibs/*/libtdjni.so
+
       - name: Build fullDebug APK
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         run: ./gradlew :app:assembleFullDebug --stacktrace
 
       - name: Upload APK

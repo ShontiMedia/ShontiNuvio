@@ -184,6 +184,10 @@ android {
         // In-app updater (GitHub Releases)
         buildConfigField("String", "GITHUB_OWNER", "\"ShontiMedia\"")
         buildConfigField("String", "GITHUB_REPO", "\"ShontiNuvio\"")
+
+        // ShontiNuvio: Telegram API credentials, from CI secrets. Empty = the Telegram source stays hidden.
+        buildConfigField("String", "TELEGRAM_API_ID", buildConfigString(System.getenv("TELEGRAM_API_ID") ?: localProperties.getProperty("TELEGRAM_API_ID", "")))
+        buildConfigField("String", "TELEGRAM_API_HASH", buildConfigString(System.getenv("TELEGRAM_API_HASH") ?: localProperties.getProperty("TELEGRAM_API_HASH", "")))
     }
 
     flavorDimensions += "distribution"
@@ -593,6 +597,10 @@ dependencies {
     implementation(libs.supabase.storage)
     implementation(libs.supabase.realtime)
     implementation(libs.ktor.client.okhttp)
+    // ShontiNuvio: Telegram source (TDLib is downloaded by CI, see .github/workflows/shonti-build.yml)
+    implementation(libs.ktor.server.core)
+    implementation(libs.ktor.server.cio)
+    implementation(files("libs/tdlib.jar"))
     implementation(libs.sentry.android)
 
     // Kotlinx Serialization

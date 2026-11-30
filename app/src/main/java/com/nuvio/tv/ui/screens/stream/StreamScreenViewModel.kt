@@ -539,7 +539,8 @@ class StreamScreenViewModel @Inject constructor(
             }
 
             val isNativeServerRequest = serverStreams.isNativeRequest(videoId)
-            val serverSourceNames = serverStreams.sources(contentType, videoId, season, episode).map { it.name }
+            val serverSourceNames = serverStreams.sources(contentType, videoId, season, episode).map { it.name } +
+                com.nuvio.tv.features.telegram.TelegramStreams.sourceNames(videoId) // ShontiNuvio hook
             val preferredServerNames = serverStreams.preferredSourceNames(contentType, videoId)
             val installedAddons = if (isNativeServerRequest) {
                 emptyList()

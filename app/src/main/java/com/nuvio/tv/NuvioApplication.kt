@@ -106,6 +106,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         com.nuvio.tv.reshaped.sync.ReshapedSync.onAppStart(this) // Nuvio RS hook: sync through the viewer's Google account
         androidTvChannelSyncService.start()
         shontiBuildService.start() // ShontiNuvio hook: built-in Shonti build while signed out
+        runCatching { com.nuvio.tv.features.telegram.TelegramRepository.initialize(this) } // ShontiNuvio hook: Telegram source
         serverUserStateProjection.start()
         // Load locale synchronously so it's available before Activity.attachBaseContext.
         // SharedPreferences reads are fast (cached in memory after first access).

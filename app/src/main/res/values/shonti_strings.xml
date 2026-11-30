@@ -11,4 +11,12 @@
     <string name="shonti_debrid_qr_instruction">Scan with your phone, or open shonti-nuvio.dev/tv and type the code</string>
     <string name="shonti_debrid_qr_loading">Getting a code…</string>
     <string name="shonti_debrid_qr_failed">Could not get a code, or it expired. Close and try again.</string>
+    <string name="shonti_telegram_title">Connect Telegram</string>
+    <string name="shonti_telegram_status_off">Videos from your Telegram channels and groups show up as one more source</string>
+    <string name="shonti_telegram_status_connected">Telegram connected: %1$s</string>
+    <string name="shonti_telegram_disconnect_title">Disconnect Telegram</string>
+    <string name="shonti_telegram_disconnect_description">Sign out on this device and delete the stored files</string>
+    <string name="shonti_telegram_qr_instruction">In Telegram on your phone: Settings, Devices, Link Desktop Device, then scan this code</string>
+    <string name="shonti_telegram_password_instruction">Enter your Telegram two-step verification password</string>
+    <string name="shonti_telegram_failed">Could not connect: %1$s</string>
 </resources>

@@ -11,4 +11,12 @@
     <string name="shonti_debrid_qr_instruction">סרקו בטלפון, או פתחו את shonti-nuvio.dev/tv והקלידו את הקוד</string>
     <string name="shonti_debrid_qr_loading">מקבל קוד…</string>
     <string name="shonti_debrid_qr_failed">לא התקבל קוד, או שפג תוקפו. סגרו ונסו שוב.</string>
+    <string name="shonti_telegram_title">חיבור טלגרם</string>
+    <string name="shonti_telegram_status_off">סרטונים מהערוצים והקבוצות שלכם בטלגרם יופיעו כמקור צפייה נוסף</string>
+    <string name="shonti_telegram_status_connected">טלגרם מחובר: %1$s</string>
+    <string name="shonti_telegram_disconnect_title">ניתוק טלגרם</string>
+    <string name="shonti_telegram_disconnect_description">יציאה מהחשבון במכשיר הזה ומחיקת הקבצים שנשמרו</string>
+    <string name="shonti_telegram_qr_instruction">בטלגרם בטלפון: הגדרות, מכשירים, קישור מכשיר, וסרקו את הקוד</string>
+    <string name="shonti_telegram_password_instruction">הקלידו את סיסמת האימות הדו שלבי של טלגרם</string>
+    <string name="shonti_telegram_failed">החיבור נכשל: %1$s</string>
 </resources>
