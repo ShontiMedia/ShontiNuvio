@@ -15,6 +15,7 @@ object TelegramSearchMatcher {
     private val MULTI_SPACE = Regex("""\s+""")
     private val SIZE_SUFFIX = Regex("""\.(mkv|mp4|avi|mov|wmv|m4v|ts|m2ts)$""", RegexOption.IGNORE_CASE)
     private val HEBREW_RANGE = 0x0590..0x05FF
+    private val GAP_OK = Regex("""(19|20)\d{2}|\d{3,4}p|עונה|season|ה?סדרה|series|\d{1,2}""", RegexOption.IGNORE_CASE)
     private val SEQUEL_TAIL = Regex(""" (\d|ii|iii|iv)$""")
     private const val SEQUEL_AFTER = """ (?:part |חלק )?(?:[2-9]|ii|iii|iv|v)(?: |$)"""
     val HEBREW_TAGS = Regex("""מתורגם|תרגום|כתוביות|מדובב|דיבוב|hebsub|heb\.?sub|hebrew""", RegexOption.IGNORE_CASE)
@@ -43,6 +44,19 @@ object TelegramSearchMatcher {
         val appMatch = hasWords(normalizedTitle)
 
         if (!engMatch && !locMatch && !appMatch) return 0
+
+        // The title must be the show's whole name, not part of another one:
+        // "הבריחה מדנמורה ע1פ2" or "הרלן קובן: הבריחה ע1פ2" are other shows when "הבריחה" is asked for.
+        val matchedTitles = listOfNotNull(
+            normalizedEnglish?.takeIf { engMatch }, normalizedLocalized?.takeIf { locMatch }, normalizedTitle.takeIf { appMatch }
+        ).distinct()
+        val rawSpaced = combined.replace('_', ' ').replace('.', ' ').lowercase()
+        val standsAlone = matchedTitles.any { t ->
+            val partOfLonger = Regex(":\\s*" + Regex.escape(t) + "(\\s|$)").containsMatchIn(rawSpaced)
+            val wordsBetween = season != null && extraWordsBeforeEpisode(padded, t)
+            !partOfLonger && !wordsBetween
+        }
+        if (!standsAlone) return 0
 
         var score = 60
 
@@ -94,6 +108,17 @@ object TelegramSearchMatcher {
         }
 
         return score.coerceIn(0, 100)
+    }
+
+    /** True when other title words sit between the show name and its season/episode tag. */
+    private fun extraWordsBeforeEpisode(padded: String, title: String): Boolean {
+        val start = padded.indexOf(" $title ")
+        if (start < 0) return false
+        val tail = padded.substring(start + title.length + 2)
+        val m = EPISODE_PATTERN.find(tail) ?: EPISODE_ONLY_PATTERN.find(tail) ?: return false
+        val gap = tail.substring(0, m.range.first).trim()
+        if (gap.isEmpty()) return false
+        return gap.split(' ').any { w -> w.isNotBlank() && !GAP_OK.matches(w) }
     }
 
     private fun extractSeasonEpisode(text: String): Pair<Int, Int>? {
