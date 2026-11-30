@@ -50,6 +50,8 @@ class ShontiBuildService @Inject constructor(
     private val addonPreferences: AddonPreferences,
     private val collectionsDataStore: CollectionsDataStore,
     private val pluginManager: com.nuvio.tv.core.plugin.PluginManager,
+    private val addonRepository: com.nuvio.tv.domain.repository.AddonRepository,
+    private val layoutPreferences: com.nuvio.tv.data.local.LayoutPreferenceDataStore,
     private val okHttpClient: OkHttpClient
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -188,6 +190,7 @@ class ShontiBuildService @Inject constructor(
 
         applyCollections(build.collectionsUrl)
         applyPluginRepos(repos)
+        hideFolderCatalogsFromHome(wanted)
 
         prefs.edit()
             .putString(KEY_APPLIED, gson.toJson(wanted))
@@ -195,6 +198,27 @@ class ShontiBuildService @Inject constructor(
             .apply()
         setStatus("ok:${build.track}:${wanted.size}")
         true
+    }
+
+    /**
+     * Our Data add-on lists every folder as a "collection" catalog too. Those are meant as folders, not as extra
+     * home rows (the site install hides them the same way), so switch them off on Home. Runs only when the build is
+     * (re)applied, so a row the user turns back on stays on until the build changes or is refreshed.
+     */
+    private suspend fun hideFolderCatalogsFromHome(wanted: List<String>) {
+        val bases = wanted.map { it.removeSuffix("/manifest.json").trimEnd('/') }
+        val ours = kotlinx.coroutines.withTimeoutOrNull(30_000L) {
+            addonRepository.getInstalledAddons().first { list ->
+                bases.all { b -> list.any { it.baseUrl.trimEnd('/').equals(b, true) } }
+            }
+        }?.filter { a -> bases.any { it.equals(a.baseUrl.trimEnd('/'), true) } } ?: return
+        val keys = ours.flatMap { addon ->
+            addon.catalogs.filter { it.apiType.equals("collection", true) }
+                .map { com.nuvio.tv.core.sync.homeCatalogKey(addon.id, it.apiType, it.id) }
+        }.distinct()
+        if (keys.isEmpty()) return
+        val disabled = layoutPreferences.disabledHomeCatalogKeys.first()
+        if (!disabled.containsAll(keys)) layoutPreferences.setDisabledHomeCatalogKeys((disabled + keys).distinct())
     }
 
     /** Adds our plugin repositories (Hebrew Fansubs etc.) and drops the ones we added that the build no longer lists. */
