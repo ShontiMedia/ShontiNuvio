@@ -62,6 +62,8 @@ sealed interface PostPlayMode {
 }
 
 data class PlayerUiState(
+    /** ShontiNuvio: show "search more Hebrew subtitles" in the subtitle panel (IMDb titles). */
+    val shontiSubSearchAvailable: Boolean = false,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = true,
     val playbackEnded: Boolean = false,

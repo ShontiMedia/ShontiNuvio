@@ -1732,6 +1732,10 @@ fun PlayerRuntimeController.onEvent(
             }
         }
         is PlayerEvent.OnSelectAddonSubtitle -> {
+            if (ShontiSubtitleSearch.isSearch(event.subtitle)) {
+                runShontiSubtitleSearch()
+                return
+            }
             logSwitchTrace(
                 stage = "event-select-subtitle-addon",
                 message = "addonId=${event.subtitle.id} addonLang=${event.subtitle.lang} addonName=${event.subtitle.addonName}"

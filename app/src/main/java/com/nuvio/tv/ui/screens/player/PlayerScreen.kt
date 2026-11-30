@@ -2144,7 +2144,11 @@ fun PlayerScreen(
             } else {
                 uiState.serverSubtitleTracks.firstOrNull { it.isSelected }?.index ?: -1
             },
-            addonSubtitles = uiState.addonSubtitles,
+            addonSubtitles = if (uiState.shontiSubSearchAvailable) {
+                uiState.addonSubtitles + ShontiSubtitleSearch.entry()
+            } else {
+                uiState.addonSubtitles
+            },
             selectedAddonSubtitle = uiState.selectedAddonSubtitle,
             subtitleStyle = uiState.editableSubtitleStyle,
             isEditingHdrStyle = uiState.isEditingHdrSubtitleStyle,

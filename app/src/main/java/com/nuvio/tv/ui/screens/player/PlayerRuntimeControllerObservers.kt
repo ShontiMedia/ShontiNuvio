@@ -44,6 +44,7 @@ internal suspend fun PlayerRuntimeController.fetchAddonSubtitlesNow(
     onSubtitlesEmitted: ((List<Subtitle>) -> Unit)? = null
 ): List<Subtitle> {
     val request = buildSubtitleFetchRequest() ?: return withStreamSidecarSubtitles(emptyList())
+    markShontiSubtitleSearch()
     val installedAddonOrder = addonRepository.getInstalledAddons().firstOrNull()
         ?.enabledAddons()
         ?.map { it.displayName }
