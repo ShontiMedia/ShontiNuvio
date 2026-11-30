@@ -278,9 +278,43 @@ class ShontiBuildService @Inject constructor(
         val current = collectionsDataStore.getCurrentCollections().toMutableList()
         for (collection in imported) {
             val index = current.indexOfFirst { it.id == collection.id }
-            if (index >= 0) current[index] = collection else current.add(collection)
+            val ordered = withSavedFolderOrder(collection)
+            if (index >= 0) current[index] = ordered else current.add(ordered)
         }
         collectionsDataStore.setCollections(current)
+    }
+
+    /** Long-press on a Home folder: move it within its row. The order survives later build refreshes. */
+    suspend fun moveFolder(collectionId: String, folderId: String, delta: Int): Boolean {
+        val current = collectionsDataStore.getCurrentCollections().toMutableList()
+        val ci = current.indexOfFirst { it.id == collectionId }
+        if (ci < 0) return false
+        val folders = current[ci].folders.toMutableList()
+        val from = folders.indexOfFirst { it.id == folderId }
+        val to = from + delta
+        if (from < 0 || to !in folders.indices) return false
+        folders.add(to, folders.removeAt(from))
+        current[ci] = current[ci].copy(folders = folders)
+        collectionsDataStore.setCollections(current)
+        val saved = savedFolderOrders().toMutableMap()
+        saved[collectionId] = folders.map { it.id }
+        prefs.edit().putString(KEY_FOLDER_ORDER, gson.toJson(saved)).apply()
+        return true
+    }
+
+    private fun savedFolderOrders(): Map<String, List<String>> = runCatching {
+        val raw = prefs.getString(KEY_FOLDER_ORDER, null) ?: return emptyMap()
+        val type = object : com.google.gson.reflect.TypeToken<Map<String, List<String>>>() {}.type
+        gson.fromJson<Map<String, List<String>>>(raw, type) ?: emptyMap()
+    }.getOrDefault(emptyMap())
+
+    private fun withSavedFolderOrder(collection: com.nuvio.tv.domain.model.Collection): com.nuvio.tv.domain.model.Collection {
+        val order = savedFolderOrders()[collection.id] ?: return collection
+        val rank = order.withIndex().associate { it.value to it.index }
+        val sorted = collection.folders.withIndex()
+            .sortedWith(compareBy({ rank[it.value.id] ?: (order.size + it.index) }, { it.index }))
+            .map { it.value }
+        return collection.copy(folders = sorted)
     }
 
     private fun fetchBuild(): BuildDto? {
@@ -364,6 +398,7 @@ class ShontiBuildService @Inject constructor(
         const val PREFS = "shonti_build"
         const val KEY_APPLIED = "applied_addon_urls"
         const val KEY_PLUGIN_REPOS = "applied_plugin_repos"
+        const val KEY_FOLDER_ORDER = "user_folder_order"
         const val KEY_SUBS_TOKEN = "gemini_subs_token"
         const val KEY_ANIME = "anime_enabled"
         const val KEY_META_LANG = "meta_language"

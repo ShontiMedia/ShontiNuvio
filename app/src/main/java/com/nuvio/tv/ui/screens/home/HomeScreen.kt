@@ -707,42 +707,50 @@ private fun ModernHomeRoute(
             viewModel.preloadAdjacentItem(item)
         }
     }
-    ModernHomeContent(
-        uiState = uiState,
-        modernPresentation = modernPresentation,
-        focusState = focusState,
-        scrollToTopTrigger = scrollToTopTrigger,
-        enrichingItemId = enrichingItemId,
-        enrichedPreviews = enrichedPreviews,
-        failedEnrichmentIds = failedEnrichmentIds,
-        trailerPreviewUrls = viewModel.trailerPreviewUrls,
-        trailerPreviewAudioUrls = viewModel.trailerPreviewAudioUrls,
-        onNavigateToDetail = onNavigateToDetail,
-        onContinueWatchingClick = onContinueWatchingClick,
-        onContinueWatchingStartFromBeginning = onContinueWatchingStartFromBeginning,
-        onContinueWatchingPlayManually = onContinueWatchingPlayManually,
-        showContinueWatchingManualPlayOption = showContinueWatchingManualPlayOption,
-        onRequestTrailerPreview = requestTrailerPreview,
-        onLoadMoreCatalog = loadMoreCatalog,
-        onMarkContinueWatchingWatched = remember(viewModel) {
-            { item -> viewModel.onEvent(HomeEvent.OnMarkContinueWatchingWatched(item)) }
-        },
-        onRemoveContinueWatching = removeContinueWatching,
-        isCatalogItemWatched = isCatalogItemWatched,
-        onCatalogItemLongPress = onCatalogItemLongPress,
-        onNavigateToFolderDetail = onNavigateToFolderDetail,
-        onItemFocus = remember(viewModel) {
-            { item -> viewModel.onItemFocus(item) }
-        },
-        onPreloadAdjacentItem = preloadAdjacentItem,
-        onSaveFocusState = saveModernFocusState,
-        onFocusedRowKeyChanged = remember(viewModel) {
-            { key: String? -> viewModel.setLiveFocusedRowKey(key) }
-        },
-        onRequestLazyCatalogLoad = remember(viewModel) {
-            { catalogKey: String -> viewModel.requestLazyCatalogLoad(catalogKey) }
-        }
-    )
+    var shontiFolderTarget by remember { mutableStateOf<ShontiFolderTarget?>(null) }
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalShontiFolderLongPress provides { target: ShontiFolderTarget -> shontiFolderTarget = target },
+    ) {
+        ModernHomeContent(
+            uiState = uiState,
+            modernPresentation = modernPresentation,
+            focusState = focusState,
+            scrollToTopTrigger = scrollToTopTrigger,
+            enrichingItemId = enrichingItemId,
+            enrichedPreviews = enrichedPreviews,
+            failedEnrichmentIds = failedEnrichmentIds,
+            trailerPreviewUrls = viewModel.trailerPreviewUrls,
+            trailerPreviewAudioUrls = viewModel.trailerPreviewAudioUrls,
+            onNavigateToDetail = onNavigateToDetail,
+            onContinueWatchingClick = onContinueWatchingClick,
+            onContinueWatchingStartFromBeginning = onContinueWatchingStartFromBeginning,
+            onContinueWatchingPlayManually = onContinueWatchingPlayManually,
+            showContinueWatchingManualPlayOption = showContinueWatchingManualPlayOption,
+            onRequestTrailerPreview = requestTrailerPreview,
+            onLoadMoreCatalog = loadMoreCatalog,
+            onMarkContinueWatchingWatched = remember(viewModel) {
+                { item -> viewModel.onEvent(HomeEvent.OnMarkContinueWatchingWatched(item)) }
+            },
+            onRemoveContinueWatching = removeContinueWatching,
+            isCatalogItemWatched = isCatalogItemWatched,
+            onCatalogItemLongPress = onCatalogItemLongPress,
+            onNavigateToFolderDetail = onNavigateToFolderDetail,
+            onItemFocus = remember(viewModel) {
+                { item -> viewModel.onItemFocus(item) }
+            },
+            onPreloadAdjacentItem = preloadAdjacentItem,
+            onSaveFocusState = saveModernFocusState,
+            onFocusedRowKeyChanged = remember(viewModel) {
+                { key: String? -> viewModel.setLiveFocusedRowKey(key) }
+            },
+            onRequestLazyCatalogLoad = remember(viewModel) {
+                { catalogKey: String -> viewModel.requestLazyCatalogLoad(catalogKey) }
+            }
+        )
+    }
+    shontiFolderTarget?.let { target ->
+        ShontiFolderOptionsDialog(target = target, viewModel = viewModel, onDismiss = { shontiFolderTarget = null })
+    }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)

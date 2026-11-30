@@ -35,4 +35,13 @@
     <string name="shonti_autoplay_description">מדלג על רשימת המקורות ומתחיל לנגן מיד</string>
     <string name="shonti_meta_english_title">שמות באנגלית</string>
     <string name="shonti_meta_english_description">שמות ותיאורים באנגלית במקום בעברית</string>
+    <string name="shonti_folder_menu_subtitle">סידור התיקייה והשורה שלה במסך הבית</string>
+    <string name="shonti_folder_move_forward">הזזת התיקייה קדימה</string>
+    <string name="shonti_folder_move_back">הזזת התיקייה אחורה</string>
+    <string name="shonti_folder_move_in_row">בתוך השורה הזו</string>
+    <string name="shonti_row_move_up">העברת השורה למעלה</string>
+    <string name="shonti_row_move_down">העברת השורה למטה</string>
+    <string name="shonti_row_move_subtitle">כל השורה זזה במסך הבית</string>
+    <string name="shonti_row_hide">הסתרת השורה ממסך הבית</string>
+    <string name="shonti_row_hide_subtitle">אפשר להחזיר אותה בהגדרות, בסדר הקטלוגים</string>
 </resources>

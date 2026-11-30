@@ -990,11 +990,19 @@ internal fun ModernRowSection(
                             val metaPreview = item.metaPreview
                             val isPlaceholder = payload is ModernPayload.Catalog &&
                                 payload.itemId.startsWith("__placeholder_")
+                            val shontiFolderLongPress = LocalShontiFolderLongPress.current
                             val onLongPress: () -> Unit = when {
                                 payload is ModernPayload.Catalog && metaPreview != null -> remember(metaPreview, payload.addonBaseUrl) {
                                     {
                                         onCatalogItemLongPress(metaPreview, payload.addonBaseUrl)
                                         Unit
+                                    }
+                                }
+                                payload is ModernPayload.CollectionFolder && shontiFolderLongPress != null -> remember(payload.collectionId, payload.folderId) {
+                                    {
+                                        shontiFolderLongPress(
+                                            ShontiFolderTarget(payload.collectionId, payload.collectionTitle, payload.folderId)
+                                        )
                                     }
                                 }
                                 else -> remember(Unit) { {} }

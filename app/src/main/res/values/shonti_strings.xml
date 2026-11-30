@@ -35,4 +35,13 @@
     <string name="shonti_autoplay_description">Skip the source list and start playing right away</string>
     <string name="shonti_meta_english_title">Titles in English</string>
     <string name="shonti_meta_english_description">Names and descriptions in English instead of Hebrew</string>
+    <string name="shonti_folder_menu_subtitle">Arrange this folder and its row on Home</string>
+    <string name="shonti_folder_move_forward">Move folder forward</string>
+    <string name="shonti_folder_move_back">Move folder back</string>
+    <string name="shonti_folder_move_in_row">Within this row</string>
+    <string name="shonti_row_move_up">Move row up</string>
+    <string name="shonti_row_move_down">Move row down</string>
+    <string name="shonti_row_move_subtitle">The whole row moves on Home</string>
+    <string name="shonti_row_hide">Hide row from Home</string>
+    <string name="shonti_row_hide_subtitle">Bring it back from Settings, catalog order</string>
 </resources>
