@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -63,6 +64,7 @@ class ShontiBuildService @Inject constructor(
      * Applies the build whenever the app is signed out (at start, and after a sign-out), retrying a few
      * times when the network is not up yet or the site cannot be reached.
      */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
     fun start() {
         scope.launch {
             authManager.authState
@@ -78,6 +80,23 @@ class ShontiBuildService @Inject constructor(
                             .getOrDefault(false)
                         if (ok) break
                     }
+                }
+        }
+        // Safety net: if something wipes the add-ons after we applied them (a late sign-out reset, a
+        // profile switch), re-apply. Only when ALL of ours are gone, so a user removing one add-on stays removed.
+        scope.launch {
+            addonPreferences.installedAddonUrls
+                .debounce(WIPE_DEBOUNCE_MS)
+                .collect { urls ->
+                    val ours = readList(KEY_APPLIED)
+                    if (ours.isEmpty()) return@collect
+                    val current = urls.map(::canonical)
+                    val anyLeft = ours.any { url -> current.any { it.equals(url, true) } }
+                    if (anyLeft) return@collect
+                    if (!isBuiltInBuildActive()) return@collect
+                    Log.d(TAG, "built-in add-ons gone, re-applying")
+                    runCatching { applyIfSignedOut(force = true) }
+                        .onFailure { setStatus("error:${it.javaClass.simpleName}: ${it.message}") }
                 }
         }
     }
@@ -263,6 +282,7 @@ class ShontiBuildService @Inject constructor(
         const val KEY_DEBRID = "debrid_manifest_url"
         const val KEY_STATUS = "last_status"
         const val SIGN_OUT_SETTLE_MS = 4_000L
+        const val WIPE_DEBOUNCE_MS = 5_000L
         val RETRY_DELAYS_MS = listOf(0L, 10_000L, 30_000L, 90_000L, 300_000L)
         const val MANIFEST = "/manifest.json"
         const val BUILD_URL = "https://shonti-nuvio.dev/api/public/app/build"
