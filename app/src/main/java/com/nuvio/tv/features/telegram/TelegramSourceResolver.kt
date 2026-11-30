@@ -13,6 +13,7 @@ internal object TelegramSourceResolver {
     private const val SCORE_THRESHOLD = 55
     private const val SEARCH_TIMEOUT_MS = 20_000L
     private const val MAX_RESULTS = 50
+    private const val MAX_STREAMS = 15
 
     fun isEnabled(): Boolean = TelegramRepository.isAuthenticated()
 
@@ -70,6 +71,8 @@ internal object TelegramSourceResolver {
         }
 
         return allMessages
+            // trailers, promos and clips: a movie under 40 minutes, an episode under 8
+            .filter { msg -> msg.duration <= 0 || msg.duration >= if (season == null) 40 * 60 else 8 * 60 }
             .mapNotNull { msg ->
                 val score = TelegramSearchMatcher.score(
                     fileName = msg.fileName,
@@ -81,19 +84,29 @@ internal object TelegramSourceResolver {
                     season = season,
                     episode = episode
                 )
-                if (score < SCORE_THRESHOLD) null else msg
+                if (score < SCORE_THRESHOLD) null else msg to score
             }
-            .map { msg ->
+            // best match first, then Hebrew subs/dub, then the bigger (better) file
+            .sortedWith(
+                compareByDescending<Pair<TelegramVideoMessage, Int>> { it.second }
+                    .thenByDescending { TelegramSearchMatcher.HEBREW_TAGS.containsMatchIn("${it.first.fileName} ${it.first.caption}") }
+                    .thenByDescending { it.first.fileSize }
+            )
+            .take(MAX_STREAMS)
+            .map { (msg, _) ->
                 val streamUrl = TelegramRepository.getStreamUrl(msg.fileId)
                 val displayName = if (msg.fileName == "Default_Name.mkv" || msg.fileName == "Default_Name.mp4")
                     msg.caption.takeIf { it.isNotBlank() } ?: msg.fileName
                 else msg.fileName
                 val quality = parseQuality("${msg.fileName} ${msg.caption}")
+                val hebrew = TelegramSearchMatcher.HEBREW_TAGS.containsMatchIn("${msg.fileName} ${msg.caption}")
+                val details = listOf(quality, formatBytes(msg.fileSize), if (hebrew) "עברית" else "")
+                    .filter { it.isNotBlank() }.joinToString(" · ")
 
                 Stream(
                     name = "Telegram",
                     title = displayName,
-                    description = displayName,
+                    description = "$displayName\n$details",
                     url = streamUrl,
                     ytId = null,
                     infoHash = null,
@@ -112,7 +125,6 @@ internal object TelegramSourceResolver {
                     quality = quality
                 )
             }
-            .sortedByDescending { it.behaviorHints?.videoSize ?: 0L }
     }
 
     private fun parseQuality(raw: String): String {

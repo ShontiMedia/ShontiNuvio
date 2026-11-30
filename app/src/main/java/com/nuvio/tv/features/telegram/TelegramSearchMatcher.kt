@@ -15,6 +15,9 @@ object TelegramSearchMatcher {
     private val MULTI_SPACE = Regex("""\s+""")
     private val SIZE_SUFFIX = Regex("""\.(mkv|mp4|avi|mov|wmv|m4v|ts|m2ts)$""", RegexOption.IGNORE_CASE)
     private val HEBREW_RANGE = 0x0590..0x05FF
+    private val SEQUEL_TAIL = Regex(""" (\d|ii|iii|iv)$""")
+    private const val SEQUEL_AFTER = """ (?:part |חלק )?(?:[2-9]|ii|iii|iv|v)(?: |$)"""
+    val HEBREW_TAGS = Regex("""מתורגם|תרגום|כתוביות|מדובב|דיבוב|hebsub|heb\.?sub|hebrew""", RegexOption.IGNORE_CASE)
 
     fun score(
         fileName: String,
@@ -32,13 +35,28 @@ object TelegramSearchMatcher {
         val normalizedLocalized = localizedTitle?.let { normalize(it) }
         val normalizedEnglish = englishTitle?.let { normalize(it) }
 
-        val engMatch = normalizedEnglish != null && normalizedEnglish.isNotBlank() && normalizedCombined.contains(normalizedEnglish)
-        val locMatch = normalizedLocalized != null && normalizedLocalized.isNotBlank() && normalizedCombined.contains(normalizedLocalized)
-        val appMatch = normalizedCombined.contains(normalizedTitle)
+        // Whole words only: "Up" must not match "update", "It" must not match "italy".
+        val padded = " $normalizedCombined "
+        fun hasWords(t: String?) = !t.isNullOrBlank() && padded.contains(" $t ")
+        val engMatch = hasWords(normalizedEnglish)
+        val locMatch = hasWords(normalizedLocalized)
+        val appMatch = hasWords(normalizedTitle)
 
         if (!engMatch && !locMatch && !appMatch) return 0
 
         var score = 60
+
+        // Sequel guard: "Avatar 2" / "Frozen II" when "Avatar" / "Frozen" was asked for.
+        if (season == null) {
+            val matched = listOfNotNull(
+                normalizedEnglish?.takeIf { engMatch }, normalizedLocalized?.takeIf { locMatch }, normalizedTitle.takeIf { appMatch }
+            )
+            val sequel = matched.any { t ->
+                !SEQUEL_TAIL.containsMatchIn(" $t") &&
+                    Regex(" " + Regex.escape(t) + SEQUEL_AFTER).containsMatchIn(padded)
+            }
+            if (sequel) score -= 25
+        }
 
         if (year != null) {
             val fileYears = YEAR_PATTERN.findAll(combined).map { it.value.toInt() }.toList()
