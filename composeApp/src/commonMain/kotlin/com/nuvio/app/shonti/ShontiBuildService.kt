@@ -1,0 +1,357 @@
+package com.nuvio.app.shonti
+
+import co.touchlab.kermit.Logger
+import com.nuvio.app.core.auth.AuthRepository
+import com.nuvio.app.core.auth.AuthState
+import com.nuvio.app.features.addons.AddonRepository
+import com.nuvio.app.features.addons.httpGetText
+import com.nuvio.app.features.addons.httpPostJson
+import com.nuvio.app.features.collection.Collection
+import com.nuvio.app.features.collection.CollectionRepository
+import com.nuvio.app.features.home.HomeCatalogSettingsRepository
+import com.nuvio.app.features.plugins.PluginRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+
+/**
+ * ShontiNuvio: the build the app starts with when no Nuvio account is signed in (guest).
+ *
+ * The add-ons, folders and plugin repositories come from shonti-nuvio.dev (/api/public/app/build), the same
+ * ones the TV app and a free install from the site get, so they change without an app release.
+ * OWNER RULE: a signed-in Nuvio account always wins; this service then does nothing and the account sync rules.
+ * Only the add-ons this service wrote itself are ever replaced; anything the viewer added stays.
+ */
+object ShontiBuildService {
+    private val log = Logger.withTag("ShontiBuild")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val mutex = Mutex()
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = true }
+    private val stringList = ListSerializer(String.serializer())
+    private val folderOrders = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
+    private var started = false
+
+    private val _status = MutableStateFlow<String?>(null)
+    /** "ok:<track>:<count>", "account", or "error:<why>" for the status row on the Shonti page. */
+    val status: StateFlow<String?> = _status.asStateFlow()
+
+    /** Called once the app runtime is up (after the gate). */
+    @OptIn(FlowPreview::class)
+    fun start() {
+        if (started) return
+        started = true
+        _status.value = ShontiStorage.getString(KEY_STATUS)
+        scope.launch {
+            AuthRepository.state
+                .map { it.isBuiltInBuildState() }
+                .distinctUntilChanged()
+                .collect { builtIn ->
+                    if (!builtIn) {
+                        setStatus("account")
+                        return@collect
+                    }
+                    delay(SETTLE_MS)
+                    for (wait in RETRY_DELAYS_MS) {
+                        if (wait > 0) delay(wait)
+                        val ok = runCatching { applyIfGuest() }
+                            .onFailure { setStatus("error:${it::class.simpleName}: ${it.message}") }
+                            .getOrDefault(false)
+                        if (ok) break
+                    }
+                }
+        }
+        // Safety net: when all of our add-ons vanish (a profile reset), apply again.
+        scope.launch {
+            AddonRepository.uiState
+                .map { state -> state.addons.map { it.manifestUrl } }
+                .distinctUntilChanged()
+                .debounce(WIPE_DEBOUNCE_MS)
+                .collect { urls ->
+                    val ours = readList(KEY_APPLIED)
+                    if (ours.isEmpty() || !isBuiltInBuildActive()) return@collect
+                    if (ours.any { it in urls }) return@collect
+                    log.i { "built-in add-ons gone, re-applying" }
+                    runCatching { applyIfGuest(force = true) }
+                }
+        }
+    }
+
+    /** Guest (no Nuvio account): no session, or the "continue without account" anonymous one. */
+    private fun AuthState.isBuiltInBuildState(): Boolean = when (this) {
+        AuthState.Loading -> false
+        AuthState.Unauthenticated -> true
+        is AuthState.Authenticated -> isAnonymous
+    }
+
+    fun isBuiltInBuildActive(): Boolean = AuthRepository.state.value.isBuiltInBuildState()
+
+    // ---- settings the Shonti page changes ----
+
+    /** Debrid add-on manifest from the pairing, or null on the free track. */
+    val debridManifestUrl: String? get() = ShontiStorage.getString(KEY_DEBRID)?.takeIf { it.isNotBlank() }
+
+    suspend fun setDebridManifestUrl(url: String?): Boolean {
+        ShontiStorage.putString(KEY_DEBRID, url?.takeIf { it.isNotBlank() })
+        return reapply()
+    }
+
+    /** Token of the viewer's Gemini key (our AI subtitles on their own key), or null. */
+    val subsToken: String? get() = ShontiStorage.getString(KEY_SUBS_TOKEN)?.takeIf { it.isNotBlank() }
+
+    suspend fun setSubsToken(token: String?): Boolean {
+        ShontiStorage.putString(KEY_SUBS_TOKEN, token?.takeIf { it.isNotBlank() })
+        return reapply()
+    }
+
+    /** Titles and descriptions in Hebrew ("he", default) or English ("en"). */
+    val metaLanguage: String get() = if (ShontiStorage.getString(KEY_META_LANG) == "en") "en" else "he"
+
+    suspend fun setMetaLanguage(lang: String): Boolean {
+        ShontiStorage.putString(KEY_META_LANG, if (lang == "en") "en" else "he")
+        return reapply()
+    }
+
+    /** Anime catalogs on (default) or off. */
+    val animeEnabled: Boolean get() = ShontiStorage.getString(KEY_ANIME) != "0"
+
+    suspend fun setAnimeEnabled(enabled: Boolean): Boolean {
+        ShontiStorage.putString(KEY_ANIME, if (enabled) "1" else "0")
+        return reapply()
+    }
+
+    suspend fun reapply(): Boolean = runCatching { applyIfGuest(force = true) }.getOrDefault(false)
+
+    // ---- pairing (debrid key / Gemini key entered on our site page) ----
+
+    data class Pairing(val code: String, val secret: String, val url: String, val expiresInSeconds: Int)
+
+    sealed class PairingResult {
+        data object Pending : PairingResult()
+        data object Expired : PairingResult()
+        data class Ready(val manifestUrl: String) : PairingResult()
+        data class SubsReady(val token: String) : PairingResult()
+    }
+
+    suspend fun startPairing(gemini: Boolean = false): Pairing? = runCatching {
+        val body = httpPostJson(PAIR_URL, if (gemini) "{\"kind\":\"gemini\"}" else "{}")
+        val dto = json.decodeFromString(PairDto.serializer(), body)
+        if (dto.code.isBlank() || dto.secret.isBlank() || dto.url.isBlank()) null
+        else Pairing(dto.code, dto.secret, dto.url, dto.expiresIn)
+    }.onFailure { log.w(it) { "pairing start failed" } }.getOrNull()
+
+    suspend fun pollPairing(pairing: Pairing): PairingResult {
+        val body = runCatching { httpGetText("$PAIR_URL?code=${pairing.code}&secret=${pairing.secret}") }.getOrNull()
+            ?: return PairingResult.Pending
+        val dto = runCatching { json.decodeFromString(PollDto.serializer(), body) }.getOrNull() ?: return PairingResult.Pending
+        return when (dto.status) {
+            "ready" -> when {
+                !dto.subsToken.isNullOrBlank() -> PairingResult.SubsReady(dto.subsToken)
+                !dto.manifestUrl.isNullOrBlank() -> PairingResult.Ready(dto.manifestUrl)
+                else -> PairingResult.Pending
+            }
+            "expired" -> PairingResult.Expired
+            else -> PairingResult.Pending
+        }
+    }
+
+    // ---- applying the build ----
+
+    private suspend fun applyIfGuest(force: Boolean = false): Boolean = mutex.withLock {
+        if (!isBuiltInBuildActive()) {
+            setStatus("account")
+            return@withLock false
+        }
+        val build = fetchBuild() ?: return@withLock false
+        val wanted = build.addons.mapNotNull { AddonRepository.shontiNormalize(it.url) }.distinct()
+        if (wanted.isEmpty()) {
+            setStatus("error:empty build")
+            return@withLock false
+        }
+        val repos = build.pluginRepos.orEmpty().map { it.url.trim() }.filter { it.startsWith("https://") }
+        val signature = "${build.version}|${build.track}|${wanted.joinToString(",")}|${repos.joinToString(",")}"
+
+        AddonRepository.initialize()
+        val current = AddonRepository.uiState.value.addons.map { it.manifestUrl }
+        val stillInstalled = wanted.all { it in current }
+        if (!force && stillInstalled && ShontiStorage.getString(KEY_SIGNATURE) == signature) {
+            setStatus("ok:${build.track}:${wanted.size}")
+            return@withLock true
+        }
+        // Only what we wrote before is replaced; the viewer's own add-ons stay after ours.
+        val previous = readList(KEY_APPLIED)
+        val kept = current.filter { it !in previous && it !in wanted }
+        AddonRepository.shontiSetAddons(wanted + kept)
+
+        runCatching { applyCollections(build.collectionsUrl) }.onFailure { log.w(it) { "collections" } }
+        runCatching { applyPluginRepos(repos) }.onFailure { log.w(it) { "plugin repos" } }
+        runCatching { hideFolderCatalogsFromHome(wanted) }.onFailure { log.w(it) { "home rows" } }
+
+        ShontiStorage.putString(KEY_APPLIED, json.encodeToString(stringList, wanted))
+        ShontiStorage.putString(KEY_SIGNATURE, signature)
+        setStatus("ok:${build.track}:${wanted.size}")
+        true
+    }
+
+    private suspend fun fetchBuild(): BuildDto? {
+        val url = buildString {
+            append(BUILD_URL).append("?lang=").append(metaLanguage).append("&platform=mobile")
+            debridManifestUrl?.let { append("&debrid=").append(encode(it)) }
+            subsToken?.let { append("&subs=").append(encode(it)) }
+            if (!animeEnabled) append("&anime=0")
+        }
+        val body = try {
+            httpGetText(url)
+        } catch (e: Throwable) {
+            setStatus("error:${e::class.simpleName}: ${e.message}")
+            return null
+        }
+        return runCatching { json.decodeFromString(BuildDto.serializer(), body) }
+            .onFailure { setStatus("error:bad response") }
+            .getOrNull()
+    }
+
+    /** Our folders arrive as collections; ones with the same id are replaced, others are kept. */
+    private suspend fun applyCollections(url: String?) {
+        if (url.isNullOrBlank()) return
+        val payload = httpGetText(url)
+        val imported = json.decodeFromString(ListSerializer(Collection.serializer()), payload)
+        if (imported.isEmpty()) return
+        CollectionRepository.initialize()
+        val current = CollectionRepository.collections.value.toMutableList()
+        for (collection in imported) {
+            val ordered = withSavedFolderOrder(collection)
+            val index = current.indexOfFirst { it.id == collection.id }
+            if (index >= 0) current[index] = ordered else current.add(ordered)
+        }
+        CollectionRepository.setCollections(current)
+    }
+
+    private suspend fun applyPluginRepos(wanted: List<String>) {
+        val previous = readList(KEY_PLUGIN_REPOS)
+        PluginRepository.initialize()
+        val installed = PluginRepository.uiState.value.repositories.map { it.manifestUrl }
+        fun same(a: String, b: String) = a.trimEnd('/').equals(b.trimEnd('/'), ignoreCase = true)
+        for (old in previous.filter { p -> wanted.none { same(it, p) } }) {
+            installed.firstOrNull { same(it, old) }?.let { runCatching { PluginRepository.removeRepository(it) } }
+        }
+        for (url in wanted) {
+            if (installed.any { same(it, url) }) continue
+            runCatching { PluginRepository.addRepository(url) }
+        }
+        ShontiStorage.putString(KEY_PLUGIN_REPOS, json.encodeToString(stringList, wanted))
+    }
+
+    /**
+     * Our Data add-on also lists every folder as a "collection" catalog; those are folders, not extra Home rows
+     * (the site install hides them the same way), so they are switched off on Home when the build is applied.
+     */
+    private suspend fun hideFolderCatalogsFromHome(wanted: List<String>) {
+        val loaded = withTimeoutOrNull(30_000L) {
+            AddonRepository.uiState.first { state ->
+                wanted.all { url -> state.addons.any { it.manifestUrl == url && (it.manifest != null || it.errorMessage != null) } }
+            }
+        } ?: return
+        val keys = loaded.addons.filter { it.manifestUrl in wanted }.flatMap { addon ->
+            val manifest = addon.manifest ?: return@flatMap emptyList()
+            manifest.catalogs.filter { it.type.equals("collection", ignoreCase = true) }
+                .map { "${manifest.id}:${it.type}:${it.id}" }
+        }
+        keys.forEach { HomeCatalogSettingsRepository.setEnabled(it, false) }
+    }
+
+    // ---- folder order kept across build refreshes (long-press "move") ----
+
+    fun saveFolderOrder(collectionId: String, folderIds: List<String>) {
+        val saved = savedFolderOrders().toMutableMap()
+        saved[collectionId] = folderIds
+        ShontiStorage.putString(KEY_FOLDER_ORDER, json.encodeToString(folderOrders, saved))
+    }
+
+    private fun savedFolderOrders(): Map<String, List<String>> = runCatching {
+        ShontiStorage.getString(KEY_FOLDER_ORDER)?.let { json.decodeFromString(folderOrders, it) }
+    }.getOrNull() ?: emptyMap()
+
+    private fun withSavedFolderOrder(collection: Collection): Collection {
+        val order = savedFolderOrders()[collection.id] ?: return collection
+        val rank = order.withIndex().associate { it.value to it.index }
+        val sorted = collection.folders.withIndex()
+            .sortedWith(compareBy({ rank[it.value.id] ?: (order.size + it.index) }, { it.index }))
+            .map { it.value }
+        return collection.copy(folders = sorted)
+    }
+
+    // ---- helpers ----
+
+    private fun setStatus(value: String) {
+        val v = value.take(300)
+        ShontiStorage.putString(KEY_STATUS, v)
+        _status.value = v
+        log.d { "status $v" }
+    }
+
+    private fun readList(key: String): List<String> = runCatching {
+        ShontiStorage.getString(key)?.let { json.decodeFromString(stringList, it) }
+    }.getOrNull() ?: emptyList()
+
+    private fun encode(value: String): String = buildString {
+        for (b in value.encodeToByteArray()) {
+            val c = b.toInt().toChar()
+            if (c.isLetterOrDigit() && c.code < 128 || c in "-_.~") append(c)
+            else append('%').append(((b.toInt() and 0xFF) + 0x100).toString(16).substring(1).uppercase())
+        }
+    }
+
+    @Serializable
+    private data class BuildDto(
+        val version: Int = 0,
+        val track: String = "free",
+        val addons: List<AddonDto> = emptyList(),
+        val collectionsUrl: String? = null,
+        val pluginRepos: List<PluginRepoDto>? = null,
+    )
+
+    @Serializable
+    private data class AddonDto(val name: String = "", val url: String = "")
+
+    @Serializable
+    private data class PluginRepoDto(val name: String = "", val url: String = "")
+
+    @Serializable
+    private data class PairDto(val code: String = "", val secret: String = "", val url: String = "", val expiresIn: Int = 900)
+
+    @Serializable
+    private data class PollDto(val status: String = "pending", val manifestUrl: String? = null, val subsToken: String? = null)
+
+    private const val BUILD_URL = "https://shonti-nuvio.dev/api/public/app/build"
+    private const val PAIR_URL = "https://shonti-nuvio.dev/api/public/app/pair"
+    private const val KEY_STATUS = "status"
+    private const val KEY_APPLIED = "applied_addon_urls"
+    private const val KEY_SIGNATURE = "build_signature"
+    private const val KEY_PLUGIN_REPOS = "applied_plugin_repos"
+    private const val KEY_DEBRID = "debrid_manifest_url"
+    private const val KEY_SUBS_TOKEN = "subs_token"
+    private const val KEY_META_LANG = "meta_language"
+    private const val KEY_ANIME = "anime_enabled"
+    private const val KEY_FOLDER_ORDER = "folder_order"
+    private const val SETTLE_MS = 2_000L
+    private const val WIPE_DEBOUNCE_MS = 4_000L
+    private val RETRY_DELAYS_MS = listOf(0L, 5_000L, 15_000L, 45_000L)
+}

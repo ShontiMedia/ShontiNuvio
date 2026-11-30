@@ -77,7 +77,7 @@ internal fun StreamCard(
     val partyLabel = if (isCurrent) null else LocalStreamHighlight.current(stream)
     val cardShape = RoundedCornerShape(12.dp)
     val badgeImages = stream.badges.filter { it.imageURL.isNotBlank() }
-    val labelBadges = stream.badges.filter { it.isLabelBadge() }
+    val labelBadges = com.nuvio.app.shonti.ShontiHebrewBadge.extra(stream) + stream.badges.filter { it.isLabelBadge() }
     val hasBadges = badgeImages.isNotEmpty() || labelBadges.isNotEmpty() ||
         (showFileSizeBadges && stream.behaviorHints.videoSize != null)
     Row(

@@ -2,4 +2,6 @@
 <resources>
     <string name="compose_settings_page_telegram">Telegram</string>
     <string name="settings_integrations_telegram_description">Stream movies and shows from your own Telegram chats</string>
+    <string name="compose_settings_page_shonti">שונטי</string>
+    <string name="compose_settings_root_shonti_description">הבילד של שונטי, חיבור דבריד, כתוביות AI ועוד</string>
 </resources>

@@ -1,0 +1,249 @@
+package com.nuvio.app.features.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nuvio.app.shonti.ShontiBuildService
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * ShontiNuvio page (first in Settings): the built-in Shonti build, debrid pairing, Gemini key for AI subtitles,
+ * Hebrew/English titles and anime catalogs. Texts are Hebrew on purpose (the app is Hebrew by default).
+ */
+internal fun LazyListScope.shontiSettingsContent(isTablet: Boolean) {
+    item(key = "shonti_page") {
+        ShontiSettingsBody(isTablet = isTablet)
+    }
+}
+
+private enum class PairKind { Debrid, Gemini }
+
+@Composable
+private fun ShontiSettingsBody(isTablet: Boolean) {
+    val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
+    val status by ShontiBuildService.status.collectAsState()
+    var debrid by remember { mutableStateOf(ShontiBuildService.debridManifestUrl) }
+    var subs by remember { mutableStateOf(ShontiBuildService.subsToken) }
+    var lang by remember { mutableStateOf(ShontiBuildService.metaLanguage) }
+    var anime by remember { mutableStateOf(ShontiBuildService.animeEnabled) }
+    var busy by remember { mutableStateOf(false) }
+    var pairKind by remember { mutableStateOf<PairKind?>(null) }
+    var pairing by remember { mutableStateOf<ShontiBuildService.Pairing?>(null) }
+    var pairMessage by remember { mutableStateOf<String?>(null) }
+
+    fun run(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch { try { block() } finally { busy = false } }
+    }
+
+    // Poll the pairing every 3 s until the phone page hands back the debrid add-on or the Gemini token.
+    LaunchedEffect(pairing) {
+        val p = pairing ?: return@LaunchedEffect
+        val until = p.expiresInSeconds.coerceAtLeast(60) * 1000L
+        var waited = 0L
+        while (waited < until) {
+            delay(3_000)
+            waited += 3_000
+            when (val r = ShontiBuildService.pollPairing(p)) {
+                is ShontiBuildService.PairingResult.Ready -> {
+                    pairMessage = "מחובר! טוען את הבילד עם הדבריד…"
+                    ShontiBuildService.setDebridManifestUrl(r.manifestUrl)
+                    debrid = ShontiBuildService.debridManifestUrl
+                    pairing = null; pairKind = null; pairMessage = null
+                    return@LaunchedEffect
+                }
+                is ShontiBuildService.PairingResult.SubsReady -> {
+                    ShontiBuildService.setSubsToken(r.token)
+                    subs = ShontiBuildService.subsToken
+                    pairing = null; pairKind = null; pairMessage = null
+                    return@LaunchedEffect
+                }
+                ShontiBuildService.PairingResult.Expired -> {
+                    pairing = null; pairKind = null
+                    pairMessage = "הקוד פג תוקף. נסו שוב."
+                    return@LaunchedEffect
+                }
+                ShontiBuildService.PairingResult.Pending -> Unit
+            }
+        }
+        pairing = null; pairKind = null
+        pairMessage = "הקוד פג תוקף. נסו שוב."
+    }
+
+    fun startPairing(kind: PairKind) = run {
+        pairMessage = null
+        val p = ShontiBuildService.startPairing(gemini = kind == PairKind.Gemini)
+        if (p == null) {
+            pairMessage = "לא הצלחנו להתחבר לאתר. בדקו את האינטרנט ונסו שוב."
+        } else {
+            pairKind = kind
+            pairing = p
+            runCatching { uriHandler.openUri(p.url) }
+        }
+    }
+
+    val builtIn = ShontiBuildService.isBuiltInBuildActive()
+
+    Column(verticalArrangement = Arrangement.spacedBy(if (isTablet) 20.dp else 16.dp)) {
+        SettingsSection(title = "הבילד של שונטי", isTablet = isTablet) {
+            SettingsGroup(isTablet = isTablet) {
+                SettingsNavigationRow(
+                    title = "מצב הבילד",
+                    description = statusText(status, builtIn, debrid != null),
+                    icon = Icons.Rounded.Refresh,
+                    enabled = builtIn && !busy,
+                    isTablet = isTablet,
+                    onClick = { run { ShontiBuildService.reapply() } },
+                )
+            }
+        }
+
+        SettingsSection(title = "דבריד", isTablet = isTablet) {
+            SettingsGroup(isTablet = isTablet) {
+                if (debrid == null) {
+                    SettingsNavigationRow(
+                        title = "חיבור דבריד",
+                        description = "בלי דבריד האפליקציה עובדת במסלול החינמי. יש לכם Real-Debrid, TorBox, AllDebrid או Premiumize? נפתח דף באתר, מדביקים שם את מפתח ה-API וחוזרים לכאן.",
+                        icon = Icons.Rounded.Star,
+                        enabled = builtIn && !busy && pairing == null,
+                        isTablet = isTablet,
+                        onClick = { startPairing(PairKind.Debrid) },
+                    )
+                } else {
+                    SettingsNavigationRow(
+                        title = "דבריד מחובר",
+                        description = "המקורות מגיעים דרך הדבריד שלכם. לחיצה מנתקת וחוזרת למסלול החינמי.",
+                        icon = Icons.Rounded.LinkOff,
+                        enabled = !busy,
+                        isTablet = isTablet,
+                        onClick = {
+                            run {
+                                ShontiBuildService.setDebridManifestUrl(null)
+                                debrid = null
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
+        SettingsSection(title = "כתוביות AI בעברית", isTablet = isTablet) {
+            SettingsGroup(isTablet = isTablet) {
+                if (subs == null) {
+                    SettingsNavigationRow(
+                        title = "מפתח Gemini משלכם",
+                        description = "אופציונלי: מפתח Google Gemini חינמי מאפשר תרגום כתוביות לעברית גם כשהתור המשותף עמוס. נפתח דף באתר להדבקת המפתח.",
+                        icon = Icons.Rounded.Key,
+                        enabled = builtIn && !busy && pairing == null,
+                        isTablet = isTablet,
+                        onClick = { startPairing(PairKind.Gemini) },
+                    )
+                } else {
+                    SettingsNavigationRow(
+                        title = "מפתח Gemini מחובר",
+                        description = "לחיצה מנתקת את המפתח.",
+                        icon = Icons.Rounded.LinkOff,
+                        enabled = !busy,
+                        isTablet = isTablet,
+                        onClick = {
+                            run {
+                                ShontiBuildService.setSubsToken(null)
+                                subs = null
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
+        val p = pairing
+        if (p != null || pairMessage != null) {
+            SettingsGroup(isTablet = isTablet) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (p != null) {
+                        Text(
+                            text = if (pairKind == PairKind.Gemini) "הדביקו את מפתח ה-Gemini בדף שנפתח" else "הדביקו את מפתח הדבריד בדף שנפתח",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(text = "הקוד שלכם: ${p.code}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "הדף לא נפתח? היכנסו ל-${p.url} ממכשיר כלשהו. האפליקציה תתעדכן לבד ברגע שתסיימו.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(onClick = { runCatching { uriHandler.openUri(p.url) } }) { Text("פתיחת הדף שוב") }
+                        TextButton(onClick = { pairing = null; pairKind = null }) { Text("ביטול") }
+                    }
+                    pairMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                }
+            }
+        }
+
+        SettingsSection(title = "תוכן", isTablet = isTablet) {
+            SettingsGroup(isTablet = isTablet) {
+                SettingsSwitchRow(
+                    title = "שמות ותקצירים בעברית",
+                    description = "כבוי = באנגלית",
+                    checked = lang == "he",
+                    enabled = builtIn && !busy,
+                    isTablet = isTablet,
+                    onCheckedChange = { he ->
+                        lang = if (he) "he" else "en"
+                        run { ShontiBuildService.setMetaLanguage(lang) }
+                    },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = "קטלוגי אנימה",
+                    checked = anime,
+                    enabled = builtIn && !busy,
+                    isTablet = isTablet,
+                    onCheckedChange = { on ->
+                        anime = on
+                        run { ShontiBuildService.setAnimeEnabled(on) }
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun statusText(status: String?, builtIn: Boolean, debrid: Boolean): String = when {
+    !builtIn -> "מחוברים לחשבון Nuvio: התוספים והתיקיות מגיעים מהחשבון שלכם."
+    status == null -> "טוען את הבילד…"
+    status.startsWith("ok:") -> {
+        val count = status.substringAfterLast(':')
+        val track = if (debrid) "דבריד" else "חינמי"
+        "פעיל (מסלול $track, $count תוספים). לחיצה מרעננת."
+    }
+    status == "account" -> "מחוברים לחשבון Nuvio."
+    else -> "לא הצלחנו לטעון את הבילד (${status.removePrefix("error:")}). לחיצה מנסה שוב."
+}

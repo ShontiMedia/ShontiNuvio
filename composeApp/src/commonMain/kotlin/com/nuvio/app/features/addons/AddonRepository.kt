@@ -334,6 +334,26 @@ object AddonRepository {
         return AddAddonResult.Success(manifest)
     }
 
+    /**
+     * ShontiNuvio built-in build: sets the installed add-ons to [urls] in that order (normalized to manifest URLs),
+     * keeping what is already loaded and fetching the new ones. Used only while no Nuvio account is signed in.
+     */
+    internal fun shontiSetAddons(urls: List<String>) {
+        initialize()
+        val wanted = dedupeManifestUrls(urls.mapNotNull { runCatching { normalizeManifestUrl(it) }.getOrNull() })
+        val existingByUrl = _uiState.value.addons.associateBy(ManagedAddon::manifestUrl)
+        if (_uiState.value.addons.map { it.manifestUrl } == wanted) return
+        _uiState.value = AddonsUiState(
+            addons = wanted.map { url -> existingByUrl[url] ?: existingByUrl[url].toPendingAddon(manifestUrl = url, enabled = true) },
+        )
+        persist()
+        wanted.filter { existingByUrl[it]?.manifest == null }.forEach { refreshAddon(it) }
+        pushToServer()
+        InAppLogger.info("Addons/Repository", "shonti build set addons=${wanted.size}")
+    }
+
+    internal fun shontiNormalize(url: String): String? = runCatching { normalizeManifestUrl(url) }.getOrNull()
+
     fun removeAddon(manifestUrl: String) {
         if (isUsingPrimaryAddonsFromSecondaryProfile()) {
             InAppLogger.warn("Addons/Repository", "removeAddon blocked because active profile uses primary addons")

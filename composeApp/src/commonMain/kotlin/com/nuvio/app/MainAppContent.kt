@@ -324,6 +324,7 @@ internal fun MainAppContent(
         var pendingTrackingRemoval by remember { mutableStateOf<PendingTrackingMembershipRemoval?>(null) }
         val trackingListsUpdateFailedMessage = stringResource(Res.string.tracking_lists_update_failed)
         remember { AddonRepository.initialize() }
+        remember { com.nuvio.app.shonti.ShontiBuildService.start() }
         val librarySourceMode by remember {
             LibraryRepository.ensureLoaded()
             LibraryRepository.uiState

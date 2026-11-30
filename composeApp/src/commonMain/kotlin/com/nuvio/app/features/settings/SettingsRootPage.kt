@@ -57,6 +57,13 @@ internal fun LazyListScope.settingsRootContent(
                 when (group) {
                     SettingsCategory.You -> {
                         SettingsPageRow(
+                            page = SettingsPage.Shonti,
+                            description = Res.string.compose_settings_root_shonti_description,
+                            isTablet = isTablet,
+                            onPageClick = onPageClick,
+                        )
+                        SettingsGroupDivider(isTablet = isTablet)
+                        SettingsPageRow(
                             page = SettingsPage.Account,
                             description = Res.string.compose_settings_root_account_description,
                             isTablet = isTablet,
