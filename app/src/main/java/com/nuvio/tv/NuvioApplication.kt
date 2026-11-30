@@ -58,6 +58,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
     @Inject lateinit var serverUserStateProjection: ServerUserStateProjection
     @Inject lateinit var plexArtworkSigner: PlexArtworkSigner
     @Inject lateinit var siloArtworkRefresher: SiloArtworkRefresher
+    @Inject lateinit var shontiBuildService: com.nuvio.tv.shonti.ShontiBuildService
 
     companion object {
         /**
@@ -104,6 +105,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         com.nuvio.tv.reshaped.subtitlefont.SubtitleFontStore.warmUp(this) // Nuvio RS hook: custom subtitle font, loaded off the main thread
         com.nuvio.tv.reshaped.sync.ReshapedSync.onAppStart(this) // Nuvio RS hook: sync through the viewer's Google account
         androidTvChannelSyncService.start()
+        shontiBuildService.start() // ShontiNuvio hook: built-in Shonti build while signed out
         serverUserStateProjection.start()
         // Load locale synchronously so it's available before Activity.attachBaseContext.
         // SharedPreferences reads are fast (cached in memory after first access).
