@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +43,39 @@ import kotlinx.coroutines.launch
  * pastes a debrid key there, and the app swaps Shonti Free for their own debrid instance. Free is the default.
  */
 internal fun LazyListScope.shontiDebridSettingsItems() {
+    item(key = "shonti_build_status") {
+        val context = LocalContext.current
+        val service = remember {
+            EntryPointAccessors.fromApplication(context.applicationContext, ShontiBuildEntryPoint::class.java).shontiBuildService()
+        }
+        val scope = rememberCoroutineScope()
+        var status by remember { mutableStateOf(service.lastStatus) }
+        var busy by remember { mutableStateOf(false) }
+        val subtitle = when {
+            busy -> stringResource(R.string.shonti_debrid_qr_loading)
+            status == null -> stringResource(R.string.shonti_build_status_none)
+            status == "account" -> stringResource(R.string.shonti_debrid_account_wins)
+            status!!.startsWith("ok:") -> stringResource(
+                R.string.shonti_build_status_ok,
+                status!!.split(':').getOrNull(2).orEmpty()
+            )
+            else -> stringResource(R.string.shonti_build_status_error, status!!.removePrefix("error:"))
+        }
+        NavigationSettingsItem(
+            icon = Icons.Default.Refresh,
+            title = stringResource(R.string.shonti_build_title),
+            subtitle = subtitle,
+            onClick = {
+                if (busy) return@NavigationSettingsItem
+                busy = true
+                scope.launch {
+                    runCatching { service.applyIfSignedOut(force = true) }
+                    status = service.lastStatus
+                    busy = false
+                }
+            },
+        )
+    }
     item(key = "shonti_debrid_connect") {
         val context = LocalContext.current
         val service = remember {

@@ -13,6 +13,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -53,8 +55,34 @@ class ShontiBuildService @Inject constructor(
     private val mutex = Mutex()
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
+    /** What happened the last time the build was applied, for the settings row ("ok:..." or "error:..."). */
+    val lastStatus: String?
+        get() = prefs.getString(KEY_STATUS, null)
+
+    /**
+     * Applies the build whenever the app is signed out (at start, and after a sign-out), retrying a few
+     * times when the network is not up yet or the site cannot be reached.
+     */
     fun start() {
-        scope.launch { runCatching { applyIfSignedOut() }.onFailure { Log.w(TAG, "built-in build not applied", it) } }
+        scope.launch {
+            authManager.authState
+                .distinctUntilChangedBy { it is AuthState.SignedOut }
+                .collect { state ->
+                    if (state !is AuthState.SignedOut) return@collect
+                    for (wait in RETRY_DELAYS_MS) {
+                        if (wait > 0) delay(wait)
+                        val ok = runCatching { applyIfSignedOut() }
+                            .onFailure { setStatus("error:${it.javaClass.simpleName}: ${it.message}") }
+                            .getOrDefault(false)
+                        if (ok) break
+                    }
+                }
+        }
+    }
+
+    private fun setStatus(value: String) {
+        prefs.edit().putString(KEY_STATUS, value.take(300)).apply()
+        Log.d(TAG, "status $value")
     }
 
     /** The debrid manifest the QR pairing stored, or null on the free track. */
@@ -107,15 +135,24 @@ class ShontiBuildService @Inject constructor(
 
     suspend fun applyIfSignedOut(force: Boolean = false): Boolean = mutex.withLock {
         val state = authManager.authState.first { it !is AuthState.Loading }
-        if (state !is AuthState.SignedOut) return@withLock false
+        if (state !is AuthState.SignedOut) {
+            setStatus("account")
+            return@withLock false
+        }
 
         val build = fetchBuild() ?: return@withLock false
         val wanted = build.addons.map { canonical(it.url) }.filter { it.isNotBlank() }
-        if (wanted.isEmpty()) return@withLock false
+        if (wanted.isEmpty()) {
+            setStatus("error:empty build")
+            return@withLock false
+        }
 
         val previous = readList(KEY_APPLIED)
         val signature = "${build.version}|${build.track}|${wanted.joinToString(",")}"
-        if (!force && prefs.getString(KEY_SIGNATURE, null) == signature) return@withLock true
+        if (!force && prefs.getString(KEY_SIGNATURE, null) == signature) {
+            setStatus("ok:${build.track}:${wanted.size}")
+            return@withLock true
+        }
 
         addonPreferences.ensureMigrated()
         val current = addonPreferences.installedAddonUrls.first().map(::canonical)
@@ -130,7 +167,7 @@ class ShontiBuildService @Inject constructor(
             .putString(KEY_APPLIED, gson.toJson(wanted))
             .putString(KEY_SIGNATURE, signature)
             .apply()
-        Log.d(TAG, "applied built-in build v${build.version} track=${build.track} addons=${wanted.size}")
+        setStatus("ok:${build.track}:${wanted.size}")
         true
     }
 
@@ -154,8 +191,21 @@ class ShontiBuildService @Inject constructor(
             append(BUILD_URL).append("?lang=").append(lang)
             if (debrid != null) append("&debrid=").append(java.net.URLEncoder.encode(debrid, "UTF-8"))
         }
-        val body = httpGet(url) ?: return null
-        return runCatching { gson.fromJson(body, BuildDto::class.java) }.getOrNull()
+        val body = try {
+            okHttpClient.newCall(Request.Builder().url(url).header("User-Agent", "ShontiNuvio").build()).execute().use { response ->
+                if (!response.isSuccessful) {
+                    setStatus("error:HTTP ${response.code}")
+                    return null
+                }
+                response.body?.string()
+            }
+        } catch (e: Exception) {
+            setStatus("error:${e.javaClass.simpleName}: ${e.message}")
+            return null
+        } ?: return null
+        return runCatching { gson.fromJson(body, BuildDto::class.java) }
+            .onFailure { setStatus("error:bad response") }
+            .getOrNull()
     }
 
     private fun httpGet(url: String): String? = runCatching {
@@ -207,6 +257,8 @@ class ShontiBuildService @Inject constructor(
         const val KEY_APPLIED = "applied_addon_urls"
         const val KEY_SIGNATURE = "applied_signature"
         const val KEY_DEBRID = "debrid_manifest_url"
+        const val KEY_STATUS = "last_status"
+        val RETRY_DELAYS_MS = listOf(0L, 10_000L, 30_000L, 90_000L, 300_000L)
         const val MANIFEST = "/manifest.json"
         const val BUILD_URL = "https://shonti-nuvio.dev/api/public/app/build"
         const val PAIR_URL = "https://shonti-nuvio.dev/api/public/app/pair"
