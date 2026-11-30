@@ -71,3 +71,10 @@
 # Audio Sync speech recognition uses JNI to read configuration fields by name.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -keep interface com.k2fsa.sherpa.onnx.** { *; }
+
+# ShontiNuvio Telegram: TDLib calls back into Java by exact class names.
+-keep class org.drinkless.tdlib.** { *; }
+-dontwarn org.drinkless.tdlib.**
+# Ktor server (Telegram local stream proxy)
+-dontwarn io.ktor.**
+-dontwarn org.slf4j.**

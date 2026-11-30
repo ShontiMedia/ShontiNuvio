@@ -857,7 +857,14 @@ private fun MobileSettingsScreen(
                     onLiveTvClick = { onPageChange(SettingsPage.LiveTv) },
                     onDiscordClick = { onPageChange(SettingsPage.DiscordRpc) },
                     onUsenetClick = { onPageChange(SettingsPage.Usenet) },
+                    onTelegramClick = { onPageChange(SettingsPage.Telegram) },
                 )
+                SettingsPage.Telegram -> item {
+                    TelegramSettingsPage(
+                        isTablet = false,
+                        onBack = { onPageChange(SettingsPage.Integrations) },
+                    )
+                }
                 SettingsPage.Debrid -> debridSettingsContent(
                     isTablet = false,
                     settings = debridSettings,
@@ -1326,7 +1333,14 @@ private fun TabletSettingsScreen(
                         onLiveTvClick = { onPageChange(SettingsPage.LiveTv) },
                         onDiscordClick = { onPageChange(SettingsPage.DiscordRpc) },
                         onUsenetClick = { onPageChange(SettingsPage.Usenet) },
+                        onTelegramClick = { onPageChange(SettingsPage.Telegram) },
                     )
+                    SettingsPage.Telegram -> item {
+                        TelegramSettingsPage(
+                            isTablet = true,
+                            onBack = { onPageChange(SettingsPage.Integrations) },
+                        )
+                    }
                     SettingsPage.Debrid -> debridSettingsContent(
                         isTablet = true,
                         settings = debridSettings,

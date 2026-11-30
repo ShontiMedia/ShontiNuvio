@@ -4,6 +4,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.LiveTv
+import com.nuvio.app.features.telegram.TelegramSourceResolver
+import nuvio.composeapp.generated.resources.compose_settings_page_telegram
+import nuvio.composeapp.generated.resources.settings_integrations_telegram_description
 import androidx.compose.material.icons.rounded.Theaters
 import androidx.compose.foundation.lazy.LazyListScope
 import com.nuvio.app.features.discord.DiscordRpcPlatform
@@ -35,6 +38,7 @@ internal fun LazyListScope.integrationsContent(
     onLiveTvClick: () -> Unit,
     onDiscordClick: () -> Unit,
     onUsenetClick: () -> Unit,
+    onTelegramClick: () -> Unit = {},
 ) {
     item {
         SettingsSection(
@@ -90,6 +94,16 @@ internal fun LazyListScope.integrationsContent(
                     isTablet = isTablet,
                     onClick = onLiveTvClick,
                 )
+                if (TelegramSourceResolver.isSupported()) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsNavigationRow(
+                        title = stringResource(Res.string.compose_settings_page_telegram),
+                        description = stringResource(Res.string.settings_integrations_telegram_description),
+                        icon = Icons.Rounded.Forum,
+                        isTablet = isTablet,
+                        onClick = onTelegramClick,
+                    )
+                }
                 if (DiscordRpcPlatform.isSupported) {
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsNavigationRow(

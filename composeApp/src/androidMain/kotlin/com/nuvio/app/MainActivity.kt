@@ -201,6 +201,7 @@ open class MainActivity : AppCompatActivity() {
         DownloadsSettingsStorage.initialize(applicationContext)
         DownloadNetworkGuard.initialize(applicationContext)
         AndroidAppUpdaterPlatform.initialize(applicationContext)
+        com.nuvio.app.features.telegram.TelegramRepository.initialize(applicationContext)
         PlatformLocalAccountDataCleaner.initialize(applicationContext)
         EpisodeReleaseNotificationPlatform.initialize(applicationContext)
         EpisodeReleaseNotificationPlatform.bindActivity(this)

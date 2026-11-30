@@ -97,6 +97,21 @@ abstract class GenerateRuntimeConfigsTask : DefaultTask() {
             )
         }
 
+        // ShontiNuvio: Telegram app id from local.properties (CI writes the repository secrets there).
+        outDir.resolve("com/nuvio/app/features/telegram").apply {
+            mkdirs()
+            resolve("TelegramBuildConfig.kt").writeText(
+                """
+                |package com.nuvio.app.features.telegram
+                |
+                |internal object TelegramBuildConfig {
+                |    const val API_ID = ${props.getProperty("TELEGRAM_API_ID", "0").trim().toIntOrNull() ?: 0}
+                |    const val API_HASH = "${props.getProperty("TELEGRAM_API_HASH", "").trim()}"
+                |}
+                """.trimMargin()
+            )
+        }
+
         outDir.resolve("com/nuvio/app/features/trakt").apply {
             mkdirs()
             resolve("TraktConfig.kt").writeText(
@@ -554,6 +569,10 @@ kotlin {
                 implementation("androidx.annotation:annotation-experimental:1.3.1")
                 implementation(libs.mpv.android.lib)
                 implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("lib-*.aar"))))
+                // ShontiNuvio Telegram: TDLib Java API (CI downloads tdlib.jar + libtdjni.so) and the local stream proxy.
+                implementation(files("libs/tdlib.jar"))
+                implementation("io.ktor:ktor-server-core:${libs.versions.ktor.get()}")
+                implementation("io.ktor:ktor-server-cio:${libs.versions.ktor.get()}")
                 if (androidDistribution == "full") {
                     implementation(files("libs/quickjs-kt-android-1.0.5-nuvio.aar"))
                     implementation(libs.ksoup)

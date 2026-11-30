@@ -257,6 +257,11 @@ internal enum class SettingsPage(
         category = SettingsCategory.Services,
         parentPage = Integrations,
     ),
+    Telegram(
+        titleRes = Res.string.compose_settings_page_telegram,
+        category = SettingsCategory.Services,
+        parentPage = Integrations,
+    ),
     DiscordRpc(
         titleRes = Res.string.compose_settings_page_discord_rpc,
         category = SettingsCategory.Services,
@@ -348,5 +353,6 @@ internal val SettingsPage.icon: ImageVector
         SettingsPage.Downloads -> Icons.Default.Download
         SettingsPage.Omdb -> Icons.Default.Link
         SettingsPage.LiveTv -> Icons.Default.LiveTv
+        SettingsPage.Telegram -> Icons.Default.Link
         SettingsPage.DiscordRpc -> Icons.Default.Link
     }

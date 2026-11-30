@@ -50,6 +50,19 @@ internal object ServerStreams {
         episode: Int?,
         forceRefresh: Boolean = false,
     ): List<ServerStreamSource> {
+        val servers = serverSources(type, videoId, season, episode, forceRefresh)
+        // ShontiNuvio: the viewer's Telegram, when connected, is one more source.
+        if (ServerItemRef.parse(videoId) != null) return servers
+        return servers + com.nuvio.app.features.telegram.TelegramStreams.sources(type, videoId, season, episode)
+    }
+
+    private fun serverSources(
+        type: String,
+        videoId: String,
+        season: Int?,
+        episode: Int?,
+        forceRefresh: Boolean,
+    ): List<ServerStreamSource> {
         ServerItemRef.parse(videoId)?.let { ref ->
             val connection = ServerRepository.connection(ref.connectionId) ?: return emptyList()
             return listOf(source(connection, preferred = true) { candidates(ref) })
