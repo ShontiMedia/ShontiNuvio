@@ -49,6 +49,7 @@ class ShontiBuildService @Inject constructor(
     private val authManager: AuthManager,
     private val addonPreferences: AddonPreferences,
     private val collectionsDataStore: CollectionsDataStore,
+    private val pluginManager: com.nuvio.tv.core.plugin.PluginManager,
     private val okHttpClient: OkHttpClient
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -169,7 +170,8 @@ class ShontiBuildService @Inject constructor(
         }
 
         val previous = readList(KEY_APPLIED)
-        val signature = "${build.version}|${build.track}|${wanted.joinToString(",")}"
+        val repos = build.pluginRepos.orEmpty().map { it.url.trim() }.filter { it.startsWith("https://") }
+        val signature = "${build.version}|${build.track}|${wanted.joinToString(",")}|${repos.joinToString(",")}"
         addonPreferences.ensureMigrated()
         val current = addonPreferences.installedAddonUrls.first().map(::canonical)
         // A sign-out wipes the profile's add-ons and collections after we may have written them, so
@@ -185,6 +187,7 @@ class ShontiBuildService @Inject constructor(
         addonPreferences.setAddonOrder(wanted + kept)
 
         applyCollections(build.collectionsUrl)
+        applyPluginRepos(repos)
 
         prefs.edit()
             .putString(KEY_APPLIED, gson.toJson(wanted))
@@ -192,6 +195,21 @@ class ShontiBuildService @Inject constructor(
             .apply()
         setStatus("ok:${build.track}:${wanted.size}")
         true
+    }
+
+    /** Adds our plugin repositories (Hebrew Fansubs etc.) and drops the ones we added that the build no longer lists. */
+    private suspend fun applyPluginRepos(wanted: List<String>) {
+        val previous = readList(KEY_PLUGIN_REPOS)
+        val installed = runCatching { pluginManager.repositories.first() }.getOrDefault(emptyList())
+        fun same(a: String, b: String) = a.trimEnd('/').equals(b.trimEnd('/'), true)
+        for (old in previous.filter { p -> wanted.none { same(it, p) } }) {
+            installed.firstOrNull { same(it.url, old) }?.let { runCatching { pluginManager.removeRepository(it.id) } }
+        }
+        for (url in wanted) {
+            if (installed.any { same(it.url, url) }) continue
+            pluginManager.addRepository(url).onFailure { Log.w(TAG, "plugin repo $url: ${it.message}") }
+        }
+        prefs.edit().putString(KEY_PLUGIN_REPOS, gson.toJson(wanted)).apply()
     }
 
     private suspend fun applyCollections(url: String?) {
@@ -254,7 +272,13 @@ class ShontiBuildService @Inject constructor(
         @SerializedName("version") val version: Int = 0,
         @SerializedName("track") val track: String = "free",
         @SerializedName("addons") val addons: List<AddonDto> = emptyList(),
-        @SerializedName("collectionsUrl") val collectionsUrl: String? = null
+        @SerializedName("collectionsUrl") val collectionsUrl: String? = null,
+        @SerializedName("pluginRepos") val pluginRepos: List<PluginRepoDto>? = null
+    )
+
+    private data class PluginRepoDto(
+        @SerializedName("name") val name: String = "",
+        @SerializedName("url") val url: String = ""
     )
 
     private data class PairDto(
@@ -278,6 +302,7 @@ class ShontiBuildService @Inject constructor(
         const val TAG = "ShontiBuild"
         const val PREFS = "shonti_build"
         const val KEY_APPLIED = "applied_addon_urls"
+        const val KEY_PLUGIN_REPOS = "applied_plugin_repos"
         const val KEY_SIGNATURE = "applied_signature"
         const val KEY_DEBRID = "debrid_manifest_url"
         const val KEY_STATUS = "last_status"
