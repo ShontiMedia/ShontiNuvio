@@ -69,6 +69,8 @@ class ShontiBuildService @Inject constructor(
                 .distinctUntilChangedBy { it is AuthState.SignedOut }
                 .collect { state ->
                     if (state !is AuthState.SignedOut) return@collect
+                    // Let the sign-out reset (it clears profile data) finish before writing.
+                    delay(SIGN_OUT_SETTLE_MS)
                     for (wait in RETRY_DELAYS_MS) {
                         if (wait > 0) delay(wait)
                         val ok = runCatching { applyIfSignedOut() }
@@ -149,15 +151,17 @@ class ShontiBuildService @Inject constructor(
 
         val previous = readList(KEY_APPLIED)
         val signature = "${build.version}|${build.track}|${wanted.joinToString(",")}"
-        if (!force && prefs.getString(KEY_SIGNATURE, null) == signature) {
+        addonPreferences.ensureMigrated()
+        val current = addonPreferences.installedAddonUrls.first().map(::canonical)
+        // A sign-out wipes the profile's add-ons and collections after we may have written them, so
+        // the stored signature alone is not proof: the add-ons must still be installed.
+        val stillInstalled = wanted.all { url -> current.any { it.equals(url, true) } }
+        if (!force && stillInstalled && prefs.getString(KEY_SIGNATURE, null) == signature) {
             setStatus("ok:${build.track}:${wanted.size}")
             return@withLock true
         }
-
-        addonPreferences.ensureMigrated()
-        val current = addonPreferences.installedAddonUrls.first().map(::canonical)
         // First run: the stock defaults make way for ours. Later: only what we wrote before is replaced.
-        val ours = if (previous.isEmpty()) STOCK_DEFAULTS else previous.toSet()
+        val ours = STOCK_DEFAULTS + previous
         val kept = current.filter { url -> ours.none { it.equals(url, true) } && wanted.none { it.equals(url, true) } }
         addonPreferences.setAddonOrder(wanted + kept)
 
@@ -258,6 +262,7 @@ class ShontiBuildService @Inject constructor(
         const val KEY_SIGNATURE = "applied_signature"
         const val KEY_DEBRID = "debrid_manifest_url"
         const val KEY_STATUS = "last_status"
+        const val SIGN_OUT_SETTLE_MS = 4_000L
         val RETRY_DELAYS_MS = listOf(0L, 10_000L, 30_000L, 90_000L, 300_000L)
         const val MANIFEST = "/manifest.json"
         const val BUILD_URL = "https://shonti-nuvio.dev/api/public/app/build"

@@ -123,3 +123,16 @@ jobs:
           name: ShontiNuvio ${{ env.SHONTI_TAG }}
           prerelease: true
           files: ShontiNuvio-universal.apk
+
+      - name: Release feed for the in-app updater
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/${{ github.repository }}/releases?per_page=30" > releases.json && ls -l releases.json
+
+      - name: Publish release feed
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: updates
+          name: ShontiNuvio update feed (used by the app, do not delete)
+          prerelease: true
+          files: releases.json

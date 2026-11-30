@@ -21,6 +21,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -42,7 +43,7 @@ import kotlinx.coroutines.launch
  * ShontiNuvio: the debrid track of the built-in build. A QR opens shonti-nuvio.dev/tv on the phone, the viewer
  * pastes a debrid key there, and the app swaps Shonti Free for their own debrid instance. Free is the default.
  */
-internal fun LazyListScope.shontiDebridSettingsItems() {
+internal fun LazyListScope.shontiDebridSettingsItems(firstFocusRequester: androidx.compose.ui.focus.FocusRequester? = null) {
     item(key = "shonti_build_status") {
         val context = LocalContext.current
         val service = remember {
@@ -61,12 +62,17 @@ internal fun LazyListScope.shontiDebridSettingsItems() {
             )
             else -> stringResource(R.string.shonti_build_status_error, status!!.removePrefix("error:"))
         }
-        NavigationSettingsItem(
-            icon = Icons.Default.Refresh,
+        SettingsActionRow(
+            leadingIcon = Icons.Default.Refresh,
             title = stringResource(R.string.shonti_build_title),
             subtitle = subtitle,
+            modifier = if (firstFocusRequester != null) {
+                Modifier.focusRequester(firstFocusRequester)
+            } else {
+                Modifier
+            },
             onClick = {
-                if (busy) return@NavigationSettingsItem
+                if (busy) return@SettingsActionRow
                 busy = true
                 scope.launch {
                     runCatching { service.applyIfSignedOut(force = true) }

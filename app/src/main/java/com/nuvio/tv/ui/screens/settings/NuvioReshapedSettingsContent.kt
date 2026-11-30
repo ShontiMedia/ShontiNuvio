@@ -86,14 +86,8 @@ internal fun NuvioReshapedSettingsContent(
             if (open) IndentedRows(this).rows()
         }
 
-        // ShontiNuvio hook: built-in build + debrid QR pairing
-        group("shonti", R.string.shonti_group_title, R.string.shonti_group_description,
-            Icons.Default.QrCode2, focusRequester = initialFocusRequester) {
-            shontiDebridSettingsItems()
-            shontiTelegramSettingsItems()
-        }
         group("subtitles", R.string.reshaped_group_subtitles, R.string.reshaped_group_subtitles_description,
-            Icons.Default.Subtitles) {
+            Icons.Default.Subtitles, focusRequester = initialFocusRequester) {
             autoSyncSettingsItems(enabled = builtInPlayer)
             subtitleFontSettingsItems()
             autoSyncBubbleSettingsItems(enabled = builtInPlayer) // Nuvio RS hook: AutoSync bubble
