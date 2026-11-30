@@ -31,6 +31,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
@@ -126,6 +128,14 @@ private fun ShontiTelegramDialog(authState: TelegramAuthState, onDismiss: () -> 
                             onDone = { if (password.isNotEmpty()) TelegramRepository.submitPassword(password) }
                         ),
                     )
+                    // On a TV the phone/remote keyboard may have no Done key, so offer a real button.
+                    Button(
+                        onClick = { if (password.isNotEmpty()) TelegramRepository.submitPassword(password) },
+                        colors = ButtonDefaults.colors(
+                            containerColor = NuvioTheme.colors.BackgroundCard,
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                        ),
+                    ) { Text(stringResource(R.string.shonti_telegram_submit)) }
                 }
                 is TelegramAuthState.Ready -> Text(
                     text = stringResource(R.string.shonti_telegram_status_connected, authState.firstName),

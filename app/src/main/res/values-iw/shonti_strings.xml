@@ -18,6 +18,7 @@
     <string name="shonti_telegram_disconnect_description">יציאה מהחשבון במכשיר הזה ומחיקת הקבצים שנשמרו</string>
     <string name="shonti_telegram_qr_instruction">בטלגרם בטלפון: הגדרות, מכשירים, קישור מכשיר, וסרקו את הקוד</string>
     <string name="shonti_telegram_password_instruction">הקלידו את סיסמת האימות הדו שלבי של טלגרם</string>
+    <string name="shonti_telegram_submit">אישור</string>
     <string name="shonti_telegram_failed">החיבור נכשל: %1$s</string>
     <string name="shonti_build_title">הבילד של שונטי</string>
     <string name="shonti_build_status_none">עוד לא נטען. לחצו כדי לטעון עכשיו</string>
