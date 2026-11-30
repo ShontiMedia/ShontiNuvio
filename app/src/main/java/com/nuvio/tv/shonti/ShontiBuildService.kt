@@ -130,12 +130,32 @@ class ShontiBuildService @Inject constructor(
         data object Pending : PairingResult()
         data object Expired : PairingResult()
         data class Ready(val manifestUrl: String) : PairingResult()
+        /** A Gemini key was linked on the phone; the site keeps the key and hands back its token. */
+        data class SubsReady(val token: String) : PairingResult()
+    }
+
+    /** Token of the Gemini key the viewer linked by QR (our AI subtitles on their own key), or null. */
+    var subsToken: String?
+        get() = prefs.getString(KEY_SUBS_TOKEN, null)?.takeIf { it.isNotBlank() }
+        private set(value) { prefs.edit().putString(KEY_SUBS_TOKEN, value.orEmpty()).apply() }
+
+    suspend fun setSubsToken(token: String?): Boolean {
+        subsToken = token
+        return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
+    }
+
+    /** Anime catalogs on (Shonti Data + Anime, the default) or off (plain Shonti Data). */
+    val animeEnabled: Boolean get() = prefs.getBoolean(KEY_ANIME, true)
+
+    suspend fun setAnimeEnabled(enabled: Boolean): Boolean {
+        prefs.edit().putBoolean(KEY_ANIME, enabled).apply()
+        return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
     }
 
     /** Ask the site for a pairing code; the phone page behind [Pairing.url] hands back the debrid instance. */
-    suspend fun startPairing(): Pairing? = withContext(Dispatchers.IO) {
+    suspend fun startPairing(gemini: Boolean = false): Pairing? = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(PAIR_URL)
-            .post("{}".toRequestBody("application/json".toMediaType()))
+            .post((if (gemini) "{\"kind\":\"gemini\"}" else "{}").toRequestBody("application/json".toMediaType()))
             .header("User-Agent", "ShontiNuvio").build()
         runCatching {
             okHttpClient.newCall(request).execute().use { response ->
@@ -151,7 +171,11 @@ class ShontiBuildService @Inject constructor(
         val body = httpGet("$PAIR_URL?code=${pairing.code}&secret=${pairing.secret}") ?: return@withContext PairingResult.Pending
         val dto = runCatching { gson.fromJson(body, PollDto::class.java) }.getOrNull() ?: return@withContext PairingResult.Pending
         when (dto.status) {
-            "ready" -> if (dto.manifestUrl.isNullOrBlank()) PairingResult.Pending else PairingResult.Ready(dto.manifestUrl)
+            "ready" -> when {
+                !dto.subsToken.isNullOrBlank() -> PairingResult.SubsReady(dto.subsToken)
+                !dto.manifestUrl.isNullOrBlank() -> PairingResult.Ready(dto.manifestUrl)
+                else -> PairingResult.Pending
+            }
             "expired" -> PairingResult.Expired
             else -> PairingResult.Pending
         }
@@ -255,6 +279,8 @@ class ShontiBuildService @Inject constructor(
         val url = buildString {
             append(BUILD_URL).append("?lang=").append(lang)
             if (debrid != null) append("&debrid=").append(java.net.URLEncoder.encode(debrid, "UTF-8"))
+            subsToken?.let { append("&subs=").append(java.net.URLEncoder.encode(it, "UTF-8")) }
+            if (!animeEnabled) append("&anime=0")
         }
         val body = try {
             okHttpClient.newCall(Request.Builder().url(url).header("User-Agent", "ShontiNuvio").build()).execute().use { response ->
@@ -314,7 +340,8 @@ class ShontiBuildService @Inject constructor(
 
     private data class PollDto(
         @SerializedName("status") val status: String = "pending",
-        @SerializedName("manifestUrl") val manifestUrl: String? = null
+        @SerializedName("manifestUrl") val manifestUrl: String? = null,
+        @SerializedName("subsToken") val subsToken: String? = null
     )
 
     private data class AddonDto(
@@ -327,6 +354,8 @@ class ShontiBuildService @Inject constructor(
         const val PREFS = "shonti_build"
         const val KEY_APPLIED = "applied_addon_urls"
         const val KEY_PLUGIN_REPOS = "applied_plugin_repos"
+        const val KEY_SUBS_TOKEN = "gemini_subs_token"
+        const val KEY_ANIME = "anime_enabled"
         const val KEY_SIGNATURE = "applied_signature"
         const val KEY_DEBRID = "debrid_manifest_url"
         const val KEY_STATUS = "last_status"

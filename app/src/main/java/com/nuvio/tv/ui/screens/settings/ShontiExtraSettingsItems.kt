@@ -1,0 +1,121 @@
+@file:OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
+
+package com.nuvio.tv.ui.screens.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.nuvio.tv.R
+import com.nuvio.tv.data.local.PlayerSettingsDataStore
+import com.nuvio.tv.data.local.StreamAutoPlayMode
+import com.nuvio.tv.shonti.ShontiBuildEntryPoint
+import com.nuvio.tv.ui.theme.NuvioTheme
+import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.launch
+
+/**
+ * ShontiNuvio: the rest of the Shonti page. Anime on/off (swaps Shonti Data + Anime for plain Shonti Data), the viewer's
+ * own Gemini key for our AI subtitles (QR, like the site, sharing opt-in), and autoplay of the first source.
+ */
+internal fun LazyListScope.shontiExtraSettingsItems() {
+    item(key = "shonti_anime") {
+        val context = LocalContext.current
+        val service = remember {
+            EntryPointAccessors.fromApplication(context.applicationContext, ShontiBuildEntryPoint::class.java).shontiBuildService()
+        }
+        val scope = rememberCoroutineScope()
+        var anime by remember { mutableStateOf(service.animeEnabled) }
+        var busy by remember { mutableStateOf(false) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_anime_title),
+            subtitle = stringResource(if (busy) R.string.shonti_debrid_qr_loading else R.string.shonti_anime_description),
+            checked = anime,
+            enabled = !busy,
+            onToggle = {
+                val next = !anime
+                anime = next
+                busy = true
+                scope.launch {
+                    service.setAnimeEnabled(next)
+                    busy = false
+                }
+            },
+        )
+    }
+    item(key = "shonti_gemini") {
+        val context = LocalContext.current
+        val service = remember {
+            EntryPointAccessors.fromApplication(context.applicationContext, ShontiBuildEntryPoint::class.java).shontiBuildService()
+        }
+        val scope = rememberCoroutineScope()
+        var linked by remember { mutableStateOf(service.subsToken != null) }
+        var showQr by remember { mutableStateOf(false) }
+        Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
+            NavigationSettingsItem(
+                icon = Icons.Default.Subtitles,
+                title = stringResource(R.string.shonti_gemini_title),
+                subtitle = stringResource(if (linked) R.string.shonti_gemini_status_on else R.string.shonti_gemini_status_off),
+                onClick = { showQr = true },
+            )
+            if (linked) {
+                NavigationSettingsItem(
+                    icon = Icons.Default.LinkOff,
+                    title = stringResource(R.string.shonti_gemini_disconnect_title),
+                    subtitle = stringResource(R.string.shonti_gemini_disconnect_description),
+                    onClick = {
+                        scope.launch {
+                            service.setSubsToken(null)
+                            linked = false
+                        }
+                    },
+                )
+            }
+        }
+        if (showQr) {
+            ShontiDebridQrDialog(
+                service = service,
+                onConnected = { linked = true },
+                onDismiss = { showQr = false },
+                gemini = true,
+            )
+        }
+    }
+    item(key = "shonti_autoplay") {
+        val context = LocalContext.current
+        val store = remember {
+            EntryPointAccessors.fromApplication(context.applicationContext, ShontiSettingsEntryPoint::class.java).playerSettingsDataStore()
+        }
+        val scope = rememberCoroutineScope()
+        val settings by store.playerSettings.collectAsState(initial = null)
+        val on = settings?.streamAutoPlayMode == StreamAutoPlayMode.FIRST_STREAM
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_autoplay_title),
+            subtitle = stringResource(R.string.shonti_autoplay_description),
+            checked = on,
+            enabled = settings != null,
+            onToggle = {
+                scope.launch {
+                    store.setStreamAutoPlayMode(if (on) StreamAutoPlayMode.MANUAL else StreamAutoPlayMode.FIRST_STREAM)
+                }
+            },
+        )
+    }
+}
+
+@dagger.hilt.EntryPoint
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+internal interface ShontiSettingsEntryPoint {
+    fun playerSettingsDataStore(): PlayerSettingsDataStore
+}

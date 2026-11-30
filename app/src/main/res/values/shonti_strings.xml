@@ -24,4 +24,13 @@
     <string name="shonti_build_status_none">Not loaded yet. Press to load now</string>
     <string name="shonti_build_status_ok">Loaded (%1$s add-ons). Press to refresh</string>
     <string name="shonti_build_status_error">Not loaded: %1$s. Press to try again</string>
+    <string name="shonti_anime_title">Anime</string>
+    <string name="shonti_anime_description">Anime catalogs on Home and in folders. Off = plain Shonti Data</string>
+    <string name="shonti_gemini_title">Gemini key for AI subtitles</string>
+    <string name="shonti_gemini_status_off">Optional. Your own free key so your translations never wait for the shared quota (debrid track)</string>
+    <string name="shonti_gemini_status_on">Your key is linked</string>
+    <string name="shonti_gemini_disconnect_title">Disconnect Gemini key</string>
+    <string name="shonti_gemini_disconnect_description">Back to the shared quota</string>
+    <string name="shonti_autoplay_title">Autoplay the first source</string>
+    <string name="shonti_autoplay_description">Skip the source list and start playing right away</string>
 </resources>

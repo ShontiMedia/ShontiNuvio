@@ -131,17 +131,18 @@ internal fun LazyListScope.shontiDebridSettingsItems(firstFocusRequester: androi
 }
 
 @Composable
-private fun ShontiDebridQrDialog(
+internal fun ShontiDebridQrDialog(
     service: ShontiBuildService,
     onConnected: () -> Unit,
     onDismiss: () -> Unit,
+    gemini: Boolean = false,
 ) {
     var pairing by remember { mutableStateOf<ShontiBuildService.Pairing?>(null) }
     var failed by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val started = service.startPairing()
+        val started = service.startPairing(gemini = gemini)
         if (started == null) {
             failed = true
             return@LaunchedEffect
@@ -159,6 +160,14 @@ private fun ShontiDebridQrDialog(
                     onDismiss()
                     return@LaunchedEffect
                 }
+                is ShontiBuildService.PairingResult.SubsReady -> {
+                    service.setSubsToken(result.token)
+                    done = true
+                    onConnected()
+                    delay(2500)
+                    onDismiss()
+                    return@LaunchedEffect
+                }
                 ShontiBuildService.PairingResult.Expired -> break
                 ShontiBuildService.PairingResult.Pending -> Unit
             }
@@ -169,7 +178,7 @@ private fun ShontiDebridQrDialog(
 
     NuvioDialog(
         onDismiss = onDismiss,
-        title = stringResource(R.string.shonti_debrid_connect_title),
+        title = stringResource(if (gemini) R.string.shonti_gemini_title else R.string.shonti_debrid_connect_title),
         subtitle = stringResource(R.string.shonti_debrid_qr_instruction),
     ) {
         Column(
@@ -180,7 +189,7 @@ private fun ShontiDebridQrDialog(
             val current = pairing
             when {
                 done -> Text(
-                    text = stringResource(R.string.shonti_debrid_status_connected),
+                    text = stringResource(if (gemini) R.string.shonti_gemini_status_on else R.string.shonti_debrid_status_connected),
                     style = MaterialTheme.typography.titleMedium,
                     color = NuvioTheme.colors.TextPrimary,
                 )
