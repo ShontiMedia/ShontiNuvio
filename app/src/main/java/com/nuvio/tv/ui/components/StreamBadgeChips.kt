@@ -174,6 +174,22 @@ private fun StreamFileSizeBadge(bytes: Long) {
 
 @Composable
 internal fun StreamImportedBadgeChip(badge: StreamBadge, crossfade: Boolean = false) {
+    if (badge.imageURL.isBlank()) {
+        // ShontiNuvio: text badge (the built-in "עברית" one has no image)
+        val bg = remember(badge.tagColor) { badge.tagColor.toBadgeColorOrNull() ?: Color(0xFF0A0C0C) }
+        val fg = remember(badge.textColor) { badge.textColor.toBadgeColorOrNull() ?: Color.White }
+        Box(
+            modifier = Modifier
+                .height(20.dp)
+                .clip(BadgeChipShape)
+                .background(bg, BadgeChipShape)
+                .padding(horizontal = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text = badge.name, style = MaterialTheme.typography.labelSmall, color = fg)
+        }
+        return
+    }
     val context = LocalContext.current
     val density = LocalDensity.current
     val backgroundColor = remember(badge.tagColor, badge.tagStyle) {
