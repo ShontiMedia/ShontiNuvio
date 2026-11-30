@@ -18,6 +18,7 @@ import com.nuvio.tv.ui.screens.player.autosync.AutoSyncPreferences
 import com.nuvio.tv.ui.screens.player.autosync.AutoSyncResolvedTimeline
 import com.nuvio.tv.ui.screens.player.autosync.AutoSyncSubtitleCandidate
 import com.nuvio.tv.ui.screens.player.autosync.AutoSyncSubtitleTextRetimer
+import com.nuvio.tv.ui.screens.player.autosync.AutoSyncState
 import com.nuvio.tv.ui.screens.player.autosync.AutoSyncSyncedSubtitle
 import com.nuvio.tv.ui.screens.player.autosync.AutomaticSubtitleSync
 import com.nuvio.tv.ui.screens.player.autosync.EmbeddedSubtitleTimelineLoader
@@ -33,10 +34,12 @@ import com.nuvio.tv.ui.screens.player.audiosync.AudioSyncFallback
 import com.nuvio.tv.ui.screens.player.audiosync.AudioSyncSettings
 import com.nuvio.tv.ui.screens.player.audiosync.AudioSyncTaps
 import com.nuvio.tv.ui.screens.player.seekpreview.local.LocalPreviewSources
+import com.nuvio.tv.ui.screens.player.autosync.searchAfterSelectedFailed
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.update
@@ -203,6 +206,7 @@ internal fun PlayerRuntimeController.maybeRunAutomaticSubtitleSync(
     // language that does, even when the user picked it.
     audioFallback?.arm()
 
+    val statusRun = AutoSyncSyncedSubtitle.start(selectedUrl)
     automaticSubtitleSyncJob = scope.launch {
         launch {
             val body = try {
@@ -232,21 +236,19 @@ internal fun PlayerRuntimeController.maybeRunAutomaticSubtitleSync(
                     "lang=${selectedSubtitle.lang} candidates=${candidatesAtStart.size}",
             )
             var analysisOutcome: AutoSyncAnalysisOutcome? = null
-            var searchResult = AutomaticSubtitleSync.findTimelineRetime(
+            suspend fun search(withAlternatives: Boolean) = AutomaticSubtitleSync.findTimelineRetime(
                 sourceKey = sourceUrlAtStart,
                 sourceHeaders = sourceHeadersAtStart,
                 selectedSubtitleUrl = selectedUrl,
                 selectedSubtitleHeaders = selectedSubtitle.headers.orEmpty(),
                 selectedSubtitleBodyDeferred = selectedBodyDeferred,
                 preferredLanguage = selectedSubtitle.lang,
-                alternativeSubtitles = if (candidateScope == AutoSyncCandidateScope.STARTUP_SEARCH) {
+                alternativeSubtitles = if (withAlternatives) {
                     candidatesAtStart.map { it.toAutoSyncCandidate() }
                 } else {
                     emptyList()
                 },
-                alternativeSubtitlesProvider = if (
-                    candidateScope == AutoSyncCandidateScope.STARTUP_SEARCH
-                ) {
+                alternativeSubtitlesProvider = if (withAlternatives) {
                     { _uiState.value.addonSubtitles.map { it.toAutoSyncCandidate() } }
                 } else {
                     null
@@ -258,6 +260,19 @@ internal fun PlayerRuntimeController.maybeRunAutomaticSubtitleSync(
                 // as on the phone, instead of waiting up to a minute for a delay-only sample.
                 sparseLiveReferenceAllowed = !audioSyncTakesOver,
             )
+            var searchResult = search(
+                withAlternatives = candidateScope == AutoSyncCandidateScope.STARTUP_SEARCH,
+            )
+            if (
+                searchResult == null && stillRelevant() &&
+                candidateScope.searchAfterSelectedFailed(analysisOutcome)
+            ) {
+                Log.d(
+                    PlayerRuntimeController.TAG,
+                    "AUTO_SYNC_V2 restored subtitle did not fit (outcome=$analysisOutcome), searching alternatives",
+                )
+                searchResult = search(withAlternatives = true)
+            }
 
             // No match in the first language: search the secondary subtitle language before the
             // audio fallback. Only at startup, only when a subtitle could still match (not when
@@ -329,6 +344,7 @@ internal fun PlayerRuntimeController.maybeRunAutomaticSubtitleSync(
                     context,
                     "REJECT V2 - original subtitle timing kept",
                 )
+                if (!audioTakesOver) AutoSyncSyncedSubtitle.mark(selectedUrl, analysisOutcome.failureState())
                 showAutoSyncToast(
                     if (audioTakesOver) AutoSyncBubbleKind.Working else AutoSyncBubbleKind.Failure,
                     if (audioTakesOver) {
@@ -407,6 +423,7 @@ internal fun PlayerRuntimeController.maybeRunAutomaticSubtitleSync(
                     context,
                     "REJECT V2 - sidecar changed or apply failed",
                 )
+                AutoSyncSyncedSubtitle.mark(selectedUrl, AutoSyncState.FAILED)
                 showAutoSyncToast(AutoSyncBubbleKind.Failure, context.getString(R.string.reshaped_autosync_toast_failed))
                 return@launch
             }
@@ -430,7 +447,7 @@ internal fun PlayerRuntimeController.maybeRunAutomaticSubtitleSync(
                 }
             }
             if (!resolved.reused) resetSubtitleDelayForAutoSync()
-            AutoSyncSyncedSubtitle.mark(chosenSubtitle.url)
+            AutoSyncSyncedSubtitle.mark(chosenSubtitle.url, if (withinToleranceMs != null) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED)
 
             val timeline = resolved.timeline
             AutoSyncDebugLog.info {
@@ -468,13 +485,14 @@ internal fun PlayerRuntimeController.maybeRunAutomaticSubtitleSync(
             audioFallback?.disarm()
             AutoSyncDebugLog.finishAndCopy(context, "failed")
             if (!stillRelevant()) return@launch
+            AutoSyncSyncedSubtitle.fail(statusRun)
             if (activeSidecarSubtitleKey == null) {
                 startSidecarAddonSubtitle(selectedSubtitle)
             }
             showAutoSyncToast(AutoSyncBubbleKind.Failure, context.getString(R.string.reshaped_autosync_toast_failed))
         }
     }.also { job ->
-        job.invokeOnCompletion { selectedBodyDeferred.complete(null) }
+        job.invokeOnCompletion { selectedBodyDeferred.complete(null); AutoSyncSyncedSubtitle.end(statusRun) }
     }
 }
 
@@ -511,10 +529,19 @@ private fun PlayerRuntimeController.runMpvAutomaticSubtitleSync(
         .distinctBy { it.url }
     val candidateByUrl = candidatesAtStart.associateBy { it.url }
 
+    AudioSyncFallback.stop(this)
+    // Audio sync fallback: on mpv it hears the film through sampled spots only.
+    val audioFallback = AudioSyncFallback.of(this)
+    audioFallback?.arm()
+
+    val statusRun = AutoSyncSyncedSubtitle.start(selectedUrl)
     automaticSubtitleSyncJob = scope.launch {
         fun streamUnchanged(): Boolean =
             currentStreamUrl == sourceUrlAtStart && isUsingMpvEngine()
 
+        // Every way out of this run disarms the fallback, unless it took over the subtitle. A
+        // cancelled run leaves it alone: the run that replaced it has armed it again.
+        var audioTookOver = false
         try {
             Log.d(
                 PlayerRuntimeController.TAG,
@@ -522,20 +549,18 @@ private fun PlayerRuntimeController.runMpvAutomaticSubtitleSync(
                     "lang=${selectedSubtitle.lang} candidates=${candidatesAtStart.size}",
             )
             var analysisOutcome: AutoSyncAnalysisOutcome? = null
-            val resolved = AutomaticSubtitleSync.findTimelineRetime(
+            suspend fun search(withAlternatives: Boolean) = AutomaticSubtitleSync.findTimelineRetime(
                 sourceKey = sourceUrlAtStart,
                 sourceHeaders = sourceHeadersAtStart,
                 selectedSubtitleUrl = selectedUrl,
                 selectedSubtitleHeaders = selectedSubtitle.headers.orEmpty(),
                 preferredLanguage = selectedSubtitle.lang,
-                alternativeSubtitles = if (candidateScope == AutoSyncCandidateScope.STARTUP_SEARCH) {
+                alternativeSubtitles = if (withAlternatives) {
                     candidatesAtStart.map { it.toAutoSyncCandidate() }
                 } else {
                     emptyList()
                 },
-                alternativeSubtitlesProvider = if (
-                    candidateScope == AutoSyncCandidateScope.STARTUP_SEARCH
-                ) {
+                alternativeSubtitlesProvider = if (withAlternatives) {
                     { _uiState.value.addonSubtitles.map { it.toAutoSyncCandidate() } }
                 } else {
                     null
@@ -543,6 +568,20 @@ private fun PlayerRuntimeController.runMpvAutomaticSubtitleSync(
                 onAnalysisOutcome = { outcome -> analysisOutcome = outcome },
                 allowLiveReference = false,
             )
+            var resolved = search(
+                withAlternatives = candidateScope == AutoSyncCandidateScope.STARTUP_SEARCH,
+            )
+            if (
+                resolved == null && streamUnchanged() &&
+                _uiState.value.selectedAddonSubtitle?.url == selectedUrl &&
+                candidateScope.searchAfterSelectedFailed(analysisOutcome)
+            ) {
+                Log.d(
+                    PlayerRuntimeController.TAG,
+                    "AUTO_SYNC_V2 mpv restored subtitle did not fit (outcome=$analysisOutcome), searching alternatives",
+                )
+                resolved = search(withAlternatives = true)
+            }
 
             // The plain selection loads the original file; let it land so it cannot replace
             // the synced copy afterwards.
@@ -552,7 +591,14 @@ private fun PlayerRuntimeController.runMpvAutomaticSubtitleSync(
             if (resolved == null) {
                 Log.d(PlayerRuntimeController.TAG, "AUTO_SYNC_V2 mpv no match outcome=$analysisOutcome")
                 if (activeSubtitleUrl == selectedUrl) {
-                    showAutoSyncToast(AutoSyncBubbleKind.Failure, context.buildAutoSyncFailureToast(analysisOutcome))
+                    audioTookOver = analysisOutcome != AutoSyncAnalysisOutcome.SUBTITLE_UNAVAILABLE &&
+                        audioFallback?.takeOver(selectedUrl) == true
+                    if (audioTookOver) {
+                        showAutoSyncToast(AutoSyncBubbleKind.Working, context.getString(R.string.autosync_toast_failed_audio_fallback))
+                    } else {
+                        AutoSyncSyncedSubtitle.mark(selectedUrl, analysisOutcome.failureState())
+                        showAutoSyncToast(AutoSyncBubbleKind.Failure, context.buildAutoSyncFailureToast(analysisOutcome))
+                    }
                 }
                 return@launch
             }
@@ -582,6 +628,7 @@ private fun PlayerRuntimeController.runMpvAutomaticSubtitleSync(
                     language = PlayerSubtitleUtils.normalizeLanguageCode(chosenSubtitle.lang),
                 ) == true
                 if (!added) {
+                    AutoSyncSyncedSubtitle.mark(selectedUrl, AutoSyncState.FAILED)
                     showAutoSyncToast(AutoSyncBubbleKind.Failure, context.getString(R.string.reshaped_autosync_toast_failed))
                     return@launch
                 }
@@ -599,7 +646,7 @@ private fun PlayerRuntimeController.runMpvAutomaticSubtitleSync(
             }
             if (!withinTolerance) updateMpvAvailableTracks()
             if (!resolved.reused) resetSubtitleDelayForAutoSync()
-            AutoSyncSyncedSubtitle.mark(chosenSubtitle.url)
+            AutoSyncSyncedSubtitle.mark(chosenSubtitle.url, if (withinTolerance) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED)
             showAutoSyncToast(
                 AutoSyncBubbleKind.Success,
                 context.getString(
@@ -622,11 +669,14 @@ private fun PlayerRuntimeController.runMpvAutomaticSubtitleSync(
             throw cancel
         } catch (error: Throwable) {
             Log.w(PlayerRuntimeController.TAG, "AUTO_SYNC_V2 mpv failed", error)
+            AutoSyncSyncedSubtitle.fail(statusRun)
             if (streamUnchanged() && _uiState.value.selectedAddonSubtitle?.url == selectedUrl) {
                 showAutoSyncToast(AutoSyncBubbleKind.Failure, context.getString(R.string.reshaped_autosync_toast_failed))
             }
+        } finally {
+            if (!audioTookOver && isActive) audioFallback?.disarm()
         }
-    }
+    }.also { job -> job.invokeOnCompletion { AutoSyncSyncedSubtitle.end(statusRun) } }
 }
 
 private fun PlayerRuntimeController.isLibassAddonSubtitle(subtitle: Subtitle): Boolean =
@@ -659,6 +709,7 @@ private fun PlayerRuntimeController.runLibassAutomaticSubtitleSync(
         .distinctBy { it.url }
     val candidateByUrl = candidatesAtStart.associateBy { it.url }
 
+    val statusRun = AutoSyncSyncedSubtitle.start(selectedUrl)
     automaticSubtitleSyncJob = scope.launch {
         fun streamUnchanged(): Boolean =
             currentStreamUrl == sourceUrlAtStart && _exoPlayer === player && !isUsingMpvEngine()
@@ -673,7 +724,7 @@ private fun PlayerRuntimeController.runLibassAutomaticSubtitleSync(
                     "lang=${selectedSubtitle.lang} candidates=${candidatesAtStart.size}",
             )
             var analysisOutcome: AutoSyncAnalysisOutcome? = null
-            val startupSearch = candidateScope == AutoSyncCandidateScope.STARTUP_SEARCH
+            var startupSearch = candidateScope == AutoSyncCandidateScope.STARTUP_SEARCH
             suspend fun search(ass: Boolean) = AutomaticSubtitleSync.findTimelineRetime(
                 sourceKey = sourceUrlAtStart,
                 sourceHeaders = sourceHeadersAtStart,
@@ -697,6 +748,17 @@ private fun PlayerRuntimeController.runLibassAutomaticSubtitleSync(
                 onAnalysisOutcome = { outcome -> analysisOutcome = outcome },
             )
             var resolved = search(ass = true)
+            if (
+                resolved == null && stillRelevant() &&
+                candidateScope.searchAfterSelectedFailed(analysisOutcome)
+            ) {
+                Log.d(
+                    PlayerRuntimeController.TAG,
+                    "AUTO_SYNC_V2 libass restored subtitle did not fit (outcome=$analysisOutcome), searching alternatives",
+                )
+                startupSearch = true
+                resolved = search(ass = true)
+            }
             // No ASS/SSA fits: try the other formats, unless the video has nothing to compare with.
             if (
                 resolved == null && startupSearch && streamUnchanged() &&
@@ -712,6 +774,7 @@ private fun PlayerRuntimeController.runLibassAutomaticSubtitleSync(
             if (resolved == null) {
                 Log.d(PlayerRuntimeController.TAG, "AUTO_SYNC_V2 libass no match outcome=$analysisOutcome")
                 if (activeSubtitleUrl == selectedUrl) {
+                    AutoSyncSyncedSubtitle.mark(selectedUrl, analysisOutcome.failureState())
                     showAutoSyncToast(AutoSyncBubbleKind.Failure, context.buildAutoSyncFailureToast(analysisOutcome))
                 }
                 return@launch
@@ -743,6 +806,7 @@ private fun PlayerRuntimeController.runLibassAutomaticSubtitleSync(
                 },
             )
             if (!applied) {
+                if (stillRelevant()) AutoSyncSyncedSubtitle.mark(selectedUrl, AutoSyncState.FAILED)
                 return@launch
             }
 
@@ -758,7 +822,7 @@ private fun PlayerRuntimeController.runLibassAutomaticSubtitleSync(
                 }
             }
             if (!resolved.reused) resetSubtitleDelayForAutoSync()
-            AutoSyncSyncedSubtitle.mark(chosenSubtitle.url)
+            AutoSyncSyncedSubtitle.mark(chosenSubtitle.url, if (withinTolerance) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED)
             showAutoSyncToast(AutoSyncBubbleKind.Success, context.getString(R.string.autosync_toast_synced))
             Log.d(
                 PlayerRuntimeController.TAG,
@@ -772,9 +836,10 @@ private fun PlayerRuntimeController.runLibassAutomaticSubtitleSync(
             throw cancel
         } catch (error: Throwable) {
             Log.w(PlayerRuntimeController.TAG, "AUTO_SYNC_V2 libass failed", error)
+            AutoSyncSyncedSubtitle.fail(statusRun)
             if (stillRelevant()) showAutoSyncToast(AutoSyncBubbleKind.Failure, context.getString(R.string.reshaped_autosync_toast_failed))
         }
-    }
+    }.also { job -> job.invokeOnCompletion { AutoSyncSyncedSubtitle.end(statusRun) } }
 }
 
 /**
@@ -884,3 +949,10 @@ private fun Context.buildAutoSyncFailureToast(analysisOutcome: AutoSyncAnalysisO
             -> R.string.reshaped_autosync_toast_failed
         },
     )
+
+private fun AutoSyncAnalysisOutcome?.failureState(): AutoSyncState = when (this) {
+    AutoSyncAnalysisOutcome.NO_SUBTITLE_TRACKS,
+    AutoSyncAnalysisOutcome.NO_USABLE_REFERENCE -> AutoSyncState.NO_REFERENCE
+    AutoSyncAnalysisOutcome.NO_FIT -> AutoSyncState.NO_FIT
+    else -> AutoSyncState.FAILED
+}
