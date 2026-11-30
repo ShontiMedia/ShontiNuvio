@@ -110,8 +110,10 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         serverUserStateProjection.start()
         // Load locale synchronously so it's available before Activity.attachBaseContext.
         // SharedPreferences reads are fast (cached in memory after first access).
-        val tag = getSharedPreferences("app_locale", Context.MODE_PRIVATE)
-            .getString("locale_tag", null)
+        val localePrefs = getSharedPreferences("app_locale", Context.MODE_PRIVATE)
+        // ShontiNuvio: Hebrew UI unless the viewer picked a language (an explicit "System" choice is kept).
+        if (!localePrefs.contains("locale_tag")) localePrefs.edit().putString("locale_tag", "he").apply()
+        val tag = localePrefs.getString("locale_tag", null)
         LocaleCache.localeTag = tag ?: ""
     }
 
