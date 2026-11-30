@@ -4,9 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       ios:
-        description: Also build the iPhone IPA
+        description: Build the iPhone IPA
         type: boolean
         default: true
+      android:
+        description: Build the Android APKs (off = iPhone only, added to the rolling "mobile" release)
+        type: boolean
+        default: true
+      ios_runner:
+        description: macOS runner label for the iPhone build
+        type: string
+        default: macos-26
   push:
     branches: ['claude/**', 'mobile']
     paths-ignore:
@@ -43,6 +51,7 @@ jobs:
   android:
     name: Android APKs
     needs: version
+    if: github.event_name == 'push' || inputs.android
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -133,7 +142,7 @@ jobs:
     name: iPhone IPA (unsigned, for AltStore/SideStore/Sideloadly)
     needs: version
     if: github.event_name == 'push' || inputs.ios
-    runs-on: macos-26
+    runs-on: ${{ inputs.ios_runner || 'macos-26' }}
     timeout-minutes: 180
     continue-on-error: true
     env:
@@ -210,7 +219,7 @@ jobs:
   release:
     name: Publish release
     needs: [version, android, ios]
-    if: always() && needs.android.result == 'success'
+    if: always() && (needs.android.result == 'success' || needs.ios.result == 'success')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -224,6 +233,7 @@ jobs:
       - run: ls -lh dl
 
       - name: Publish versioned release
+        if: needs.android.result == 'success'
         uses: softprops/action-gh-release@v2.0.8
         with:
           tag_name: ${{ env.TAG }}
@@ -247,12 +257,14 @@ jobs:
           files: dl/*
 
       - name: Update feed (phone releases only)
+        if: needs.android.result == 'success'
         run: |
           gh api "repos/${{ github.repository }}/releases?per_page=100" \
             | jq '[.[] | select(.tag_name | startswith("mobile-v"))]' > releases.json
           jq 'length' releases.json
 
       - name: Publish update feed
+        if: needs.android.result == 'success'
         uses: softprops/action-gh-release@v2.0.8
         with:
           tag_name: mobile-updates
