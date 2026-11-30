@@ -1,0 +1,247 @@
+name: ShontiNuvio Mobile Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      ios:
+        description: Also build the iPhone IPA
+        type: boolean
+        default: true
+  push:
+    branches: ['claude/**', 'mobile']
+    paths-ignore:
+      - '**/*.md'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shonti-mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SHONTI_BUILD_NUMBER: ${{ github.run_number }}
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      code: ${{ steps.v.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          base=$(sed -nE 's/^[[:space:]]*MARKETING_VERSION[[:space:]]*=[[:space:]]*([^[:space:]#]+).*$/\1/p' iosApp/Configuration/Version.xcconfig | head -n1)
+          # 1.1.0-beta.4 -> 1.1.0-beta.4.shonti.N ; 1.1.0 -> 1.1.0-shonti.N
+          if [[ "$base" == *-* ]]; then v="$base.shonti.$SHONTI_BUILD_NUMBER"; else v="$base-shonti.$SHONTI_BUILD_NUMBER"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "code=$((100000 + SHONTI_BUILD_NUMBER))" >> "$GITHUB_OUTPUT"
+          echo "ShontiNuvio Mobile $v (code $((100000 + SHONTI_BUILD_NUMBER)))"
+
+  android:
+    name: Android APKs
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Stamp version
+        run: |
+          sed -i -E "s/^([[:space:]]*CURRENT_PROJECT_VERSION[[:space:]]*=).*/\1${{ needs.version.outputs.code }}/" iosApp/Configuration/Version.xcconfig
+          cat iosApp/Configuration/Version.xcconfig
+
+      - name: Write build properties + signing
+        env:
+          SHONTI_KEYSTORE_B64: ${{ secrets.SHONTI_KEYSTORE_B64 }}
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          # One fixed key (the same secret the TV app uses), so in-app updates always install.
+          if [ -n "$SHONTI_KEYSTORE_B64" ]; then
+            echo "$SHONTI_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/shonti.jks"
+            echo "Signing with the fixed ShontiNuvio key"
+          else
+            echo "::warning::SHONTI_KEYSTORE_B64 secret missing: signing with a throwaway key (can't update an installed app)"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/shonti.jks" -storepass android -alias androiddebugkey \
+              -keypass android -dname "CN=ShontiNuvio,O=ShontiMedia,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          fi
+          {
+            echo "NUVIO_SUPABASE_URL=https://api.nuvio.tv"
+            echo "NUVIO_SUPABASE_ANON_KEY=sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN"
+            echo "NUVIO_ANDROID_DISTRIBUTION=full"
+            echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/shonti.jks"
+            echo "NUVIO_RELEASE_KEY_ALIAS=androiddebugkey"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=android"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=android"
+            if [ -n "$TELEGRAM_API_ID" ] && [ -n "$TELEGRAM_API_HASH" ]; then
+              echo "TELEGRAM_API_ID=$TELEGRAM_API_ID"
+              echo "TELEGRAM_API_HASH=$TELEGRAM_API_HASH"
+            fi
+          } > local.properties
+          grep -v -E 'TELEGRAM_API_HASH|PASSWORD' local.properties
+
+      - name: Set up Rust
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          cargo install cargo-ndk --locked
+
+      - name: Build release APKs
+        run: ./gradlew :androidApp:assembleFullRelease -Pnuvio.android.distribution=full -Pnuvio.app.versionName="${{ needs.version.outputs.version }}" --stacktrace
+
+      - name: Rename APKs
+        run: |
+          mkdir -p out
+          for f in androidApp/build/outputs/apk/full/release/*.apk; do
+            n=$(basename "$f")
+            for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+              if [[ "$n" == *"$abi"* ]]; then cp "$f" "out/ShontiNuvio-Mobile-$abi.apk"; break; fi
+            done
+          done
+          ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShontiNuvio-Mobile-android-${{ needs.version.outputs.version }}
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: iPhone IPA (unsigned, for AltStore/SideStore/Sideloadly)
+    needs: version
+    if: github.event_name == 'push' || inputs.ios
+    runs-on: macos-26
+    timeout-minutes: 180
+    continue-on-error: true
+    env:
+      GRADLE_OPTS: -Dfile.encoding=UTF-8
+      KOTLIN_DAEMON_JVMARGS: -Xmx1024M
+      NUVIO_GRADLE_JVMARGS: -Xmx2048M -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=768M -XX:+UseG1GC
+      NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx5120M -XX:+UseG1GC
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          x=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -n1)
+          echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"
+          echo "Using $x"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache Kotlin Native
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: konan-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Stamp version + properties
+        run: |
+          xcodebuild -version
+          sed -i '' -E "s/^([[:space:]]*CURRENT_PROJECT_VERSION[[:space:]]*=).*/\1${{ needs.version.outputs.code }}/" iosApp/Configuration/Version.xcconfig
+          sed -i '' -E "s/^([[:space:]]*MARKETING_VERSION[[:space:]]*=).*/\1${{ needs.version.outputs.version }}/" iosApp/Configuration/Version.xcconfig
+          cat iosApp/Configuration/Version.xcconfig
+          {
+            echo "NUVIO_SUPABASE_URL=https://api.nuvio.tv"
+            echo "NUVIO_SUPABASE_ANON_KEY=sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN"
+          } > local.properties
+          gradle_user_home="${GRADLE_USER_HOME:-${HOME}/.gradle}"
+          mkdir -p "$gradle_user_home"
+          {
+            echo "org.gradle.jvmargs=${NUVIO_GRADLE_JVMARGS}"
+            echo "kotlin.daemon.jvmargs=${KOTLIN_DAEMON_JVMARGS}"
+            echo "kotlin.native.jvmArgs=${NUVIO_KOTLIN_NATIVE_JVMARGS}"
+            echo "org.gradle.parallel=false"
+            echo "org.gradle.workers.max=1"
+            echo "kotlin.native.disableCompilerDaemon=true"
+            echo "nuvio.ios.releaseDisablePhases=DevirtualizationAnalysis,Devirtualization,RemoveRedundantCallsToStaticInitializersPhase"
+          } >> "$gradle_user_home/gradle.properties"
+
+      - name: Prepare iOS dependencies
+        run: ./scripts/prepare-ios-dependencies.sh
+
+      - name: Build unsigned IPA
+        run: ./scripts/build-ios-ipa.sh "${{ needs.version.outputs.version }}"
+
+      - name: Rename IPA
+        run: mkdir -p out && cp build/ios-ipa/*.ipa out/ShontiNuvio-Mobile.ipa && ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShontiNuvio-Mobile-ios-${{ needs.version.outputs.version }}
+          path: out/ShontiNuvio-Mobile.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish release
+    needs: [version, android, ios]
+    if: always() && needs.android.result == 'success'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: mobile-v${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+          merge-multiple: true
+
+      - run: ls -lh dl
+
+      - name: Publish versioned release
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: ShontiNuvio Mobile ${{ env.TAG }}
+          body: |
+            ShontiNuvio לטלפונים (אנדרואיד + אייפון). Phone build, not for TV.
+            Android: ShontiNuvio-Mobile-arm64-v8a.apk (most phones).
+            iPhone: ShontiNuvio-Mobile.ipa via AltStore / SideStore / Sideloadly.
+          prerelease: false
+          make_latest: false
+          files: dl/*
+
+      - name: Rolling download links
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: mobile
+          name: ShontiNuvio Mobile (latest phone build)
+          prerelease: true
+          files: dl/*
+
+      - name: Update feed (phone releases only)
+        run: |
+          gh api "repos/${{ github.repository }}/releases?per_page=100" \
+            | jq '[.[] | select(.tag_name | startswith("mobile-v"))]' > releases.json
+          jq 'length' releases.json
+
+      - name: Publish update feed
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: mobile-updates
+          name: ShontiNuvio Mobile update feed (used by the phone app, do not delete)
+          prerelease: true
+          files: releases.json
