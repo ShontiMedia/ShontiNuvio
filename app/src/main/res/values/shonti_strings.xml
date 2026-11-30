@@ -33,4 +33,6 @@
     <string name="shonti_gemini_disconnect_description">Back to the shared quota</string>
     <string name="shonti_autoplay_title">Autoplay the first source</string>
     <string name="shonti_autoplay_description">Skip the source list and start playing right away</string>
+    <string name="shonti_meta_english_title">Titles in English</string>
+    <string name="shonti_meta_english_description">Names and descriptions in English instead of Hebrew</string>
 </resources>

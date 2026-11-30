@@ -54,6 +54,30 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             },
         )
     }
+    item(key = "shonti_meta_lang") {
+        val context = LocalContext.current
+        val service = remember {
+            EntryPointAccessors.fromApplication(context.applicationContext, ShontiBuildEntryPoint::class.java).shontiBuildService()
+        }
+        val scope = rememberCoroutineScope()
+        var english by remember { mutableStateOf(service.metaLanguage == "en") }
+        var busy by remember { mutableStateOf(false) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_meta_english_title),
+            subtitle = stringResource(if (busy) R.string.shonti_debrid_qr_loading else R.string.shonti_meta_english_description),
+            checked = english,
+            enabled = !busy,
+            onToggle = {
+                val next = !english
+                english = next
+                busy = true
+                scope.launch {
+                    service.setMetaLanguage(if (next) "en" else "he")
+                    busy = false
+                }
+            },
+        )
+    }
     item(key = "shonti_gemini") {
         val context = LocalContext.current
         val service = remember {

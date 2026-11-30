@@ -33,4 +33,6 @@
     <string name="shonti_gemini_disconnect_description">חזרה למכסה המשותפת</string>
     <string name="shonti_autoplay_title">ניגון אוטומטי של המקור הראשון</string>
     <string name="shonti_autoplay_description">מדלג על רשימת המקורות ומתחיל לנגן מיד</string>
+    <string name="shonti_meta_english_title">שמות באנגלית</string>
+    <string name="shonti_meta_english_description">שמות ותיאורים באנגלית במקום בעברית</string>
 </resources>

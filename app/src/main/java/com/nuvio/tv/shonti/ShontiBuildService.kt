@@ -144,6 +144,16 @@ class ShontiBuildService @Inject constructor(
         return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
     }
 
+    /** Titles and descriptions in Hebrew ("he", default unless the UI is English) or English ("en"). */
+    val metaLanguage: String
+        get() = prefs.getString(KEY_META_LANG, null)?.takeIf { it == "he" || it == "en" }
+            ?: if (LocaleCache.localeTag.startsWith("en", ignoreCase = true)) "en" else "he"
+
+    suspend fun setMetaLanguage(lang: String): Boolean {
+        prefs.edit().putString(KEY_META_LANG, if (lang == "en") "en" else "he").apply()
+        return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
+    }
+
     /** Anime catalogs on (Shonti Data + Anime, the default) or off (plain Shonti Data). */
     val animeEnabled: Boolean get() = prefs.getBoolean(KEY_ANIME, true)
 
@@ -274,7 +284,7 @@ class ShontiBuildService @Inject constructor(
     }
 
     private fun fetchBuild(): BuildDto? {
-        val lang = if (LocaleCache.localeTag.startsWith("en", ignoreCase = true)) "en" else "he"
+        val lang = metaLanguage
         val debrid = debridManifestUrl
         val url = buildString {
             append(BUILD_URL).append("?lang=").append(lang)
@@ -356,6 +366,7 @@ class ShontiBuildService @Inject constructor(
         const val KEY_PLUGIN_REPOS = "applied_plugin_repos"
         const val KEY_SUBS_TOKEN = "gemini_subs_token"
         const val KEY_ANIME = "anime_enabled"
+        const val KEY_META_LANG = "meta_language"
         const val KEY_SIGNATURE = "applied_signature"
         const val KEY_DEBRID = "debrid_manifest_url"
         const val KEY_STATUS = "last_status"
