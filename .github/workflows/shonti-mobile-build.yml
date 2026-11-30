@@ -140,7 +140,9 @@ jobs:
       GRADLE_OPTS: -Dfile.encoding=UTF-8
       KOTLIN_DAEMON_JVMARGS: -Xmx1024M
       NUVIO_GRADLE_JVMARGS: -Xmx2048M -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=768M -XX:+UseG1GC
-      NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx5120M -XX:+UseG1GC
+      NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx4608M -XX:+UseG1GC
+      # Hosted macOS runners have 7 GB: the Release framework link runs out of memory, Debug links fine.
+      IOS_CONFIGURATION: Debug
     steps:
       - uses: actions/checkout@v4
 
@@ -225,7 +227,8 @@ jobs:
         uses: softprops/action-gh-release@v2.0.8
         with:
           tag_name: ${{ env.TAG }}
-          target_commitish: ${{ github.sha }}
+          # A tag on this branch's own commit would need the 'workflows' permission (403), so tags sit on main.
+          target_commitish: main
           name: ShontiNuvio Mobile ${{ env.TAG }}
           body: |
             ShontiNuvio לטלפונים (אנדרואיד + אייפון). Phone build, not for TV.
