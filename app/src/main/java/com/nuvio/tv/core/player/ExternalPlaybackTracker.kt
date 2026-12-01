@@ -504,6 +504,9 @@ class ExternalPlaybackTracker @Inject constructor(
                 }
                 else -> {
                     val imdbId = effectiveId.split(":").firstOrNull()?.takeIf { it.startsWith("tt") }
+                        ?: listOf(effectiveId, metadata.contentId).firstNotNullOfOrNull { candidate ->
+                            candidate.split(":").takeIf { it.firstOrNull() == "tmdb" }?.getOrNull(1)?.toIntOrNull()
+                        }?.let { skipIntroRepository.resolveSeriesImdbId(it) }
                         ?: return@withTimeoutOrNull null
                     val s = metadata.season ?: return@withTimeoutOrNull null
                     val e = metadata.episode ?: return@withTimeoutOrNull null

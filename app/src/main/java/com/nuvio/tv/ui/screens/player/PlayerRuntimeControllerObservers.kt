@@ -702,15 +702,24 @@ internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int
         return
     }
 
-    val imdbId = effectiveId.split(":").firstOrNull()?.takeIf { it.startsWith("tt") } ?: return
     if (season == null || episode == null) return
+    val directImdbId = effectiveId.split(":").firstOrNull()?.takeIf { it.startsWith("tt") }
+        ?: id.takeIf { it.startsWith("tt") }?.substringBefore(':')
+        ?: metaImdbId
+    // Shonti catalogs often use "tmdb:<id>" for series; resolve it to IMDb for IntroDB.
+    val tmdbSeriesId = if (directImdbId == null) {
+        listOf(effectiveId, id).firstNotNullOfOrNull { candidate ->
+            candidate.split(":").takeIf { it.firstOrNull() == "tmdb" }?.getOrNull(1)?.toIntOrNull()
+        } ?: return
+    } else null
 
-    val key = "$imdbId:$season:$episode"
+    val key = "${directImdbId ?: "tmdb:$tmdbSeriesId"}:$season:$episode"
     if (skipIntroFetchedKey == key) return
     skipIntroFetchedKey = key
 
     scope.launch {
         val api = withTimeoutOrNull(15_000L) {
+            val imdbId = directImdbId ?: tmdbSeriesId?.let { skipIntroRepository.resolveSeriesImdbId(it) }
             skipIntroRepository.getSkipIntervals(imdbId, season, episode)
         } ?: emptyList()
         setApiSkipIntervals(api)

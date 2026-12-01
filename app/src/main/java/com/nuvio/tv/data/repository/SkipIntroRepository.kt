@@ -84,6 +84,15 @@ class SkipIntroRepository @Inject constructor(
         return fetchFromIntroDb(imdbId, isMovie = true).also { cache[key] = it }
     }
 
+    /** TMDB series id -> IMDb id, so series opened from tmdb: catalogs still get IntroDB times. */
+    suspend fun resolveSeriesImdbId(tmdbId: Int): String? = try {
+        tmdbService.tmdbToImdb(tmdbId, "tv")?.takeIf { it.startsWith("tt") }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
     /**
      * Standard path for IMDB-identified content.
      */
