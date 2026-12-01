@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Refresh
@@ -245,6 +246,18 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                         anime = on
                         run { ShontiBuildService.setAnimeEnabled(on) }
                     },
+                )
+            }
+        }
+
+        SettingsSection(title = "תמיכה", isTablet = isTablet) {
+            SettingsGroup(isTablet = isTablet) {
+                SettingsNavigationRow(
+                    title = "תמיכה בשונטי נוביו",
+                    description = "לחצו כדי לתרום. פרויקט של אדם אחד, חינם לכולם. כל תרומה עוזרת להחזיק את השרתים ואת הכתוביות בבינה מלאכותית",
+                    icon = Icons.Rounded.Favorite,
+                    isTablet = isTablet,
+                    onClick = { runCatching { uriHandler.openUri("https://shonti-nuvio.dev/support") } },
                 )
             }
         }
