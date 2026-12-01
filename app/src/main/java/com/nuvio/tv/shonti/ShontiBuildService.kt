@@ -35,6 +35,10 @@ import javax.inject.Singleton
  * free install from the site writes, so they change without an app release. A signed-in Nuvio account always
  * wins: this service does nothing then, and the account sync replaces the local list.
  *
+ * One exception (owner, 2026-12-01): a signed-in account that is EMPTY (no add-ons besides Nuvio's stock
+ * Cinemeta/OpenSubtitles) gets the build like a guest, and the app's own sync pushes it up to the account. From
+ * then on that account counts as built here, so "refresh" keeps updating our add-ons there (and only ours).
+ *
  * Only the addons this service wrote itself are ever replaced; anything the viewer added stays.
  */
 @dagger.hilt.EntryPoint
@@ -52,7 +56,10 @@ class ShontiBuildService @Inject constructor(
     private val pluginManager: com.nuvio.tv.core.plugin.PluginManager,
     private val addonRepository: com.nuvio.tv.domain.repository.AddonRepository,
     private val layoutPreferences: com.nuvio.tv.data.local.LayoutPreferenceDataStore,
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val addonSyncService: com.nuvio.tv.core.sync.AddonSyncService,
+    private val collectionSyncService: com.nuvio.tv.core.sync.CollectionSyncService,
+    private val pluginSyncService: com.nuvio.tv.core.sync.PluginSyncService
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gson = Gson()
@@ -71,17 +78,21 @@ class ShontiBuildService @Inject constructor(
     fun start() {
         scope.launch {
             authManager.authState
-                .distinctUntilChangedBy { it is AuthState.SignedOut }
+                .distinctUntilChangedBy { (it as? AuthState.FullAccount)?.userId ?: it::class.simpleName }
                 .collect { state ->
-                    if (state !is AuthState.SignedOut) return@collect
-                    // Let the sign-out reset (it clears profile data) finish before writing.
-                    delay(SIGN_OUT_SETTLE_MS)
+                    when (state) {
+                        // Let the sign-out reset (it clears profile data) finish before writing.
+                        is AuthState.SignedOut -> delay(SIGN_OUT_SETTLE_MS)
+                        // Let the startup pull of the account finish first; an empty account then gets the build.
+                        is AuthState.FullAccount -> delay(SIGN_IN_SETTLE_MS)
+                        else -> return@collect
+                    }
                     for (wait in RETRY_DELAYS_MS) {
                         if (wait > 0) delay(wait)
                         val ok = runCatching { applyIfSignedOut() }
                             .onFailure { setStatus("error:${it.javaClass.simpleName}: ${it.message}") }
                             .getOrDefault(false)
-                        if (ok) break
+                        if (ok || lastStatus == "account") break
                     }
                 }
         }
@@ -96,7 +107,8 @@ class ShontiBuildService @Inject constructor(
                     val current = urls.map(::canonical)
                     val anyLeft = ours.any { url -> current.any { it.equals(url, true) } }
                     if (anyLeft) return@collect
-                    if (!isBuiltInBuildActive()) return@collect
+                    // Guest only: in an account, our add-ons vanishing means someone changed the account on purpose.
+                    if (authManager.authState.first { it !is AuthState.Loading } !is AuthState.SignedOut) return@collect
                     Log.d(TAG, "built-in add-ons gone, re-applying")
                     runCatching { applyIfSignedOut(force = true) }
                         .onFailure { setStatus("error:${it.javaClass.simpleName}: ${it.message}") }
@@ -120,9 +132,16 @@ class ShontiBuildService @Inject constructor(
         return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
     }
 
-    /** True when no Nuvio account is signed in, so the built-in build (and its debrid track) is in charge. */
+    /**
+     * True when the built-in build (and its debrid track) is in charge: nobody is signed in, or the signed-in
+     * account was empty when we first put the build into it.
+     */
     suspend fun isBuiltInBuildActive(): Boolean =
-        authManager.authState.first { it !is AuthState.Loading } is AuthState.SignedOut
+        when (val state = authManager.authState.first { it !is AuthState.Loading }) {
+            is AuthState.SignedOut -> true
+            is AuthState.FullAccount -> prefs.getString(KEY_ACCOUNT_USER, null) == state.userId
+            else -> false
+        }
 
     data class Pairing(val code: String, val secret: String, val url: String, val expiresInSeconds: Int)
 
@@ -193,9 +212,12 @@ class ShontiBuildService @Inject constructor(
 
     suspend fun applyIfSignedOut(force: Boolean = false): Boolean = mutex.withLock {
         val state = authManager.authState.first { it !is AuthState.Loading }
+        val account = state as? AuthState.FullAccount
         if (state !is AuthState.SignedOut) {
-            setStatus("account")
-            return@withLock false
+            if (account == null || !accountTakesBuild(account)) {
+                setStatus("account")
+                return@withLock false
+            }
         }
 
         val build = fetchBuild() ?: return@withLock false
@@ -214,6 +236,7 @@ class ShontiBuildService @Inject constructor(
         // the stored signature alone is not proof: the add-ons must still be installed.
         val stillInstalled = wanted.all { url -> current.any { it.equals(url, true) } }
         if (!force && stillInstalled && prefs.getString(KEY_SIGNATURE, null) == signature) {
+            if (account != null && !pushToAccount(account)) return@withLock false
             setStatus("ok:${build.track}:${wanted.size}")
             return@withLock true
         }
@@ -230,8 +253,40 @@ class ShontiBuildService @Inject constructor(
             .putString(KEY_APPLIED, gson.toJson(wanted))
             .putString(KEY_SIGNATURE, signature)
             .apply()
+        if (account != null && !pushToAccount(account)) return@withLock false
         setStatus("ok:${build.track}:${wanted.size}")
         true
+    }
+
+    /**
+     * A signed-in account takes the build when we already put it there, or when it is empty: none of its
+     * add-ons is anything but Nuvio's stock defaults. An account with add-ons of its own is never touched.
+     */
+    private suspend fun accountTakesBuild(account: AuthState.FullAccount): Boolean {
+        if (prefs.getString(KEY_ACCOUNT_USER, null) == account.userId) return true
+        val remote = addonSyncService.getRemoteAddonUrls().getOrElse {
+            setStatus("error:${it.javaClass.simpleName}: ${it.message}")
+            return false
+        }.map(::canonical)
+        val local = addonPreferences.installedAddonUrls.first().map(::canonical)
+        val ours = STOCK_DEFAULTS + readList(KEY_APPLIED)
+        fun empty(list: List<String>) = list.all { url -> ours.any { it.equals(url, true) } }
+        // The startup pull keeps local add-ons when the account has none, so the local list must be stock (or
+        // ours from guest use) too: otherwise these are someone's own add-ons that have not been pushed yet.
+        return empty(remote) && empty(local)
+    }
+
+    /** Pushes the build into the signed-in account (add-ons, folders, plugin repositories) and remembers it. */
+    private suspend fun pushToAccount(account: AuthState.FullAccount): Boolean {
+        val addons = addonSyncService.pushToRemote()
+        collectionSyncService.pushToRemote()
+        pluginSyncService.pushToRemote()
+        if (addons.isFailure) {
+            setStatus("error:${addons.exceptionOrNull()?.javaClass?.simpleName}: ${addons.exceptionOrNull()?.message}")
+            return false
+        }
+        prefs.edit().putString(KEY_ACCOUNT_USER, account.userId).apply()
+        return true
     }
 
     /**
@@ -405,6 +460,8 @@ class ShontiBuildService @Inject constructor(
         const val KEY_SIGNATURE = "applied_signature"
         const val KEY_DEBRID = "debrid_manifest_url"
         const val KEY_STATUS = "last_status"
+        const val KEY_ACCOUNT_USER = "built_account_user_id"
+        const val SIGN_IN_SETTLE_MS = 12_000L
         const val SIGN_OUT_SETTLE_MS = 4_000L
         const val WIPE_DEBOUNCE_MS = 5_000L
         val RETRY_DELAYS_MS = listOf(0L, 10_000L, 30_000L, 90_000L, 300_000L)
