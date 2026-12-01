@@ -236,7 +236,9 @@ class ShontiBuildService @Inject constructor(
         // the stored signature alone is not proof: the add-ons must still be installed.
         val stillInstalled = wanted.all { url -> current.any { it.equals(url, true) } }
         if (!force && stillInstalled && prefs.getString(KEY_SIGNATURE, null) == signature) {
-            if (account != null && !pushToAccount(account)) return@withLock false
+            // First time into this account: the build may already be local (guest use), push it up once.
+            val fresh = account != null && prefs.getString(KEY_ACCOUNT_USER, null) != account.userId
+            if (fresh && !pushToAccount(account!!)) return@withLock false
             setStatus("ok:${build.track}:${wanted.size}")
             return@withLock true
         }
