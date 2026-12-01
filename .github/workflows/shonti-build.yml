@@ -142,6 +142,9 @@ jobs:
           tag_name: ${{ env.SHONTI_TAG }}
           name: ShontiNuvio ${{ env.SHONTI_TAG }}
           prerelease: true
+          # Owner rule 2026-12-01: every version tells users in the app what it brings (Hebrew, short, cumulative).
+          # Update updates/notes-he.md in the same batch as the change.
+          body_path: updates/notes-he.md
           files: ShontiNuvio-universal.apk
 
       - name: Release feed for the in-app updater
