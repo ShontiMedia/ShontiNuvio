@@ -31,17 +31,21 @@ internal class LiveTvStorage(context: Context, private val profileId: Int) {
     // region Sources
 
     /** The saved sources, in the order they were added. A single source saved by an older version is moved over. */
-    fun sources(): List<LiveTvSource> {
+    fun sources(): List<LiveTvSource> = savedSources().withTelegramLive()
+
+    private fun savedSources(): List<LiveTvSource> {
         val saved = string(SOURCES) ?: return migrateLegacySource()
         return runCatching {
             val array = JSONArray(saved)
             (0 until array.length()).mapNotNull { index -> array.optJSONObject(index)?.toSource() }
+                .filterNot { it.isTelegramLive }
         }.getOrDefault(emptyList())
     }
 
     fun saveSources(sources: List<LiveTvSource>) {
         val array = JSONArray()
-        sources.forEach { array.put(it.toJson()) }
+        // ShontiNuvio: the Telegram live source is made on this device each time (see telegramLiveSource), never saved.
+        sources.filterNot { it.isTelegramLive }.forEach { array.put(it.toJson()) }
         // An empty list is saved too, so an older single source is not moved over again.
         prefs.edit().putString(key(SOURCES), array.toString()).apply()
     }

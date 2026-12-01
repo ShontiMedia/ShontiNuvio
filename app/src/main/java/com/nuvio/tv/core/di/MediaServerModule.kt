@@ -13,6 +13,7 @@ import com.nuvio.tv.data.mediaserver.jellyfin.JellyfinProvider
 import com.nuvio.tv.data.mediaserver.mediabrowser.ServerClientIdentity
 import com.nuvio.tv.data.mediaserver.plex.PlexProvider
 import com.nuvio.tv.data.mediaserver.silo.SiloProvider
+import com.nuvio.tv.data.mediaserver.telegram.TelegramSeriesProvider
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -60,7 +61,8 @@ object MediaServerModule {
                 JellyfinProvider(http, profileClientIdentity),
                 EmbyProvider(http, profileClientIdentity),
                 PlexProvider(http, clientIdentity),
-                SiloProvider(http, clientIdentity)
+                SiloProvider(http, clientIdentity),
+                TelegramSeriesProvider() // ShontiNuvio: Telegram series channels, this device only
             ),
             scope = scope
         )

@@ -32,7 +32,8 @@ class MediaServersViewModel @Inject constructor(
     val uiState: StateFlow<ServersUiState> = repository.uiState
 
     val providers: List<ServerProvider>
-        get() = repository.providers
+        // ShontiNuvio: the Telegram series server is added from the Shonti page, not signed in to here.
+        get() = repository.providers.filterNot { it.id == com.nuvio.tv.data.mediaserver.telegram.TelegramSeriesProvider.ID }
 
     private val mutableSignIn = MutableStateFlow(ServerSignInState())
     val signIn: StateFlow<ServerSignInState> = mutableSignIn.asStateFlow()
