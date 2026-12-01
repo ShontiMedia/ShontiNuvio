@@ -69,3 +69,19 @@ app/libs/sherpa-onnx-*.aar.part
 # ShontiNuvio: TDLib runtime is downloaded by CI
 /app/libs/tdlib.jar
 /app/src/main/jniLibs/*/libtdjni.so
+
+# ShontiNuvio: build outputs and signing material must never be committed
+# (APKs/IPAs ship only as GitHub Release assets built by CI).
+*.apk
+*.aab
+*.ipa
+*.apks
+*.jks
+*.keystore
+*.p12
+!app/src/test/resources/*.p12
+*.mobileprovision
+keystore.properties
+local.dev.properties
+.env
+.env.*
