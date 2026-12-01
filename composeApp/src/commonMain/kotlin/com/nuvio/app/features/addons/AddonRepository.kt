@@ -354,6 +354,17 @@ object AddonRepository {
 
     internal fun shontiNormalize(url: String): String? = runCatching { normalizeManifestUrl(url) }.getOrNull()
 
+    /** ShontiNuvio: push the current list to the signed-in account now (after the build went into an empty one). */
+    internal fun shontiPushNow() = pushToServer()
+
+    /** ShontiNuvio: the add-on URLs the signed-in account holds for the active profile (to spot an empty account). */
+    internal suspend fun shontiRemoteAddonUrls(): List<String> =
+        SupabaseProvider.client.postgrest
+            .from("addons")
+            .select { filter { eq("profile_id", currentProfileId) } }
+            .decodeList<AddonRow>()
+            .map { ensureManifestSuffix(it.url) }
+
     fun removeAddon(manifestUrl: String) {
         if (isUsingPrimaryAddonsFromSecondaryProfile()) {
             InAppLogger.warn("Addons/Repository", "removeAddon blocked because active profile uses primary addons")

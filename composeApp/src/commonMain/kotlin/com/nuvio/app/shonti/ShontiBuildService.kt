@@ -38,6 +38,9 @@ import kotlinx.serialization.json.Json
  * The add-ons, folders and plugin repositories come from shonti-nuvio.dev (/api/public/app/build), the same
  * ones the TV app and a free install from the site get, so they change without an app release.
  * OWNER RULE: a signed-in Nuvio account always wins; this service then does nothing and the account sync rules.
+ * One exception (owner, 2026-12-01): a signed-in account that is EMPTY (no add-ons besides Nuvio's stock ones)
+ * gets the build like a guest, and the app's own sync pushes it up. From then on that account counts as built here,
+ * so "refresh" keeps updating our add-ons there (and only ours).
  * Only the add-ons this service wrote itself are ever replaced; anything the viewer added stays.
  */
 object ShontiBuildService {
@@ -61,20 +64,18 @@ object ShontiBuildService {
         _status.value = ShontiStorage.getString(KEY_STATUS)
         scope.launch {
             AuthRepository.state
-                .map { it.isBuiltInBuildState() }
+                .map { state -> if (state.isBuiltInBuildState()) "guest" else (state as? AuthState.Authenticated)?.userId }
                 .distinctUntilChanged()
-                .collect { builtIn ->
-                    if (!builtIn) {
-                        setStatus("account")
-                        return@collect
-                    }
-                    delay(SETTLE_MS)
+                .collect { key ->
+                    if (key == null) return@collect
+                    // A signed-in account: let its startup pull finish, then an empty one gets the build.
+                    delay(if (key == "guest") SETTLE_MS else SIGN_IN_SETTLE_MS)
                     for (wait in RETRY_DELAYS_MS) {
                         if (wait > 0) delay(wait)
                         val ok = runCatching { applyIfGuest() }
                             .onFailure { setStatus("error:${it::class.simpleName}: ${it.message}") }
                             .getOrDefault(false)
-                        if (ok) break
+                        if (ok || _status.value == "account") break
                     }
                 }
         }
@@ -86,7 +87,8 @@ object ShontiBuildService {
                 .debounce(WIPE_DEBOUNCE_MS)
                 .collect { urls ->
                     val ours = readList(KEY_APPLIED)
-                    if (ours.isEmpty() || !isBuiltInBuildActive()) return@collect
+                    // Guest only: in an account, our add-ons vanishing means someone changed the account on purpose.
+                    if (ours.isEmpty() || !AuthRepository.state.value.isBuiltInBuildState()) return@collect
                     if (ours.any { it in urls }) return@collect
                     log.i { "built-in add-ons gone, re-applying" }
                     runCatching { applyIfGuest(force = true) }
@@ -101,7 +103,27 @@ object ShontiBuildService {
         is AuthState.Authenticated -> isAnonymous
     }
 
-    fun isBuiltInBuildActive(): Boolean = AuthRepository.state.value.isBuiltInBuildState()
+    /** Guest, or a signed-in account that was empty when we first put the build into it. */
+    fun isBuiltInBuildActive(): Boolean {
+        val state = AuthRepository.state.value
+        if (state.isBuiltInBuildState()) return true
+        val userId = (state as? AuthState.Authenticated)?.userId ?: return false
+        return ShontiStorage.getString(KEY_ACCOUNT_USER) == userId
+    }
+
+    /**
+     * A signed-in account takes the build when we already put it there, or when it is empty: none of its add-ons
+     * (in the account, and locally) is anything but what the build itself wrote. Accounts with their own are never touched.
+     */
+    private suspend fun accountTakesBuild(): Boolean {
+        val userId = (AuthRepository.state.value as? AuthState.Authenticated)?.userId ?: return false
+        if (ShontiStorage.getString(KEY_ACCOUNT_USER) == userId) return true
+        val ours = readList(KEY_APPLIED)
+        AddonRepository.initialize()
+        val remote = AddonRepository.shontiRemoteAddonUrls().mapNotNull { AddonRepository.shontiNormalize(it) }
+        val local = AddonRepository.uiState.value.addons.map { it.manifestUrl }
+        return (remote + local).all { it in ours }
+    }
 
     // ---- settings the Shonti page changes ----
 
@@ -175,9 +197,19 @@ object ShontiBuildService {
     // ---- applying the build ----
 
     private suspend fun applyIfGuest(force: Boolean = false): Boolean = mutex.withLock {
-        if (!isBuiltInBuildActive()) {
-            setStatus("account")
-            return@withLock false
+        val auth = AuthRepository.state.value
+        val inAccount = !auth.isBuiltInBuildState()
+        val accountUser = (auth as? AuthState.Authenticated)?.userId
+        // First time into this account: write everything even if it is already local, so it is pushed up.
+        val freshAccount = inAccount && ShontiStorage.getString(KEY_ACCOUNT_USER) != accountUser
+        if (inAccount) {
+            val takes = runCatching { accountTakesBuild() }
+                .onFailure { setStatus("error:${it::class.simpleName}: ${it.message}") }
+                .getOrElse { return@withLock false }
+            if (!takes) {
+                setStatus("account")
+                return@withLock false
+            }
         }
         val build = fetchBuild() ?: return@withLock false
         val wanted = build.addons.mapNotNull { AddonRepository.shontiNormalize(it.url) }.distinct()
@@ -191,7 +223,7 @@ object ShontiBuildService {
         AddonRepository.initialize()
         val current = AddonRepository.uiState.value.addons.map { it.manifestUrl }
         val stillInstalled = wanted.all { it in current }
-        if (!force && stillInstalled && ShontiStorage.getString(KEY_SIGNATURE) == signature) {
+        if (!force && !freshAccount && stillInstalled && ShontiStorage.getString(KEY_SIGNATURE) == signature) {
             setStatus("ok:${build.track}:${wanted.size}")
             return@withLock true
         }
@@ -206,6 +238,10 @@ object ShontiBuildService {
 
         ShontiStorage.putString(KEY_APPLIED, json.encodeToString(stringList, wanted))
         ShontiStorage.putString(KEY_SIGNATURE, signature)
+        if (inAccount) {
+            AddonRepository.shontiPushNow()
+            ShontiStorage.putString(KEY_ACCOUNT_USER, accountUser)
+        }
         setStatus("ok:${build.track}:${wanted.size}")
         true
     }
@@ -352,6 +388,8 @@ object ShontiBuildService {
     private const val KEY_ANIME = "anime_enabled"
     private const val KEY_FOLDER_ORDER = "folder_order"
     private const val SETTLE_MS = 2_000L
+    private const val SIGN_IN_SETTLE_MS = 10_000L
+    private const val KEY_ACCOUNT_USER = "built_account_user_id"
     private const val WIPE_DEBOUNCE_MS = 4_000L
     private val RETRY_DELAYS_MS = listOf(0L, 5_000L, 15_000L, 45_000L)
 }
