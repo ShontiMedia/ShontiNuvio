@@ -244,6 +244,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: mobile-v${{ needs.version.outputs.version }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: SHONTI_RELEASE_NOTES.md
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@v4
         with:
           path: dl
@@ -259,10 +264,9 @@ jobs:
           # A tag on this branch's own commit would need the 'workflows' permission (403), so tags sit on main.
           target_commitish: main
           name: ShontiNuvio Mobile ${{ env.TAG }}
-          body: |
-            ShontiNuvio לטלפונים (אנדרואיד + אייפון). Phone build, not for TV.
-            Android: ShontiNuvio-Mobile-arm64-v8a.apk (most phones).
-            iPhone: ShontiNuvio-Mobile.ipa via AltStore / SideStore / Sideloadly.
+          # OWNER RULE (2026-12-01): the app's update notice shows this text, so SHONTI_RELEASE_NOTES.md must say,
+          # in short user-facing Hebrew, what the new version includes. Rewrite it before every build.
+          body_path: SHONTI_RELEASE_NOTES.md
           prerelease: false
           make_latest: false
           files: dl/*
