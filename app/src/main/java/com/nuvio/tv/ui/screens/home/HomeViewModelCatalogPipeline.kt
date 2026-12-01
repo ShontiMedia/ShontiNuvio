@@ -426,94 +426,116 @@ internal fun HomeViewModel.loadCatalogPipeline(
                 HomeViewModel.TAG,
                 "Loading home catalog addonId=${addon.id} addonName=${addon.name} type=${catalog.apiType} catalogId=${catalog.id} catalogName=${catalog.name} supportsSkip=$supportsSkip skipStep=$skipStep"
             )
-            catalogRepository.getCatalog(
-                addonBaseUrl = addon.baseUrl,
-                addonId = addon.id,
-                addonName = addon.displayName,
-                catalogId = catalog.id,
-                catalogName = catalog.name,
-                type = catalog.apiType,
-                skip = 0,
-                skipStep = skipStep,
-                supportsSkip = supportsSkip
-            ).collect { result ->
-                if (generation != catalogLoadGeneration) return@collect
-                when (result) {
-                    is NetworkResult.Success -> {
-                        val key = catalogKey(
-                            addonId = addon.id,
-                            type = catalog.apiType,
-                            catalogId = catalog.id
-                        )
-                        if (!isRefresh || !mergeRefreshedCatalogRow(key, result.data, requestedByUser, forceReplace)) {
-                            replaceCatalogRow(key, result.data)
+            // Shonti: a row whose add-on never answers stayed a grey placeholder for minutes on
+            // weak boxes (OkHttp waits up to 30s connect + 60s read and retries), and it held one
+            // of the 2-3 load permits all that time, so the rows queued behind it never started.
+            // Each row gets a ceiling; running out counts as a failed row (placeholder removed).
+            val finished = kotlinx.coroutines.withTimeoutOrNull(homeCatalogTimeoutMs()) {
+                catalogRepository.getCatalog(
+                    addonBaseUrl = addon.baseUrl,
+                    addonId = addon.id,
+                    addonName = addon.displayName,
+                    catalogId = catalog.id,
+                    catalogName = catalog.name,
+                    type = catalog.apiType,
+                    skip = 0,
+                    skipStep = skipStep,
+                    supportsSkip = supportsSkip
+                ).collect { result ->
+                    if (generation != catalogLoadGeneration) return@collect
+                    when (result) {
+                        is NetworkResult.Success -> {
+                            val key = catalogKey(
+                                addonId = addon.id,
+                                type = catalog.apiType,
+                                catalogId = catalog.id
+                            )
+                            if (!isRefresh || !mergeRefreshedCatalogRow(key, result.data, requestedByUser, forceReplace)) {
+                                replaceCatalogRow(key, result.data)
+                            }
+                            // Trigger MDBList batch for newly loaded catalog data.
+                            onCatalogRowItemsChanged(key)
+                            // Remove placeholder descriptor now that real data is available
+                            synchronized(catalogStateLock) {
+                                placeholderDescriptors.removeAll { it.catalogKey == key }
+                            }
+                            if (!hasCountedCompletion) {
+                                pendingCatalogLoads = (pendingCatalogLoads - 1).coerceAtLeast(0)
+                                hasCountedCompletion = true
+                            }
+                            Log.d(
+                                HomeViewModel.TAG,
+                                "Home catalog loaded addonId=${addon.id} type=${catalog.apiType} catalogId=${catalog.id} items=${result.data.items.size} pending=$pendingCatalogLoads"
+                            )
+                            if (pendingCatalogLoads == 0) {
+                                catalogsLoadInProgress = false
+                            }
+                            // Batch updates: only trigger a UI rebuild when all
+                            // eager catalogs have completed, or let the debounce
+                            // in scheduleUpdateCatalogRows coalesce intermediate
+                            // arrivals.  When pending == 0 we always flush.
+                            if (pendingCatalogLoads == 0) {
+                                scheduleUpdateCatalogRows()
+                            } else if (!hasRenderedFirstCatalog) {
+                                // First content arriving — show it quickly so the
+                                // user sees something beyond placeholders.
+                                scheduleUpdateCatalogRows()
+                            }
+                            // Otherwise, let the next completion or the final
+                            // pendingCatalogLoads==0 trigger the update.
                         }
-                        // Trigger MDBList batch for newly loaded catalog data.
-                        onCatalogRowItemsChanged(key)
-                        // Remove placeholder descriptor now that real data is available
-                        synchronized(catalogStateLock) {
-                            placeholderDescriptors.removeAll { it.catalogKey == key }
+                        is NetworkResult.Error -> {
+                            val errorKey = catalogKey(
+                                addonId = addon.id,
+                                type = catalog.apiType,
+                                catalogId = catalog.id
+                            )
+                            // Remove placeholder on error so it doesn't show forever
+                            synchronized(catalogStateLock) {
+                                placeholderDescriptors.removeAll { it.catalogKey == errorKey }
+                            }
+                            if (!hasCountedCompletion) {
+                                pendingCatalogLoads = (pendingCatalogLoads - 1).coerceAtLeast(0)
+                                hasCountedCompletion = true
+                            }
+                            Log.w(
+                                HomeViewModel.TAG,
+                                "Home catalog failed addonId=${addon.id} type=${catalog.apiType} catalogId=${catalog.id} code=${result.code} message=${result.message}"
+                            )
+                            if (pendingCatalogLoads == 0) {
+                                catalogsLoadInProgress = false
+                            }
+                            // Same batching logic as success path.
+                            if (pendingCatalogLoads == 0 || !hasRenderedFirstCatalog) {
+                                scheduleUpdateCatalogRows()
+                            }
                         }
-                        if (!hasCountedCompletion) {
-                            pendingCatalogLoads = (pendingCatalogLoads - 1).coerceAtLeast(0)
-                            hasCountedCompletion = true
+                        NetworkResult.Loading -> {
+                            /* Handled by individual row */
                         }
-                        Log.d(
-                            HomeViewModel.TAG,
-                            "Home catalog loaded addonId=${addon.id} type=${catalog.apiType} catalogId=${catalog.id} items=${result.data.items.size} pending=$pendingCatalogLoads"
-                        )
-                        if (pendingCatalogLoads == 0) {
-                            catalogsLoadInProgress = false
-                        }
-                        // Batch updates: only trigger a UI rebuild when all
-                        // eager catalogs have completed, or let the debounce
-                        // in scheduleUpdateCatalogRows coalesce intermediate
-                        // arrivals.  When pending == 0 we always flush.
-                        if (pendingCatalogLoads == 0) {
-                            scheduleUpdateCatalogRows()
-                        } else if (!hasRenderedFirstCatalog) {
-                            // First content arriving — show it quickly so the
-                            // user sees something beyond placeholders.
-                            scheduleUpdateCatalogRows()
-                        }
-                        // Otherwise, let the next completion or the final
-                        // pendingCatalogLoads==0 trigger the update.
-                    }
-                    is NetworkResult.Error -> {
-                        val errorKey = catalogKey(
-                            addonId = addon.id,
-                            type = catalog.apiType,
-                            catalogId = catalog.id
-                        )
-                        // Remove placeholder on error so it doesn't show forever
-                        synchronized(catalogStateLock) {
-                            placeholderDescriptors.removeAll { it.catalogKey == errorKey }
-                        }
-                        if (!hasCountedCompletion) {
-                            pendingCatalogLoads = (pendingCatalogLoads - 1).coerceAtLeast(0)
-                            hasCountedCompletion = true
-                        }
-                        Log.w(
-                            HomeViewModel.TAG,
-                            "Home catalog failed addonId=${addon.id} type=${catalog.apiType} catalogId=${catalog.id} code=${result.code} message=${result.message}"
-                        )
-                        if (pendingCatalogLoads == 0) {
-                            catalogsLoadInProgress = false
-                        }
-                        // Same batching logic as success path.
-                        if (pendingCatalogLoads == 0 || !hasRenderedFirstCatalog) {
-                            scheduleUpdateCatalogRows()
-                        }
-                    }
-                    NetworkResult.Loading -> {
-                        /* Handled by individual row */
                     }
                 }
+                true
+            }
+            if (finished == null && !hasCountedCompletion && generation == catalogLoadGeneration) {
+                val timedOutKey = catalogKey(addonId = addon.id, type = catalog.apiType, catalogId = catalog.id)
+                synchronized(catalogStateLock) {
+                    placeholderDescriptors.removeAll { it.catalogKey == timedOutKey }
+                }
+                pendingCatalogLoads = (pendingCatalogLoads - 1).coerceAtLeast(0)
+                hasCountedCompletion = true
+                Log.w(HomeViewModel.TAG, "Home catalog timed out addonId=${addon.id} type=${catalog.apiType} catalogId=${catalog.id}")
+                if (pendingCatalogLoads == 0) catalogsLoadInProgress = false
+                scheduleUpdateCatalogRows()
             }
         }
     }
     registerCatalogLoadJob(loadJob)
 }
+
+/** Ceiling on one home row's catalog request: 15s on 2GB-and-below boxes, 25s elsewhere. */
+internal fun homeCatalogTimeoutMs(): Long =
+    if (com.nuvio.tv.core.device.DeviceMemoryTier.isConstrained) 15_000L else 25_000L
 
 internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addonId: String, type: String) {
     val key = catalogKey(addonId = addonId, type = type, catalogId = catalogId)

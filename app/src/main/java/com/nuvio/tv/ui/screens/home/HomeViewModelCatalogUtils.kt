@@ -360,6 +360,10 @@ internal fun HomeViewModel.disableCatalogKey(
 
 internal fun CatalogDescriptor.shouldShowOnHome(): Boolean {
     if (isSearchOnlyCatalog()) return false
+    // Shonti: a catalog that needs a value we never send on Home (e.g. "Calendar videos" needs
+    // calendarVideosIds) can only fail, yet it took a load permit on every Home open. Stremio
+    // keeps these off the board too. A required extra with options (genre) still shows.
+    if (extra.any { it.isRequired && it.options.isNullOrEmpty() && it.defaultValue.isNullOrBlank() }) return false
     return !hasExplicitShowInHome || showInHome
 }
 
