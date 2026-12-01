@@ -13,6 +13,7 @@
 		5950F0BCA7E4790326ACD8ED /* captions.srt in Resources */ = {isa = PBXBuildFile; fileRef = E27F0F006756F30DE4E82AEC /* captions.srt */; };
 		7397CF462F80FE3A00AC0F84 /* MPVKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6A7B8C9D0E1F2 /* MPVKit */; };
 		00D03D91225651D5731ABC43 /* sherpa-onnx in Frameworks */ = {isa = PBXBuildFile; productRef = E603BFE30915ECF4124745D6 /* sherpa-onnx */; };
+		5A11E0A1B2C3D4E5F6071801 /* TDLibFramework in Frameworks */ = {isa = PBXBuildFile; productRef = 5A11E0A1B2C3D4E5F6071803 /* TDLibFramework */; };
 		C775C0E7A7F486CE63FEB866 /* SubtitlePlaybackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C2673A436033CC351728D43 /* SubtitlePlaybackTests.swift */; };
 		E13BB6F776079BECB1C385AE /* styled.ass in Resources */ = {isa = PBXBuildFile; fileRef = 392AF87E6B301A2EF4CDCAC6 /* styled.ass */; };
 /* End PBXBuildFile section */
@@ -114,6 +115,7 @@
 			files = (
 				7397CF462F80FE3A00AC0F84 /* MPVKit in Frameworks */,
 				00D03D91225651D5731ABC43 /* sherpa-onnx in Frameworks */,
+				5A11E0A1B2C3D4E5F6071801 /* TDLibFramework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -252,6 +254,7 @@
 			packageProductDependencies = (
 				A1B2C3D4E5F6A7B8C9D0E1F2 /* MPVKit */,
 				E603BFE30915ECF4124745D6 /* sherpa-onnx */,
+				5A11E0A1B2C3D4E5F6071803 /* TDLibFramework */,
 			);
 			productName = iosApp;
 			productReference = 07921B4E8F8546BEE682C2FE /* Nuvio.app */;
@@ -287,6 +290,7 @@
 			packageReferences = (
 				F1E2D3C4B5A6F7E8D9C0B1A2 /* XCLocalSwiftPackageReference "../MPVKit" */,
 				75DBC0B8F3AD53303D6E38D2 /* XCRemoteSwiftPackageReference "sherpa-onnx" */,
+				5A11E0A1B2C3D4E5F6071802 /* XCRemoteSwiftPackageReference "TDLibFramework" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = AD93033A33973C81BB77B73A /* Products */;
@@ -758,6 +762,14 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		5A11E0A1B2C3D4E5F6071802 /* XCRemoteSwiftPackageReference "TDLibFramework" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Swiftgram/TDLibFramework";
+			requirement = {
+				kind = exactVersion;
+				version = "1.8.71-96f502d3";
+			};
+		};
 		75DBC0B8F3AD53303D6E38D2 /* XCRemoteSwiftPackageReference "sherpa-onnx" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/k2-fsa/sherpa-onnx";
@@ -769,6 +781,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		5A11E0A1B2C3D4E5F6071803 /* TDLibFramework */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5A11E0A1B2C3D4E5F6071802 /* XCRemoteSwiftPackageReference "TDLibFramework" */;
+			productName = TDLibFramework;
+		};
 		A1B2C3D4E5F6A7B8C9D0E1F2 /* MPVKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = F1E2D3C4B5A6F7E8D9C0B1A2 /* XCLocalSwiftPackageReference "../MPVKit" */;

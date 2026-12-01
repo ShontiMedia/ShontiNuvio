@@ -179,6 +179,9 @@ jobs:
           restore-keys: konan-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Stamp version + properties
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         run: |
           xcodebuild -version
           sed -i '' -E "s/^([[:space:]]*CURRENT_PROJECT_VERSION[[:space:]]*=).*/\1${{ needs.version.outputs.code }}/" iosApp/Configuration/Version.xcconfig
@@ -187,6 +190,10 @@ jobs:
           {
             echo "NUVIO_SUPABASE_URL=https://api.nuvio.tv"
             echo "NUVIO_SUPABASE_ANON_KEY=sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN"
+            if [ -n "$TELEGRAM_API_ID" ] && [ -n "$TELEGRAM_API_HASH" ]; then
+              echo "TELEGRAM_API_ID=$TELEGRAM_API_ID"
+              echo "TELEGRAM_API_HASH=$TELEGRAM_API_HASH"
+            fi
           } > local.properties
           gradle_user_home="${GRADLE_USER_HOME:-${HOME}/.gradle}"
           mkdir -p "$gradle_user_home"

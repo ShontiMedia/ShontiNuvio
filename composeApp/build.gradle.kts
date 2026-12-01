@@ -654,6 +654,9 @@ tasks.withType<KotlinNativeSimulatorTest>().configureEach {
 
 configurations.matching { it.name == "iosMainImplementation" }.configureEach {
     project.dependencies.add(name, libs.ktor.client.darwin)
+    // ShontiNuvio Telegram on iPhone: local stream proxy (TDLib itself comes from the TDLibFramework Swift package).
+    project.dependencies.add(name, "io.ktor:ktor-server-core:${libs.versions.ktor.get()}")
+    project.dependencies.add(name, "io.ktor:ktor-server-cio:${libs.versions.ktor.get()}")
 }
 
 configurations.all {
