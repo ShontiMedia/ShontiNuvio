@@ -275,13 +275,17 @@ class ShontiBuildService @Inject constructor(
         val json = httpGet(url) ?: return
         val imported = collectionsDataStore.importFromJson(json)
         if (imported.isEmpty()) return
-        val current = collectionsDataStore.getCurrentCollections().toMutableList()
+        // Collections our previous build wrote and this one no longer has (e.g. the live folders once Shonti-TV left) go away.
+        val importedIds = imported.map { it.id }.toSet()
+        val dropped = prefs.getStringSet(KEY_COLLECTION_IDS, emptySet()).orEmpty() - importedIds
+        val current = collectionsDataStore.getCurrentCollections().filterNot { it.id in dropped }.toMutableList()
         for (collection in imported) {
             val index = current.indexOfFirst { it.id == collection.id }
             val ordered = withSavedFolderOrder(collection)
             if (index >= 0) current[index] = ordered else current.add(ordered)
         }
         collectionsDataStore.setCollections(current)
+        prefs.edit().putStringSet(KEY_COLLECTION_IDS, importedIds).apply()
     }
 
     /** Long-press on a Home folder: move it within its row. The order survives later build refreshes. */
@@ -399,6 +403,7 @@ class ShontiBuildService @Inject constructor(
         const val KEY_APPLIED = "applied_addon_urls"
         const val KEY_PLUGIN_REPOS = "applied_plugin_repos"
         const val KEY_FOLDER_ORDER = "user_folder_order"
+        const val KEY_COLLECTION_IDS = "applied_collection_ids"
         const val KEY_SUBS_TOKEN = "gemini_subs_token"
         const val KEY_ANIME = "anime_enabled"
         const val KEY_META_LANG = "meta_language"
