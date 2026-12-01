@@ -11,6 +11,11 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +38,8 @@ object TelegramLive {
     private const val KEY_ENABLED = "enabled"
     private const val KEY_AUTO = "auto_live"
     private const val KEY_PICKED = "picked"
+    private const val FULL_INFO_EVERY_MS = 60_000L
+    private const val MAX_FULL_INFO_READS = 400
     const val GROUP = "טלגרם לייב"
     /** The Live TV source id of the Telegram playlist; Live TV never saves or syncs it. */
     const val SOURCE_ID = "telegram-live"
@@ -107,7 +114,12 @@ object TelegramLive {
 
     /** What [chatId]'s broadcast is doing now, or null when the chat cannot be read. */
     suspend fun broadcast(chatId: Long): Broadcast? {
-        val chat = request(TdApi.GetChat(chatId)) as? TdApi.Chat ?: return null
+        var chat = request(TdApi.GetChat(chatId)) as? TdApi.Chat ?: return null
+        val supergroup = chat.type as? TdApi.ChatTypeSupergroup
+        if ((chat.videoChat?.groupCallId ?: 0) == 0 && supergroup != null) {
+            request(TdApi.GetSupergroupFullInfo(supergroup.supergroupId))
+            chat = request(TdApi.GetChat(chatId)) as? TdApi.Chat ?: chat
+        }
         return broadcastOf(chat)
     }
 
@@ -136,17 +148,47 @@ object TelegramLive {
             (request(TdApi.GetChats(list, 500)) as? TdApi.Chats)?.chatIds?.forEach { ids += it }
         }
         ids += picked
-        val result = ids.mapNotNull { id ->
+        var chats = ids.mapNotNull { id ->
             val chat = request(TdApi.GetChat(id)) as? TdApi.Chat ?: return@mapNotNull null
-            val isChannel = when (val type = chat.type) {
-                is TdApi.ChatTypeSupergroup -> type.isChannel
-                is TdApi.ChatTypeBasicGroup -> false
-                else -> return@mapNotNull null
-            }
-            val state = if ((chat.videoChat?.groupCallId ?: 0) != 0) broadcastOf(chat).state else State.Offline
-            Channel(chat.id, chat.title, isChannel, state, id in picked)
+            if (chat.type is TdApi.ChatTypeSupergroup || chat.type is TdApi.ChatTypeBasicGroup) chat else null
         }
+        chats = withKnownBroadcasts(chats)
+        val result = chats.map { chat ->
+            val isChannel = (chat.type as? TdApi.ChatTypeSupergroup)?.isChannel == true
+            val state = if ((chat.videoChat?.groupCallId ?: 0) != 0) broadcastOf(chat).state else State.Offline
+            Channel(chat.id, chat.title, isChannel, state, chat.id in picked)
+        }
+        Log.d(TAG, "Live check: ${result.size} chats, ${result.count { it.state == State.Live }} live")
         return result.sortedWith(compareBy<Channel> { it.state != State.Live }.thenBy { !it.picked })
+    }
+
+    /** When each channel's full info was last read for its broadcast (see [withKnownBroadcasts]). */
+    private val fullInfoReadAt = ConcurrentHashMap<Long, Long>()
+
+    /**
+     * TDLib's chat list only says a channel has a broadcast on; the broadcast's id (Chat.videoChat.groupCallId)
+     * stays 0 until the channel's full info is read. So for channels and groups showing none, read the full info
+     * (a few at a time, at most once a minute per chat) and read the chat again.
+     */
+    private suspend fun withKnownBroadcasts(chats: List<TdApi.Chat>): List<TdApi.Chat> = coroutineScope {
+        val now = System.currentTimeMillis()
+        val unknown = chats.filter { chat ->
+            chat.type is TdApi.ChatTypeSupergroup && (chat.videoChat?.groupCallId ?: 0) == 0 &&
+                now - (fullInfoReadAt[chat.id] ?: 0L) > FULL_INFO_EVERY_MS
+        }.take(MAX_FULL_INFO_READS)
+        if (unknown.isEmpty()) return@coroutineScope chats
+        val permits = Semaphore(4)
+        val refreshed = unknown.map { chat ->
+            async {
+                permits.withPermit {
+                    val supergroupId = (chat.type as TdApi.ChatTypeSupergroup).supergroupId
+                    request(TdApi.GetSupergroupFullInfo(supergroupId))
+                    fullInfoReadAt[chat.id] = System.currentTimeMillis()
+                    request(TdApi.GetChat(chat.id)) as? TdApi.Chat
+                }
+            }
+        }.awaitAll().filterNotNull().associateBy { it.id }
+        chats.map { refreshed[it.id] ?: it }
     }
 
     /** What the Live TV playlist lists: picked channels, plus the viewer's live ones when [autoLive] is on. */
@@ -157,8 +199,8 @@ object TelegramLive {
         val picked = picked()
         if (!autoLive) {
             return picked.mapNotNull { id ->
-                val chat = request(TdApi.GetChat(id)) as? TdApi.Chat ?: return@mapNotNull null
-                Channel(id, chat.title, true, broadcastOf(chat).state, true)
+                val broadcast = broadcast(id) ?: return@mapNotNull null
+                Channel(id, broadcast.title, true, broadcast.state, true)
             }
         }
         return channels().filter { it.picked || it.state == State.Live }
