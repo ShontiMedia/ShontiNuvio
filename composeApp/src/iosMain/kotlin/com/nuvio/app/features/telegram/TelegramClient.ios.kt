@@ -63,7 +63,7 @@ object TelegramClient {
             val id = bridge.createClientId()
             clientId = id
             startReceiving()
-            sendTdlibParameters()
+            send(buildJsonObject { put("@type", "getOption"); put("name", "version") })
         } catch (e: Throwable) {
             log.e(e) { "TDLib client create failed" }
             _authState.value = TelegramAuthState.Error("TDLib initialization failed: ${e.message}")

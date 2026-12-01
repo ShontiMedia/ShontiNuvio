@@ -848,7 +848,7 @@ private fun MobileSettingsScreen(
                     isTablet = false,
                     uiState = metaScreenSettingsUiState,
                 )
-                SettingsPage.Shonti -> shontiSettingsContent(isTablet = false)
+                SettingsPage.Shonti -> shontiSettingsContent(isTablet = false, onTelegramClick = { onPageChange(SettingsPage.Telegram) })
                 SettingsPage.Integrations -> integrationsContent(
                     isTablet = false,
                     onDebridClick = { onPageChange(SettingsPage.Debrid) },
@@ -1325,7 +1325,7 @@ private fun TabletSettingsScreen(
                         isTablet = true,
                         uiState = metaScreenSettingsUiState,
                     )
-                    SettingsPage.Shonti -> shontiSettingsContent(isTablet = true)
+                    SettingsPage.Shonti -> shontiSettingsContent(isTablet = true, onTelegramClick = { onPageChange(SettingsPage.Telegram) })
                     SettingsPage.Integrations -> integrationsContent(
                         isTablet = true,
                         onDebridClick = { onPageChange(SettingsPage.Debrid) },

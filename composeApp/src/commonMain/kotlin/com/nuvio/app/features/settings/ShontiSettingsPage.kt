@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,16 +35,16 @@ import kotlinx.coroutines.launch
  * ShontiNuvio page (first in Settings): the built-in Shonti build, debrid pairing, Gemini key for AI subtitles,
  * Hebrew/English titles and anime catalogs. Texts are Hebrew on purpose (the app is Hebrew by default).
  */
-internal fun LazyListScope.shontiSettingsContent(isTablet: Boolean) {
+internal fun LazyListScope.shontiSettingsContent(isTablet: Boolean, onTelegramClick: () -> Unit = {}) {
     item(key = "shonti_page") {
-        ShontiSettingsBody(isTablet = isTablet)
+        ShontiSettingsBody(isTablet = isTablet, onTelegramClick = onTelegramClick)
     }
 }
 
 private enum class PairKind { Debrid, Gemini }
 
 @Composable
-private fun ShontiSettingsBody(isTablet: Boolean) {
+private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     val status by ShontiBuildService.status.collectAsState()
@@ -148,6 +149,20 @@ private fun ShontiSettingsBody(isTablet: Boolean) {
                                 debrid = null
                             }
                         },
+                    )
+                }
+            }
+        }
+
+        if (com.nuvio.app.features.telegram.TelegramSourceResolver.isSupported()) {
+            SettingsSection(title = "טלגרם", isTablet = isTablet) {
+                SettingsGroup(isTablet = isTablet) {
+                    SettingsNavigationRow(
+                        title = "חיבור טלגרם",
+                        description = "מקורות צפייה מערוצי טלגרם שאתם חברים בהם. מתחברים עם מספר הטלפון וקוד שמגיע בטלגרם.",
+                        icon = Icons.Rounded.Send,
+                        isTablet = isTablet,
+                        onClick = onTelegramClick,
                     )
                 }
             }
