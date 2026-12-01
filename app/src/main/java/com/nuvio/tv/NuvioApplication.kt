@@ -98,6 +98,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun onCreate() {
         // Before super.onCreate(): Hilt creates injected services there, and the budget is read once.
+        com.nuvio.tv.core.device.DeviceMemoryTier.init(this) // Shonti: low-RAM tier (from NuvioTV-Lite)
         MemoryBudget.init(this)
         super.onCreate()
         SentryInitializer.start(this, sentrySettingsDataStore)

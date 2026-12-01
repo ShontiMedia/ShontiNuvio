@@ -81,4 +81,20 @@
     <string name="shonti_tglive_state_unsupported">Video chat (cannot be played, only live streams)</string>
     <string name="shonti_tglive_state_offline">Not broadcasting</string>
     <string name="shonti_tglive_refresh">Check again</string>
+    <string name="shonti_runtime_mismatch_title_movie">This file may be a different film</string>
+    <string name="shonti_runtime_mismatch_title_episode">This file may be a different episode</string>
+    <string name="shonti_runtime_mismatch_body">The file runs %1$d min, but this title runs about %2$d min. The source may have sent the wrong file.</string>
+    <string name="shonti_runtime_mismatch_pick_another">Pick another source</string>
+    <string name="shonti_runtime_mismatch_play_anyway">Play anyway</string>
+    <string name="shonti_kids_title">Kids profile</string>
+    <string name="shonti_kids_description">Turns this profile into a kids profile: kids catalogs and folders only (up to PG), no plugins</string>
+    <string name="shonti_kids_locked">This is a kids profile. To turn it off, go to the main profile, Shonti page</string>
+    <string name="shonti_kids_set_pin_hint">Tip: lock the main profile with a PIN (long-press it on the profile screen) so kids cannot switch to it</string>
+    <string name="shonti_kids_release_hint">On. Turn off to make it a regular profile again (applies the next time it opens)</string>
+    <string name="shonti_kids_main_hint">Open the profile you made for the kids and turn it on there</string>
+    <string name="shonti_kids_profile_named">Kids profile: %1$s</string>
+    <string name="shonti_kids_signed_in">Signed in to a Nuvio account: the account manages this profile\'s add-ons</string>
+    <string name="shonti_kids_failed">Could not load the kids build. Check the connection and try again</string>
+    <string name="shonti_support_title">Support ShontiNuvio</string>
+    <string name="shonti_support_description">Scan with your phone to donate. A one-person project, free for everyone. Every donation helps keep the servers and AI subtitles running</string>
 </resources>

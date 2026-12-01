@@ -15,6 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -56,6 +58,7 @@ class ShontiBuildService @Inject constructor(
     private val pluginManager: com.nuvio.tv.core.plugin.PluginManager,
     private val addonRepository: com.nuvio.tv.domain.repository.AddonRepository,
     private val layoutPreferences: com.nuvio.tv.data.local.LayoutPreferenceDataStore,
+    private val profileManager: com.nuvio.tv.core.profile.ProfileManager,
     private val okHttpClient: OkHttpClient,
     private val addonSyncService: com.nuvio.tv.core.sync.AddonSyncService,
     private val collectionSyncService: com.nuvio.tv.core.sync.CollectionSyncService,
@@ -102,7 +105,7 @@ class ShontiBuildService @Inject constructor(
             addonPreferences.installedAddonUrls
                 .debounce(WIPE_DEBOUNCE_MS)
                 .collect { urls ->
-                    val ours = readList(KEY_APPLIED)
+                    val ours = readList(scopedKey(KEY_APPLIED))
                     if (ours.isEmpty()) return@collect
                     val current = urls.map(::canonical)
                     val anyLeft = ours.any { url -> current.any { it.equals(url, true) } }
@@ -114,6 +117,126 @@ class ShontiBuildService @Inject constructor(
                         .onFailure { setStatus("error:${it.javaClass.simpleName}: ${it.message}") }
                 }
         }
+        // Kids profiles carry their own build: switching into one (re)applies it on that profile.
+        scope.launch {
+            profileManager.activeProfileId
+                .drop(1)
+                .distinctUntilChanged()
+                .collect { id ->
+                    val release = id.toString() in kidsReleaseIds()
+                    if (!isKidsProfile(id) && !release) return@collect
+                    delay(PROFILE_SWITCH_SETTLE_MS)
+                    if (profileManager.activeProfileId.value != id) return@collect
+                    runCatching { if (release) releaseActiveKids() else applyIfSignedOut() }
+                        .onFailure { setStatus("error:${it.javaClass.simpleName}: ${it.message}") }
+                }
+        }
+    }
+
+    // ---- Kids profiles --------------------------------------------------------------------------------------
+
+    fun isKidsProfile(profileId: Int): Boolean = profileId.toString() in kidsProfileIds()
+
+    val activeIsKids: Boolean get() = isKidsProfile(profileManager.activeProfileId.value)
+
+    fun activeProfileIdNow(): Int = profileManager.activeProfileId.value
+
+    private fun kidsProfileIds(): Set<String> = prefs.getStringSet(KEY_KIDS_PROFILES, emptySet()).orEmpty().toSet()
+
+    /** Kids profiles turned back into regular ones from the main profile; cleaned up the next time they open. */
+    private fun kidsReleaseIds(): Set<String> = prefs.getStringSet(KEY_KIDS_RELEASE, emptySet()).orEmpty().toSet()
+
+    /** The kids profiles, for the main profile's list (id to name). */
+    fun kidsProfiles(): List<com.nuvio.tv.domain.model.UserProfile> =
+        profileManager.profiles.value.filter { isKidsProfile(it.id) }
+
+    /** Applied/signature keys: a kids profile keeps its own, so it never overwrites the regular build's record. */
+    private fun scopedKey(base: String): String {
+        val id = profileManager.activeProfileId.value
+        return if (isKidsProfile(id)) "${base}_kids$id" else base
+    }
+
+    enum class KidsResult { Ok, PrimaryProfile, SignedIn, Failed }
+
+    /**
+     * Marks the active profile as a kids profile: kids Data with a PG cap, kids folders, no plugins. Only for a
+     * profile other than the main one, and only while signed out (the account wins). Turning it back is done from
+     * the main profile ([releaseKidsProfile]), so a child cannot switch it off from inside the kids profile.
+     */
+    suspend fun makeActiveProfileKids(): KidsResult = withContext(Dispatchers.IO) {
+        if (!isBuiltInBuildActive()) return@withContext KidsResult.SignedIn
+        val profile = profileManager.activeProfile ?: return@withContext KidsResult.Failed
+        if (profile.isPrimary) return@withContext KidsResult.PrimaryProfile
+        val id = profile.id.toString()
+        // The kids profile must hold its own add-ons and plugins, not borrow the main profile's.
+        if (profile.usesPrimaryAddons || profile.usesPrimaryPlugins) {
+            profileManager.updateProfile(profile.copy(usesPrimaryAddons = false, usesPrimaryPlugins = false))
+        }
+        prefs.edit()
+            .putStringSet(KEY_KIDS_PROFILES, kidsProfileIds() + id)
+            .putStringSet(KEY_KIDS_RELEASE, kidsReleaseIds() - id)
+            .apply()
+        if (runCatching { applyIfSignedOut(force = true) }.getOrDefault(false)) KidsResult.Ok else KidsResult.Failed
+    }
+
+    /** From the main profile: the kids profile goes back to a regular one the next time it is opened. */
+    fun releaseKidsProfile(profileId: Int) {
+        val id = profileId.toString()
+        prefs.edit()
+            .putStringSet(KEY_KIDS_PROFILES, kidsProfileIds() - id)
+            .putStringSet(KEY_KIDS_RELEASE, kidsReleaseIds() + id)
+            .apply()
+    }
+
+    /** Runs inside a released kids profile: drops the kids add-ons and folders, then applies the regular build. */
+    private suspend fun releaseActiveKids() {
+        val id = profileManager.activeProfileId.value
+        val kidsKey = "${KEY_APPLIED}_kids$id"
+        mutex.withLock {
+            val kidsApplied = readList(kidsKey)
+            val current = addonPreferences.installedAddonUrls.first().map(::canonical)
+            addonPreferences.setAddonOrder(current.filter { url -> kidsApplied.none { it.equals(url, true) } })
+            // Its folders were the kids ones; the regular build brings the regular folders back.
+            collectionsDataStore.setCollections(emptyList())
+            prefs.edit()
+                .remove(kidsKey)
+                .remove("${KEY_SIGNATURE}_kids$id")
+                .putStringSet(KEY_KIDS_RELEASE, kidsReleaseIds() - id.toString())
+                .apply()
+        }
+        applyIfSignedOut(force = true)
+    }
+
+    // ---- Local profile PINs (signed out) ---------------------------------------------------------------------
+    // Profile PINs normally live on the Nuvio account. Signed out there is no account, so a parent locking the
+    // grown-up profiles keeps the PIN on the device instead (only a salted hash is stored).
+
+    fun hasLocalPin(profileId: Int): Boolean = prefs.contains(localPinKey(profileId))
+
+    fun localPinStates(): Map<Int, Boolean> = prefs.all.keys
+        .filter { it.startsWith(KEY_LOCAL_PIN_PREFIX) }
+        .mapNotNull { it.removePrefix(KEY_LOCAL_PIN_PREFIX).toIntOrNull() }
+        .associateWith { true }
+
+    fun setLocalPin(profileId: Int, pin: String) {
+        prefs.edit().putString(localPinKey(profileId), hashPin(profileId, pin)).apply()
+    }
+
+    fun verifyLocalPin(profileId: Int, pin: String): Boolean {
+        val stored = prefs.getString(localPinKey(profileId), null) ?: return true
+        return stored == hashPin(profileId, pin)
+    }
+
+    fun clearLocalPin(profileId: Int) {
+        prefs.edit().remove(localPinKey(profileId)).apply()
+    }
+
+    private fun localPinKey(profileId: Int) = "$KEY_LOCAL_PIN_PREFIX$profileId"
+
+    private fun hashPin(profileId: Int, pin: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("shonti-pin:$profileId:$pin".toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     private fun setStatus(value: String) {
@@ -227,7 +350,7 @@ class ShontiBuildService @Inject constructor(
             return@withLock false
         }
 
-        val previous = readList(KEY_APPLIED)
+        val previous = readList(scopedKey(KEY_APPLIED))
         val repos = build.pluginRepos.orEmpty().map { it.url.trim() }.filter { it.startsWith("https://") }
         val signature = "${build.version}|${build.track}|${wanted.joinToString(",")}|${repos.joinToString(",")}"
         addonPreferences.ensureMigrated()
@@ -235,7 +358,7 @@ class ShontiBuildService @Inject constructor(
         // A sign-out wipes the profile's add-ons and collections after we may have written them, so
         // the stored signature alone is not proof: the add-ons must still be installed.
         val stillInstalled = wanted.all { url -> current.any { it.equals(url, true) } }
-        if (!force && stillInstalled && prefs.getString(KEY_SIGNATURE, null) == signature) {
+        if (!force && stillInstalled && prefs.getString(scopedKey(KEY_SIGNATURE), null) == signature) {
             // First time into this account: the build may already be local (guest use), push it up once.
             val fresh = account != null && prefs.getString(KEY_ACCOUNT_USER, null) != account.userId
             if (fresh && !pushToAccount(account!!)) return@withLock false
@@ -252,8 +375,8 @@ class ShontiBuildService @Inject constructor(
         hideFolderCatalogsFromHome(wanted)
 
         prefs.edit()
-            .putString(KEY_APPLIED, gson.toJson(wanted))
-            .putString(KEY_SIGNATURE, signature)
+            .putString(scopedKey(KEY_APPLIED), gson.toJson(wanted))
+            .putString(scopedKey(KEY_SIGNATURE), signature)
             .apply()
         if (account != null && !pushToAccount(account)) return@withLock false
         setStatus("ok:${build.track}:${wanted.size}")
@@ -382,6 +505,7 @@ class ShontiBuildService @Inject constructor(
             if (debrid != null) append("&debrid=").append(java.net.URLEncoder.encode(debrid, "UTF-8"))
             subsToken?.let { append("&subs=").append(java.net.URLEncoder.encode(it, "UTF-8")) }
             if (!animeEnabled) append("&anime=0")
+            if (activeIsKids) append("&kids=1")
         }
         val body = try {
             okHttpClient.newCall(Request.Builder().url(url).header("User-Agent", "ShontiNuvio").build()).execute().use { response ->
@@ -464,6 +588,10 @@ class ShontiBuildService @Inject constructor(
         const val KEY_STATUS = "last_status"
         const val KEY_ACCOUNT_USER = "built_account_user_id"
         const val SIGN_IN_SETTLE_MS = 12_000L
+        const val KEY_KIDS_PROFILES = "kids_profile_ids"
+        const val KEY_KIDS_RELEASE = "kids_profile_release_ids"
+        const val KEY_LOCAL_PIN_PREFIX = "local_pin_"
+        const val PROFILE_SWITCH_SETTLE_MS = 1_500L
         const val SIGN_OUT_SETTLE_MS = 4_000L
         const val WIPE_DEBOUNCE_MS = 5_000L
         val RETRY_DELAYS_MS = listOf(0L, 10_000L, 30_000L, 90_000L, 300_000L)

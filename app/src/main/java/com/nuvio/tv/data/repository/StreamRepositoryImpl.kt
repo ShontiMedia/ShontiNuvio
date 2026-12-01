@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import java.net.URLEncoder
 import java.security.MessageDigest
 import javax.inject.Inject
@@ -261,11 +262,17 @@ class StreamRepositoryImpl @Inject constructor(
                 val totalJobs = streamAddons.size + 1 + serverSources.size
                 val completedJobs = java.util.concurrent.atomic.AtomicInteger(0)
 
-                // Launch addon jobs
+                // Launch addon jobs. Shonti (from NuvioTV-Lite): cap how many run at once by device
+                // RAM tier, so a 1GB stick with many addons doesn't hold every response in memory.
+                val addonFetchSemaphore = kotlinx.coroutines.sync.Semaphore(
+                    com.nuvio.tv.core.device.DeviceMemoryTier.streamFetchConcurrency
+                )
                 streamAddons.forEach { addon ->
                     launch {
                         try {
-                            val streamsResult = getStreamsFromAddon(addon, type, videoId)
+                            val streamsResult = addonFetchSemaphore.withPermit {
+                                getStreamsFromAddon(addon, type, videoId)
+                            }
                             when (streamsResult) {
                                 is NetworkResult.Success -> {
                                     if (streamsResult.data.isNotEmpty()) {

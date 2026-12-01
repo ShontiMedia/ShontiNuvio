@@ -1,0 +1,96 @@
+@file:OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
+
+package com.nuvio.tv.ui.screens.settings
+
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.nuvio.tv.R
+import com.nuvio.tv.shonti.ShontiBuildEntryPoint
+import com.nuvio.tv.shonti.ShontiBuildService
+import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.launch
+
+/**
+ * ShontiNuvio: kids profiles. Inside a regular (non-main) profile: "make this a kids profile" (kids Data with a PG cap,
+ * kids folders, no plugins). Inside a kids profile the switch is locked; it is turned off from the main profile, which
+ * the parent protects with a PIN on the profile screen.
+ */
+internal fun LazyListScope.shontiKidsSettingsItems() {
+    item(key = "shonti_kids") {
+        val context = LocalContext.current
+        val service = remember {
+            EntryPointAccessors.fromApplication(context.applicationContext, ShontiBuildEntryPoint::class.java).shontiBuildService()
+        }
+        val scope = rememberCoroutineScope()
+        var signedOut by remember { mutableStateOf(true) }
+        var refresh by remember { mutableStateOf(0) }
+        var busy by remember { mutableStateOf(false) }
+        var result by remember { mutableStateOf<ShontiBuildService.KidsResult?>(null) }
+        LaunchedEffect(refresh) { signedOut = service.isBuiltInBuildActive() }
+
+        val activeId = remember(refresh) { service.activeProfileIdNow() }
+        val isMain = activeId == 1
+        val isKids = remember(refresh) { service.isKidsProfile(activeId) }
+        val mainHasPin = remember(refresh) { service.hasLocalPin(1) }
+
+        if (isMain) {
+            val kids = remember(refresh) { service.kidsProfiles() }
+            if (kids.isEmpty()) {
+                SettingsToggleRow(
+                    title = stringResource(R.string.shonti_kids_title),
+                    subtitle = stringResource(R.string.shonti_kids_main_hint),
+                    checked = false,
+                    enabled = false,
+                    onToggle = {},
+                )
+            } else {
+                androidx.compose.foundation.layout.Column {
+                    kids.forEach { profile ->
+                        SettingsToggleRow(
+                            title = stringResource(R.string.shonti_kids_profile_named, profile.name),
+                            subtitle = stringResource(
+                                if (mainHasPin) R.string.shonti_kids_release_hint else R.string.shonti_kids_set_pin_hint
+                            ),
+                            checked = true,
+                            enabled = signedOut,
+                            onToggle = {
+                                service.releaseKidsProfile(profile.id)
+                                refresh++
+                            },
+                        )
+                    }
+                }
+            }
+        } else {
+        val subtitle = when {
+            !signedOut -> stringResource(R.string.shonti_kids_signed_in)
+            busy -> stringResource(R.string.shonti_debrid_qr_loading)
+            result == ShontiBuildService.KidsResult.Failed -> stringResource(R.string.shonti_kids_failed)
+            isKids && !mainHasPin -> stringResource(R.string.shonti_kids_set_pin_hint)
+            isKids -> stringResource(R.string.shonti_kids_locked)
+            else -> stringResource(R.string.shonti_kids_description)
+        }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_kids_title),
+            subtitle = subtitle,
+            checked = isKids,
+            enabled = signedOut && !busy && !isKids,
+            onToggle = {
+                busy = true
+                scope.launch {
+                    result = service.makeActiveProfileKids()
+                    busy = false
+                    refresh++
+                }
+            },
+        )
+        }
+    }
+}
