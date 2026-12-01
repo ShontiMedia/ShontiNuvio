@@ -27,5 +27,6 @@ internal fun ShontiSettingsContent(initialFocusRequester: FocusRequester?) {
         shontiExtraSettingsItems()
         shontiKidsSettingsItems()
         shontiTelegramSettingsItems()
+        shontiSupportSettingsItems()
     }
 }
