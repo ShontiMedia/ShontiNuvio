@@ -426,6 +426,7 @@ class PlayerRuntimeController(
             isLive = isLive,
             watchedDurationMs = watched
         )
+        shontiCheckRuntimeMismatch(currentPosition, duration, isLive)
     }
 
     internal fun resetPlaybackTimeline() {
@@ -732,6 +733,9 @@ class PlayerRuntimeController(
             }
         }
     internal var pendingResumeProgress: WatchProgress? = null
+    /** ShontiNuvio wrong-file guard: stream already judged, and the title's runtime from its meta. */
+    internal var shontiRuntimeCheckedUrl: String? = null
+    internal var shontiMetaRuntimeMinutes: Int? = null
     internal var hasRetriedCurrentStreamAfter416: Boolean = false
     internal var isReleasingPlayer: Boolean = false
     internal var cachedDecoderPriority: Int = 1

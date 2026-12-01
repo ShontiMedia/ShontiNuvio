@@ -51,7 +51,8 @@ class ProfileSelectionViewModel @Inject constructor(
     private val profileBackgroundRepository: ProfileBackgroundRepository,
     memberAccessRepository: MemberAccessRepository,
     private val profileLockStateDataStore: ProfileLockStateDataStore,
-    private val themeDataStore: com.nuvio.tv.data.local.ThemeDataStore
+    private val themeDataStore: com.nuvio.tv.data.local.ThemeDataStore,
+    private val shontiBuild: com.nuvio.tv.shonti.ShontiBuildService
 ) : ViewModel() {
     val activeProfileId: StateFlow<Int> = profileManager.activeProfileId
     val profiles: StateFlow<List<UserProfile>> = profileManager.profiles
@@ -269,6 +270,11 @@ class ProfileSelectionViewModel @Inject constructor(
 
     fun refreshProfilePinStates() {
         viewModelScope.launch {
+            // ShontiNuvio: signed out, PINs are kept on the device (no account to hold them).
+            if (shontiBuild.isBuiltInBuildActive()) {
+                profileLockStateDataStore.replaceAll(shontiBuild.localPinStates())
+                return@launch
+            }
             var attempt = 0
             while (attempt < 4) {
                 val result = profileSyncService.pullProfileLockStates()
@@ -300,7 +306,19 @@ class ProfileSelectionViewModel @Inject constructor(
         if (_isPinOperationInProgress.value) return
         viewModelScope.launch {
             _isPinOperationInProgress.value = true
-            val result = profileSyncService.setProfilePin(profileId, pin, currentPin)
+            val result = if (shontiBuild.isBuiltInBuildActive()) {
+                when {
+                    shontiBuild.hasLocalPin(profileId) && currentPin == null -> SetProfilePinResult.CurrentPinRequired
+                    currentPin != null && !shontiBuild.verifyLocalPin(profileId, currentPin) ->
+                        SetProfilePinResult.Failure(IllegalArgumentException("wrong pin"))
+                    else -> {
+                        shontiBuild.setLocalPin(profileId, pin)
+                        SetProfilePinResult.Success
+                    }
+                }
+            } else {
+                profileSyncService.setProfilePin(profileId, pin, currentPin)
+            }
             // Server reporting CurrentPinRequired means a PIN exists remotely —
             // reconcile local cache so we never forget it again.
             if (result is SetProfilePinResult.Success || result is SetProfilePinResult.CurrentPinRequired) {
@@ -315,7 +333,13 @@ class ProfileSelectionViewModel @Inject constructor(
         if (_isPinOperationInProgress.value) return
         viewModelScope.launch {
             _isPinOperationInProgress.value = true
-            val success = profileSyncService.clearProfilePin(profileId, currentPin).isSuccess
+            val success = if (shontiBuild.isBuiltInBuildActive()) {
+                shontiBuild.verifyLocalPin(profileId, currentPin.orEmpty()).also { ok ->
+                    if (ok) shontiBuild.clearLocalPin(profileId)
+                }
+            } else {
+                profileSyncService.clearProfilePin(profileId, currentPin).isSuccess
+            }
             if (success) {
                 profileLockStateDataStore.setPinEnabled(profileId, false)
             }
@@ -328,7 +352,11 @@ class ProfileSelectionViewModel @Inject constructor(
         if (_isPinOperationInProgress.value) return
         viewModelScope.launch {
             _isPinOperationInProgress.value = true
-            val result = profileSyncService.verifyProfilePin(profileId, pin)
+            val result = if (shontiBuild.isBuiltInBuildActive()) {
+                Result.success(SupabaseProfilePinVerifyResult(unlocked = shontiBuild.verifyLocalPin(profileId, pin)))
+            } else {
+                profileSyncService.verifyProfilePin(profileId, pin)
+            }
             _isPinOperationInProgress.value = false
             onComplete(result)
         }

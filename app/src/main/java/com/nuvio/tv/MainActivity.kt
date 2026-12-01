@@ -883,7 +883,7 @@ open class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    com.nuvio.tv.ui.reshaped.DiscontinuedNotice()
+                    // ShontiNuvio: upstream Reshaped's "discontinued, switch to official Nuvio" notice is not shown.
 
                     if (needsEssentialAddonSetup) {
                         startupDestination = StartupDestination.Setup

@@ -240,7 +240,9 @@ class HomeViewModel @Inject constructor(
     internal var currentHeroCatalogKeys: List<String> = emptyList()
     internal var catalogUpdateJob: Job? = null
     internal var hasRenderedFirstCatalog = false
-    internal val catalogLoadSemaphore = Semaphore(MAX_CATALOG_LOAD_CONCURRENCY)
+    internal val catalogLoadSemaphore = Semaphore(
+        MAX_CATALOG_LOAD_CONCURRENCY.coerceAtMost(com.nuvio.tv.core.device.DeviceMemoryTier.catalogLoadConcurrency)
+    )
     internal var pendingCatalogLoads = 0
     internal val activeCatalogLoadJobs = mutableSetOf<Job>()
     internal var activeCatalogLoadSignature: String? = null

@@ -44,4 +44,18 @@
     <string name="shonti_row_move_subtitle">כל השורה זזה במסך הבית</string>
     <string name="shonti_row_hide">הסתרת השורה ממסך הבית</string>
     <string name="shonti_row_hide_subtitle">אפשר להחזיר אותה בהגדרות, בסדר הקטלוגים</string>
+    <string name="shonti_runtime_mismatch_title_movie">ייתכן שזה סרט אחר</string>
+    <string name="shonti_runtime_mismatch_title_episode">ייתכן שזה פרק אחר</string>
+    <string name="shonti_runtime_mismatch_body">אורך הקובץ %1$d דק\', אבל אורך הכותר בערך %2$d דק\'. ייתכן שהמקור שלח קובץ שגוי.</string>
+    <string name="shonti_runtime_mismatch_pick_another">בחירת מקור אחר</string>
+    <string name="shonti_runtime_mismatch_play_anyway">לנגן בכל זאת</string>
+    <string name="shonti_kids_title">פרופיל ילדים</string>
+    <string name="shonti_kids_description">הופך את הפרופיל הזה לפרופיל ילדים: רק קטלוגים ותיקיות לילדים (עד PG), בלי פלאגינים</string>
+    <string name="shonti_kids_locked">זה פרופיל ילדים. כדי לכבות, עוברים לפרופיל הראשי, דף שונטי</string>
+    <string name="shonti_kids_set_pin_hint">טיפ: נעלו את הפרופיל הראשי בקוד PIN (לחיצה ארוכה עליו במסך הפרופילים) כדי שהילדים לא יעברו אליו</string>
+    <string name="shonti_kids_release_hint">פעיל. כיבוי מחזיר אותו לפרופיל רגיל (בפעם הבאה שייפתח)</string>
+    <string name="shonti_kids_main_hint">פתחו את הפרופיל שיצרתם לילדים והפעילו שם</string>
+    <string name="shonti_kids_profile_named">פרופיל ילדים: %1$s</string>
+    <string name="shonti_kids_signed_in">מחוברים לחשבון Nuvio: החשבון מנהל את התוספים של הפרופיל</string>
+    <string name="shonti_kids_failed">לא הצלחנו לטעון את בילד הילדים. בדקו חיבור ונסו שוב</string>
 </resources>

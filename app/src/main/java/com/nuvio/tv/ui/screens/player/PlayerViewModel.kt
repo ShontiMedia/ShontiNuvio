@@ -303,6 +303,10 @@ class PlayerViewModel @Inject constructor(
         controller.onEvent(seekPreview.intercept(event))
     }
 
+    fun onShontiRuntimeMismatchChoice(playAnyway: Boolean) {
+        controller.onShontiRuntimeMismatchChoice(playAnyway)
+    }
+
     fun playerMediaInfo(): PlayerMediaInfo = controller.playerMediaInfo()
 
     fun playerStreamFilename(): String? = controller.currentFilename
