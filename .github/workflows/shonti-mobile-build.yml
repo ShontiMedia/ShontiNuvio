@@ -203,6 +203,18 @@ jobs:
       - name: Prepare iOS dependencies
         run: ./scripts/prepare-ios-dependencies.sh
 
+      # GitHub release downloads of the MPVKit xcframeworks sometimes fail (HTTP 618) when SwiftPM pulls them
+      # all at once; resolve first with retries so already-fetched artifacts are reused on the next try.
+      - name: Resolve Swift packages (with retries)
+        run: |
+          slug=$(echo "${IOS_CONFIGURATION:-Release}" | tr '[:upper:]' '[:lower:]')
+          for i in 1 2 3 4 5 6; do
+            if xcodebuild -resolvePackageDependencies -project iosApp/iosApp.xcodeproj -scheme iosApp \
+                 -derivedDataPath "build/ios-derived-full-$slug"; then exit 0; fi
+            echo "resolve attempt $i failed, waiting"; sleep $((i * 20))
+          done
+          exit 1
+
       - name: Build unsigned IPA
         run: ./scripts/build-ios-ipa.sh "${{ needs.version.outputs.version }}"
 
