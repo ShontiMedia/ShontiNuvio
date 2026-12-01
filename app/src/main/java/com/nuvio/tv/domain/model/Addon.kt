@@ -50,6 +50,13 @@ data class CatalogDescriptor(
     /** True when the catalog is only usable through search (it has a required "search" extra). */
     fun isSearchOnlyCatalog(): Boolean =
         extra.any { it.name.equals("search", ignoreCase = true) && it.isRequired }
+
+    /**
+     * ShontiNuvio: the add-on says this catalog never goes on Home (showInHome=false, e.g. every Shonti Data
+     * catalog, which lives inside the folders). Home already skips it, so the Home rows settings list skips it too:
+     * otherwise that list fills with ~240 folder catalogs that a toggle there cannot bring to Home anyway.
+     */
+    fun isFolderOnlyCatalog(): Boolean = hasExplicitShowInHome && !showInHome
 }
 
 @Immutable
