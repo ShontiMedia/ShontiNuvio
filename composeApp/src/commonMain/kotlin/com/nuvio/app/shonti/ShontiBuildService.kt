@@ -62,6 +62,16 @@ object ShontiBuildService {
         if (started) return
         started = true
         _status.value = ShontiStorage.getString(KEY_STATUS)
+        // Live TV: our channels playlist (Israeli channels, sports) is added once, like in the TV app, so the
+        // Live TV tab shows out of the box. A user who removes it keeps it removed.
+        if (ShontiStorage.getString(KEY_LIVE_TV_ADDED) == null) {
+            scope.launch(Dispatchers.Main) {
+                runCatching {
+                    com.nuvio.app.features.livetv.LiveTvRepository.addPlaylistUrl("שונטי", SHONTI_PLAYLIST_URL)
+                    ShontiStorage.putString(KEY_LIVE_TV_ADDED, "1")
+                }.onFailure { log.w(it) { "adding the Shonti Live TV playlist failed" } }
+            }
+        }
         scope.launch {
             AuthRepository.state
                 .map { state -> if (state.isBuiltInBuildState()) "guest" else (state as? AuthState.Authenticated)?.userId }
@@ -378,6 +388,8 @@ object ShontiBuildService {
 
     private const val BUILD_URL = "https://shonti-nuvio.dev/api/public/app/build"
     private const val PAIR_URL = "https://shonti-nuvio.dev/api/public/app/pair"
+    private const val KEY_LIVE_TV_ADDED = "live_tv_added"
+    private const val SHONTI_PLAYLIST_URL = "https://shonti-nuvio.dev/api/public/shonti-tv/playlist.m3u"
     private const val KEY_STATUS = "status"
     private const val KEY_APPLIED = "applied_addon_urls"
     private const val KEY_SIGNATURE = "build_signature"
