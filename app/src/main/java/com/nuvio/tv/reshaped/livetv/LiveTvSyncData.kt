@@ -33,7 +33,7 @@ internal fun List<LiveTvSource>.inSyncOrder(order: List<String>): List<LiveTvSou
 
 /** Every source syncs; an imported playlist's file travels as its own Drive copy (reshaped/sync/SyncedPlaylists). */
 internal val LiveTvSource.isSyncable: Boolean
-    get() = type != LiveTvSourceType.M3u || url.isNotBlank()
+    get() = !isTelegramLive && (type != LiveTvSourceType.M3u || url.isNotBlank())
 
 /**
  * [current] with the change from [before] to [after] made on top: what sync brought in, without

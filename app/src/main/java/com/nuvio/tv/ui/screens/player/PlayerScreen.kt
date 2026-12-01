@@ -1319,6 +1319,14 @@ fun PlayerScreen(
             }
         }
 
+        uiState.shontiRuntimeMismatch?.let { mismatch ->
+            ShontiRuntimeMismatchDialog(
+                mismatch = mismatch,
+                onPickAnother = { viewModel.onShontiRuntimeMismatchChoice(playAnyway = false) },
+                onPlayAnyway = { viewModel.onShontiRuntimeMismatchChoice(playAnyway = true) }
+            )
+        }
+
         if (!exitDispatched) {
             PostPlayRecommendationOverlay(
                 state = postPlayRecommendationState,

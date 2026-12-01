@@ -992,7 +992,7 @@ class AddonManagerViewModel @Inject constructor(
 
         addons.enabledAddons().forEach { addon ->
             addon.catalogs
-                .filterNot { it.isSearchOnlyCatalog() }
+                .filterNot { it.isSearchOnlyCatalog() || it.isFolderOnlyCatalog() }
                 .forEach { catalog ->
                     val key = catalogKey(
                         addonId = addon.id,

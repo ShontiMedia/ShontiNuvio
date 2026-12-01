@@ -53,6 +53,7 @@ internal fun LazyListScope.shontiTelegramSettingsItems() {
     item(key = "shonti_telegram") {
         val authState by TelegramRepository.authState.collectAsState()
         var showDialog by remember { mutableStateOf(false) }
+        val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
         val ready = authState as? TelegramAuthState.Ready
 
         Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
@@ -71,7 +72,14 @@ internal fun LazyListScope.shontiTelegramSettingsItems() {
                     icon = Icons.Default.LinkOff,
                     title = stringResource(R.string.shonti_telegram_disconnect_title),
                     subtitle = stringResource(R.string.shonti_telegram_disconnect_description),
-                    onClick = { TelegramRepository.disconnect() },
+                    onClick = {
+                        // The Telegram series came from this account, so they leave with it.
+                        dagger.hilt.android.EntryPointAccessors
+                            .fromApplication(appContext, ShontiTelegramSeriesEntryPoint::class.java)
+                            .telegramSeriesManager()
+                            .clear()
+                        TelegramRepository.disconnect()
+                    },
                 )
             }
         }

@@ -1200,6 +1200,9 @@ private fun ModernCarouselCard(
     val focusGifUrl = when {
         payload == null -> null
         !payload.focusGifEnabled -> null
+        // Shonti: focus GIFs are ~2.6MB each and decode frame by frame; on 2GB-and-below boxes
+        // the static cover is shown instead.
+        com.nuvio.tv.core.device.DeviceMemoryTier.isConstrained -> null
         isFocused -> payload.focusGifUrl
         else -> null
     }

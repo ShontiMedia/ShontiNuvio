@@ -24,6 +24,10 @@ object MemoryBudget {
     // The buffer allocator is on the Java heap; on low-RAM reserve a slice for the UI/decoder/caches
     // and give the rest to the buffer (a flat % of max heap overcommits and starves them).
     private const val LOW_HEAP_RESERVE_MB = 210L
+    // Shonti (from NuvioTV-Lite): hard ceiling on buffer memory for 2GB-and-below boxes. The heap
+    // ratio alone hands a 2GB device ~435MB of buffers (largeHeap reports ~512MB everywhere), and
+    // the process gets LMK-killed well before any OOM.
+    private const val LOW_RAM_BUFFER_CEILING_MB = 250
 
     // Conversion overhead tracks the video rather than the device, so these only hold back a margin;
     // high-RAM keeps a larger one because it still retains a back buffer during conversion.
@@ -83,6 +87,7 @@ object MemoryBudget {
         snapshot = snapshotFor(
             maxHeapMb = runtimeMaxHeapMb(),
             physicalRamBytes = NuvioExoPlayerPerformanceHelper.getDevicePhysicalRamBytes(context),
+            constrainedDevice = com.nuvio.tv.core.device.DeviceMemoryTier.isConstrained,
         )
         Log.i(TAG, "Memory budget: $snapshot")
     }
@@ -112,16 +117,22 @@ object MemoryBudget {
 
     private fun runtimeMaxHeapMb(): Long = Runtime.getRuntime().maxMemory() / (1024L * 1024L)
 
-    internal fun snapshotFor(maxHeapMb: Long, physicalRamBytes: Long): Snapshot {
+    internal fun snapshotFor(
+        maxHeapMb: Long,
+        physicalRamBytes: Long,
+        constrainedDevice: Boolean = false,
+    ): Snapshot {
         val heapMb = budgetHeapMb(maxHeapMb, physicalRamBytes)
-        val lowRamTier = heapMb < HIGH_HEAP_THRESHOLD_MB
+        val lowRamTier = constrainedDevice || heapMb < HIGH_HEAP_THRESHOLD_MB
         // Pre-cap ratio budget, before the low-RAM reserve trims it below.
         val rawBudgetMb = (heapMb * (if (lowRamTier) LOW_HEAP_RATIO else HIGH_HEAP_RATIO)).toInt()
         // The flat reserve collapses the budget on small heaps, so hold a floor that still leaves
         // the smallest devices half their heap.
         val minPlaybackBudgetMb = MIN_PLAYBACK_BUDGET_MB.coerceAtMost((heapMb / 2).toInt()).coerceAtLeast(MIN_BUFFER_MB)
         val budgetMb = if (lowRamTier) {
-            rawBudgetMb.coerceAtMost((heapMb - LOW_HEAP_RESERVE_MB).toInt()).coerceAtLeast(minPlaybackBudgetMb)
+            rawBudgetMb.coerceAtMost((heapMb - LOW_HEAP_RESERVE_MB).toInt())
+                .coerceAtMost(if (constrainedDevice) LOW_RAM_BUFFER_CEILING_MB else Int.MAX_VALUE)
+                .coerceAtLeast(minPlaybackBudgetMb)
         } else {
             rawBudgetMb
         }
