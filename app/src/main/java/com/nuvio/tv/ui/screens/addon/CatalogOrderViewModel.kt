@@ -652,7 +652,7 @@ class CatalogOrderViewModel @Inject constructor(
 
         addons.forEach { addon ->
             addon.catalogs
-                .filterNot { it.isSearchOnlyCatalog() }
+                .filterNot { it.isSearchOnlyCatalog() || it.isFolderOnlyCatalog() }
                 .forEach { catalog ->
                     val key = catalogKey(
                         addonId = addon.id,
