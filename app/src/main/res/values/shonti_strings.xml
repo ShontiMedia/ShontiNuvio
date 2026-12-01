@@ -68,4 +68,17 @@
     <string name="shonti_tgseries_remove">Remove series</string>
     <string name="shonti_tgseries_saved">Saved. The series shows in the \"טלגרם · ערוצי סדרות\" row on Home</string>
     <string name="shonti_tgseries_failed">The scan failed. Check that Telegram is connected and try again</string>
+    <string name="shonti_tglive_title">Telegram live in Live TV</string>
+    <string name="shonti_tglive_subtitle">Live broadcasts of your Telegram channels show in Live TV, under \"טלגרם לייב\"</string>
+    <string name="shonti_tglive_auto_title">Add channels that are live now</string>
+    <string name="shonti_tglive_auto_subtitle">Any channel or group of yours that is broadcasting shows by itself while it is on air</string>
+    <string name="shonti_tglive_pick_title">Pinned live channels</string>
+    <string name="shonti_tglive_pick_subtitle_empty">Pin channels so they stay in Live TV even when off air</string>
+    <string name="shonti_tglive_pick_subtitle_count">%1$d pinned channels. Click to change</string>
+    <string name="shonti_tglive_pick_instruction">Channels broadcasting now are first. Only channel live streams play; a group video chat cannot</string>
+    <string name="shonti_tglive_state_live">🔴 Live now</string>
+    <string name="shonti_tglive_state_scheduled">Broadcast scheduled</string>
+    <string name="shonti_tglive_state_unsupported">Video chat (cannot be played, only live streams)</string>
+    <string name="shonti_tglive_state_offline">Not broadcasting</string>
+    <string name="shonti_tglive_refresh">Check again</string>
 </resources>

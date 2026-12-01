@@ -28,6 +28,7 @@ object TelegramRepository {
         if (!TelegramConfig.isConfigured) return
         com.nuvio.tv.features.telegram.series.TelegramSeriesStore.initialize(context.applicationContext)
         TelegramStreamingProxy.start()
+        runCatching { com.nuvio.tv.features.telegram.live.TelegramLive.initialize(context.applicationContext) }
         val hasSession = sessionMarker(context).exists()
         if (!hasSession) {
             File(context.filesDir, "tdlib").deleteRecursively()
@@ -40,6 +41,9 @@ object TelegramRepository {
     private fun sessionMarker(context: Context) = File(context.filesDir, "tdlib_session_ok")
 
     fun isAuthenticated(): Boolean = TelegramClient.authState.value is TelegramAuthState.Ready
+
+    /** Signed in on this device before (Telegram may still be starting up). */
+    fun hasSession(): Boolean = appContext?.let { sessionMarker(it).exists() } == true
 
     fun startAuth() {
         if (!TelegramConfig.isConfigured) return
@@ -54,6 +58,7 @@ object TelegramRepository {
     fun disconnect() {
         TelegramClient.reset()
         appContext?.let { wipeTdlibFiles(it) }
+        runCatching { com.nuvio.tv.features.telegram.live.TelegramLive.clear() }
     }
 
     private fun wipeTdlibFiles(context: Context) {

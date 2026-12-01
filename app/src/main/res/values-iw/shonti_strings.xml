@@ -68,4 +68,17 @@
     <string name="shonti_tgseries_remove">הסרת הסדרה</string>
     <string name="shonti_tgseries_saved">נשמר. הסדרה תופיע בשורה \"טלגרם · ערוצי סדרות\" בדף הבית</string>
     <string name="shonti_tgseries_failed">הסריקה נכשלה. ודאו שטלגרם מחובר ונסו שוב</string>
+    <string name="shonti_tglive_title">שידורי לייב מטלגרם בטלוויזיה חיה</string>
+    <string name="shonti_tglive_subtitle">שידורים חיים מערוצי הטלגרם שלכם מופיעים בטלוויזיה החיה, תחת \"טלגרם לייב\"</string>
+    <string name="shonti_tglive_auto_title">להוסיף ערוצים שמשדרים עכשיו</string>
+    <string name="shonti_tglive_auto_subtitle">כל ערוץ או קבוצה שלכם שמשדרים יופיעו לבד כל עוד השידור באוויר</string>
+    <string name="shonti_tglive_pick_title">ערוצי לייב קבועים</string>
+    <string name="shonti_tglive_pick_subtitle_empty">הצמידו ערוצים כדי שיישארו בטלוויזיה החיה גם כשאין שידור</string>
+    <string name="shonti_tglive_pick_subtitle_count">%1$d ערוצים קבועים. לחצו לשינוי</string>
+    <string name="shonti_tglive_pick_instruction">ערוצים שמשדרים עכשיו מופיעים ראשונים. רק שידור חי של ערוץ (Live Stream) מתנגן, שיחת וידאו בקבוצה לא</string>
+    <string name="shonti_tglive_state_live">🔴 בשידור עכשיו</string>
+    <string name="shonti_tglive_state_scheduled">שידור מתוזמן</string>
+    <string name="shonti_tglive_state_unsupported">שיחת וידאו (לא ניתנת לניגון, רק שידור חי)</string>
+    <string name="shonti_tglive_state_offline">לא בשידור</string>
+    <string name="shonti_tglive_refresh">לבדוק שוב</string>
 </resources>

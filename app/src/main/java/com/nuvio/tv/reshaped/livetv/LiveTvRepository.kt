@@ -273,6 +273,34 @@ object LiveTvRepository {
         }
     }
 
+    /**
+     * ShontiNuvio: adds, reloads or removes the Telegram live source after Telegram was signed in or out, or its
+     * channels changed on the Shonti page. Does nothing while Live TV is not loaded (it is read when it loads).
+     */
+    fun syncTelegramSource() {
+        if (storage == null) return
+        scope.launch(serial) {
+            if (storage == null) return@launch
+            val wanted = telegramLiveSource()
+            val current = _uiState.value.sources
+            val has = current.firstOrNull { it.isTelegramLive }
+            when {
+                wanted != null && has == null -> {
+                    _uiState.update { it.copy(sources = current + wanted) }
+                    launchSourceLoad(wanted, adding = false)
+                }
+                wanted != null -> launchSourceLoad(has!!.copy(url = wanted.url), adding = false)
+                has != null -> {
+                    sourceJobs.remove(has.id)?.cancel()
+                    loaded.remove(has.id)
+                    _uiState.update { it.copy(sources = current - has, sourceErrors = it.sourceErrors - has.id) }
+                    publish()
+                    updateLoading()
+                }
+            }
+        }
+    }
+
     fun loadM3uUrl(url: String, epgUrl: String = "", userAgent: String = "") {
         val trimmed = url.trim()
         launchAdd(LiveTvSource("", LiveTvSourceType.M3u, trimmed, epgUrl = epgUrl.trim(), userAgent = userAgent.trim()))
@@ -358,6 +386,15 @@ object LiveTvRepository {
         scope.launch(serial) {
             val gone = _uiState.value.sources.firstOrNull { it.id == sourceId } ?: return@launch
             val sources = _uiState.value.sources.filterNot { it.id == sourceId }
+            // ShontiNuvio: removing the Telegram source turns it off (the Shonti page turns it back on).
+            if (gone.isTelegramLive) {
+                loaded.remove(sourceId)
+                _uiState.update { it.copy(sources = sources, sourceErrors = it.sourceErrors - sourceId, error = null) }
+                com.nuvio.tv.features.telegram.live.TelegramLive.enabled = false
+                publish()
+                updateLoading()
+                return@launch
+            }
             LiveTvStalker.clearSession()
             loaded.remove(sourceId)
             _uiState.update { it.copy(sources = sources, sourceErrors = it.sourceErrors - sourceId, error = null) }
@@ -982,7 +1019,9 @@ object LiveTvRepository {
     /** The saved copy of [source]'s list (links and Xtream panels; see [LiveTvListCache]), or null. */
     private fun savedListFile(source: LiveTvSource): File? {
         val profileId = loadedProfileId ?: return null
-        val saves = source.type == LiveTvSourceType.Xtream || (source.type == LiveTvSourceType.M3u && source.url.isHttpUrl())
+        // ShontiNuvio: the Telegram list says who is broadcasting now, so it is always asked again.
+        val saves = !source.isTelegramLive &&
+            (source.type == LiveTvSourceType.Xtream || (source.type == LiveTvSourceType.M3u && source.url.isHttpUrl()))
         return if (saves) LiveTvListCache.file(appContext.cacheDir, profileId, source.id) else null
     }
 
