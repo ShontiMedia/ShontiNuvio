@@ -26,5 +26,6 @@ internal fun ShontiSettingsContent(initialFocusRequester: FocusRequester?) {
         shontiDebridSettingsItems(firstFocusRequester = initialFocusRequester)
         shontiExtraSettingsItems()
         shontiTelegramSettingsItems()
+        shontiTelegramSeriesItems()
     }
 }

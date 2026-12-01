@@ -26,6 +26,7 @@ object TelegramRepository {
     fun initialize(context: Context) {
         appContext = context.applicationContext
         if (!TelegramConfig.isConfigured) return
+        com.nuvio.tv.features.telegram.series.TelegramSeriesStore.initialize(context.applicationContext)
         TelegramStreamingProxy.start()
         val hasSession = sessionMarker(context).exists()
         if (!hasSession) {
