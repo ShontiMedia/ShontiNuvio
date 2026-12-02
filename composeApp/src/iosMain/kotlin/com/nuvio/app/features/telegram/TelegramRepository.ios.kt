@@ -39,6 +39,7 @@ object TelegramRepository {
     internal fun initialize() {
         if (!TelegramConfig.isConfigured || !TelegramClient.isAvailable) return
         TelegramStreamingProxy.start()
+        runCatching { com.nuvio.app.features.telegram.live.TelegramLive.start() }
         if (fm.fileExistsAtPath(markerPath)) {
             TelegramClient.initialize(baseDir)
         } else {
@@ -53,6 +54,9 @@ object TelegramRepository {
 
     fun isAuthenticated(): Boolean = TelegramClient.authState.value is TelegramAuthState.Ready
 
+    /** A saved session exists (it signs in by itself at app start). */
+    fun hasSession(): Boolean = fm.fileExistsAtPath(markerPath)
+
     fun startAuth() {
         if (!TelegramConfig.isConfigured) return
         TelegramClient.initialize(baseDir)
@@ -64,6 +68,7 @@ object TelegramRepository {
     fun submitPassword(password: String) = TelegramClient.submitPassword(password)
 
     fun disconnect() {
+        runCatching { com.nuvio.app.features.telegram.live.TelegramLive.clear() }
         TelegramClient.reset()
         remove(markerPath)
         remove("$baseDir/tdlib")

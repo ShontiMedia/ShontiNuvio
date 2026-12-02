@@ -166,6 +166,7 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                         onClick = onTelegramClick,
                     )
                 }
+                ShontiTelegramLiveItems(isTablet = isTablet)
             }
         }
 

@@ -23,6 +23,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlin.random.Random
+import com.nuvio.app.features.telegram.live.TelegramLive
+import com.nuvio.app.features.telegram.live.liveTvChannels
 import kotlin.time.Clock
 
 object LiveTvRepository {
@@ -39,6 +41,33 @@ object LiveTvRepository {
     private var epgJob: Job? = null
     private var detectedEpgUrls: List<String> = emptyList()
     private val epgGuideCache = mutableMapOf<String, LiveTvCachedEpgGuide>()
+    private var telegramJob: Job? = null
+    private var telegramWatchJob: Job? = null
+
+    /**
+     * ShontiNuvio: adds the viewer's Telegram live broadcasts (the "טלגרם לייב" group) to the loaded channels.
+     * They are made on this device each time and never cached, saved or synced.
+     */
+    private fun mergeTelegramLive() {
+        telegramJob?.cancel()
+        telegramJob = scope.launch {
+            val telegram = withContext(Dispatchers.Default) {
+                runCatching { TelegramLive.liveTvChannels() }.getOrDefault(emptyList())
+            }
+            val current = _uiState.value
+            val own = current.channels.filterNot { it.playlistId == TelegramLive.PLAYLIST_ID }
+            if (telegram.isEmpty() && own.size == current.channels.size) return@launch
+            _uiState.value = current.copy(channels = own + telegram)
+        }
+    }
+
+    private fun watchTelegramLive() {
+        if (telegramWatchJob != null) return
+        telegramWatchJob = scope.launch {
+            // Sign-in, the Shonti page switches or the picked channels changed.
+            TelegramLive.revision.collect { if (channelsRequested) mergeTelegramLive() }
+        }
+    }
 
     fun ensureLoaded() {
         if (hasLoaded) return
@@ -64,6 +93,7 @@ object LiveTvRepository {
         ensureLoaded()
         if (channelsRequested) return
         channelsRequested = true
+        watchTelegramLive()
         val state = _uiState.value
         if (!state.hasPlaylist) return
         val signature = liveTvChannelSourceSignature(state)
@@ -80,6 +110,7 @@ object LiveTvRepository {
                     isLoading = false,
                     errorMessage = null,
                 )
+                mergeTelegramLive()
                 refreshEpg(force = false)
                 return@launch
             }
@@ -395,7 +426,7 @@ object LiveTvRepository {
             )
 
             val fetchedChannels = withContext(Dispatchers.Default) { loadedChannels.distinctBy { it.streamUrl } }
-            val previousChannels = _uiState.value.channels
+            val previousChannels = _uiState.value.channels.filterNot { it.playlistId == TelegramLive.PLAYLIST_ID }
             val keepPrevious = fetchedChannels.isEmpty() &&
                 failedPlaylistNames.isNotEmpty() &&
                 previousChannels.isNotEmpty() &&
@@ -427,6 +458,7 @@ object LiveTvRepository {
                     }
                 }
             }
+            mergeTelegramLive()
             refreshEpg(force = false)
         }
     }
