@@ -40,6 +40,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Card
@@ -315,6 +317,7 @@ internal fun LiveTvCategoryToggle(
     onOpen: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val openKey = forwardDpadKey(LocalLayoutDirection.current == LayoutDirection.Rtl)
     // A picked-up row lifts a little, like a card taken off the stack.
     val lift by animateFloatAsState(if (moving) 1.04f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "liveTvCategoryLift")
     val content = when {
@@ -338,8 +341,8 @@ internal fun LiveTvCategoryToggle(
             .onPreviewKeyEvent { event ->
                 val native = event.nativeKeyEvent
                 if (!moving) {
-                    // ▶ opens a category's channels.
-                    if (onOpen == null || native.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return@onPreviewKeyEvent false
+                    // ▶ (◀ right to left) opens a category's channels.
+                    if (onOpen == null || native.keyCode != openKey) return@onPreviewKeyEvent false
                     if (native.action == KeyEvent.ACTION_DOWN && native.repeatCount == 0) onOpen()
                     return@onPreviewKeyEvent true
                 }
