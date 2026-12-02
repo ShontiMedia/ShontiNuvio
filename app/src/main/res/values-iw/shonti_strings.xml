@@ -97,4 +97,5 @@
     <string name="shonti_kids_failed">לא הצלחנו לטעון את בילד הילדים. בדקו חיבור ונסו שוב</string>
     <string name="shonti_support_title">תמיכה בשונטי נוביו</string>
     <string name="shonti_support_description">סרקו בטלפון כדי לתרום. פרויקט של אדם אחד, חינם לכולם. כל תרומה עוזרת להחזיק את השרתים ואת הכתוביות בבינה מלאכותית</string>
+    <string name="shonti_live_split">🖥️ מסך מפוצל: צפייה בשני הערוצים</string>
 </resources>

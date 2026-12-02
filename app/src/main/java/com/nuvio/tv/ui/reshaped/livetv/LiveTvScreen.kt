@@ -424,9 +424,20 @@ fun LiveTvScreen(
      * A list chosen while picking: the picked channels go in (or, when all of them are in it
      * already, come out), and the guide is as before.
      */
+    // ShontiNuvio: two ticked channels can be watched side by side.
+    var splitChannels by remember { mutableStateOf<List<LiveTvChannel>?>(null) }
+    splitChannels?.let { ShontiLiveSplitScreen(it, onDismiss = { splitChannels = null }) }
     val choosePlaylist: (String) -> Unit = { key ->
         val picked = guide.picked.values.toList()
-        if (key == NEW_LIST_KEY) {
+        if (key == SHONTI_SPLIT_KEY) {
+            if (picked.size == 2) {
+                // Two more decoders are coming: the guide's own preview steps aside.
+                preview.release()
+                splitChannels = picked
+            }
+            guide.stopSelecting()
+            toGuide()
+        } else if (key == NEW_LIST_KEY) {
             naming = true
         } else {
             val custom = filterFor(key) as? LiveTvFilter.Custom
@@ -499,7 +510,7 @@ fun LiveTvScreen(
                     gridFocused = gridFocused,
                     clock = minuteClock,
                     showTitle = showBuiltInHeader,
-                    preview = if (previewsEnabled) preview else null,
+                    preview = if (previewsEnabled && splitChannels == null) preview else null,
                     // The guide keeps six channels; the header (description, preview) takes the rest.
                     modifier = Modifier.weight(1f),
                     playVideo = (gridFocused || settingsFocused || (categoriesOpen && screenFocused)) && started && !launching &&
@@ -719,6 +730,7 @@ private fun LiveTvPickingBar(count: Int?, modifier: Modifier = Modifier) {
 private const val PANEL_MS = 220
 
 private const val NEW_LIST_KEY = "\u0000newlist"
+private const val SHONTI_SPLIT_KEY = "\u0000shontisplit"
 
 /** The categories beside the guide. */
 private val CATEGORY_COLUMN = 220.dp
@@ -1123,7 +1135,8 @@ private fun LiveTvCategoryColumn(
     // New playlists are made only in the menu's My playlists.
     val removeFrom = stringResource(R.string.live_tv_remove_from_list)
     val pickedNow = if (pickMode) picked.toSet() else emptySet()
-    val pickEntries = remember(uiState.customLists, uiState.favoriteUrls, favoritesLabel, pickedNow, removeFrom) {
+    val splitLabel = stringResource(R.string.shonti_live_split)
+    val pickEntries = remember(uiState.customLists, uiState.favoriteUrls, favoritesLabel, pickedNow, removeFrom, splitLabel) {
         // OK takes the ticked channels out of a list that has them all already: it says so.
         fun hasAll(urls: Collection<String>) = pickedNow.isNotEmpty() && pickedNow.all(urls::contains)
         fun entry(key: String, name: String, urls: Collection<String>, count: Int?, listId: String?) =
@@ -1133,6 +1146,7 @@ private fun LiveTvCategoryColumn(
                 LiveTvCategoryEntry(key, name, count = count, listId = listId)
             }
         buildList {
+            if (pickedNow.size == 2) add(LiveTvCategoryEntry(SHONTI_SPLIT_KEY, splitLabel))
             add(entry(FILTER_FAVORITES, favoritesLabel, uiState.favoriteUrls, null, null))
             uiState.customLists.forEach { add(entry(FILTER_LIST_PREFIX + it.id, it.name, it.urls, it.urls.size, it.id)) }
         }

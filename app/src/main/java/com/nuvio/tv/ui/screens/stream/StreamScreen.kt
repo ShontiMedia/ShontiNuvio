@@ -1288,7 +1288,7 @@ private fun StreamsList(
                     )
                     StreamProviderHeader(streamProviderHeader(shared.stream))
                     StreamCard(
-                        stream = remember(shared.stream) { com.nuvio.tv.shonti.ShontiHebrewBadge.apply(shared.stream) },
+                        stream = remember(shared.stream) { com.nuvio.tv.shonti.ShontiQualityBadge.apply(com.nuvio.tv.shonti.ShontiHebrewBadge.apply(shared.stream)) },
                         showFileSizeBadges = showFileSizeBadges,
                         showAddonLogo = showAddonLogo,
                         badgePlacement = badgePlacement,
@@ -1315,7 +1315,7 @@ private fun StreamsList(
                 StreamProviderHeader(streamProviderHeader(stream, streams.getOrNull(index - 1)))
                 val isPartySource = partySource?.matches(stream) == true
                 StreamCard(
-                    stream = remember(stream) { com.nuvio.tv.shonti.ShontiHebrewBadge.apply(stream) },
+                    stream = remember(stream) { com.nuvio.tv.shonti.ShontiQualityBadge.apply(com.nuvio.tv.shonti.ShontiHebrewBadge.apply(stream)) },
                     showFileSizeBadges = showFileSizeBadges,
                     showAddonLogo = showAddonLogo,
                     badgePlacement = badgePlacement,
