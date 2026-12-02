@@ -107,6 +107,10 @@ final class NuvioSegmentedTabBarView: UIView {
         glassView = UIVisualEffectView(effect: glass)
         super.init(frame: frame)
         backgroundColor = .clear
+        // Shonti: the item order is already mirrored for RTL by NuvioGlassTabBar, and the touch
+        // math below maps x to segment index left to right, so keep UIKit from mirroring again.
+        semanticContentAttribute = .forceLeftToRight
+        segmentedControl.semanticContentAttribute = .forceLeftToRight
 
         addSubview(glassView)
         glassView.translatesAutoresizingMaskIntoConstraints = false

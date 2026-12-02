@@ -522,7 +522,7 @@ enum NuvioAppTab: String, CaseIterable, Hashable {
     var fallbackTitle: String {
         switch self {
         case .liveTv:
-            return "Live TV"
+            return NuvioAppLanguage.isHebrew ? "טלוויזיה" : "Live TV"
         default:
             return String(localized: String.LocalizationValue(rawValue))
         }

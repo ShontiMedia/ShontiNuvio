@@ -2,6 +2,24 @@ import SwiftUI
 import UIKit
 import ComposeApp
 
+/// Shonti: the app language lives in AppleLanguages, but the bundle has no he.lproj, so UIKit
+/// can stay left-to-right while Compose draws Hebrew right-to-left. Read the direction from the
+/// chosen language so the tab bar matches the screens above it.
+enum NuvioAppLanguage {
+    static var code: String {
+        (Locale.preferredLanguages.first ?? "en").lowercased()
+    }
+
+    static var isRightToLeft: Bool {
+        let language = String(code.split(separator: "-").first ?? "en")
+        return Locale.Language(identifier: language).characterDirection == .rightToLeft
+    }
+
+    static var isHebrew: Bool {
+        code.hasPrefix("he") || code.hasPrefix("iw")
+    }
+}
+
 enum NuvioTabBarBehavior: String, CaseIterable {
     case off
     case `static`
@@ -133,7 +151,10 @@ struct NuvioGlassTabBar: View {
     }
 
     private var segmentedBar: some View {
-        let tabs = appCoordinator.availableTabs
+        // Right-to-left languages: first tab (home) on the right, profile on the left.
+        let tabs = NuvioAppLanguage.isRightToLeft
+            ? Array(appCoordinator.availableTabs.reversed())
+            : appCoordinator.availableTabs
         let singleAccent = iconStore.accentColors.count <= 1
         let items = tabs.map { tab in
             NuvioSegmentedTabBarItem(
@@ -145,7 +166,7 @@ struct NuvioGlassTabBar: View {
             )
         }
         let contentKey = tabs.map { "\($0.rawValue):\(appCoordinator.title(for: $0))" }.joined(separator: "|")
-            + "#\(iconStore.revision)#\(isCompactHeight)"
+            + "#\(iconStore.revision)#\(isCompactHeight)#\(NuvioAppLanguage.isRightToLeft)"
         return NuvioSegmentedTabBar(
             items: items,
             contentKey: contentKey,
