@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -530,7 +531,9 @@ internal fun LiveTvGuideGrid(
                         .fillMaxSize()
                         .clipToBounds()
                         .drawBehind {
-                            val x = timeline.x(clock.value).toFloat()
+                            // Right to left, time runs from the right edge (see LiveTvRtl.kt).
+                            val fromStart = timeline.x(clock.value).toFloat()
+                            val x = if (layoutDirection == LayoutDirection.Rtl) size.width - fromStart else fromStart
                             if (x in 0f..size.width) {
                                 drawLine(NOW_LINE, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2f)
                             }
@@ -761,7 +764,8 @@ private fun GuideCells(
                 val cell = if (i < cells.size) cells[i] else overlay ?: continue
                 val front = i == selectedIndex || i >= cells.size
                 val push = if (selectedIndex in 0 until i && i < cells.size) pushPx else 0
-                placeables[i].place(timeline.x(cell.start) + push, 0, if (front) 1f else 0f)
+                // Relative: right to left the timeline runs from the right edge.
+                placeables[i].placeRelative(timeline.x(cell.start) + push, 0, if (front) 1f else 0f)
             }
         }
     }
@@ -857,7 +861,10 @@ private fun GuideCell(
                         val fraction = ((clock.value - cell.start).toFloat() / span).coerceIn(0f, 1f)
                         val height = 3.dp.toPx()
                         val line = lerp(Color.White.copy(alpha = 0.7f), Color.Black.copy(alpha = 0.5f), selection)
-                        drawRect(line, topLeft = Offset(0f, size.height - height), size = Size(timePx.coerceAtMost(size.width.toInt()) * fraction, height))
+                        val length = timePx.coerceAtMost(size.width.toInt()) * fraction
+                        // From the cell's start: its right edge, right to left.
+                        val left = if (layoutDirection == LayoutDirection.Rtl) size.width - length else 0f
+                        drawRect(line, topLeft = Offset(left, size.height - height), size = Size(length, height))
                     }
                 } else {
                     Modifier

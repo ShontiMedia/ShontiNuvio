@@ -74,10 +74,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -488,6 +490,8 @@ fun LiveTvScreen(
         }
     }
 
+    // Hebrew and other right-to-left languages: the screen is mirrored (see LiveTvRtl.kt).
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // Focus gone from Live TV altogether (▲ from the categories to the menu bar): the preview stops.
     var screenFocused by remember { mutableStateOf(false) }
     Box(
@@ -529,10 +533,10 @@ fun LiveTvScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { translationX = shift.toPx() }
+                            .graphicsLayer { translationX = if (rtl) -shift.toPx() else shift.toPx() }
                             .focusRequester(gridFocus)
                             .onFocusChanged { gridFocused = it.isFocused }
-                            .onPreviewKeyEvent { guide.onKey(it.nativeKeyEvent) }
+                            .onPreviewKeyEvent { guide.onKey(it.nativeKeyEvent.mirroredForRtl(rtl)) }
                             // Focusable even when empty: a list emptied under the focus (the last channel taken out)
                             // keeps it here until it goes on to the categories, instead of dropping it.
                             .focusable(),
@@ -570,8 +574,9 @@ fun LiveTvScreen(
                     androidx.compose.animation.AnimatedVisibility(
                         // While picking channels the playlists stay beside them.
                         visible = categoriesOpen || guide.selecting,
-                        enter = slideInHorizontally(tween(PANEL_MS, easing = FastOutSlowInEasing)) { -it } + fadeIn(tween(PANEL_MS)),
-                        exit = slideOutHorizontally(tween(PANEL_MS, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(PANEL_MS)),
+                        // From the screen's start edge: the right one, right to left.
+                        enter = slideInHorizontally(tween(PANEL_MS, easing = FastOutSlowInEasing)) { if (rtl) it else -it } + fadeIn(tween(PANEL_MS)),
+                        exit = slideOutHorizontally(tween(PANEL_MS, easing = FastOutSlowInEasing)) { if (rtl) it else -it } + fadeOut(tween(PANEL_MS)),
                     ) {
                         LiveTvCategoryColumn(
                             uiState = uiState,
@@ -615,9 +620,10 @@ fun LiveTvScreen(
                                     }
                                     true
                                 }
-                                // ▶ that nothing in the column used goes back to the guide.
+                                // ▶ (◀ right to left) that nothing in the column used goes back to the guide.
                                 .onKeyEvent { event ->
-                                    event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight && toGuide()
+                                    event.type == KeyEventType.KeyDown &&
+                                        event.key == (if (rtl) Key.DirectionLeft else Key.DirectionRight) && toGuide()
                                 },
                         )
                     }
