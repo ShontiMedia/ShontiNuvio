@@ -30,6 +30,8 @@ jobs:
           cache: gradle
 
       - name: Write Shonti build properties
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
           {
             printf '%s\n' 'NUVIO_SUPABASE_URL=https://api.nuvio.tv'
@@ -50,6 +52,13 @@ jobs:
             printf '%s\n' 'IMDB_TAPFRAME_API_BASE_URL=https://imdb.tapframe.space/'
           } > local.dev.properties
           touch local.properties
+          # TMDB key: collection folders built from TMDB (Yes Kids, Cartoon Network, Disney Kids...) and TMDB
+          # enrichment call TMDB from the app. Without it those folders open empty.
+          if [ -n "$TMDB_API_KEY" ]; then
+            printf 'TMDB_API_KEY=%s\n' "$TMDB_API_KEY" >> local.properties
+          else
+            echo "::warning::TMDB_API_KEY secret missing: TMDB folders will be empty"
+          fi
           echo "---- local.dev.properties ----"; cat local.dev.properties
 
       - name: Prepare CI signing config
