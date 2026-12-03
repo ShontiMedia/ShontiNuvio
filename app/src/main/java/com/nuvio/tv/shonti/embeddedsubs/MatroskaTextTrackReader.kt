@@ -529,7 +529,8 @@ class MatroskaTextTrackReader(
         private const val MERGE_GAP = 24 * 1024L
         private const val MAX_WINDOW = 256 * 1024L
         private const val MAX_REQUESTS = 6_000
-        private const val PARALLEL = 8
+        // Gentle on debrid hosts: the player itself holds connections to the same file.
+        private const val PARALLEL = 3
         private const val MIN_CUES = 20
         private const val DEFAULT_DURATION_MS = 4_000L
         private const val DEFAULT_SCALE_NS = 1_000_000L
