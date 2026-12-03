@@ -1580,6 +1580,14 @@ fun PlayerScreen(
                 .reportSubtitleClearance(subtitleClearanceGapPx) { postPlayClearancePx = it },
         )
 
+        // ShontiNuvio: live status of our Hebrew subtitle while it is being prepared.
+        ShontiSubtitleStatusLine(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 24.dp)
+                .zIndex(2.2f),
+        )
+
         // Parental guide overlay (shows when video first starts playing)
         ParentalGuideOverlay(
             warnings = uiState.parentalWarnings,

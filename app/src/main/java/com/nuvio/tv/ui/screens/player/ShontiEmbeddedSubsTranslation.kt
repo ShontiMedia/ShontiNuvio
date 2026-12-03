@@ -10,6 +10,7 @@ import com.nuvio.tv.ui.screens.player.autosync.bubble.showAutoSyncMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -40,11 +41,24 @@ internal object ShontiEmbeddedSubs {
     /** Lets the stream start first: reading the index competes with the video for bandwidth. */
     const val START_DELAY_MS = 25_000L
     const val READ_TIMEOUT_MS = 5 * 60_000L
-    const val POLL_EVERY_MS = 30_000L
-    const val POLL_MAX = 30
+    /** How often the live status line asks the server while a Hebrew subtitle is being prepared. */
+    const val STATUS_EVERY_MS = 20_000L
+    /** The status line stops asking after this long (a stuck job should not poll for the whole film). */
+    const val STATUS_MAX_MS = 60 * 60_000L
 
     /** Titles tried in this app run (one try per title: the server keeps the result for everyone). */
     val attempted: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+
+    /** Titles whose embedded track this app sent, so the "ready" notice is shown even when another track is on. */
+    val sent: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+
+    /** The live line on screen while our Hebrew subtitle is being prepared ("בתרגום: 62%"), null when hidden. */
+    val statusLine = MutableStateFlow<String?>(null)
+
+    /** The title + stream the status watcher runs for, so it is started once. */
+    @Volatile var watching: String? = null
+
+    data class Status(val ready: Boolean, val label: String?)
 
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
@@ -154,14 +168,19 @@ internal object ShontiEmbeddedSubs {
         }.getOrNull()
     }
 
-    /** True once the Hebrew translation of [title] is in the library. */
-    suspend fun ready(title: Title): Boolean = withContext(Dispatchers.IO) {
+    /** The server's state of [title]'s Hebrew subtitle (ready, or a short line to show), null on a network error. */
+    suspend fun status(title: Title): Status? = withContext(Dispatchers.IO) {
         runCatching {
             val url = BASE + "?key=" + URLEncoder.encode(title.key, "UTF-8")
             http.newCall(Request.Builder().url(url).build()).execute().use { r ->
-                r.isSuccessful && JSONObject(r.body?.string().orEmpty()).optBoolean("ready", false)
+                if (!r.isSuccessful) return@runCatching null
+                val json = JSONObject(r.body?.string().orEmpty())
+                Status(
+                    ready = json.optBoolean("ready", false),
+                    label = json.optString("label").takeIf { it.isNotBlank() && it != "null" },
+                )
             }
-        }.getOrDefault(false)
+        }.getOrNull()
     }
 
     /** Our main Hebrew track of the Shonti subtitles addon (also through Shonti Data). */
@@ -180,6 +199,7 @@ internal fun PlayerRuntimeController.maybeTranslateEmbeddedSubtitles(subtitles: 
     val request = buildSubtitleFetchRequest() ?: return
     val title = ShontiEmbeddedSubs.parseTitle(request.type, request.videoId ?: request.id) ?: return
     val streamUrl = currentStreamUrl
+    watchShontiSubtitleStatus(title, streamUrl)
     if (!streamUrl.startsWith("http://", true) && !streamUrl.startsWith("https://", true)) return
     if (isTorrentStream || isServerStream) return
     if (com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry.isLiveTv(streamUrl)) return
@@ -230,20 +250,14 @@ internal fun PlayerRuntimeController.maybeTranslateEmbeddedSubtitles(subtitles: 
             )
             if (status != "queued") return@launch
 
+            ShontiEmbeddedSubs.sent.add(title.key)
             showAutoSyncMessage(
                 context,
                 AutoSyncBubbleKind.Working,
                 "אין עדיין כתוביות בעברית. מתרגמים עכשיו את הכתוביות שבתוך הקובץ, זה לוקח כמה דקות.",
                 Toast.LENGTH_LONG,
             )
-            repeat(ShontiEmbeddedSubs.POLL_MAX) {
-                delay(ShontiEmbeddedSubs.POLL_EVERY_MS)
-                if (currentStreamUrl != streamUrl) return@launch
-                if (ShontiEmbeddedSubs.ready(title)) {
-                    onEmbeddedTranslationReady()
-                    return@launch
-                }
-            }
+            // The status watcher shows the progress and loads the result when it is ready.
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -252,8 +266,50 @@ internal fun PlayerRuntimeController.maybeTranslateEmbeddedSubtitles(subtitles: 
     }
 }
 
+/**
+ * While our Hebrew track is on screen and not ready yet, asks the server every 20 seconds and shows a live line
+ * ("הכתוביות בעברית בתרגום: 62%", "בתור לתרגום, מקום 3"), whatever made the subtitle (a found source, an upload, or
+ * the track this app sent). When it is ready, the line goes away and the finished subtitle is loaded in place.
+ */
+private fun PlayerRuntimeController.watchShontiSubtitleStatus(title: ShontiEmbeddedSubs.Title, streamUrl: String) {
+    val watchKey = title.key + "|" + streamUrl
+    if (ShontiEmbeddedSubs.watching == watchKey) return
+    ShontiEmbeddedSubs.watching = watchKey
+    ShontiEmbeddedSubs.statusLine.value = null
+    scope.launch {
+        val started = System.currentTimeMillis()
+        var sawNotReady = false
+        try {
+            while (currentStreamUrl == streamUrl && System.currentTimeMillis() - started < ShontiEmbeddedSubs.STATUS_MAX_MS) {
+                val selected = _uiState.value.selectedAddonSubtitle
+                val onShonti = selected != null && ShontiEmbeddedSubs.isShontiMainTrack(selected)
+                if (onShonti || title.key in ShontiEmbeddedSubs.sent) {
+                    val status = ShontiEmbeddedSubs.status(title)
+                    if (status != null) {
+                        if (status.ready) {
+                            ShontiEmbeddedSubs.statusLine.value = null
+                            if (sawNotReady) onShontiTranslationReady()
+                            break
+                        }
+                        sawNotReady = true
+                        ShontiEmbeddedSubs.statusLine.value = if (onShonti) status.label else null
+                    }
+                } else {
+                    ShontiEmbeddedSubs.statusLine.value = null
+                }
+                delay(ShontiEmbeddedSubs.STATUS_EVERY_MS)
+            }
+        } finally {
+            if (ShontiEmbeddedSubs.watching == watchKey) {
+                ShontiEmbeddedSubs.watching = null
+                ShontiEmbeddedSubs.statusLine.value = null
+            }
+        }
+    }
+}
+
 /** The translation is in: tell the user, and load our Hebrew track again when it is the one on screen. */
-private fun PlayerRuntimeController.onEmbeddedTranslationReady() {
+private fun PlayerRuntimeController.onShontiTranslationReady() {
     val selected = _uiState.value.selectedAddonSubtitle
     if (selected != null && ShontiEmbeddedSubs.isShontiMainTrack(selected)) {
         // A new URL, so neither the player nor its subtitle cache serves the "being prepared" line again.
