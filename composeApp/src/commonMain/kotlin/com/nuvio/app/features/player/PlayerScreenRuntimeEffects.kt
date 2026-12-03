@@ -257,6 +257,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
     BindAudioDelayEffects()
     BindAudioAmplificationEffects()
     BindNightModeEffects()
+    BindShontiEmbeddedSubsEffect(addonSubtitles) // ShontiNuvio: translate the file's own track when no Hebrew exists
 
     LaunchedEffect(selectedAddonSubtitleId, useCustomSubtitles, activeSourceUrl) {
         subtitleAutoSyncState = SubtitleAutoSyncUiState()

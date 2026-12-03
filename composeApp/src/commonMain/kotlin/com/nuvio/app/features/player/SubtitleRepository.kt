@@ -62,6 +62,11 @@ object SubtitleRepository {
         }
     }
 
+    /** ShontiNuvio: points one subtitle at a new URL (the finished Hebrew file after an embedded-track translation). */
+    fun replaceSubtitleUrl(oldUrl: String, newUrl: String) {
+        _addonSubtitles.update { list -> list.map { if (it.url == oldUrl) it.copy(url = newUrl) else it } }
+    }
+
     fun fetchAddonSubtitles(
         type: String,
         videoId: String,
