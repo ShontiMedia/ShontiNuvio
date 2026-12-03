@@ -451,6 +451,12 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     .align(Alignment.TopCenter)
                     .padding(top = 16.dp, start = horizontalSafePadding, end = horizontalSafePadding),
             )
+            // ShontiNuvio: live status of our Hebrew subtitle while it is being prepared.
+            ShontiSubtitleStatusLine(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 16.dp, start = horizontalSafePadding, end = horizontalSafePadding),
+            )
         }
         }
     }

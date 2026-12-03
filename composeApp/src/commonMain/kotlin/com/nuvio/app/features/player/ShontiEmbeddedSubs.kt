@@ -1,13 +1,28 @@
 package com.nuvio.app.features.player
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.player.embeddedsubs.EmbeddedTrackPicker
 import com.nuvio.app.features.player.embeddedsubs.MatroskaTextTrackReader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -29,11 +44,21 @@ internal object ShontiEmbeddedSubs {
     private const val BASE = "https://shonti-nuvio.dev/api/public/hebsubs/embedded"
     const val START_DELAY_MS = 25_000L
     const val READ_TIMEOUT_MS = 5 * 60_000L
-    const val POLL_EVERY_MS = 30_000L
-    const val POLL_MAX = 30
+    /** How often the live status line asks the server while a Hebrew subtitle is being prepared. */
+    const val STATUS_EVERY_MS = 20_000L
+    /** The status line stops asking after this long (a stuck job should not poll for the whole film). */
+    const val STATUS_MAX_MS = 60 * 60_000L
 
     /** Titles tried in this app run (one try per title: the server keeps the result for everyone). */
     val attempted = mutableSetOf<String>()
+
+    /** Titles whose embedded track this app sent, so the "ready" notice is shown even when another track is on. */
+    val sent = mutableSetOf<String>()
+
+    /** The live line on screen while our Hebrew subtitle is being prepared ("בתרגום: 62%"), null when hidden. */
+    val statusLine = MutableStateFlow<String?>(null)
+
+    data class Status(val ready: Boolean, val label: String?)
 
     data class Title(val imdbId: String, val kind: String, val season: Int?, val episode: Int?) {
         val key: String get() = if (season != null && episode != null) "$imdbId:$season:$episode" else imdbId
@@ -104,9 +129,13 @@ internal object ShontiEmbeddedSubs {
         Json.parseToJsonElement(r.body).jsonObject["status"]?.jsonPrimitive?.contentOrNull
     }.getOrNull()
 
-    suspend fun ready(title: Title): Boolean {
-        val json = getJson(BASE + "?key=" + title.key.replace(":", "%3A")) ?: return false
-        return json["ready"]?.jsonPrimitive?.booleanOrNull == true
+    /** The server's state of [title]'s Hebrew subtitle (ready, or a short line to show), null on a network error. */
+    suspend fun status(title: Title): Status? {
+        val json = getJson(BASE + "?key=" + title.key.replace(":", "%3A")) ?: return null
+        return Status(
+            ready = json["ready"]?.jsonPrimitive?.booleanOrNull == true,
+            label = (json["label"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() },
+        )
     }
 
     /** Our main Hebrew track of the Shonti subtitles addon (also through Shonti Data). */
@@ -123,6 +152,67 @@ internal fun PlayerScreenRuntime.BindShontiEmbeddedSubsEffect(addonSubtitles: Li
     LaunchedEffect(activeVideoId, activeSourceUrl, hasShontiTrack) {
         if (!hasShontiTrack) return@LaunchedEffect
         translateEmbeddedSubtitlesIfNeeded()
+    }
+    LaunchedEffect(activeVideoId, activeSourceUrl, hasShontiTrack) {
+        if (!hasShontiTrack) return@LaunchedEffect
+        watchShontiSubtitleStatus()
+    }
+}
+
+/**
+ * While our Hebrew track is on screen and not ready yet, asks the server every 20 seconds and shows a live line
+ * ("הכתוביות בעברית בתרגום: 62%", "בתור לתרגום, מקום 3"), whatever made the subtitle (a found source, an upload, or
+ * the track this app sent). When it is ready, the line goes away and the finished subtitle is loaded in place.
+ */
+private suspend fun PlayerScreenRuntime.watchShontiSubtitleStatus() {
+    if (isLiveTvPlayback) return
+    val type = activeAddonSubtitleType.takeIf { it.isNotBlank() } ?: return
+    val title = ShontiEmbeddedSubs.parseTitle(type, activeVideoId ?: return) ?: return
+    val streamUrl = activeSourceUrl
+    var waitedMs = 0L
+    var sawNotReady = false
+    try {
+        while (activeSourceUrl == streamUrl && waitedMs < ShontiEmbeddedSubs.STATUS_MAX_MS) {
+            val selectedKey = selectedAddonSubtitleId
+            val selected = SubtitleRepository.addonSubtitles.value.firstOrNull { it.selectionKey == selectedKey }
+            val onShonti = selected != null && useCustomSubtitles && ShontiEmbeddedSubs.isShontiMainTrack(selected)
+            if (onShonti || title.key in ShontiEmbeddedSubs.sent) {
+                val status = ShontiEmbeddedSubs.status(title)
+                if (status != null) {
+                    if (status.ready) {
+                        ShontiEmbeddedSubs.statusLine.value = null
+                        if (sawNotReady) onShontiTranslationReady()
+                        return
+                    }
+                    sawNotReady = true
+                    ShontiEmbeddedSubs.statusLine.value = if (onShonti) status.label else null
+                }
+            } else {
+                ShontiEmbeddedSubs.statusLine.value = null
+            }
+            delay(ShontiEmbeddedSubs.STATUS_EVERY_MS)
+            waitedMs += ShontiEmbeddedSubs.STATUS_EVERY_MS
+        }
+    } finally {
+        ShontiEmbeddedSubs.statusLine.value = null
+    }
+}
+
+/** The live line, shown at the top of the video while our Hebrew subtitle is being prepared. */
+@Composable
+internal fun ShontiSubtitleStatusLine(modifier: Modifier = Modifier) {
+    val line by ShontiEmbeddedSubs.statusLine.collectAsState()
+    val last = remember { arrayOf("") }
+    line?.let { last[0] = it }
+    AnimatedVisibility(visible = line != null, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
+        Text(
+            text = "💬 " + last[0],
+            color = Color.White,
+            fontSize = 13.sp,
+            modifier = Modifier
+                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50))
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+        )
     }
 }
 
@@ -149,18 +239,12 @@ private suspend fun PlayerScreenRuntime.translateEmbeddedSubtitlesIfNeeded() {
         val lang = EmbeddedTrackPicker.serverLanguage(result.track) ?: return
         val status = ShontiEmbeddedSubs.send(title, lang, filename, MatroskaTextTrackReader.toSrt(result.cues))
         if (status != "queued") return
+        ShontiEmbeddedSubs.sent.add(title.key)
         NuvioToastController.show(
             "אין עדיין כתוביות בעברית. מתרגמים עכשיו את הכתוביות שבתוך הקובץ, זה לוקח כמה דקות.",
             durationMillis = 6_000L,
         )
-        repeat(ShontiEmbeddedSubs.POLL_MAX) {
-            delay(ShontiEmbeddedSubs.POLL_EVERY_MS)
-            if (activeSourceUrl != streamUrl) return
-            if (ShontiEmbeddedSubs.ready(title)) {
-                onEmbeddedTranslationReady()
-                return
-            }
-        }
+        // watchShontiSubtitleStatus shows the progress and loads the result when it is ready.
     } catch (e: CancellationException) {
         // The stream changed or the player closed: try again next time.
         ShontiEmbeddedSubs.attempted.remove(title.key)
@@ -169,7 +253,7 @@ private suspend fun PlayerScreenRuntime.translateEmbeddedSubtitlesIfNeeded() {
     }
 }
 
-private fun PlayerScreenRuntime.onEmbeddedTranslationReady() {
+private fun PlayerScreenRuntime.onShontiTranslationReady() {
     val selectedKey = selectedAddonSubtitleId
     val selected = SubtitleRepository.addonSubtitles.value.firstOrNull { it.selectionKey == selectedKey }
     if (selected != null && useCustomSubtitles && ShontiEmbeddedSubs.isShontiMainTrack(selected)) {
