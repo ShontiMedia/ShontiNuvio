@@ -80,9 +80,9 @@ class MatroskaTextTrackReader(
         while (offset < head.size - 12) {
             val el = element(head, offset, Int.MAX_VALUE, allowUnknownSize = true) ?: break
             if (el.id == ID_CLUSTER || el.size < 0) break
-            positions.putIfAbsent(el.id, el.start.toLong())
+            if (el.id !in positions) positions[el.id] = el.start.toLong()
             if (el.id == ID_SEEK_HEAD && el.end <= head.size) {
-                parseSeekHead(head, el).forEach { (id, rel) -> positions.putIfAbsent(id, segDataStart + rel) }
+                parseSeekHead(head, el).forEach { (id, rel) -> if (id !in positions) positions[id] = segDataStart + rel }
             }
             offset = el.end
         }
@@ -90,7 +90,7 @@ class MatroskaTextTrackReader(
             if (pos >= head.size) {
                 val bytes = fetchElement(pos, ID_SEEK_HEAD, MAX_SEEK_HEAD) ?: return@let
                 val el = element(bytes, 0, bytes.size) ?: return@let
-                parseSeekHead(bytes, el).forEach { (id, rel) -> positions.putIfAbsent(id, segDataStart + rel) }
+                parseSeekHead(bytes, el).forEach { (id, rel) -> if (id !in positions) positions[id] = segDataStart + rel }
             }
         }
 
