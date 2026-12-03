@@ -1122,6 +1122,11 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
             if (hasBurnedInServerSubtitle) clearServerSubtitleTrack()
         },
         onFetchAddonSubtitles = { fetchAddonSubtitlesForActiveItem() },
+        onShontiHebrewSearch = if (ShontiHebrewSubtitleSearch.isAvailable(activeVideoId)) {
+            { searchShontiHebrewForActiveItem() }
+        } else {
+            null
+        },
         onSubtitleStyleChanged = { style ->
             if (isAssSubtitleStyleActive) {
                 PlayerSettingsRepository.setAssSubtitleStyle(style)

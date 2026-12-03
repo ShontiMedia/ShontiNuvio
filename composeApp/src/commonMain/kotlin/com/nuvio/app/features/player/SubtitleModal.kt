@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import com.nuvio.app.features.autosync.AutoSyncStatusIndicator
 import com.nuvio.app.features.autosync.AutoSyncedChip
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -90,6 +91,7 @@ fun SubtitleModal(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     supportsAssStyleCustomization: Boolean = false,
+    onShontiHebrewSearch: (() -> Unit)? = null,
 ) {
     val effectiveSelectedAddonSubtitle = selectedAddonSubtitle
         ?: addonSubtitles.findSelectedAddon(selectedAddonSubtitleId)
@@ -222,6 +224,19 @@ fun SubtitleModal(
                                         }
                                     },
                                 )
+                            }
+                            if (onShontiHebrewSearch != null) {
+                                item(key = "shonti-heb-search") {
+                                    val searching by SubtitleRepository.shontiSearching.collectAsState()
+                                    SubtitleRailEmptyState(
+                                        text = if (searching) {
+                                            ShontiHebrewSubtitleSearch.LABEL_SEARCHING
+                                        } else {
+                                            ShontiHebrewSubtitleSearch.LABEL
+                                        },
+                                        onClick = { if (!searching) onShontiHebrewSearch() },
+                                    )
+                                }
                             }
                         }
                     }

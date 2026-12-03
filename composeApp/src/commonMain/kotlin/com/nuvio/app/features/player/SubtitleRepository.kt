@@ -31,6 +31,37 @@ object SubtitleRepository {
 
     private var activeFetchJob: Job? = null
 
+    private var shontiSearchJob: Job? = null
+    private val _shontiSearching = MutableStateFlow(false)
+    /** True while the in-player Shonti Hebrew search runs. */
+    val shontiSearching: StateFlow<Boolean> = _shontiSearching.asStateFlow()
+
+    /** ShontiNuvio: adds every Hebrew subtitle shonti-nuvio.dev knows for this video to the list. */
+    fun searchShontiHebrew(type: String, videoId: String, filename: String?) {
+        val url = ShontiHebrewSubtitleSearch.url(type, videoId, filename) ?: return
+        if (shontiSearchJob?.isActive == true) return
+        shontiSearchJob = scope.launch {
+            _shontiSearching.value = true
+            try {
+                val request = SubtitleAddonRequest(
+                    url = url,
+                    addonId = ShontiHebrewSubtitleSearch.ADDON_ID,
+                    addonName = ShontiHebrewSubtitleSearch.ADDON_NAME,
+                )
+                val found = loadAddonSubtitles(listOf(request))
+                if (found.isNotEmpty()) {
+                    _addonSubtitles.update { current ->
+                        val known = current.mapTo(HashSet()) { it.url }
+                        current + found.filter { it.url !in known }
+                    }
+                    _error.value = null
+                }
+            } finally {
+                _shontiSearching.value = false
+            }
+        }
+    }
+
     fun fetchAddonSubtitles(
         type: String,
         videoId: String,
@@ -85,6 +116,7 @@ object SubtitleRepository {
 
     fun clear() {
         activeFetchJob?.cancel()
+        shontiSearchJob?.cancel()
         _loadingProgress.value = null
         _addonSubtitles.value = emptyList()
         _isLoading.value = false
