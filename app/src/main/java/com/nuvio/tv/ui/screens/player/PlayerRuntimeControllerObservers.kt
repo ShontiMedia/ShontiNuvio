@@ -154,6 +154,7 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles() {
                     isLoadingAddonSubtitles = false
                 )
             }
+            maybeTranslateEmbeddedSubtitles(visibleSubtitles) // ShontiNuvio: translate the file's own track when no Hebrew exists
             val pendingAddon = pendingRestoredAddonSubtitle
             if (pendingAddon != null) {
                 val match = visibleSubtitles.firstOrNull { it.id == pendingAddon.id }
