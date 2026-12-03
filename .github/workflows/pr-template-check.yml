@@ -9,6 +9,9 @@ permissions:
 
 jobs:
   validate_pr_body:
+    # Upstream NuvioTV's contribution policy (translations and critical fixes only). ShontiNuvio's own
+    # PRs are features of this fork, so the check runs only in other repositories (owner 2026-12-03).
+    if: github.repository_owner != 'ShontiMedia'
     runs-on: ubuntu-latest
     steps:
       - name: Validate required PR sections

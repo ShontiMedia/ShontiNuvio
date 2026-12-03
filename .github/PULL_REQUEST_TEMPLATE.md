@@ -1,3 +1,5 @@
+<!-- ShontiNuvio: this template is upstream NuvioTV's. Its policy check (pr-template-check.yml) does not run in ShontiMedia. -->
+
 ## Summary
 
 <!-- What changed in this PR? -->
