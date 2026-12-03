@@ -124,7 +124,11 @@ internal fun UpdateReleaseNotesDialog(
                 .verticalScroll(scrollState)
         ) {
             Markdown(
-                content = update.notes.ifBlank { stringResource(R.string.update_no_release_notes) },
+                // ShontiNuvio: our notes put each "• " item on its own line. Markdown would join single line
+                // breaks into one paragraph, so every line becomes its own paragraph.
+                content = update.notes.ifBlank { stringResource(R.string.update_no_release_notes) }
+                    .replace("\r\n", "\n")
+                    .replace(Regex("\n(?=\\s*•)"), "\n\n"),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(end = NuvioTheme.spacing.sm),
