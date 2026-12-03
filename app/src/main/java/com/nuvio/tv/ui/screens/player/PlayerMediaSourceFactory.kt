@@ -990,7 +990,9 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                             sniffManifestMimeType(snippet)?.let { return@withContext it }
                         }
 
-                        inferMimeTypeFromPath(finalUrl)?.let { return@withContext it }
+                        // Nuvio RS hook: a HEAD answer only guessed from the path (".ts") would end the probe
+                        // before the GET reads the body; IPTV panels serve some channels as HLS at a .ts link.
+                        (if (method == "GET") inferMimeTypeFromPath(finalUrl) else null)?.let { return@withContext it }
                     }
                 }.getOrNull()?.let { return@withContext it }
             }
