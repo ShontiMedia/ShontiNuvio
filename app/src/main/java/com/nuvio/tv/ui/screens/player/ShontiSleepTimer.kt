@@ -84,14 +84,16 @@ private const val END_OF_EPISODE_REMAINING_MS = 25_000L
 @Composable
 internal fun ShontiSleepTimerHost(
     isPlaying: Boolean,
-    positionMs: Long,
-    durationMs: Long,
+    timeline: kotlinx.coroutines.flow.StateFlow<PlaybackTimelineState>,
     postPlayShowing: Boolean,
     isLive: Boolean,
     brightness: Float,
     onPause: () -> Unit,
 ) {
     val mode by ShontiSleepTimer.mode.collectAsState()
+    val timelineState by timeline.collectAsState()
+    val positionMs = timelineState.currentPosition
+    val durationMs = timelineState.duration
     val dialogVisible by ShontiSleepTimer.dialogVisible.collectAsState()
     val playingNow by rememberUpdatedState(isPlaying)
     val pause by rememberUpdatedState(onPause)

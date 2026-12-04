@@ -2237,10 +2237,13 @@ fun PlayerScreen(
 
         com.nuvio.tv.ui.reshaped.livetv.LiveTvPlayerOverlay(liveTvPlayer, uiState) // Nuvio RS hook: Live TV
 
+        // Shonti live TV AI subtitles (settings toggle "תרגם לייב TV", own Gemini key only).
+        val shontiLiveTvNow = remember(uiState.currentStreamUrl) { liveTvPlayer.isActive() }
+        ShontiLiveSubsHost(active = shontiLiveTvNow, channelName = uiState.title)
+
         ShontiSleepTimerHost(
             isPlaying = uiState.isPlaying,
-            positionMs = uiState.currentPosition,
-            durationMs = uiState.duration,
+            timeline = viewModel.playbackTimeline,
             postPlayShowing = uiState.postPlayMode != null,
             isLive = uiState.isLive,
             brightness = uiState.playerControlsBrightness,

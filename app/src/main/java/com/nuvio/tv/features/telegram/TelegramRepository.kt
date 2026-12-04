@@ -27,20 +27,28 @@ object TelegramRepository {
         appContext = context.applicationContext
         if (!TelegramConfig.isConfigured) return
         com.nuvio.tv.features.telegram.series.TelegramSeriesStore.initialize(context.applicationContext)
-        TelegramStreamingProxy.start()
+        // ShontiNuvio (speed): the streaming proxy starts on the first Telegram video (getStreamUrl), not with the app.
         runCatching { com.nuvio.tv.features.telegram.live.TelegramLive.initialize(context.applicationContext) }
         // ShontiNuvio: videos streamed from Telegram used to stay in app data (files/tdlib_files) until the next
         // Telegram video, so one or two movies left gigabytes there. They now live in the cache folder, and the
         // old folder goes. Before TDLib starts, last session's streamed videos are dropped too.
-        File(context.filesDir, LEGACY_FILES_DIR).deleteRecursively()
-        clearStreamedMedia(context)
-        val hasSession = sessionMarker(context).exists()
-        if (!hasSession) {
-            File(context.filesDir, "tdlib").deleteRecursively()
-            tdlibFilesDir(context).deleteRecursively()
-        } else {
-            TelegramClient.initialize(context)
-        }
+        // Off the main thread: deleting gigabytes at start held the first screen on weak boxes.
+        val app = context.applicationContext
+        Thread({
+            runCatching {
+                File(app.filesDir, LEGACY_FILES_DIR).deleteRecursively()
+                clearStreamedMedia(app)
+                if (!sessionMarker(app).exists()) {
+                    File(app.filesDir, "tdlib").deleteRecursively()
+                    tdlibFilesDir(app).deleteRecursively()
+                } else {
+                    TelegramClient.initialize(app)
+                }
+            }.onFailure { Log.w(TAG, "Telegram start failed", it) }
+        }, "TelegramStart").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY + 1
+        }.start()
     }
 
     private const val LEGACY_FILES_DIR = "tdlib_files"
