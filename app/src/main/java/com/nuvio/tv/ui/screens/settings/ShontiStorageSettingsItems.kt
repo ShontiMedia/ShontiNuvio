@@ -2,9 +2,20 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,5 +68,73 @@ internal fun LazyListScope.shontiStorageSettingsItems() {
                 }
             },
         )
+    }
+}
+
+/** ShontiNuvio: the storage breakdown, folder by folder, to photograph and send us. */
+internal fun LazyListScope.shontiStorageBreakdownItems() {
+    item(key = "shonti_storage_breakdown") {
+        val context = LocalContext.current
+        var show by remember { mutableStateOf(false) }
+        SettingsActionRow(
+            leadingIcon = Icons.Default.Storage,
+            title = stringResource(R.string.shonti_storage_breakdown_title),
+            subtitle = stringResource(R.string.shonti_storage_breakdown_description),
+            onClick = { show = true },
+        )
+        if (show) {
+            var entries by remember { mutableStateOf<List<ShontiStorage.Entry>?>(null) }
+            var usage by remember { mutableStateOf<ShontiStorage.Usage?>(null) }
+            LaunchedEffect(Unit) {
+                usage = runCatching { ShontiStorage.usage(context) }.getOrNull()
+                entries = runCatching { ShontiStorage.breakdown(context) }.getOrDefault(emptyList())
+            }
+            val total = usage
+            NuvioDialog(
+                onDismiss = { show = false },
+                title = stringResource(R.string.shonti_storage_breakdown_title),
+                subtitle = total?.let {
+                    stringResource(
+                        R.string.shonti_storage_usage,
+                        ShontiStorage.formatBytes(it.dataBytes),
+                        ShontiStorage.formatBytes(it.cacheBytes),
+                    )
+                },
+                width = 640.dp,
+            ) {
+                val list = entries
+                if (list == null) {
+                    Text(
+                        text = stringResource(R.string.shonti_storage_clearing_scan),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NuvioTheme.colors.TextSecondary,
+                    )
+                } else {
+                    // Not scrollable on a remote, so it shows the biggest folders only.
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        list.forEach { entry ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = entry.label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = NuvioTheme.colors.TextPrimary,
+                                )
+                                Text(
+                                    text = ShontiStorage.formatBytes(entry.bytes),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = NuvioTheme.colors.TextSecondary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
