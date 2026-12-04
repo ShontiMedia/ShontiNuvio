@@ -78,7 +78,7 @@ internal object ShontiEmbeddedSubs {
     /** Source lines before a request, sent as context (the full run shows the same number to each batch). */
     const val QUICK_BEFORE = 5
     /** Playback waits at most this long for the first Hebrew lines (owner 2026-12-04: pause with a way to skip). */
-    const val QUICK_WAIT_MS = 25_000L
+    const val QUICK_WAIT_MS = 12_000L
 
     /** The "preparing" line while playback waits for the first Hebrew lines; shown instead of [statusLine]. */
     val preparingLine = MutableStateFlow<String?>(null)
@@ -389,7 +389,7 @@ private suspend fun PlayerScreenRuntime.runQuickMode(
             delay(3_000)
             continue
         }
-        // The first request takes the next 3 blocks at once, and playback waits for it (up to 25 seconds; Play
+        // The first request takes the next 3 blocks at once, and playback waits for it (up to 12 seconds; Play
         // starts without waiting). Later requests are one block each, well ahead of the viewer.
         val take = if (first) (next until minOf(blocks.size, next + ShontiEmbeddedSubs.QUICK_FIRST_BLOCKS)).filter { !done[it] } else listOf(next)
         val block = take.flatMap { blocks[it] }
