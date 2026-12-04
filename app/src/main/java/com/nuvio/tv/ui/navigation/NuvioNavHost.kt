@@ -1282,6 +1282,7 @@ private fun PlaybackNavHost(
                 onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
                     navController.navigate(Screen.Detail.createRoute(itemId, itemType, addonBaseUrl))
                 },
+                onOpenCalendar = { navController.navigate(Screen.ReleaseCalendar.route) },
                 onNavigateToCatalogSeeAll = { catalogId, addonId, type ->
                     navController.navigate(Screen.CatalogSeeAll.createRoute(catalogId, addonId, type))
                 },
@@ -1303,6 +1304,23 @@ private fun PlaybackNavHost(
                             addonName = info.item.providerName,
                             streamDescription = info.item.name,
                             cloudSessionToken = info.sessionToken
+                        )
+                    )
+                }
+            )
+        }
+
+        // Shonti: release calendar (Library > Calendar).
+        composable(Screen.ReleaseCalendar.route) {
+            com.nuvio.tv.ui.screens.library.ReleaseCalendarScreen(
+                onOpenEvent = { event ->
+                    navController.navigate(
+                        Screen.Detail.createRoute(
+                            itemId = event.entry.id,
+                            itemType = event.entry.type,
+                            addonBaseUrl = event.entry.addonBaseUrl,
+                            returnFocusSeason = event.season,
+                            returnFocusEpisode = event.episode
                         )
                     )
                 }

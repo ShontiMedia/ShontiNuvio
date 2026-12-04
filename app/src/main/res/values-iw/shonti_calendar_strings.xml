@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shonti: release calendar (Library > Calendar). -->
+<resources>
+    <string name="release_calendar_title">לוח שנה</string>
+    <string name="release_calendar_open">לוח שנה</string>
+    <string name="release_calendar_subtitle">תאריכי יציאה של הסרטים והסדרות ששמרת</string>
+    <string name="release_calendar_prev">החודש הקודם</string>
+    <string name="release_calendar_next">החודש הבא</string>
+    <string name="release_calendar_today">היום</string>
+    <string name="release_calendar_refresh">רענון</string>
+    <string name="release_calendar_loading">טוען תאריכי יציאה…</string>
+    <string name="release_calendar_loading_progress">נבדקו %1$d מתוך %2$d…</string>
+    <string name="release_calendar_failed">%1$d סדרות לא נטענו</string>
+    <string name="release_calendar_empty_title">אין עדיין תאריכים</string>
+    <string name="release_calendar_empty_message">שמרו סדרות וסרטים בספרייה, והפרקים הבאים ותאריכי היציאה שלהם יופיעו כאן.</string>
+    <string name="release_calendar_no_day">אין יציאות ביום הזה.</string>
+    <string name="release_calendar_this_month">החודש</string>
+    <string name="release_calendar_upcoming">בקרוב</string>
+    <string name="release_calendar_available">כבר זמין</string>
+    <string name="release_calendar_episode">עונה %1$d פרק %2$d</string>
+    <string name="release_calendar_episode_only">פרק %1$d</string>
+    <string name="release_calendar_movie">סרט</string>
+    <string name="release_calendar_count">%1$d יציאות</string>
+    <string name="release_calendar_count_single">יציאה אחת</string>
+    <string name="release_calendar_weekday_sun">א׳</string>
+    <string name="release_calendar_weekday_mon">ב׳</string>
+    <string name="release_calendar_weekday_tue">ג׳</string>
+    <string name="release_calendar_weekday_wed">ד׳</string>
+    <string name="release_calendar_weekday_thu">ה׳</string>
+    <string name="release_calendar_weekday_fri">ו׳</string>
+    <string name="release_calendar_weekday_sat">ש׳</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shonti: release calendar (Library > Calendar). -->
+<resources>
+    <string name="release_calendar_title">Calendar</string>
+    <string name="release_calendar_open">Calendar</string>
+    <string name="release_calendar_subtitle">Release dates of the movies and shows you saved</string>
+    <string name="release_calendar_prev">Previous month</string>
+    <string name="release_calendar_next">Next month</string>
+    <string name="release_calendar_today">Today</string>
+    <string name="release_calendar_refresh">Refresh</string>
+    <string name="release_calendar_loading">Loading release dates…</string>
+    <string name="release_calendar_loading_progress">Checked %1$d of %2$d titles…</string>
+    <string name="release_calendar_failed">%1$d shows couldn\'t be loaded</string>
+    <string name="release_calendar_empty_title">No dates yet</string>
+    <string name="release_calendar_empty_message">Save series and movies to your library, and their upcoming episodes and release dates will show up here.</string>
+    <string name="release_calendar_no_day">Nothing releases on this day.</string>
+    <string name="release_calendar_this_month">This month</string>
+    <string name="release_calendar_upcoming">Coming soon</string>
+    <string name="release_calendar_available">Available now</string>
+    <string name="release_calendar_episode">S%1$d E%2$d</string>
+    <string name="release_calendar_episode_only">Episode %1$d</string>
+    <string name="release_calendar_movie">Movie</string>
+    <string name="release_calendar_count">%1$d releases</string>
+    <string name="release_calendar_count_single">1 release</string>
+    <string name="release_calendar_weekday_sun">Sun</string>
+    <string name="release_calendar_weekday_mon">Mon</string>
+    <string name="release_calendar_weekday_tue">Tue</string>
+    <string name="release_calendar_weekday_wed">Wed</string>
+    <string name="release_calendar_weekday_thu">Thu</string>
+    <string name="release_calendar_weekday_fri">Fri</string>
+    <string name="release_calendar_weekday_sat">Sat</string>
+</resources>
