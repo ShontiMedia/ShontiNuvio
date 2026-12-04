@@ -87,9 +87,11 @@ internal actual object TelegramSourceResolver {
                 )
                 if (score < SCORE_THRESHOLD) null else msg to score
             }
-            // best match first, then Hebrew subs/dub, then the bigger (better) file
+            // Hebrew-dubbed files first, so the 15-file cap never drops them, then best match,
+            // then Hebrew subs, then the bigger (better) file
             .sortedWith(
-                compareByDescending<Pair<TelegramVideoMessage, Int>> { it.second }
+                compareByDescending<Pair<TelegramVideoMessage, Int>> { TelegramSearchMatcher.isDubbed(it.first.fileName, it.first.caption) }
+                    .thenByDescending { it.second }
                     .thenByDescending { TelegramSearchMatcher.HEBREW_TAGS.containsMatchIn("${it.first.fileName} ${it.first.caption}") }
                     .thenByDescending { it.first.fileSize }
             )
@@ -101,8 +103,10 @@ internal actual object TelegramSourceResolver {
                 } else {
                     msg.fileName
                 }
+                val dubbed = TelegramSearchMatcher.isDubbed(msg.fileName, msg.caption)
                 val hebrew = TelegramSearchMatcher.HEBREW_TAGS.containsMatchIn("${msg.fileName} ${msg.caption}")
-                val details = listOf(parseQuality("${msg.fileName} ${msg.caption}"), formatBytes(msg.fileSize), if (hebrew) "עברית" else "")
+                val language = if (dubbed) "🗣️ מדובב" else if (hebrew) "עברית" else ""
+                val details = listOf(parseQuality("${msg.fileName} ${msg.caption}"), formatBytes(msg.fileSize), language)
                     .filter { it.isNotBlank() }
                     .joinToString(" · ")
                 StreamItem(
