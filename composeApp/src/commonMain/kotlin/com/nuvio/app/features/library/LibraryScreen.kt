@@ -2396,13 +2396,14 @@ private fun LibraryCalendarCard(
 @Composable
 private fun LibraryCalendarWeekdayHeader() {
     val labels = listOf(
+        // Shonti: the week starts on Sunday, as in Israel.
+        stringResource(Res.string.library_calendar_weekday_sun),
         stringResource(Res.string.library_calendar_weekday_mon),
         stringResource(Res.string.library_calendar_weekday_tue),
         stringResource(Res.string.library_calendar_weekday_wed),
         stringResource(Res.string.library_calendar_weekday_thu),
         stringResource(Res.string.library_calendar_weekday_fri),
         stringResource(Res.string.library_calendar_weekday_sat),
-        stringResource(Res.string.library_calendar_weekday_sun),
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -3289,7 +3290,7 @@ private fun defaultLibraryCalendarSelection(
 }
 
 private fun displayLibraryCalendarEventDate(date: LibraryCalendarDate): String =
-    "${localizedMonthName(date.month)} ${date.day}, ${date.year}"
+    "${date.day} ${localizedMonthName(date.month)} ${date.year}"
 
 private fun libraryCalendarCells(month: LibraryCalendarMonth): List<LibraryCalendarDate?> {
     val firstDayOffset = firstLibraryCalendarWeekdayOffset(month.year, month.month)
@@ -3306,7 +3307,7 @@ private fun libraryCalendarCells(month: LibraryCalendarMonth): List<LibraryCalen
 
 private fun firstLibraryCalendarWeekdayOffset(year: Int, month: Int): Int {
     val epochDay = isoEpochDay(LibraryCalendarDate(year, month, 1).iso)
-    val raw = (epochDay + 3L) % 7L
+    val raw = (epochDay + 4L) % 7L // Sunday-first week (1970-01-01 was a Thursday)
     return if (raw < 0L) (raw + 7L).toInt() else raw.toInt()
 }
 

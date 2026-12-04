@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shonti: Hebrew for the Library release calendar. -->
+<resources>
+    <string name="library_calendar_empty_message">סרטים שמורים ופרקים של סדרות שמורות עם תאריך יציאה מדויק יופיעו כאן.</string>
+    <string name="library_calendar_empty_title">אין תאריכים בלוח</string>
+    <string name="library_calendar_exact_dates_only">מה ששמרת, לפי תאריך יציאה מדויק.</string>
+    <string name="library_calendar_failed_series">%1$d סדרות לא נטענו</string>
+    <string name="library_calendar_failed_series_single">סדרה אחת לא נטענה</string>
+    <string name="library_calendar_loading">טוען תאריכי יציאה...</string>
+    <string name="library_calendar_agenda">מה יוצא</string>
+    <string name="library_calendar_available">כבר זמין</string>
+    <string name="library_calendar_month_events">החודש</string>
+    <string name="library_calendar_next_month">החודש הבא</string>
+    <string name="library_calendar_no_day_events_message">בחרו יום מסומן כדי לראות מה יוצא.</string>
+    <string name="library_calendar_no_day_events_title">אין יציאות ביום הזה</string>
+    <string name="library_calendar_no_month_events">אין יציאות בחודש הזה.</string>
+    <string name="library_calendar_open">לוח שנה</string>
+    <string name="library_calendar_previous_month">החודש הקודם</string>
+    <string name="library_calendar_refresh">רענון לוח השנה</string>
+    <string name="library_calendar_release_count">%1$d יציאות</string>
+    <string name="library_calendar_release_count_single">יציאה אחת</string>
+    <string name="library_calendar_retry">נסו שוב</string>
+    <string name="library_calendar_selected_day">יציאות ב-%1$s</string>
+    <string name="library_calendar_today">היום</string>
+    <string name="library_calendar_title">לוח שנה</string>
+    <string name="library_calendar_upcoming">בקרוב</string>
+    <string name="library_calendar_weekday_sun">א׳</string>
+    <string name="library_calendar_weekday_mon">ב׳</string>
+    <string name="library_calendar_weekday_tue">ג׳</string>
+    <string name="library_calendar_weekday_wed">ד׳</string>
+    <string name="library_calendar_weekday_thu">ה׳</string>
+    <string name="library_calendar_weekday_fri">ו׳</string>
+    <string name="library_calendar_weekday_sat">ש׳</string>
+</resources>
