@@ -105,7 +105,8 @@ class ReleaseCalendarViewModel @Inject constructor(
             return
         }
         buildJob?.cancel()
-        buildJob = viewModelScope.launch {
+        // Shonti: off the main thread. Every answer re-sorts all events, which janked the remote on big libraries.
+        buildJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             val result = build(items)
             cache[cacheKey] = CachedCalendar(result.first, result.second, System.currentTimeMillis())
         }

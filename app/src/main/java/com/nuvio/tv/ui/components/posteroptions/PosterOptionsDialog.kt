@@ -59,7 +59,9 @@ fun PosterOptionsDialog(
     onDismiss: () -> Unit,
     onDetails: () -> Unit,
     onToggleLibrary: () -> Unit,
-    onToggleWatched: () -> Unit
+    onToggleWatched: () -> Unit,
+    shontiId: String? = null,
+    shontiType: String = ""
 ) {
     val primaryFocusRequester = remember { FocusRequester() }
 
@@ -123,6 +125,11 @@ fun PosterOptionsDialog(
                     stringResource(R.string.hero_mark_watched)
                 }
             )
+        }
+
+        // ShontiNuvio: community lists + 👍 / 👎
+        if (shontiId != null) {
+            com.nuvio.tv.shonti.ShontiPosterCommunityActions(id = shontiId, apiType = shontiType, name = title, onCloseMenu = onDismiss)
         }
     }
 }
@@ -258,7 +265,9 @@ fun PosterOptionsHost(
                     controller.toggleMovieWatched()
                 }
                 controller.dismiss()
-            }
+            },
+            shontiId = target.id,
+            shontiType = target.apiType
         )
     }
 

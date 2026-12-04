@@ -106,4 +106,19 @@
     <string name="shonti_storage_breakdown_title">מה שמור באפליקציה</string>
     <string name="shonti_storage_breakdown_description">הגודל של כל תיקייה שהאפליקציה שומרת בטלוויזיה</string>
     <string name="shonti_storage_clearing_scan">מודד…</string>
+    <string name="shonti_sleep_timer_title">טיימר שינה</string>
+    <string name="shonti_sleep_timer_description">הצפייה תיעצר לבד, ואז הטלוויזיה יכולה להיכבות</string>
+    <string name="shonti_sleep_timer_off">כבוי</string>
+    <string name="shonti_sleep_timer_end_of_episode">בסוף הפרק הזה</string>
+    <string name="shonti_sleep_timer_minutes">בעוד %1$d דקות</string>
+    <string name="shonti_sleep_timer_warning">טיימר שינה: הצפייה תיעצר בעוד %1$d שניות</string>
+    <string name="shonti_live_subs_title">תרגם לייב TV (AI)</string>
+    <string name="shonti_live_subs_description">כתוביות בעברית לערוצי הלייב: דיבור בשפה זרה מתורגם, דיבור בעברית נכתב כמו שהוא. רץ רק על מפתח ה-Gemini האישי שלכם, כמה שניות אחרי הדיבור</string>
+    <string name="shonti_live_subs_need_key_setting">צריך קודם לחבר מפתח Gemini אישי (למעלה)</string>
+    <string name="shonti_live_subs_listening">כתוביות AI לייב פעילות: השורות מופיעות כמה שניות אחרי הדיבור</string>
+    <string name="shonti_live_subs_need_key">כתוביות לייב צריכות מפתח Gemini אישי (הגדרות, כתוביות בעברית)</string>
+    <string name="shonti_live_subs_key_invalid">כתוביות לייב: מפתח ה-Gemini נדחה, חברו אותו מחדש</string>
+    <string name="shonti_live_subs_quota">כתוביות לייב: נגמרה המכסה היומית של מפתח ה-Gemini שלכם</string>
+    <string name="shonti_live_subs_offline">כתוביות לייב: אין חיבור לשרת, מנסה שוב</string>
+    <string name="shonti_live_subs_no_audio">כתוביות לייב: לא מגיע אודיו להאזנה (אודיו בפאסת\'רו לא ניתן לקריאה)</string>
 </resources>
