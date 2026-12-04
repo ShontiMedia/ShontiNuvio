@@ -98,4 +98,9 @@
     <string name="shonti_support_title">תמיכה בשונטי נוביו</string>
     <string name="shonti_support_description">סרקו בטלפון כדי לתרום. פרויקט של אדם אחד, חינם לכולם. כל תרומה עוזרת להחזיק את השרתים ואת הכתוביות בבינה מלאכותית</string>
     <string name="shonti_live_split">🖥️ מסך מפוצל: צפייה בשני הערוצים</string>
+    <string name="shonti_storage_title">ניקוי מטמון</string>
+    <string name="shonti_storage_description">מפנה מקום בטלוויזיה בלי להתנתק</string>
+    <string name="shonti_storage_usage">נתוני האפליקציה %1$s · מטמון %2$s. הניקוי שומר על החיבור וההגדרות</string>
+    <string name="shonti_storage_clearing">מנקה…</string>
+    <string name="shonti_storage_freed">פונו %1$s. האפליקציה תופסת עכשיו %2$s</string>
 </resources>

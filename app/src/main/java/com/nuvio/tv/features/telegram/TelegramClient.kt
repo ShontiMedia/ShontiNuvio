@@ -66,7 +66,9 @@ object TelegramClient {
     private fun sendTdlibParameters() {
         val ctx = appContext ?: return
         val dbDir = File(ctx.filesDir, "tdlib").absolutePath
-        val filesDir = File(ctx.filesDir, "tdlib_files").absolutePath
+        // ShontiNuvio: in the cache folder (see TelegramRepository.tdlibFilesDir), not in app data.
+        TelegramRepository.ensureFilesDirs(ctx)
+        val filesDir = TelegramRepository.tdlibFilesDir(ctx).absolutePath
         client?.send(TdApi.SetTdlibParameters().also { p ->
             p.apiId = TelegramConfig.API_ID
             p.apiHash = TelegramConfig.API_HASH

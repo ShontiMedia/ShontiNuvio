@@ -98,4 +98,9 @@
     <string name="shonti_support_title">Support ShontiNuvio</string>
     <string name="shonti_support_description">Scan with your phone to donate. A one-person project, free for everyone. Every donation helps keep the servers and AI subtitles running</string>
     <string name="shonti_live_split">🖥️ Split screen: watch both channels</string>
+    <string name="shonti_storage_title">Clear cache</string>
+    <string name="shonti_storage_description">Frees space on the TV without signing you out</string>
+    <string name="shonti_storage_usage">App data %1$s · cache %2$s. Clearing keeps your sign-in and settings</string>
+    <string name="shonti_storage_clearing">Clearing…</string>
+    <string name="shonti_storage_freed">Freed %1$s. The app now uses %2$s</string>
 </resources>

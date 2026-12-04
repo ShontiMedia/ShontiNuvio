@@ -29,13 +29,49 @@ object TelegramRepository {
         com.nuvio.tv.features.telegram.series.TelegramSeriesStore.initialize(context.applicationContext)
         TelegramStreamingProxy.start()
         runCatching { com.nuvio.tv.features.telegram.live.TelegramLive.initialize(context.applicationContext) }
+        // ShontiNuvio: videos streamed from Telegram used to stay in app data (files/tdlib_files) until the next
+        // Telegram video, so one or two movies left gigabytes there. They now live in the cache folder, and the
+        // old folder goes. Before TDLib starts, last session's streamed videos are dropped too.
+        File(context.filesDir, LEGACY_FILES_DIR).deleteRecursively()
+        clearStreamedMedia(context)
         val hasSession = sessionMarker(context).exists()
         if (!hasSession) {
             File(context.filesDir, "tdlib").deleteRecursively()
-            File(context.filesDir, "tdlib_files").deleteRecursively()
+            tdlibFilesDir(context).deleteRecursively()
         } else {
             TelegramClient.initialize(context)
         }
+    }
+
+    private const val LEGACY_FILES_DIR = "tdlib_files"
+
+    /** Subfolders TDLib downloads whole videos into. Photos and thumbnails (small) stay. */
+    private val STREAMED_MEDIA_DIRS = listOf("videos", "documents", "temp", "video_notes", "animations", "music", "voice")
+
+    /** TDLib's files folder: in the cache folder, so the system's "Clear cache" can empty it without signing out. */
+    fun tdlibFilesDir(context: Context): File = File(context.applicationContext.cacheDir, "tdlib_files")
+
+    /** Makes sure TDLib's folders exist again after the system cleared the cache while the app ran. */
+    fun ensureFilesDirs(context: Context) {
+        val root = tdlibFilesDir(context)
+        (STREAMED_MEDIA_DIRS + listOf("thumbnails", "photos", "profile_photos")).forEach { File(root, it).mkdirs() }
+    }
+
+    internal fun ensureFilesDirsIfKnown() {
+        appContext?.let { runCatching { ensureFilesDirs(it) } }
+    }
+
+    /** Deletes the streamed video files, keeping the folders, so a running TDLib can keep writing. */
+    private fun clearStreamedMedia(context: Context): Long {
+        var freed = 0L
+        val root = tdlibFilesDir(context)
+        STREAMED_MEDIA_DIRS.forEach { name ->
+            File(root, name).walkBottomUp().filter { it.isFile }.forEach { file ->
+                val size = file.length()
+                if (file.delete()) freed += size
+            }
+        }
+        return freed
     }
 
     private fun sessionMarker(context: Context) = File(context.filesDir, "tdlib_session_ok")
@@ -64,19 +100,22 @@ object TelegramRepository {
     private fun wipeTdlibFiles(context: Context) {
         sessionMarker(context).delete()
         File(context.filesDir, "tdlib").deleteRecursively()
-        File(context.filesDir, "tdlib_files").deleteRecursively()
+        File(context.filesDir, LEGACY_FILES_DIR).deleteRecursively()
+        tdlibFilesDir(context).deleteRecursively()
         Log.d(TAG, "Wiped TDLib session and files")
     }
 
     fun getCacheSize(): Long {
         val ctx = appContext ?: return 0L
-        val dir = File(ctx.filesDir, "tdlib_files")
+        val dir = tdlibFilesDir(ctx)
         return if (dir.exists()) dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() } else 0L
     }
 
-    fun clearCache() {
-        val ctx = appContext ?: return
-        File(ctx.filesDir, "tdlib_files").listFiles()?.forEach { it.deleteRecursively() }
+    /** Drops downloaded Telegram videos (the one playing now included). Returns the bytes freed. */
+    fun clearCache(): Long {
+        val ctx = appContext ?: return 0L
+        runCatching { TelegramStreamingProxy.dropLastStreamed() }
+        return clearStreamedMedia(ctx)
     }
 
     suspend fun searchVideoMessages(
