@@ -34,6 +34,9 @@ import java.util.zip.Inflater
  *
  * Only for direct HTTP streams (debrid and the like): a torrent would have to download most of the file for it.
  * The server says first whether the title needs it at all, so a title that has Hebrew costs one small request.
+ *
+ * Free track (our track's URL goes through /hebsubs/existing/): nothing new is translated unless the viewer linked their
+ * own Gemini key (/existing/u/<token>/); then the track and the instant mode run on that key only (owner 2026-12-04).
  */
 internal object ShontiEmbeddedSubs {
     const val TAG = "ShontiEmbeddedSubs"
@@ -87,12 +90,13 @@ internal object ShontiEmbeddedSubs {
     }
 
     /** Asks for the Hebrew of [lines] right away. Null on a network error (try again). */
-    suspend fun quick(title: Title, lang: String, lines: List<String>): Quick? = withContext(Dispatchers.IO) {
+    suspend fun quick(title: Title, lang: String, lines: List<String>, mode: Mode): Quick? = withContext(Dispatchers.IO) {
         runCatching {
             val body = JSONObject()
                 .put("key", title.key)
                 .put("lang", lang)
                 .put("lines", org.json.JSONArray(lines))
+                .apply { mode.token?.let { put("token", it) } }
                 .toString()
                 .toRequestBody("application/json".toMediaType())
             quickHttp.newCall(Request.Builder().url(QUICK_URL).post(body).build()).execute().use { r ->
@@ -126,6 +130,19 @@ internal object ShontiEmbeddedSubs {
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
+
+    /** Which subtitles track our Hebrew track comes from: free (existing only) or not, and the viewer's own-key token. */
+    data class Mode(val free: Boolean, val token: String?) {
+        /** May this viewer start a new translation? Free track only with a key of their own. */
+        val maySend: Boolean get() = !free || token != null
+    }
+
+    private val TOKEN_IN_URL = Regex("/u/([A-Za-z0-9_-]{8,64})/")
+
+    fun modeOf(subtitle: Subtitle): Mode = Mode(
+        free = subtitle.url.contains("/hebsubs/existing/"),
+        token = TOKEN_IN_URL.find(subtitle.url)?.groupValues?.get(1),
+    )
 
     data class Title(val imdbId: String, val kind: String, val season: Int?, val episode: Int?) {
         val key: String get() = if (season != null && episode != null) "$imdbId:$season:$episode" else imdbId
@@ -206,7 +223,7 @@ internal object ShontiEmbeddedSubs {
     }
 
     /** Sends the track. Returns the server's status ("queued", "exists", "rejected"…), or null on a network error. */
-    suspend fun send(title: Title, lang: String, filename: String?, srt: String): String? = withContext(Dispatchers.IO) {
+    suspend fun send(title: Title, lang: String, filename: String?, srt: String, mode: Mode): String? = withContext(Dispatchers.IO) {
         runCatching {
             val body = JSONObject()
                 .put("imdbId", title.imdbId)
@@ -216,6 +233,10 @@ internal object ShontiEmbeddedSubs {
                 .put("lang", lang)
                 .put("filename", filename ?: JSONObject.NULL)
                 .put("text", srt)
+                .apply {
+                    if (mode.free) put("track", "free")
+                    mode.token?.let { put("token", it) }
+                }
                 .toString()
                 .toRequestBody("application/json".toMediaType())
             http.newCall(Request.Builder().url(BASE).post(body).build()).execute().use { r ->
@@ -254,11 +275,14 @@ internal object ShontiEmbeddedSubs {
  * our Hebrew track (so the user will see the result) and the stream is a direct HTTP file.
  */
 internal fun PlayerRuntimeController.maybeTranslateEmbeddedSubtitles(subtitles: List<Subtitle>) {
-    if (subtitles.none(ShontiEmbeddedSubs::isShontiMainTrack)) return
+    val mainTrack = subtitles.firstOrNull(ShontiEmbeddedSubs::isShontiMainTrack) ?: return
     val request = buildSubtitleFetchRequest() ?: return
     val title = ShontiEmbeddedSubs.parseTitle(request.type, request.videoId ?: request.id) ?: return
     val streamUrl = currentStreamUrl
     watchShontiSubtitleStatus(title, streamUrl)
+    // Free track without a Gemini key of their own: only what already exists, nothing is translated for them.
+    val mode = ShontiEmbeddedSubs.modeOf(mainTrack)
+    if (!mode.maySend) return
     if (!streamUrl.startsWith("http://", true) && !streamUrl.startsWith("https://", true)) return
     if (isTorrentStream || isServerStream) return
     if (com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry.isLiveTv(streamUrl)) return
@@ -305,7 +329,7 @@ internal fun PlayerRuntimeController.maybeTranslateEmbeddedSubtitles(subtitles: 
             val lang = EmbeddedTrackPicker.serverLanguage(result.track) ?: return@launch
             if (wanted) {
                 val srt = MatroskaTextTrackReader.toSrt(result.cues)
-                val status = ShontiEmbeddedSubs.send(title, lang, filename, srt)
+                val status = ShontiEmbeddedSubs.send(title, lang, filename, srt, mode)
                 Log.i(
                     ShontiEmbeddedSubs.TAG,
                     "${title.key}: sent ${result.cues.size} lines ($lang, track ${result.track.number}, " +
@@ -322,7 +346,7 @@ internal fun PlayerRuntimeController.maybeTranslateEmbeddedSubtitles(subtitles: 
                 }
             }
             // Instant mode: Hebrew for the next lines within seconds, until the full translation is in.
-            runQuickMode(title, lang, result.cues, streamUrl)
+            runQuickMode(title, lang, result.cues, streamUrl, mode)
             // The status watcher shows the progress and loads the result when it is ready.
         } catch (e: CancellationException) {
             throw e
@@ -385,6 +409,7 @@ private suspend fun PlayerRuntimeController.runQuickMode(
     lang: String,
     cues: List<MatroskaTextTrackReader.Cue>,
     streamUrl: String,
+    mode: ShontiEmbeddedSubs.Mode,
 ) {
     val blocks = cues.filter { it.text.isNotBlank() }.chunked(ShontiEmbeddedSubs.QUICK_BLOCK)
     if (blocks.isEmpty()) return
@@ -412,7 +437,7 @@ private suspend fun PlayerRuntimeController.runQuickMode(
                 continue
             }
             val block = blocks[next]
-            when (val answer = ShontiEmbeddedSubs.quick(title, lang, block.map { it.text })) {
+            when (val answer = ShontiEmbeddedSubs.quick(title, lang, block.map { it.text }, mode)) {
                 is ShontiEmbeddedSubs.Quick.Lines -> {
                     done[next] = true
                     failures = 0

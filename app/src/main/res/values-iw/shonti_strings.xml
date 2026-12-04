@@ -27,10 +27,10 @@
     <string name="shonti_anime_title">אנימה</string>
     <string name="shonti_anime_description">קטלוגי אנימה בבית ובתיקיות. כיבוי מחזיר את Shonti Data הרגיל</string>
     <string name="shonti_gemini_title">מפתח Gemini לכתוביות AI</string>
-    <string name="shonti_gemini_status_off">לא חובה. מפתח חינמי משלכם, כדי שהתרגומים שלכם לא יחכו למכסה המשותפת (במסלול דבריד)</string>
+    <string name="shonti_gemini_status_off">במסלול החינמי: בלי מפתח מקבלים רק כתוביות שכבר קיימות. מפתח חינמי משלכם מתרגם גם פרקים חדשים, על המפתח שלכם בלבד. בדבריד: התרגומים שלכם לא יחכו למכסה המשותפת</string>
     <string name="shonti_gemini_status_on">המפתח שלכם מחובר</string>
     <string name="shonti_gemini_disconnect_title">ניתוק מפתח Gemini</string>
-    <string name="shonti_gemini_disconnect_description">חזרה למכסה המשותפת</string>
+    <string name="shonti_gemini_disconnect_description">בדבריד: חזרה למכסה המשותפת. במסלול החינמי: רק כתוביות שכבר קיימות</string>
     <string name="shonti_autoplay_title">ניגון אוטומטי של המקור הראשון</string>
     <string name="shonti_autoplay_description">מדלג על רשימת המקורות ומתחיל לנגן מיד</string>
     <string name="shonti_meta_english_title">שמות באנגלית</string>

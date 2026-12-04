@@ -27,10 +27,10 @@
     <string name="shonti_anime_title">Anime</string>
     <string name="shonti_anime_description">Anime catalogs on Home and in folders. Off = plain Shonti Data</string>
     <string name="shonti_gemini_title">Gemini key for AI subtitles</string>
-    <string name="shonti_gemini_status_off">Optional. Your own free key so your translations never wait for the shared quota (debrid track)</string>
+    <string name="shonti_gemini_status_off">Free track: without a key you get existing subtitles only; your own free key also translates new episodes, on your key only. Debrid: your translations never wait for the shared quota</string>
     <string name="shonti_gemini_status_on">Your key is linked</string>
     <string name="shonti_gemini_disconnect_title">Disconnect Gemini key</string>
-    <string name="shonti_gemini_disconnect_description">Back to the shared quota</string>
+    <string name="shonti_gemini_disconnect_description">Debrid: back to the shared quota. Free track: existing subtitles only</string>
     <string name="shonti_autoplay_title">Autoplay the first source</string>
     <string name="shonti_autoplay_description">Skip the source list and start playing right away</string>
     <string name="shonti_meta_english_title">Titles in English</string>
