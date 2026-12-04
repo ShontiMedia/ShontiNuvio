@@ -11,7 +11,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -42,7 +44,7 @@ import kotlinx.serialization.json.put
  */
 internal object ShontiEmbeddedSubs {
     private const val BASE = "https://shonti-nuvio.dev/api/public/hebsubs/embedded"
-    const val START_DELAY_MS = 25_000L
+    const val START_DELAY_MS = 10_000L
     const val READ_TIMEOUT_MS = 5 * 60_000L
     /** How often the live status line asks the server while a Hebrew subtitle is being prepared. */
     const val STATUS_EVERY_MS = 20_000L
@@ -59,6 +61,57 @@ internal object ShontiEmbeddedSubs {
     val statusLine = MutableStateFlow<String?>(null)
 
     data class Status(val ready: Boolean, val label: String?)
+
+    /** One instant-mode line on screen. */
+    data class QuickCue(val startMs: Long, val endMs: Long, val text: String)
+
+    /** Instant-mode Hebrew lines so far, sorted by time; empty when instant mode is off. */
+    val quickCues = MutableStateFlow<List<QuickCue>>(emptyList())
+
+    /** Lines per instant-mode request: one translation batch on the server, about 5 seconds. */
+    const val QUICK_BLOCK = 40
+    /** Instant mode translates this far ahead of the viewer. */
+    const val QUICK_LOOKAHEAD_MS = 6 * 60_000L
+
+    sealed class Quick {
+        data class Lines(val lines: List<String>) : Quick()
+        object Ready : Quick()
+        object Stop : Quick()
+    }
+
+    /** Asks for the Hebrew of [lines] right away. Null on a network error (try again). */
+    suspend fun quick(title: Title, lang: String, lines: List<String>): Quick? = runCatching {
+        val body = buildJsonObject {
+            put("key", title.key)
+            put("lang", lang)
+            put("lines", kotlinx.serialization.json.JsonArray(lines.map { JsonPrimitive(it) }))
+        }.toString()
+        val r = httpRequestRaw(
+            method = "POST",
+            url = "https://shonti-nuvio.dev/api/public/hebsubs/quick",
+            headers = mapOf("Content-Type" to "application/json"),
+            body = body,
+        )
+        if (r.status == 429) return@runCatching Quick.Stop
+        if (r.status !in 200..299) return@runCatching null
+        val json = Json.parseToJsonElement(r.body).jsonObject
+        when (json["status"]?.jsonPrimitive?.contentOrNull) {
+            "ok" -> {
+                val arr = json["lines"] as? kotlinx.serialization.json.JsonArray ?: return@runCatching null
+                Quick.Lines(arr.map { (it as? JsonPrimitive)?.contentOrNull.orEmpty() })
+            }
+            "ready" -> Quick.Ready
+            else -> Quick.Stop
+        }
+    }.getOrNull()
+
+    /** Subtitle markup the reader may leave in (ASS overrides, HTML tags) is not shown. */
+    fun plain(text: String): String = text
+        .replace(Regex("\\{[^}]*\\}"), "")
+        .replace(Regex("<[^>]+>"), "")
+        .replace("\\N", "\n").replace("\\n", "\n")
+        .trim()
+
 
     data class Title(val imdbId: String, val kind: String, val season: Int?, val episode: Int?) {
         val key: String get() = if (season != null && episode != null) "$imdbId:$season:$episode" else imdbId
@@ -227,33 +280,102 @@ private suspend fun PlayerScreenRuntime.translateEmbeddedSubtitlesIfNeeded() {
     val filename = activeSubtitleExtras?.filename
     try {
         delay(ShontiEmbeddedSubs.START_DELAY_MS)
-        val wanted = ShontiEmbeddedSubs.wanted(title)
-        if (wanted == null) {
+        // Nothing to do when the Hebrew is already in the library.
+        val before = ShontiEmbeddedSubs.status(title)
+        if (before == null) {
             ShontiEmbeddedSubs.attempted.remove(title.key) // try again on the next play
             return
         }
-        if (!wanted) return
+        if (before.ready) return
+        // Send the track only when the server has no source for the title; read it either way for instant mode.
+        val wanted = ShontiEmbeddedSubs.wanted(title) == true
         val reader = MatroskaTextTrackReader(source = ShontiEmbeddedSubs.rangeSource(streamUrl, headers))
         val outcome = withTimeoutOrNull(ShontiEmbeddedSubs.READ_TIMEOUT_MS) { reader.read(EmbeddedTrackPicker::pick) }
         val result = (outcome as? MatroskaTextTrackReader.Outcome.Ok)?.result ?: return
         val lang = EmbeddedTrackPicker.serverLanguage(result.track) ?: return
-        val status = ShontiEmbeddedSubs.send(title, lang, filename, MatroskaTextTrackReader.toSrt(result.cues))
-        if (status != "queued") return
-        ShontiEmbeddedSubs.sent.add(title.key)
-        NuvioToastController.show(
-            "אין עדיין כתוביות בעברית. מתרגמים עכשיו את הכתוביות שבתוך הקובץ, זה לוקח כמה דקות.",
-            durationMillis = 6_000L,
-        )
-        // watchShontiSubtitleStatus shows the progress and loads the result when it is ready.
+        if (wanted) {
+            val status = ShontiEmbeddedSubs.send(title, lang, filename, MatroskaTextTrackReader.toSrt(result.cues))
+            if (status == "queued") {
+                ShontiEmbeddedSubs.sent.add(title.key)
+                NuvioToastController.show(
+                    "אין עדיין כתוביות בעברית. מתרגמים עכשיו, ובינתיים מוצג תרגום מהיר.",
+                    durationMillis = 6_000L,
+                )
+            }
+        }
+        // Instant mode: Hebrew for the next lines within seconds, until the full translation is in.
+        runQuickMode(title, lang, result.cues, streamUrl)
     } catch (e: CancellationException) {
         // The stream changed or the player closed: try again next time.
+        ShontiEmbeddedSubs.quickCues.value = emptyList()
         ShontiEmbeddedSubs.attempted.remove(title.key)
         throw e
     } catch (_: Exception) {
+        ShontiEmbeddedSubs.quickCues.value = emptyList()
     }
 }
 
+/**
+ * Instant mode: sends the track's lines in blocks of 40 (aligned on the track, so another viewer of the same file hits
+ * the server's cache), starting with the block at the viewer's position and going up to 6 minutes ahead, and keeps
+ * the Hebrew in [ShontiEmbeddedSubs.quickCues] for ShontiQuickSubtitleOverlay. Only while our Hebrew track is the one
+ * chosen; stops when the full translation is in, the stream changes, or the server says no.
+ */
+private suspend fun PlayerScreenRuntime.runQuickMode(
+    title: ShontiEmbeddedSubs.Title,
+    lang: String,
+    cues: List<MatroskaTextTrackReader.Cue>,
+    streamUrl: String,
+) {
+    val blocks = cues.filter { it.text.isNotBlank() }.chunked(ShontiEmbeddedSubs.QUICK_BLOCK)
+    if (blocks.isEmpty()) return
+    val done = BooleanArray(blocks.size)
+    val shown = ArrayList<ShontiEmbeddedSubs.QuickCue>()
+    var failures = 0
+    ShontiEmbeddedSubs.quickCues.value = emptyList()
+    while (activeSourceUrl == streamUrl && failures < 6) {
+        val selectedKey = selectedAddonSubtitleId
+        val selected = SubtitleRepository.addonSubtitles.value.firstOrNull { it.selectionKey == selectedKey }
+        if (selected == null || !useCustomSubtitles || !ShontiEmbeddedSubs.isShontiMainTrack(selected)) {
+            delay(3_000)
+            continue
+        }
+        val pos = currentPlaybackPositionMs()
+        // The block the viewer is in (the first one that has not ended yet), then the next ones within reach.
+        val from = blocks.indexOfFirst { it.last().endMs >= pos }
+        if (from < 0) break
+        val next = (from until blocks.size).firstOrNull {
+            !done[it] && blocks[it].first().startMs <= pos + ShontiEmbeddedSubs.QUICK_LOOKAHEAD_MS
+        }
+        if (next == null) {
+            delay(3_000)
+            continue
+        }
+        val block = blocks[next]
+        when (val answer = ShontiEmbeddedSubs.quick(title, lang, block.map { it.text })) {
+            is ShontiEmbeddedSubs.Quick.Lines -> {
+                done[next] = true
+                failures = 0
+                block.forEachIndexed { i, c ->
+                    val text = ShontiEmbeddedSubs.plain(answer.lines.getOrNull(i).orEmpty())
+                    if (text.isNotEmpty()) shown.add(ShontiEmbeddedSubs.QuickCue(c.startMs, c.endMs, text))
+                }
+                shown.sortBy { it.startMs }
+                ShontiEmbeddedSubs.quickCues.value = shown.toList()
+            }
+            ShontiEmbeddedSubs.Quick.Ready -> return // watchShontiSubtitleStatus loads the full translation
+            ShontiEmbeddedSubs.Quick.Stop -> break
+            null -> {
+                failures++
+                delay(5_000)
+            }
+        }
+    }
+    ShontiEmbeddedSubs.quickCues.value = emptyList()
+}
+
 private fun PlayerScreenRuntime.onShontiTranslationReady() {
+    ShontiEmbeddedSubs.quickCues.value = emptyList()
     val selectedKey = selectedAddonSubtitleId
     val selected = SubtitleRepository.addonSubtitles.value.firstOrNull { it.selectionKey == selectedKey }
     if (selected != null && useCustomSubtitles && ShontiEmbeddedSubs.isShontiMainTrack(selected)) {
@@ -266,4 +388,63 @@ private fun PlayerScreenRuntime.onShontiTranslationReady() {
     } else {
         NuvioToastController.show("הכתוביות בעברית מוכנות. אפשר לבחור אותן ברשימת הכתוביות.", durationMillis = 5_000L)
     }
+}
+
+/**
+ * Instant mode: draws the Hebrew line of the moment from ShontiEmbeddedSubs.quickCues (translated a few seconds
+ * earlier, see runQuickMode) while the full translation is still being made, only while our Hebrew track is chosen.
+ */
+@Composable
+internal fun PlayerScreenRuntime.ShontiQuickSubtitleOverlay(modifier: Modifier = Modifier) {
+    val cues by ShontiEmbeddedSubs.quickCues.collectAsState()
+    val selectedKey = selectedAddonSubtitleId
+    val onShonti = useCustomSubtitles && SubtitleRepository.addonSubtitles.value
+        .firstOrNull { it.selectionKey == selectedKey }
+        ?.let(ShontiEmbeddedSubs::isShontiMainTrack) == true
+    if (!onShonti || cues.isEmpty()) return
+    var text by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(cues) {
+        while (true) {
+            text = quickCueAt(cues, currentPlaybackPositionMs())?.text
+            delay(120)
+        }
+    }
+    val line = text ?: return
+    Text(
+        text = line,
+        color = Color.White,
+        fontSize = 18.sp,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        style = androidx.compose.ui.text.TextStyle(
+            textDirection = androidx.compose.ui.text.style.TextDirection.Rtl,
+            shadow = androidx.compose.ui.graphics.Shadow(
+                color = Color.Black,
+                offset = androidx.compose.ui.geometry.Offset(2f, 2f),
+                blurRadius = 6f,
+            ),
+        ),
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+    )
+}
+
+/** The cue showing at [pos] (cues sorted by start), or null between lines. */
+internal fun quickCueAt(cues: List<ShontiEmbeddedSubs.QuickCue>, pos: Long): ShontiEmbeddedSubs.QuickCue? {
+    var lo = 0
+    var hi = cues.size - 1
+    var found = -1
+    while (lo <= hi) {
+        val mid = (lo + hi) ushr 1
+        if (cues[mid].startMs <= pos) {
+            found = mid
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    if (found < 0) return null
+    // Overlapping lines: the latest one that started and has not ended.
+    for (i in found downTo maxOf(0, found - 3)) if (cues[i].endMs >= pos) return cues[i]
+    return null
 }

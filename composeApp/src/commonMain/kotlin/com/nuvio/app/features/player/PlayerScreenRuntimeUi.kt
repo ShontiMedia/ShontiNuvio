@@ -451,6 +451,12 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     .align(Alignment.TopCenter)
                     .padding(top = 16.dp, start = horizontalSafePadding, end = horizontalSafePadding),
             )
+            // ShontiNuvio instant mode: Hebrew lines translated on the fly until the full translation is in.
+            runtime.ShontiQuickSubtitleOverlay(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 56.dp, start = horizontalSafePadding + 24.dp, end = horizontalSafePadding + 24.dp),
+            )
             // ShontiNuvio: live status of our Hebrew subtitle while it is being prepared.
             ShontiSubtitleStatusLine(
                 modifier = Modifier
