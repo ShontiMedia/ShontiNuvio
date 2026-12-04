@@ -74,6 +74,15 @@ internal object ShontiEmbeddedSubs {
 
     /** Lines per instant-mode request: one translation batch on the server, about 5 seconds. */
     const val QUICK_BLOCK = 40
+    /** The first request takes this many blocks at once (120 lines, three batches in parallel, 10-15 seconds). */
+    const val QUICK_FIRST_BLOCKS = 3
+    /** Source lines before a request, sent as context (the full run shows the same number to each batch). */
+    const val QUICK_BEFORE = 5
+    /** Playback waits at most this long for the first Hebrew lines (owner 2026-12-04: pause with a way to skip). */
+    const val QUICK_WAIT_MS = 25_000L
+
+    /** The "preparing" line while playback waits for the first Hebrew lines; shown instead of [statusLine]. */
+    val preparingLine = MutableStateFlow<String?>(null)
     /** Instant mode translates this far ahead of the viewer. */
     const val QUICK_LOOKAHEAD_MS = 6 * 60_000L
 
@@ -90,12 +99,13 @@ internal object ShontiEmbeddedSubs {
     }
 
     /** Asks for the Hebrew of [lines] right away. Null on a network error (try again). */
-    suspend fun quick(title: Title, lang: String, lines: List<String>, mode: Mode): Quick? = withContext(Dispatchers.IO) {
+    suspend fun quick(title: Title, lang: String, lines: List<String>, before: List<String>, mode: Mode): Quick? = withContext(Dispatchers.IO) {
         runCatching {
             val body = JSONObject()
                 .put("key", title.key)
                 .put("lang", lang)
                 .put("lines", org.json.JSONArray(lines))
+                .put("before", org.json.JSONArray(before))
                 .apply { mode.token?.let { put("token", it) } }
                 .toString()
                 .toRequestBody("application/json".toMediaType())
@@ -411,8 +421,10 @@ private suspend fun PlayerRuntimeController.runQuickMode(
     streamUrl: String,
     mode: ShontiEmbeddedSubs.Mode,
 ) {
-    val blocks = cues.filter { it.text.isNotBlank() }.chunked(ShontiEmbeddedSubs.QUICK_BLOCK)
+    val lines = cues.filter { it.text.isNotBlank() }
+    val blocks = lines.chunked(ShontiEmbeddedSubs.QUICK_BLOCK)
     if (blocks.isEmpty()) return
+    var first = true
     val done = BooleanArray(blocks.size)
     val shown = ArrayList<ShontiEmbeddedSubs.QuickCue>()
     var failures = 0
@@ -436,10 +448,34 @@ private suspend fun PlayerRuntimeController.runQuickMode(
                 delay(3_000)
                 continue
             }
-            val block = blocks[next]
-            when (val answer = ShontiEmbeddedSubs.quick(title, lang, block.map { it.text }, mode)) {
+            // The first request takes the next 3 blocks at once, and playback waits for it (up to 25 seconds; Play
+            // starts without waiting). Later requests are one block each, well ahead of the viewer.
+            val take = if (first) (next until minOf(blocks.size, next + ShontiEmbeddedSubs.QUICK_FIRST_BLOCKS)).filter { !done[it] } else listOf(next)
+            val block = take.flatMap { blocks[it] }
+            val startIndex = next * ShontiEmbeddedSubs.QUICK_BLOCK
+            val before = lines.subList(maxOf(0, startIndex - ShontiEmbeddedSubs.QUICK_BEFORE), startIndex).map { it.text }
+            val waiting = first && isPlaybackCurrentlyPlaying()
+            first = false
+            if (waiting) {
+                setPlaybackPaused(true)
+                ShontiEmbeddedSubs.preparingLine.value = "מכינים כתוביות בעברית, כמה שניות... (▶ להתחיל בלי לחכות)"
+            }
+            val answer = try {
+                if (waiting) {
+                    withTimeoutOrNull(ShontiEmbeddedSubs.QUICK_WAIT_MS) { ShontiEmbeddedSubs.quick(title, lang, block.map { it.text }, before, mode) }
+                } else {
+                    ShontiEmbeddedSubs.quick(title, lang, block.map { it.text }, before, mode)
+                }
+            } finally {
+                if (waiting) {
+                    ShontiEmbeddedSubs.preparingLine.value = null
+                    // Play again unless the viewer already did, or left.
+                    if (currentStreamUrl == streamUrl && !isPlaybackCurrentlyPlaying()) setPlaybackPaused(false)
+                }
+            }
+            when (answer) {
                 is ShontiEmbeddedSubs.Quick.Lines -> {
-                    done[next] = true
+                    take.forEach { done[it] = true }
                     failures = 0
                     block.forEachIndexed { i, c ->
                         val text = ShontiEmbeddedSubs.plain(answer.lines.getOrNull(i).orEmpty())

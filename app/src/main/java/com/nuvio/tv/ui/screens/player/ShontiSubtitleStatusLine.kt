@@ -26,7 +26,9 @@ import androidx.tv.material3.Text
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 internal fun ShontiSubtitleStatusLine(modifier: Modifier = Modifier) {
-    val line by ShontiEmbeddedSubs.statusLine.collectAsState()
+    val status by ShontiEmbeddedSubs.statusLine.collectAsState()
+    val preparing by ShontiEmbeddedSubs.preparingLine.collectAsState()
+    val line = preparing ?: status
     val last = remember { arrayOf("") }
     line?.let { last[0] = it }
     AnimatedVisibility(visible = line != null, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
