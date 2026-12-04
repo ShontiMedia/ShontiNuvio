@@ -26,7 +26,7 @@ object TelegramRepository {
     fun initialize(context: Context) {
         appContext = context.applicationContext
         if (!TelegramConfig.isConfigured) return
-        TelegramStreamingProxy.start()
+        // ShontiNuvio (speed): the streaming proxy starts on the first Telegram video (getStreamUrl), not with the app.
         runCatching { com.nuvio.app.features.telegram.live.TelegramLive.start() }
         val hasSession = sessionMarker(context).exists()
         if (!hasSession) {
