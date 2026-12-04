@@ -29,6 +29,7 @@ internal fun ShontiSettingsContent(initialFocusRequester: FocusRequester?) {
         shontiTelegramSettingsItems()
         shontiTelegramSeriesItems()
         shontiTelegramLiveItems()
+        shontiStorageSettingsItems()
         shontiSupportSettingsItems()
     }
 }
