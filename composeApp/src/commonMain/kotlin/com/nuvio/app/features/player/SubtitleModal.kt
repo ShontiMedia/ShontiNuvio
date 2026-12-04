@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -236,6 +237,22 @@ fun SubtitleModal(
                                         },
                                         onClick = { if (!searching) onShontiHebrewSearch() },
                                     )
+                                }
+                            }
+                            if (ShontiSubtitleRating.isOurAi(effectiveSelectedAddonSubtitle)) {
+                                item(key = "shonti-heb-rate") {
+                                    val rateScope = androidx.compose.runtime.rememberCoroutineScope()
+                                    val track = effectiveSelectedAddonSubtitle
+                                    Column {
+                                        SubtitleRailEmptyState(
+                                            text = ShontiSubtitleRating.LABEL_UP,
+                                            onClick = { if (track != null) rateScope.launch { ShontiSubtitleRating.rate(track, 1) } },
+                                        )
+                                        SubtitleRailEmptyState(
+                                            text = ShontiSubtitleRating.LABEL_DOWN,
+                                            onClick = { if (track != null) rateScope.launch { ShontiSubtitleRating.rate(track, -1) } },
+                                        )
+                                    }
                                 }
                             }
                         }
