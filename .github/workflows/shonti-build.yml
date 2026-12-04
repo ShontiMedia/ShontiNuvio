@@ -32,7 +32,7 @@ jobs:
       - name: Write Shonti build properties
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-          MDBLIST_CLIENT_ID: ${{ secrets.MDBLIST_CLIENT_ID }}
+          MDBLIST_CLIENT_ID: ${{ secrets.MDBLIST_CLIENT_ID || 'QgBv1FPMz70b9k10Lj3o1hmlzcLh4zm7hvMh7Wmz' }}
         run: |
           {
             printf '%s\n' 'NUVIO_SUPABASE_URL=https://api.nuvio.tv'
