@@ -32,6 +32,7 @@ jobs:
       - name: Write Shonti build properties
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          MDBLIST_CLIENT_ID: ${{ secrets.MDBLIST_CLIENT_ID || 'QgBv1FPMz70b9k10Lj3o1hmlzcLh4zm7hvMh7Wmz' }}
         run: |
           {
             printf '%s\n' 'NUVIO_SUPABASE_URL=https://api.nuvio.tv'
@@ -54,6 +55,9 @@ jobs:
           touch local.properties
           # TMDB key (repo secret TMDB_API_KEY): real posters/titles for Telegram series. Never printed.
           if [ -n "$TMDB_API_KEY" ]; then printf 'TMDB_API_KEY=%s\n' "$TMDB_API_KEY" >> local.properties; echo "TMDB key: set"; else echo "::warning::TMDB_API_KEY secret missing"; fi
+          # MDBList sign-in (Settings > sync): OAuth app client id from mdblist.com/developer (repo secret
+          # MDBLIST_CLIENT_ID). Without it the MDBList row says "not available in this build".
+          if [ -n "$MDBLIST_CLIENT_ID" ]; then printf 'MDBLIST_CLIENT_ID=%s\n' "$MDBLIST_CLIENT_ID" >> local.properties; echo "MDBList client id: set"; else echo "::warning::MDBLIST_CLIENT_ID secret missing: MDBList sync disabled"; fi
           echo "---- local.dev.properties ----"; cat local.dev.properties
 
       - name: Prepare CI signing config
