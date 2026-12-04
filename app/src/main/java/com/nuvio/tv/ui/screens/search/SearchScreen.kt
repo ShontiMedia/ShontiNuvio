@@ -212,6 +212,18 @@ fun SearchScreen(
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+            // Shonti: listen in the app's language (Hebrew by default), not the TV's system
+            // language, so spoken Hebrew queries reach our Hebrew/AI search. English stays allowed.
+            val appLocale = context.resources.configuration.locales[0]
+            val speechTag = when (appLocale.language) {
+                "iw", "he" -> "he-IL"
+                else -> appLocale.toLanguageTag()
+            }
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechTag)
+            if (speechTag == "he-IL") {
+                putExtra("android.speech.extra.EXTRA_ADDITIONAL_LANGUAGES", arrayOf("en-US"))
+            }
         }
     }
     val hasRecordAudioPermission by remember(context) {

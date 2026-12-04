@@ -106,4 +106,10 @@
     <string name="shonti_storage_breakdown_title">מה שמור באפליקציה</string>
     <string name="shonti_storage_breakdown_description">הגודל של כל תיקייה שהאפליקציה שומרת בטלוויזיה</string>
     <string name="shonti_storage_clearing_scan">מודד…</string>
+    <string name="shonti_sleep_timer_title">טיימר שינה</string>
+    <string name="shonti_sleep_timer_description">הצפייה תיעצר לבד, ואז הטלוויזיה יכולה להיכבות</string>
+    <string name="shonti_sleep_timer_off">כבוי</string>
+    <string name="shonti_sleep_timer_end_of_episode">בסוף הפרק הזה</string>
+    <string name="shonti_sleep_timer_minutes">בעוד %1$d דקות</string>
+    <string name="shonti_sleep_timer_warning">טיימר שינה: הצפייה תיעצר בעוד %1$d שניות</string>
 </resources>

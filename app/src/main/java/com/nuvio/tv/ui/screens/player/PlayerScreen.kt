@@ -75,6 +75,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.rounded.Groups
@@ -2236,6 +2237,16 @@ fun PlayerScreen(
 
         com.nuvio.tv.ui.reshaped.livetv.LiveTvPlayerOverlay(liveTvPlayer, uiState) // Nuvio RS hook: Live TV
 
+        ShontiSleepTimerHost(
+            isPlaying = uiState.isPlaying,
+            positionMs = uiState.currentPosition,
+            durationMs = uiState.duration,
+            postPlayShowing = uiState.postPlayMode != null,
+            isLive = uiState.isLive,
+            brightness = uiState.playerControlsBrightness,
+            onPause = { viewModel.onEvent(PlayerEvent.OnPlayPause) }
+        )
+
         if (uiState.showSpeedDialog) {
             SpeedSelectionDialog(
                 currentSpeed = uiState.playbackSpeed,
@@ -3172,6 +3183,14 @@ private fun PlayerControlsOverlay(
                                 onClick = {
                                     onShowSpeedDialog()
                                 },
+                                upFocusRequester = progressUpTarget,
+                                onDownKey = onHideControls,
+                                onFocused = onResetHideTimer
+                            )
+                            ControlButton(
+                                icon = Icons.Default.Bedtime,
+                                contentDescription = stringResource(R.string.shonti_sleep_timer_title),
+                                onClick = { ShontiSleepTimer.openDialog() },
                                 upFocusRequester = progressUpTarget,
                                 onDownKey = onHideControls,
                                 onFocused = onResetHideTimer
