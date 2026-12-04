@@ -112,4 +112,13 @@
     <string name="shonti_sleep_timer_end_of_episode">At the end of this episode</string>
     <string name="shonti_sleep_timer_minutes">In %1$d minutes</string>
     <string name="shonti_sleep_timer_warning">Sleep timer: pausing in %1$d s</string>
+    <string name="shonti_live_subs_title">Translate live TV (AI)</string>
+    <string name="shonti_live_subs_description">Hebrew subtitles for Live TV channels: foreign speech is translated, Hebrew speech is written down. Runs on your own Gemini key only, a few seconds after the speech</string>
+    <string name="shonti_live_subs_need_key_setting">Link your own Gemini key above first</string>
+    <string name="shonti_live_subs_listening">Live AI subtitles on: lines show a few seconds after the speech</string>
+    <string name="shonti_live_subs_need_key">Live subtitles need your own Gemini key (Settings, Hebrew subtitles)</string>
+    <string name="shonti_live_subs_key_invalid">Live subtitles: your Gemini key was refused, link it again</string>
+    <string name="shonti_live_subs_quota">Live subtitles: your Gemini key\'s daily quota is used up</string>
+    <string name="shonti_live_subs_offline">Live subtitles: no connection to the server, trying again</string>
+    <string name="shonti_live_subs_no_audio">Live subtitles: no audio to listen to (passthrough audio cannot be read)</string>
 </resources>

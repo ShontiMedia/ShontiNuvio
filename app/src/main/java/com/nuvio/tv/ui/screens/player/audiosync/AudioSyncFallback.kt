@@ -707,10 +707,16 @@ internal object AudioSyncTaps {
     /** Hears the player's own decoded audio where the look-ahead copy can't be decoded. */
     fun wrapAudioSink(sink: AudioSink): AudioSink = PlaybackAudioTap(sink, object : PlaybackPcmListener {
         override fun wantsPlaybackPcm(mediaTimeUs: Long, durationUs: Long): Boolean =
-            active?.wantsPlaybackPcm(mediaTimeUs, durationUs) == true
+            active?.wantsPlaybackPcm(mediaTimeUs, durationUs) == true ||
+                com.nuvio.tv.ui.screens.player.ShontiLiveSubs.wantsPlaybackPcm(mediaTimeUs, durationUs)
 
         override fun onPlaybackPcm(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
-            active?.onPlaybackPcm(mono, frames, sampleRate, mediaTimeUs)
+            val sync = active
+            if (sync != null && sync.wantsPlaybackPcm(mediaTimeUs, frames * 1_000_000L / sampleRate.coerceAtLeast(1))) {
+                sync.onPlaybackPcm(mono, frames, sampleRate, mediaTimeUs)
+            }
+            // Shonti live TV subtitles: the same decoded audio, read only (ShontiLiveSubs).
+            com.nuvio.tv.ui.screens.player.ShontiLiveSubs.onPlaybackPcm(mono, frames, sampleRate, mediaTimeUs)
         }
     })
 }
