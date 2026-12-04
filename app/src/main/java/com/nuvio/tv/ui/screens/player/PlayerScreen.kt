@@ -1580,6 +1580,15 @@ fun PlayerScreen(
                 .reportSubtitleClearance(subtitleClearanceGapPx) { postPlayClearancePx = it },
         )
 
+        // ShontiNuvio instant mode: Hebrew lines translated on the fly until the full translation is in.
+        ShontiQuickSubtitleOverlay(
+            visible = uiState.selectedAddonSubtitle?.let(ShontiEmbeddedSubs::isShontiMainTrack) == true,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (uiState.showControls) 150.dp else 60.dp, start = 80.dp, end = 80.dp)
+                .zIndex(2.05f),
+        )
+
         // ShontiNuvio: live status of our Hebrew subtitle while it is being prepared.
         ShontiSubtitleStatusLine(
             modifier = Modifier
