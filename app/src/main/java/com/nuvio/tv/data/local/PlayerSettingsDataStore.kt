@@ -385,7 +385,7 @@ data class PlayerSettings(
     val streamAutoPlayReuseBingeGroup: Boolean = false,
     val streamAutoPlayTimeoutSeconds: Int = 10,
     val preloadNextEpisodeSources: Boolean = false,
-    val stillWatchingEnabled: Boolean = false,
+    val stillWatchingEnabled: Boolean = true, // Shonti: on by default (asks after 3 autoplayed episodes)
     val stillWatchingEpisodeThreshold: Int = DEFAULT_STILL_WATCHING_EPISODE_THRESHOLD,
     val nextEpisodeThresholdMode: NextEpisodeThresholdMode = NextEpisodeThresholdMode.PERCENTAGE,
     val nextEpisodeThresholdPercent: Float = 99f,
@@ -1164,7 +1164,7 @@ class PlayerSettingsDataStore @Inject constructor(
                     prefs[streamAutoPlayTimeoutSecondsKey]
                 ),
                 preloadNextEpisodeSources = prefs[preloadNextEpisodeSourcesKey] ?: false,
-                stillWatchingEnabled = prefs[stillWatchingEnabledKey] ?: false,
+                stillWatchingEnabled = prefs[stillWatchingEnabledKey] ?: true,
                 stillWatchingEpisodeThreshold = prefs[stillWatchingEpisodeThresholdKey]
                     ?.coerceIn(
                         PlayerSettings.MIN_STILL_WATCHING_EPISODE_THRESHOLD,

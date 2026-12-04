@@ -106,4 +106,10 @@
     <string name="shonti_storage_breakdown_title">What the app stores</string>
     <string name="shonti_storage_breakdown_description">Size of each folder the app keeps on the TV</string>
     <string name="shonti_storage_clearing_scan">Measuring…</string>
+    <string name="shonti_sleep_timer_title">Sleep timer</string>
+    <string name="shonti_sleep_timer_description">Playback pauses by itself, then the TV can go to sleep</string>
+    <string name="shonti_sleep_timer_off">Off</string>
+    <string name="shonti_sleep_timer_end_of_episode">At the end of this episode</string>
+    <string name="shonti_sleep_timer_minutes">In %1$d minutes</string>
+    <string name="shonti_sleep_timer_warning">Sleep timer: pausing in %1$d s</string>
 </resources>
