@@ -1580,6 +1580,23 @@ fun PlayerScreen(
                 .reportSubtitleClearance(subtitleClearanceGapPx) { postPlayClearancePx = it },
         )
 
+        // ShontiNuvio instant mode: Hebrew lines translated on the fly until the full translation is in.
+        ShontiQuickSubtitleOverlay(
+            visible = uiState.selectedAddonSubtitle?.let(ShontiEmbeddedSubs::isShontiMainTrack) == true,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (uiState.showControls) 150.dp else 60.dp, start = 80.dp, end = 80.dp)
+                .zIndex(2.05f),
+        )
+
+        // ShontiNuvio: live status of our Hebrew subtitle while it is being prepared.
+        ShontiSubtitleStatusLine(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 24.dp)
+                .zIndex(2.2f),
+        )
+
         // Parental guide overlay (shows when video first starts playing)
         ParentalGuideOverlay(
             warnings = uiState.parentalWarnings,
@@ -2152,11 +2169,13 @@ fun PlayerScreen(
             } else {
                 uiState.serverSubtitleTracks.firstOrNull { it.isSelected }?.index ?: -1
             },
-            addonSubtitles = if (uiState.shontiSubSearchAvailable) {
-                uiState.addonSubtitles + ShontiSubtitleSearch.entry()
-            } else {
-                uiState.addonSubtitles
-            },
+            addonSubtitles = (
+                if (uiState.shontiSubSearchAvailable) {
+                    uiState.addonSubtitles + ShontiSubtitleSearch.entry()
+                } else {
+                    uiState.addonSubtitles
+                }
+            ) + ShontiSubtitleRating.entriesFor(uiState.selectedAddonSubtitle),
             selectedAddonSubtitle = uiState.selectedAddonSubtitle,
             subtitleStyle = uiState.editableSubtitleStyle,
             isEditingHdrStyle = uiState.isEditingHdrSubtitleStyle,
