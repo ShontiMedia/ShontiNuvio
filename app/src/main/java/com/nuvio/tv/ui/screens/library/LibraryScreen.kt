@@ -137,7 +137,8 @@ fun LibraryScreen(
     showBuiltInHeader: Boolean = true,
     onNavigateToDetail: (String, String, String?) -> Unit,
     onNavigateToCatalogSeeAll: (String, String, String) -> Unit = { _, _, _ -> },
-    onCloudPlaybackResolved: (CloudLibraryPlaybackInfo) -> Unit = {}
+    onCloudPlaybackResolved: (CloudLibraryPlaybackInfo) -> Unit = {},
+    onOpenCalendar: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val watchedMovieIds by viewModel.watchedMovieIds.collectAsState()
@@ -391,6 +392,19 @@ fun LibraryScreen(
                                     stringResource(R.string.cloud_library_refresh)
                                 }
                             )
+                        }
+                    }
+                } else if (viewMode == LibraryViewMode.Saved) {
+                    // Shonti: release calendar of the saved titles.
+                    {
+                        Button(
+                            onClick = onOpenCalendar,
+                            colors = ButtonDefaults.colors(
+                                containerColor = NuvioTheme.colors.BackgroundCard,
+                                contentColor = NuvioTheme.colors.TextPrimary
+                            )
+                        ) {
+                            Text("📅  " + stringResource(R.string.release_calendar_open))
                         }
                     }
                 } else {
