@@ -30,6 +30,28 @@ object ShontiStorage {
         Usage(dataBytes = data, cacheBytes = cache)
     }
 
+    data class Entry(val label: String, val bytes: Long)
+
+    /**
+     * What the app keeps, folder by folder (biggest first), so the viewer can photograph it for us:
+     * the top folders of app data, with files/ and cache/ opened one level down.
+     */
+    suspend fun breakdown(context: Context): List<Entry> = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        val root = File(app.applicationInfo.dataDir)
+        val entries = mutableListOf<Entry>()
+        root.listFiles()?.forEach { top ->
+            when (top.name) {
+                "lib" -> Unit
+                "files", "cache" -> {
+                    top.listFiles()?.forEach { child -> entries += Entry("${top.name}/${child.name}", sizeOf(child)) }
+                }
+                else -> entries += Entry(top.name, sizeOf(top))
+            }
+        }
+        entries.filter { it.bytes >= 64 * 1024 }.sortedByDescending { it.bytes }.take(16)
+    }
+
     /** Frees what can be fetched again. Returns the bytes freed. */
     suspend fun clear(context: Context): Long = withContext(Dispatchers.IO) {
         val app = context.applicationContext
@@ -88,7 +110,10 @@ object ShontiStorage {
 
     fun formatBytes(bytes: Long): String {
         val mb = bytes / (1024.0 * 1024.0)
-        return if (mb >= 1024) String.format(java.util.Locale.US, "%.2f GB", mb / 1024.0)
-        else String.format(java.util.Locale.US, "%.0f MB", mb)
+        return when {
+            mb >= 1024 -> String.format(java.util.Locale.US, "%.2f GB", mb / 1024.0)
+            mb >= 10 -> String.format(java.util.Locale.US, "%.0f MB", mb)
+            else -> String.format(java.util.Locale.US, "%.1f MB", mb)
+        }
     }
 }

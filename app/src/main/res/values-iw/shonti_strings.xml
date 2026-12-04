@@ -103,4 +103,7 @@
     <string name="shonti_storage_usage">נתוני האפליקציה %1$s · מטמון %2$s. הניקוי שומר על החיבור וההגדרות</string>
     <string name="shonti_storage_clearing">מנקה…</string>
     <string name="shonti_storage_freed">פונו %1$s. האפליקציה תופסת עכשיו %2$s</string>
+    <string name="shonti_storage_breakdown_title">מה שמור באפליקציה</string>
+    <string name="shonti_storage_breakdown_description">הגודל של כל תיקייה שהאפליקציה שומרת בטלוויזיה</string>
+    <string name="shonti_storage_clearing_scan">מודד…</string>
 </resources>

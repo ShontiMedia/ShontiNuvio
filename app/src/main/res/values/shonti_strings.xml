@@ -103,4 +103,7 @@
     <string name="shonti_storage_usage">App data %1$s · cache %2$s. Clearing keeps your sign-in and settings</string>
     <string name="shonti_storage_clearing">Clearing…</string>
     <string name="shonti_storage_freed">Freed %1$s. The app now uses %2$s</string>
+    <string name="shonti_storage_breakdown_title">What the app stores</string>
+    <string name="shonti_storage_breakdown_description">Size of each folder the app keeps on the TV</string>
+    <string name="shonti_storage_clearing_scan">Measuring…</string>
 </resources>
