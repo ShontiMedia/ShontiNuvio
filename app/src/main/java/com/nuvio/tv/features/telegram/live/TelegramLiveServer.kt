@@ -35,7 +35,11 @@ object TelegramLiveServer {
         private set
     private var server: io.ktor.server.engine.EmbeddedServer<*, *>? = null
 
-    val playlistUrl: String get() = "http://127.0.0.1:$port/tglive/playlist.m3u"
+    /** Starts the server on first use (see TelegramLive.initialize), so the port in the URL is the real one. */
+    val playlistUrl: String get() {
+        start()
+        return "http://127.0.0.1:$port/tglive/playlist.m3u"
+    }
 
     fun channelUrl(chatId: Long) = "http://127.0.0.1:$port/tglive/$chatId/index.m3u8"
 

@@ -63,7 +63,8 @@ object TelegramLive {
         if (prefs != null) return
         prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         photosDir = File(context.cacheDir, "telegram_live_photos").apply { mkdirs() }
-        TelegramLiveServer.start()
+        // ShontiNuvio (speed): the local server starts when Live TV first asks for the Telegram playlist
+        // (TelegramLiveServer.playlistUrl), not with the app, so viewers without Telegram never run it.
         // Signed in or out: Live TV gains or loses the Telegram source.
         scope.launch {
             TelegramClient.authState
