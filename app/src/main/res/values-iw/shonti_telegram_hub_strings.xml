@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tghub_title">טלגרם</string>
+    <string name="tghub_tab_all">הכל</string>
+    <string name="tghub_tab_live">🔴 לייב עכשיו</string>
+    <string name="tghub_tab_series">📺 הסדרות שלי</string>
+    <string name="tghub_tab_channels">💬 הערוצים שלי</string>
+    <string name="tghub_tab_search">🔍 חיפוש בטלגרם</string>
+    <string name="tghub_account">מחובר כ-%1$s · %2$d ערוצים</string>
+    <string name="tghub_live_header">משדרים עכשיו</string>
+    <string name="tghub_live_hint">לחיצה ארוכה: הצמדה ל-Live TV</string>
+    <string name="tghub_live_none">אף ערוץ שלך לא משדר כרגע.</string>
+    <string name="tghub_live_checking">בודק אילו ערוצים משדרים…</string>
+    <string name="tghub_live_scheduled">מתוזמן</string>
+    <string name="tghub_pinned">📌 מוצמד ל-Live TV</string>
+    <string name="tghub_series_header">📺 הסדרות שלי</string>
+    <string name="tghub_series_hint">מתעדכן אוטומטית מהערוצים · עונות ופרקים</string>
+    <string name="tghub_series_none">עוד אין סדרות. אפשר להוסיף סדרה מערוץ.</string>
+    <string name="tghub_series_add">＋\nהוספת סדרה\nמערוץ</string>
+    <string name="tghub_series_count">עונה %1$d · %2$d פרקים</string>
+    <string name="tghub_new_episode">פרק חדש</string>
+    <string name="tghub_channels_header">💬 הערוצים שלי</string>
+    <string name="tghub_channels_hint">מספר = הודעות שלא נקראו · OK פותח את הסרטונים של הערוץ</string>
+    <string name="tghub_loading">טוען…</string>
+    <string name="tghub_videos_none">לא נמצאו סרטונים בערוץ הזה.</string>
+    <string name="tghub_search_hint">חיפוש סרטונים בכל הצ\'אטים שלך</string>
+    <string name="tghub_search_none">לא נמצא כלום.</string>
+    <string name="tghub_connect_title">חיבור טלגרם</string>
+    <string name="tghub_connect_text">חברו את חשבון הטלגרם כדי לראות כאן שידורים חיים, סדרות וסרטונים מהערוצים שלכם.</string>
+    <string name="tghub_connect_button">חיבור עם קוד QR</string>
+    <string name="tghub_play_failed">לא הצלחנו לפתוח את הסרטון</string>
+    <string name="tghub_footer">OK צפייה · לחיצה ארוכה: אפשרויות</string>
+</resources>

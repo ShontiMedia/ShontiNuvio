@@ -1106,8 +1106,10 @@ open class MainActivity : ComponentActivity() {
                     }
 
                     val liveTvMenuItem = com.nuvio.tv.ui.reshaped.livetv.rememberLiveTvMenuItem(currentRoute, navController) // Nuvio RS hook: Live TV menu entry
-                    val rootRoutes = remember(discoverLocation, liveTvMenuItem) {
+                    val telegramMenuItem = com.nuvio.tv.ui.screens.telegram.rememberTelegramMenuItem(currentRoute, navController) // Shonti: Telegram screen
+                    val rootRoutes = remember(discoverLocation, liveTvMenuItem, telegramMenuItem) {
                         buildSet {
+                            telegramMenuItem?.let { add(it.route) } // Shonti: Telegram screen
                             liveTvMenuItem?.let { add(it.route) } // Nuvio RS hook: Live TV menu entry
                             add(Screen.Home.route)
                             add(Screen.Search.route)
@@ -1131,7 +1133,8 @@ open class MainActivity : ComponentActivity() {
                         strNavLibrary,
                         strNavSettings,
                         discoverLocation,
-                        liveTvMenuItem
+                        liveTvMenuItem,
+                        telegramMenuItem
                     ) {
                         buildList {
                             add(
@@ -1165,6 +1168,7 @@ open class MainActivity : ComponentActivity() {
                                 )
                             )
                             liveTvMenuItem?.let(::add) // Nuvio RS hook: Live TV menu entry
+                            telegramMenuItem?.let(::add) // Shonti: Telegram screen
                             add(
                                 DrawerItem(
                                     route = Screen.Settings.route,

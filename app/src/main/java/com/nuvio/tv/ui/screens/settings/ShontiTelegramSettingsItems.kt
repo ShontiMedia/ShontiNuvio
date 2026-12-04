@@ -90,7 +90,7 @@ internal fun LazyListScope.shontiTelegramSettingsItems() {
 }
 
 @Composable
-private fun ShontiTelegramDialog(authState: TelegramAuthState, onDismiss: () -> Unit) {
+internal fun ShontiTelegramDialog(authState: TelegramAuthState, onDismiss: () -> Unit) {
     var password by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) { TelegramRepository.startAuth() }
