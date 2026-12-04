@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tghub_title">Telegram</string>
+    <string name="tghub_tab_all">All</string>
+    <string name="tghub_tab_live">🔴 Live now</string>
+    <string name="tghub_tab_series">📺 My series</string>
+    <string name="tghub_tab_channels">💬 My channels</string>
+    <string name="tghub_tab_search">🔍 Search Telegram</string>
+    <string name="tghub_account">Connected as %1$s · %2$d channels</string>
+    <string name="tghub_live_header">Broadcasting now</string>
+    <string name="tghub_live_hint">Long press: pin to Live TV</string>
+    <string name="tghub_live_none">None of your channels is broadcasting right now.</string>
+    <string name="tghub_live_checking">Checking which channels are live…</string>
+    <string name="tghub_live_scheduled">Scheduled</string>
+    <string name="tghub_pinned">📌 Pinned to Live TV</string>
+    <string name="tghub_series_header">📺 My series</string>
+    <string name="tghub_series_hint">Updated from your channels · seasons and episodes</string>
+    <string name="tghub_series_none">No series yet. Add one from a channel.</string>
+    <string name="tghub_series_add">＋\nAdd a series\nfrom a channel</string>
+    <string name="tghub_series_count">Season %1$d · %2$d episodes</string>
+    <string name="tghub_new_episode">New episode</string>
+    <string name="tghub_channels_header">💬 My channels</string>
+    <string name="tghub_channels_hint">Number = unread posts · OK opens the channel\'s videos</string>
+    <string name="tghub_loading">Loading…</string>
+    <string name="tghub_videos_none">No videos found in this channel.</string>
+    <string name="tghub_search_hint">Search videos in all your chats</string>
+    <string name="tghub_search_none">Nothing found.</string>
+    <string name="tghub_connect_title">Connect Telegram</string>
+    <string name="tghub_connect_text">Connect your Telegram account to see live broadcasts, series and videos from your channels here.</string>
+    <string name="tghub_connect_button">Connect with a QR code</string>
+    <string name="tghub_play_failed">The video could not be opened</string>
+    <string name="tghub_footer">OK watch · long press: options</string>
+</resources>

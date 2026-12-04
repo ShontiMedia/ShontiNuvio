@@ -90,7 +90,7 @@ private sealed interface SeriesScreen {
 }
 
 @Composable
-private fun ShontiTelegramSeriesDialog(onDismiss: () -> Unit) {
+internal fun ShontiTelegramSeriesDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val manager = remember {
         EntryPointAccessors.fromApplication(context.applicationContext, ShontiTelegramSeriesEntryPoint::class.java)
