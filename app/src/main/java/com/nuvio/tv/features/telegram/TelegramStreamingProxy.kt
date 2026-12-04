@@ -35,10 +35,13 @@ object TelegramStreamingProxy {
     @Volatile private var lastStreamedFileId: Int? = null
 
 
+    @Synchronized
     fun start() {
         if (server != null) return
         port = findFreePort()
-        server = embeddedServer(CIO, port = port) {
+        // ShontiNuvio: this device only. Without a host Ktor listened on every network, so anyone on the home
+        // network could pull the viewer's Telegram files through the TV. Players on the TV use 127.0.0.1 anyway.
+        server = embeddedServer(CIO, port = port, host = "127.0.0.1") {
             routing {
                 get("/file/{fileId}") {
                     val fileId = call.parameters["fileId"]?.toIntOrNull()

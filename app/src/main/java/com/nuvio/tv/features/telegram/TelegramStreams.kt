@@ -86,8 +86,12 @@ class TelegramStreams @Inject constructor(
         return title.takeIf { it.isNotEmpty() && TelegramSearchMatcher.isHebrew(it) }
     }
 
+    /** Shonti: two title lookups (Cinemeta, TMDB) run before the Telegram search; each is capped so a slow one
+     *  does not keep the stream list "still searching" for the shared client's full timeouts. */
+    private val lookupClient by lazy { okHttpClient.newBuilder().callTimeout(6, java.util.concurrent.TimeUnit.SECONDS).build() }
+
     private fun json(url: String): JSONObject? = try {
-        okHttpClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        lookupClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
             if (!response.isSuccessful) null else response.body?.string()?.let { JSONObject(it) }
         }
     } catch (e: Exception) {
