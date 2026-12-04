@@ -78,8 +78,8 @@ internal object ShontiEmbeddedSubs {
     const val QUICK_FIRST_BLOCKS = 3
     /** Source lines before a request, sent as context (the full run shows the same number to each batch). */
     const val QUICK_BEFORE = 5
-    /** Playback waits at most this long for the first Hebrew lines (owner 2026-12-04: pause with a way to skip). */
-    const val QUICK_WAIT_MS = 25_000L
+    /** Playback waits at most this long for the first Hebrew lines (owner 2026-12-04: pause with a way to skip; 25 s cut to 12 s). */
+    const val QUICK_WAIT_MS = 12_000L
 
     /** The "preparing" line while playback waits for the first Hebrew lines; shown instead of [statusLine]. */
     val preparingLine = MutableStateFlow<String?>(null)
@@ -109,7 +109,21 @@ internal object ShontiEmbeddedSubs {
                 .apply { mode.token?.let { put("token", it) } }
                 .toString()
                 .toRequestBody("application/json".toMediaType())
-            quickHttp.newCall(Request.Builder().url(QUICK_URL).post(body).build()).execute().use { r ->
+            // Cancellable: the player's wait (withTimeoutOrNull) cancels the call itself. A plain execute() kept
+            // blocking until the server answered, so playback could stay paused well past the wait.
+            val call = quickHttp.newCall(Request.Builder().url(QUICK_URL).post(body).build())
+            val response = kotlinx.coroutines.suspendCancellableCoroutine<okhttp3.Response> { cont ->
+                cont.invokeOnCancellation { call.cancel() }
+                call.enqueue(object : okhttp3.Callback {
+                    override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+                        if (cont.isActive) cont.resumeWith(Result.failure(e))
+                    }
+                    override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                        if (cont.isActive) cont.resumeWith(Result.success(response)) else response.close()
+                    }
+                })
+            }
+            response.use { r ->
                 if (r.code == 429) return@runCatching Quick.Stop
                 if (!r.isSuccessful) return@runCatching null
                 val json = JSONObject(r.body?.string().orEmpty().ifBlank { "{}" })
@@ -448,7 +462,7 @@ private suspend fun PlayerRuntimeController.runQuickMode(
                 delay(3_000)
                 continue
             }
-            // The first request takes the next 3 blocks at once, and playback waits for it (up to 25 seconds; Play
+            // The first request takes the next 3 blocks at once, and playback waits for it (up to 12 seconds; Play
             // starts without waiting). Later requests are one block each, well ahead of the viewer.
             val take = if (first) (next until minOf(blocks.size, next + ShontiEmbeddedSubs.QUICK_FIRST_BLOCKS)).filter { !done[it] } else listOf(next)
             val block = take.flatMap { blocks[it] }
