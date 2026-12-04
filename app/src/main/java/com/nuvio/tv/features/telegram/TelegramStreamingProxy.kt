@@ -48,6 +48,7 @@ object TelegramStreamingProxy {
                         return@get
                     }
 
+                    TelegramRepository.ensureFilesDirsIfKnown()
                     val prev = lastStreamedFileId
                     if (prev != null && prev != fileId) {
                         scope.launch { deleteFile(prev) }
@@ -106,6 +107,13 @@ object TelegramStreamingProxy {
         server?.stop(0, 0)
         server = null
         Log.d("Telegram", "Streaming proxy stopped" )
+    }
+
+    /** ShontiNuvio: tells TDLib to forget the last streamed video, before its files are cleared. */
+    fun dropLastStreamed() {
+        val last = lastStreamedFileId ?: return
+        lastStreamedFileId = null
+        scope.launch { deleteFile(last) }
     }
 
     private suspend fun deleteFile(fileId: Int) {
