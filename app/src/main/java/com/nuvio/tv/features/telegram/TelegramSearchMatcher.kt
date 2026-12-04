@@ -18,7 +18,15 @@ object TelegramSearchMatcher {
     private val GAP_OK = Regex("""(19|20)\d{2}|\d{3,4}p|עונה|season|ה?סדרה|series|\d{1,2}""", RegexOption.IGNORE_CASE)
     private val SEQUEL_TAIL = Regex(""" (\d|ii|iii|iv)$""")
     private const val SEQUEL_AFTER = """ (?:part |חלק )?(?:[2-9]|ii|iii|iv|v)(?: |$)"""
-    val HEBREW_TAGS = Regex("""מתורגם|תרגום|כתוביות|מדובב|דיבוב|hebsub|heb\.?sub|hebrew""", RegexOption.IGNORE_CASE)
+    val HEBREW_TAGS = Regex("""מתורגם|תרגום|כתוביות|מדובב|דיבוב|hebsub|heb\.?sub|hebdub|heb[ ._-]dub|hebrew""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Hebrew-dubbed files ("מדובב", "דיבוב", "HebDub", "Heb.Dub"): always kept and listed first.
+     * A bare English "Dubbed" is left out: "Hindi Dubbed" and the like are other languages.
+     */
+    val DUB_TAGS = Regex("""מדובב|דיבוב|hebdub|heb[ ._-]?dub|hebrew[ ._-]?dub""", RegexOption.IGNORE_CASE)
+
+    fun isDubbed(fileName: String, caption: String): Boolean = DUB_TAGS.containsMatchIn("$fileName $caption")
 
     fun score(
         fileName: String,
