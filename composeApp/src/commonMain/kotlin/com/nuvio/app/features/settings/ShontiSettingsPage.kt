@@ -175,7 +175,7 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                 if (subs == null) {
                     SettingsNavigationRow(
                         title = "מפתח Gemini משלכם",
-                        description = "אופציונלי: מפתח Google Gemini חינמי מאפשר תרגום כתוביות לעברית גם כשהתור המשותף עמוס. נפתח דף באתר להדבקת המפתח.",
+                        description = "במסלול החינמי בלי מפתח מקבלים רק כתוביות שכבר קיימות. עם מפתח Google Gemini חינמי משלכם האפליקציה מתרגמת גם פרקים חדשים, כולל תרגום מהיר, על המפתח שלכם בלבד. בדבריד: התרגומים לא מחכים לתור המשותף. נפתח דף באתר להדבקת המפתח.",
                         icon = Icons.Rounded.Key,
                         enabled = builtIn && !busy && pairing == null,
                         isTablet = isTablet,
