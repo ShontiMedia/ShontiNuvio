@@ -1,0 +1,422 @@
+package com.nuvio.tv.ui.screens.player
+
+import android.content.Context
+import android.os.SystemClock
+import android.util.Base64
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import androidx.tv.material3.Text
+import com.nuvio.tv.R
+import com.nuvio.tv.ui.screens.player.audiosync.PlaybackPcmListener
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Shonti live TV AI subtitles ("תרגם לייב TV", owner 2026-12-04): while a Live TV channel plays, the player's own
+ * decoded audio (the PlaybackAudioTap that AutoSync already installs) is cut into 4-8 second chunks at speech pauses,
+ * sent to shonti-nuvio.dev/api/public/hebsubs/live, and the Hebrew lines that come back are shown over the picture.
+ * Foreign speech is translated, Hebrew speech is written down (the transcription pilot).
+ *
+ * Only for a viewer who linked their own Gemini key and turned the toggle on: the site runs it on that key alone,
+ * never on Shonti's keys, and there is no Whisper / Groq fallback (owner rule). The lines come a few seconds after
+ * the speech, like live captions on TV, because the audio is heard as it plays.
+ */
+internal object ShontiLiveSubs : PlaybackPcmListener {
+    private const val PREFS = "shonti_live_subs"
+    private const val KEY_ENABLED = "enabled"
+    private const val URL = "https://shonti-nuvio.dev/api/public/hebsubs/live"
+
+    private const val RATE = 16_000
+    private const val WINDOW = RATE / 50 // 20 ms
+    private const val MIN_SAMPLES = RATE * 4
+    private const val MAX_SAMPLES = RATE * 8
+    private const val QUIET_WINDOWS_TO_CUT = 15 // 300 ms of quiet after at least 4 s
+    private const val MIN_SPEECH_WINDOWS = 10 // 200 ms of sound, else the chunk is silence
+    private const val LOUD_RMS = 0.012f
+    private const val QUIET_RMS = 0.008f
+
+    fun isEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
+
+    fun setEnabled(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, on).apply()
+    }
+
+    /** The token of the viewer's linked Gemini key, read from the same prefs ShontiBuildService keeps it in. */
+    fun token(context: Context): String? =
+        context.getSharedPreferences("shonti_build", Context.MODE_PRIVATE) // ShontiBuildService PREFS
+            .getString("gemini_subs_token", null) // ShontiBuildService KEY_SUBS_TOKEN
+            ?.takeIf { it.isNotBlank() }
+
+    data class Cue(val showAtMs: Long, val hideAtMs: Long, val text: String)
+
+    sealed interface Status {
+        data object Off : Status
+        data object Listening : Status
+        data object Working : Status
+        data object NoAudio : Status
+        data object NoKey : Status
+        data object KeyInvalid : Status
+        data object Quota : Status
+        data object Offline : Status
+    }
+
+    private val _cues = MutableStateFlow<List<Cue>>(emptyList())
+    val cues = _cues.asStateFlow()
+    private val _status = MutableStateFlow<Status>(Status.Off)
+    val status = _status.asStateFlow()
+
+    @Volatile private var session: Session? = null
+
+    fun start(token: String, channel: String) {
+        stop()
+        session = Session(token, channel)
+        _cues.value = emptyList()
+        _status.value = Status.Listening
+    }
+
+    fun stop() {
+        session?.close()
+        session = null
+        _cues.value = emptyList()
+        _status.value = Status.Off
+    }
+
+    fun setChannel(channel: String) {
+        session?.channel = channel
+    }
+
+    override fun wantsPlaybackPcm(mediaTimeUs: Long, durationUs: Long): Boolean = session != null
+
+    override fun onPlaybackPcm(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
+        session?.feed(mono, frames, sampleRate, mediaTimeUs)
+    }
+
+    private fun addCues(batch: List<Cue>) {
+        val now = SystemClock.elapsedRealtime()
+        _cues.value = (_cues.value.filter { it.hideAtMs > now } + batch).takeLast(12)
+    }
+
+    private val http: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .callTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private class Session(val token: String, @Volatile var channel: String) {
+        private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "shonti-live-subs").apply { isDaemon = true } }
+        private val inFlight = AtomicInteger(0)
+        @Volatile private var closed = false
+        @Volatile private var pauseUntilMs = 0L
+        private val recent = ArrayDeque<String>()
+
+        // Audio-thread state.
+        private var buffer = ShortArray(MAX_SAMPLES + RATE)
+        private var length = 0
+        private var srcRate = 0
+        private var step = 1.0
+        private var nextOut = 0.0
+        private var srcIndex = 0L
+        private var sum = 0f
+        private var count = 0
+        private var windowSq = 0f
+        private var windowLen = 0
+        private var quietRun = 0
+        private var speechWindows = 0
+        private var expectedTimeUs = Long.MIN_VALUE
+        private var chunkStartedAtMs = 0L
+        private var lastPcmAtMs = SystemClock.elapsedRealtime()
+
+        fun close() {
+            closed = true
+            worker.shutdownNow()
+        }
+
+        fun feed(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
+            if (closed || frames <= 0 || sampleRate <= 0) return
+            lastPcmAtMs = SystemClock.elapsedRealtime()
+            // A zap or a seek: start the chunk again rather than glue two programmes together.
+            val jumped = expectedTimeUs != Long.MIN_VALUE && kotlin.math.abs(mediaTimeUs - expectedTimeUs) > 500_000L
+            if (sampleRate != srcRate || jumped) resetChunk(sampleRate)
+            expectedTimeUs = mediaTimeUs + frames * 1_000_000L / sampleRate
+            if (length == 0) chunkStartedAtMs = SystemClock.elapsedRealtime()
+            for (i in 0 until frames) {
+                sum += mono[i]
+                count++
+                srcIndex++
+                if (srcIndex >= nextOut) {
+                    nextOut += step
+                    val v = (sum / count).coerceIn(-1f, 1f)
+                    sum = 0f
+                    count = 0
+                    if (length < buffer.size) buffer[length++] = (v * 32_767f).toInt().toShort()
+                    windowSq += v * v
+                    if (++windowLen == WINDOW) endWindow()
+                }
+            }
+        }
+
+        private fun endWindow() {
+            val rms = kotlin.math.sqrt(windowSq / windowLen)
+            windowSq = 0f
+            windowLen = 0
+            if (rms >= LOUD_RMS) speechWindows++
+            quietRun = if (rms < QUIET_RMS) quietRun + 1 else 0
+            if ((length >= MIN_SAMPLES && quietRun >= QUIET_WINDOWS_TO_CUT) || length >= MAX_SAMPLES) cut()
+        }
+
+        private fun resetChunk(sampleRate: Int) {
+            srcRate = sampleRate
+            step = sampleRate.toDouble() / RATE
+            srcIndex = 0L
+            nextOut = step
+            sum = 0f
+            count = 0
+            length = 0
+            windowSq = 0f
+            windowLen = 0
+            quietRun = 0
+            speechWindows = 0
+        }
+
+        private fun cut() {
+            val samples = length
+            val hadSpeech = speechWindows >= MIN_SPEECH_WINDOWS
+            val pcm = if (hadSpeech) buffer.copyOf(samples) else null
+            length = 0
+            quietRun = 0
+            speechWindows = 0
+            chunkStartedAtMs = SystemClock.elapsedRealtime()
+            if (pcm == null) return
+            if (SystemClock.elapsedRealtime() < pauseUntilMs) return
+            // Never more than two chunks waiting: an older one would come too late to be worth showing.
+            if (inFlight.get() >= 2) return
+            inFlight.incrementAndGet()
+            try {
+                worker.execute {
+                    try {
+                        send(pcm)
+                    } finally {
+                        inFlight.decrementAndGet()
+                    }
+                }
+            } catch (_: Throwable) {
+                inFlight.decrementAndGet()
+            }
+        }
+
+        private fun send(pcm: ShortArray) {
+            if (closed) return
+            val seconds = pcm.size.toDouble() / RATE
+            val prev = synchronized(recent) { recent.toList() }
+            if (_status.value == Status.Listening || _status.value == Status.Offline) _status.value = Status.Working
+            val body = JSONObject()
+                .put("token", token)
+                .put("audio", Base64.encodeToString(wav(pcm), Base64.NO_WRAP))
+                .put("mime", "audio/wav")
+                .put("seconds", seconds)
+                .put("prev", JSONArray(prev))
+                .put("channel", channel)
+                .toString()
+                .toRequestBody("application/json".toMediaType())
+            val sentAt = SystemClock.elapsedRealtime()
+            val json = runCatching {
+                ShontiLiveSubs.http.newCall(Request.Builder().url(URL).post(body).build()).execute().use { r ->
+                    JSONObject(r.body?.string().orEmpty().ifBlank { "{}" })
+                }
+            }.getOrNull()
+            if (closed) return
+            if (json == null) {
+                _status.value = Status.Offline
+                pauseUntilMs = SystemClock.elapsedRealtime() + 5_000L
+                return
+            }
+            when (json.optString("status")) {
+                "ok" -> {
+                    _status.value = Status.Working
+                    val arr = json.optJSONArray("cues") ?: JSONArray()
+                    val arrived = SystemClock.elapsedRealtime()
+                    // Keep the pacing of the speech: each line is shown as far after the reply as it was after the
+                    // start of the chunk, so the delay stays even (about the chunk length plus the reply time).
+                    val base = maxOf(arrived, sentAt)
+                    val batch = (0 until arr.length()).mapNotNull { i ->
+                        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                        val text = o.optString("t").trim()
+                        if (text.isEmpty()) return@mapNotNull null
+                        val s = (o.optDouble("s", 0.0) * 1000).toLong().coerceAtLeast(0L)
+                        val e = (o.optDouble("e", s / 1000.0 + 2.0) * 1000).toLong()
+                        val show = base + s
+                        val hide = show + (e - s).coerceIn(1_500L, 7_000L)
+                        Cue(show, hide, text)
+                    }
+                    if (batch.isNotEmpty()) {
+                        ShontiLiveSubs.addCues(batch)
+                        synchronized(recent) {
+                            batch.forEach { recent.addLast(it.text) }
+                            while (recent.size > 4) recent.removeFirst()
+                        }
+                    }
+                }
+                "busy" -> pauseUntilMs = SystemClock.elapsedRealtime() + json.optLong("retryMs", 5_000L).coerceIn(1_000L, 60_000L)
+                else -> {
+                    _status.value = when (json.optString("reason")) {
+                        "no key" -> Status.NoKey
+                        "key invalid" -> Status.KeyInvalid
+                        "quota" -> Status.Quota
+                        else -> Status.Offline
+                    }
+                    // A missing or spent key will not come back by itself mid-programme: stop sending.
+                    if (_status.value != Status.Offline) closed = true
+                    else pauseUntilMs = SystemClock.elapsedRealtime() + 10_000L
+                }
+            }
+        }
+
+        fun silentForMs(): Long = SystemClock.elapsedRealtime() - lastPcmAtMs
+
+        private fun wav(pcm: ShortArray): ByteArray {
+            val dataBytes = pcm.size * 2
+            val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("RIFF".toByteArray()); putInt(36 + dataBytes); put("WAVE".toByteArray())
+                put("fmt ".toByteArray()); putInt(16); putShort(1); putShort(1)
+                putInt(RATE); putInt(RATE * 2); putShort(2); putShort(16)
+                put("data".toByteArray()); putInt(dataBytes)
+            }
+            val out = ByteArrayOutputStream(44 + dataBytes)
+            out.write(header.array())
+            val data = ByteBuffer.allocate(dataBytes).order(ByteOrder.LITTLE_ENDIAN)
+            for (v in pcm) data.putShort(v)
+            out.write(data.array())
+            return out.toByteArray()
+        }
+    }
+
+    /** Milliseconds since the player last handed over audio, or -1 when no session runs. */
+    fun silentForMs(): Long = session?.silentForMs() ?: -1L
+}
+
+/**
+ * Starts the live subtitles while a Live TV channel plays with the toggle on, and draws them over the picture.
+ * [active] is true only on Live TV (not catch-up of a film, not VOD).
+ */
+@Composable
+internal fun ShontiLiveSubsHost(active: Boolean, channelName: String) {
+    val context = LocalContext.current
+    val enabled = remember { ShontiLiveSubs.isEnabled(context) }
+    val token = remember { ShontiLiveSubs.token(context) }
+    val running = active && enabled
+    DisposableEffect(running) {
+        if (running) {
+            if (token != null) ShontiLiveSubs.start(token, channelName)
+        }
+        onDispose { if (running) ShontiLiveSubs.stop() }
+    }
+    LaunchedEffect(channelName) { ShontiLiveSubs.setChannel(channelName) }
+    if (!running) return
+
+    val cues by ShontiLiveSubs.cues.collectAsState()
+    val status by ShontiLiveSubs.status.collectAsState()
+    var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
+    var noAudio by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = SystemClock.elapsedRealtime()
+            noAudio = ShontiLiveSubs.silentForMs() > 15_000L
+            delay(150)
+        }
+    }
+    // The status line shows for a few seconds when it changes, and stays while something is wrong.
+    var statusShownAt by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(status, noAudio) { statusShownAt = SystemClock.elapsedRealtime() }
+    val statusText: String? = when {
+        token == null -> context.getString(R.string.shonti_live_subs_need_key)
+        noAudio -> context.getString(R.string.shonti_live_subs_no_audio)
+        status == ShontiLiveSubs.Status.NoKey -> context.getString(R.string.shonti_live_subs_need_key)
+        status == ShontiLiveSubs.Status.KeyInvalid -> context.getString(R.string.shonti_live_subs_key_invalid)
+        status == ShontiLiveSubs.Status.Quota -> context.getString(R.string.shonti_live_subs_quota)
+        status == ShontiLiveSubs.Status.Offline -> context.getString(R.string.shonti_live_subs_offline)
+        status == ShontiLiveSubs.Status.Listening && now - statusShownAt < 6_000L ->
+            context.getString(R.string.shonti_live_subs_listening)
+        else -> null
+    }
+    val visible = cues.filter { now >= it.showAtMs && now < it.hideAtMs }.takeLast(2)
+
+    Box(modifier = Modifier.fillMaxSize().zIndex(2.5f)) {
+        if (statusText != null) {
+            Text(
+                text = statusText,
+                color = Color.White,
+                fontSize = 15.sp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 32.dp, top = 24.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+        if (visible.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(start = 96.dp, end = 96.dp, bottom = 56.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                visible.forEach { cue ->
+                    Text(
+                        text = cue.text,
+                        color = Color.White,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.Black.copy(alpha = 0.62f))
+                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}

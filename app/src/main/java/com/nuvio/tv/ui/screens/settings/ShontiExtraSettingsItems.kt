@@ -116,6 +116,22 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             )
         }
     }
+    item(key = "shonti_live_subs") {
+        // Live TV AI subtitles (owner 2026-12-04): off by default, only with the viewer's own Gemini key.
+        val context = LocalContext.current
+        val linked = remember { com.nuvio.tv.ui.screens.player.ShontiLiveSubs.token(context) != null }
+        var on by remember { mutableStateOf(com.nuvio.tv.ui.screens.player.ShontiLiveSubs.isEnabled(context)) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_live_subs_title),
+            subtitle = stringResource(if (linked || on) R.string.shonti_live_subs_description else R.string.shonti_live_subs_need_key_setting),
+            checked = on,
+            enabled = linked || on,
+            onToggle = {
+                on = !on
+                com.nuvio.tv.ui.screens.player.ShontiLiveSubs.setEnabled(context, on)
+            },
+        )
+    }
     item(key = "shonti_autoplay") {
         val context = LocalContext.current
         val store = remember {

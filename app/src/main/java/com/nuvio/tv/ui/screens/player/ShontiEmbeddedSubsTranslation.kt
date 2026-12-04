@@ -496,6 +496,9 @@ private suspend fun PlayerRuntimeController.runQuickMode(
     } catch (e: CancellationException) {
         ShontiEmbeddedSubs.quickCues.value = emptyList()
         throw e
+    } finally {
+        // The global must not keep this controller (player, context) alive after the viewer leaves.
+        ShontiEmbeddedSubs.positionMs = null
     }
 }
 
