@@ -1,0 +1,26 @@
+// CI only (shonti-build.yml / shonti-mobile-build.yml pass it with --init-script).
+// Maven Central answered "429 Too Many Requests" to GitHub runners on 2026-12-05 and two builds failed.
+// Gradle does not fall back to the next repository on an error, only on "not found", so Google's
+// public mirror of Maven Central goes FIRST. Google/AndroidX artifacts are not on it and skip it.
+def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+def addMirror = { handler ->
+    def mirror = handler.maven {
+        name = 'GoogleMavenCentralMirror'
+        url = mirrorUrl
+        content {
+            excludeGroupByRegex 'androidx\\..*'
+            excludeGroupByRegex 'com\\.android\\..*'
+            excludeGroupByRegex 'com\\.google\\.android\\..*'
+            excludeGroupByRegex 'com\\.google\\.firebase.*'
+            excludeGroupByRegex 'com\\.google\\.gms.*'
+        }
+    }
+    handler.remove(mirror)
+    handler.addFirst(mirror)
+}
+
+settingsEvaluated { settings ->
+    addMirror(settings.pluginManagement.repositories)
+    addMirror(settings.dependencyResolutionManagement.repositories)
+}
