@@ -21,9 +21,14 @@ class UpdateRepository @Inject constructor(
 
             // ShontiNuvio: read the release list CI publishes as a download (no API rate limit, which
             // answers 403 after 60 requests an hour per home IP), and use the API only as a fallback.
-            val feed = runCatching {
-                gitHubReleaseApi.getReleaseFeed("https://github.com/$owner/$repo/releases/download/updates/releases.json")
-            }.getOrNull()?.takeIf { it.isSuccessful }?.body()
+            // releases-app.json is the list for this app (com.shontinuvio.app). releases.json is the list the old
+            // com.nuviodebug.com installs read too; it will stop moving, so that they stop downloading every
+            // release. It stays the second choice here for as long as it is still written.
+            val feedBase = "https://github.com/$owner/$repo/releases/download/updates"
+            val feed = listOf("$feedBase/releases-app.json", "$feedBase/releases.json").firstNotNullOfOrNull { url ->
+                runCatching { gitHubReleaseApi.getReleaseFeed(url) }.getOrNull()
+                    ?.takeIf { it.isSuccessful }?.body()?.takeIf { it.isNotEmpty() }
+            }
             val releases = feed?.takeIf { it.isNotEmpty() } ?: run {
                 val response = gitHubReleaseApi.getReleases(owner = owner, repo = repo)
                 if (!response.isSuccessful) {

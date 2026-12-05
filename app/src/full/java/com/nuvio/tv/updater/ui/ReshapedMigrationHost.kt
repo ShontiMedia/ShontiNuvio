@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 import com.nuvio.tv.reshaped.ReshapedIdentity
 import com.nuvio.tv.reshaped.ReshapedMigration
@@ -200,7 +201,25 @@ private fun reshapedPrompt(context: Context, refresh: () -> Unit): ReshapedPromp
                 ),
             )
         }
-        else -> null
+        else -> if (ReshapedMigration.shouldRemindLegacy(context, BuildConfig.VERSION_CODE)) {
+            ReshapedPrompt(
+                title = R.string.shonti_legacy_still_title,
+                message = context.getString(R.string.shonti_legacy_still_message),
+                actions = listOf(
+                    R.string.nuvio_rs_uninstall_old to {
+                        ReshapedMigration.markLegacyReminded(context, BuildConfig.VERSION_CODE)
+                        uninstall(context, ReshapedIdentity.LEGACY_PACKAGE)
+                        refresh()
+                    },
+                    R.string.nuvio_rs_keep to {
+                        ReshapedMigration.markLegacyReminded(context, BuildConfig.VERSION_CODE)
+                        refresh()
+                    },
+                ),
+            )
+        } else {
+            null
+        }
     }
 }
 

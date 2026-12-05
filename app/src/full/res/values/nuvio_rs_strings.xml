@@ -20,4 +20,6 @@
     <string name="nuvio_rs_restart">Restart</string>
     <string name="nuvio_rs_open_old">Open old app</string>
     <string name="nuvio_rs_start_fresh">Start fresh</string>
+    <string name="shonti_legacy_still_title">The old app is still installed</string>
+    <string name="shonti_legacy_still_message">The old ShontiNuvio is still on this TV. It takes space and keeps downloading updates. Your settings are already here, so it is safe to remove it.</string>
 </resources>
