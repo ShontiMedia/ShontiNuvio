@@ -55,6 +55,8 @@ object LiveTvRepository {
     private const val PLAYLIST_READ_TIMEOUT_S = 120L
     private const val TS_PACKET = 188
     private const val TS_SYNC: Byte = 0x47
+    /** Pause after the last hide / show before the guide is read again for the shown channels. */
+    private const val GUIDE_REFRESH_DELAY_MS = 3_000L
     /** How long a downloaded guide is used before it is downloaded again (Live TV settings, 12 h by default). */
     private val EPG_DOWNLOAD_MS: Long
         get() {
@@ -137,6 +139,8 @@ object LiveTvRepository {
     @Volatile private var forceGuideDownload = false
     /** The viewer's category order; empty for A to Z. */
     @Volatile private var groupOrder: List<String> = emptyList()
+    /** Re-reads the guide for the shown channels once the viewer stops hiding and showing. */
+    private var guideRefreshJob: Job? = null
 
     /** Results, state changes and [publish] run here one at a time, so no two of them race. */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -454,6 +458,7 @@ object LiveTvRepository {
         if (next.size == current.size) return
         _uiState.update { it.copy(hiddenChannelKeys = next) }
         refreshShownChannels()
+        scheduleGuideRefresh()
         storage?.let { store -> scope.launch(writer) { store.saveHiddenChannelKeys(next) } }
         ReshapedSync.onLocalChange()
     }
@@ -569,6 +574,7 @@ object LiveTvRepository {
     private fun saveHiddenGroups(groups: Set<String>) {
         _uiState.update { it.copy(hiddenGroups = groups) }
         refreshShownChannels()
+        scheduleGuideRefresh()
         storage?.let { store -> scope.launch(writer) { store.saveHiddenGroups(groups) } }
         ReshapedSync.onLocalChange()
     }
@@ -579,6 +585,7 @@ object LiveTvRepository {
         if (!favorites.add(channel.streamUrl)) favorites.remove(channel.streamUrl)
         _uiState.update { it.copy(favoriteUrls = favorites) }
         scope.launch(writer) { store.saveFavoriteUrls(favorites) }
+        if (_uiState.value.hiddenGroups.isNotEmpty() || _uiState.value.hiddenChannelKeys.isNotEmpty()) scheduleGuideRefresh()
         ReshapedSync.onLocalChange()
     }
 
@@ -627,6 +634,7 @@ object LiveTvRepository {
         if (!favorites.addAll(channels.map { it.streamUrl })) return
         _uiState.update { it.copy(favoriteUrls = favorites) }
         scope.launch(writer) { store.saveFavoriteUrls(favorites) }
+        if (_uiState.value.hiddenGroups.isNotEmpty() || _uiState.value.hiddenChannelKeys.isNotEmpty()) scheduleGuideRefresh()
         ReshapedSync.onLocalChange()
     }
 
@@ -637,6 +645,7 @@ object LiveTvRepository {
         if (!favorites.removeAll(channels.mapTo(HashSet()) { it.streamUrl })) return
         _uiState.update { it.copy(favoriteUrls = favorites) }
         scope.launch(writer) { store.saveFavoriteUrls(favorites) }
+        if (_uiState.value.hiddenGroups.isNotEmpty() || _uiState.value.hiddenChannelKeys.isNotEmpty()) scheduleGuideRefresh()
         ReshapedSync.onLocalChange()
     }
 
@@ -685,6 +694,7 @@ object LiveTvRepository {
         val store = storage ?: return
         var saved: List<LiveTvCustomList> = emptyList()
         _uiState.update { state -> state.copy(customLists = change(state.customLists).also { saved = it }) }
+        if (_uiState.value.hiddenGroups.isNotEmpty() || _uiState.value.hiddenChannelKeys.isNotEmpty()) scheduleGuideRefresh()
         pendingListSave?.cancel()
         pendingListSave = scope.launch(writer) {
             if (persistLater) delay(LIST_SAVE_DELAY_MS)
@@ -1311,9 +1321,12 @@ object LiveTvRepository {
         providerGroupOrder = parts.flatMap { it.groupOrder }.distinct()
         val groups = orderedGroups(groupCounts.keys)
         val epgUrls = parts.flatMap { it.epgUrls }.distinct()
-        val guideKeys = channels.mapTo(HashSet(channels.size * 2)) { it.guideKey }
+        // The guide is read only for channels someone can see: a 9,000-channel list with most
+        // categories hidden no longer parses and keeps programmes for all of them.
+        val guideChannels = guideChannels(channels, _uiState.value)
+        val guideKeys = guideChannels.mapTo(HashSet(guideChannels.size * 2)) { it.guideKey }
         val hasGuide = epgUrls.isNotEmpty() && guideKeys.isNotEmpty()
-        val guideInput = Triple(epgUrls, guideKeys, liveTvGuideMatchingKey(channels))
+        val guideInput = Triple(epgUrls, guideKeys, liveTvGuideMatchingKey(guideChannels))
         val guideChanged = epgKey != guideInput || epgJob?.isActive != true
         _uiState.update {
             it.copy(
@@ -1348,10 +1361,10 @@ object LiveTvRepository {
             // Each source that finishes changes the channels: read the guide once, after the last,
             // so finished sources don't cancel and restart downloads already under way.
             if (sourceJobs.values.any { it.isActive }) {
-                pendingEpg = Triple(epgUrls, channels, guideKeys)
+                pendingEpg = Triple(epgUrls, guideChannels, guideKeys)
             } else {
                 pendingEpg = null
-                startEpg(epgUrls, channels, guideKeys)
+                startEpg(epgUrls, guideChannels, guideKeys)
             }
         }
     }
@@ -1370,6 +1383,31 @@ object LiveTvRepository {
                     current
                 }
             }
+        }
+    }
+
+    /**
+     * The channels the guide is read for: shown ones, plus hidden ones kept in favourites or an own
+     * list (those stay reachable there).
+     */
+    private fun guideChannels(channels: List<LiveTvChannel>, state: LiveTvUiState): List<LiveTvChannel> {
+        if (state.hiddenGroups.isEmpty() && state.hiddenChannelKeys.isEmpty()) return channels
+        val kept = HashSet<String>(state.favoriteUrls)
+        state.customLists.forEach { kept.addAll(it.urls) }
+        return channels.filter {
+            (it.group !in state.hiddenGroups && it.hideKey !in state.hiddenChannelKeys) || it.streamUrl in kept
+        }
+    }
+
+    /**
+     * After categories, channels, favourites or own lists change, reads the guide again for what is
+     * now shown, once the viewer pauses (the guide files are kept, so nothing is downloaded again).
+     */
+    private fun scheduleGuideRefresh() {
+        guideRefreshJob?.cancel()
+        guideRefreshJob = scope.launch {
+            delay(GUIDE_REFRESH_DELAY_MS)
+            withContext(serial) { if (loaded.isNotEmpty()) publish() }
         }
     }
 
