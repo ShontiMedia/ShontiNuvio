@@ -12,7 +12,7 @@ internal actual object TelegramSourceResolver {
     private val log = Logger.withTag("TelegramResolver")
     private const val SCORE_THRESHOLD = 55
     private const val SEARCH_TIMEOUT_MS = 20_000L
-    private const val MAX_RESULTS = 50
+    private const val MAX_RESULTS = 100
     private const val MAX_STREAMS = 15
 
     actual fun isSupported(): Boolean = TelegramConfig.isConfigured
@@ -48,7 +48,6 @@ internal actual object TelegramSourceResolver {
             TelegramSearchMatcher.buildSeriesQueries(
                 title, season, episode,
                 localizedTitle = localizedTitle,
-                languageCode = if (localizedTitle != null && TelegramSearchMatcher.isHebrew(localizedTitle)) "he" else "en",
             )
         } else {
             TelegramSearchMatcher.buildMovieQueries(title, year, localizedTitle = localizedTitle)
@@ -87,12 +86,13 @@ internal actual object TelegramSourceResolver {
                 )
                 if (score < SCORE_THRESHOLD) null else msg to score
             }
-            // Hebrew-dubbed files first, so the 15-file cap never drops them, then best match,
-            // then Hebrew subs, then the bigger (better) file
+            // Hebrew-dubbed files first (the 15-file cap never drops them), then Hebrew releases,
+            // then best match, then quality (4K..480p, CAM/SCR low), then the bigger file.
             .sortedWith(
                 compareByDescending<Pair<TelegramVideoMessage, Int>> { TelegramSearchMatcher.isDubbed(it.first.fileName, it.first.caption) }
+                    .thenByDescending { TelegramSearchMatcher.isHebrewRelease(it.first.fileName, it.first.caption) }
                     .thenByDescending { it.second }
-                    .thenByDescending { TelegramSearchMatcher.HEBREW_TAGS.containsMatchIn("${it.first.fileName} ${it.first.caption}") }
+                    .thenBy { TelegramSearchMatcher.qualityRank(TelegramSearchMatcher.quality(it.first.fileName, it.first.caption)) }
                     .thenByDescending { it.first.fileSize }
             )
             .take(MAX_STREAMS)
@@ -103,10 +103,8 @@ internal actual object TelegramSourceResolver {
                 } else {
                     msg.fileName
                 }
-                val dubbed = TelegramSearchMatcher.isDubbed(msg.fileName, msg.caption)
-                val hebrew = TelegramSearchMatcher.HEBREW_TAGS.containsMatchIn("${msg.fileName} ${msg.caption}")
-                val language = if (dubbed) "🗣️ מדובב" else if (hebrew) "עברית" else ""
-                val details = listOf(parseQuality("${msg.fileName} ${msg.caption}"), formatBytes(msg.fileSize), language)
+                val language = TelegramSearchMatcher.languageLabel(msg.fileName, msg.caption)
+                val details = listOf(TelegramSearchMatcher.quality(msg.fileName, msg.caption), formatBytes(msg.fileSize), language)
                     .filter { it.isNotBlank() }
                     .joinToString(" · ")
                 StreamItem(
@@ -117,26 +115,12 @@ internal actual object TelegramSourceResolver {
                     addonName = TelegramStreams.SOURCE_NAME,
                     addonId = TelegramStreams.SOURCE_ID,
                     behaviorHints = StreamBehaviorHints(
+                        bingeGroup = "telegram|${TelegramSearchMatcher.quality(msg.fileName, msg.caption)}",
                         videoSize = msg.fileSize,
                         filename = msg.fileName,
                     ),
                 )
             }
-    }
-
-    private fun parseQuality(raw: String): String {
-        val t = raw.lowercase().replace(' ', '.')
-        fun has(vararg xs: String) = xs.any { it in t }
-        return when {
-            has("dvdscr", "screener", ".scr.") -> "SCR"
-            has(".cam.", "camrip", "hdcam", "hdts", "telesync") -> "CAM"
-            has("2160", "216o", ".4k.", ".uhd.", "ultrahd") -> "4K"
-            has("1080", "1o8o", "108o", "1o80", ".fhd.") -> "1080p"
-            has("720", "72o") -> "720p"
-            has("480", "48o") -> "480p"
-            has("360", "36o") -> "360p"
-            else -> "HD"
-        }
     }
 
     private fun formatBytes(bytes: Long): String = when {
