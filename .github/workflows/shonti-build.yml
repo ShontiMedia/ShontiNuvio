@@ -141,20 +141,21 @@ jobs:
           prerelease: true
           files: ShontiNuvio-base.apk
 
-      - name: Rename dev APK
-        # main too: Downloader code 7570088 opens dev/ShontiNuvio-dev.apk, so it must always be the newest build.
+      # Staged release (2026-12-05): an unchecked build goes ONLY to the rolling "test" release (owner's test link
+      # https://github.com/ShontiMedia/ShontiNuvio/releases/download/test/ShontiNuvio-test.apk).
+      # dev/ShontiNuvio-dev.apk (public Downloader code 7570088) and stable/ are written by shonti-promote.yml.
+      - name: Rename test APK
         if: (startsWith(github.ref, 'refs/heads/claude/') || github.ref == 'refs/heads/main') && !contains(github.event.head_commit.message, '[no release]')
-        run: cp app/build/outputs/apk/full/debug/app-full-universal-debug.apk ShontiNuvio-dev.apk
+        run: cp app/build/outputs/apk/full/debug/app-full-universal-debug.apk ShontiNuvio-test.apk
 
-      - name: Publish rolling dev release
-        # main too: Downloader code 7570088 opens dev/ShontiNuvio-dev.apk, so it must always be the newest build.
+      - name: Publish rolling test release
         if: (startsWith(github.ref, 'refs/heads/claude/') || github.ref == 'refs/heads/main') && !contains(github.event.head_commit.message, '[no release]')
         uses: softprops/action-gh-release@v2.0.8
         with:
-          tag_name: dev
-          name: ShontiNuvio (dev, work in progress)
+          tag_name: test
+          name: ShontiNuvio (test build, not checked yet)
           prerelease: true
-          files: ShontiNuvio-dev.apk
+          files: ShontiNuvio-test.apk
 
       - name: Upload per-ABI APKs
         uses: actions/upload-artifact@v4
@@ -166,11 +167,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # Owner decision 2026-12-05 ("קודם אצלי, ואז לכולם"): a build reaches only the test channel above
-      # (dev release = Downloader code 7570088). The in-app updater gets it only when shonti-promote.yml runs
+      # Owner decision 2026-12-05 ("קודם אצלי, ואז לכולם"): a build reaches only the test release above. The in-app updater gets it only when shonti-promote.yml runs
       # for this run id, after the owner installed and checked it.
       - name: How to release this build to everyone
         if: ${{ !contains(github.event.head_commit.message, '[no release]') }}
         run: |
-          echo "### Test build ready (Downloader 7570088)" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Test build ready: releases/download/test/ShontiNuvio-test.apk" >> "$GITHUB_STEP_SUMMARY"
           echo "Not in the in-app updater yet. After checking it on a TV, run **ShontiNuvio Promote** with run id \`${{ github.run_id }}\`." >> "$GITHUB_STEP_SUMMARY"
