@@ -36,6 +36,7 @@ internal val navigationSavedStateConfiguration = SavedStateConfiguration {
             subclass(DownloadsRoute::class, DownloadsRoute.serializer())
             subclass(DownloadsSettingsRoute::class, DownloadsSettingsRoute.serializer())
             subclass(PartyRoute::class, PartyRoute.serializer())
+            subclass(TelegramHubRoute::class, TelegramHubRoute.serializer())
             subclass(DownloadShowRoute::class, DownloadShowRoute.serializer())
             subclass(AddonsSettingsRoute::class, AddonsSettingsRoute.serializer())
             subclass(PluginsSettingsRoute::class, PluginsSettingsRoute.serializer())

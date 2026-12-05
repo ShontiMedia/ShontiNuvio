@@ -165,6 +165,19 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                         isTablet = isTablet,
                         onClick = onTelegramClick,
                     )
+                    // ShontiNuvio: the Telegram screen, once Telegram is connected.
+                    val telegramSignedIn by com.nuvio.app.features.telegram.hub.TelegramHub.signedIn
+                        .collectAsState(com.nuvio.app.features.telegram.hub.TelegramHub.isSignedIn())
+                    if (telegramSignedIn || com.nuvio.app.features.telegram.hub.TelegramHub.isConnected()) {
+                        SettingsGroupDivider(isTablet = isTablet)
+                        SettingsNavigationRow(
+                            title = "מסך טלגרם",
+                            description = "משדרים עכשיו, הסדרות שלי, הערוצים שלי וחיפוש סרטונים, במקום אחד. נפתח גם מכפתור ✈️ למעלה בלייב TV.",
+                            icon = Icons.Rounded.Send,
+                            isTablet = isTablet,
+                            onClick = { com.nuvio.app.features.telegram.hub.TelegramHub.requestOpen() },
+                        )
+                    }
                 }
                 ShontiTelegramLiveItems(isTablet = isTablet)
             }

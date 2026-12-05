@@ -53,7 +53,10 @@ internal object TelegramLiveHttp {
     }
 
     private suspend fun playlist(chatId: Long): TgLiveResponse {
-        if (!TelegramLive.isShownInLiveTv) return TgLiveResponse(404)
+        // The Telegram screen plays broadcasts even when the Live TV group is switched off.
+        if (!TelegramLive.isSupported || !(TelegramLivePlatform.isSignedIn() || TelegramLivePlatform.hasSession())) {
+            return TgLiveResponse(404)
+        }
         val session = TelegramLive.session(chatId)
         if (!session.awaitReady(READY_TIMEOUT_MS)) {
             val reason = session.failure ?: "Not ready"

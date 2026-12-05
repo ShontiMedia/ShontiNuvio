@@ -116,6 +116,7 @@ import nuvio.composeapp.generated.resources.live_tv_action_clear_recents
 import nuvio.composeapp.generated.resources.live_tv_action_search
 import nuvio.composeapp.generated.resources.live_tv_action_grid_view
 import nuvio.composeapp.generated.resources.live_tv_action_list_view
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Folder
@@ -502,6 +503,17 @@ fun LiveTvScreen(
                         title = stringResource(Res.string.live_tv_title),
                         includeStatusBarPadding = false,
                         actions = {
+                            // ShontiNuvio: the Telegram screen (live now, my series, my channels, search).
+                            val telegramSignedIn by com.nuvio.app.features.telegram.hub.TelegramHub.signedIn
+                                .collectAsStateWithLifecycle(com.nuvio.app.features.telegram.hub.TelegramHub.isSignedIn())
+                            if (telegramSignedIn || com.nuvio.app.features.telegram.hub.TelegramHub.isConnected()) {
+                                NuvioIconActionButton(
+                                    icon = Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = "טלגרם",
+                                    tint = Color(0xFF229ED9),
+                                    onClick = { com.nuvio.app.features.telegram.hub.TelegramHub.requestOpen() },
+                                )
+                            }
                             if (searchAvailable) {
                                 NuvioIconActionButton(
                                     icon = if (isSearchVisible) Icons.Rounded.Close else Icons.Rounded.Search,

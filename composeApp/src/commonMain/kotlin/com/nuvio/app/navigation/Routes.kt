@@ -87,6 +87,10 @@ data class PartyRoute(
     override val title: String = "",
 ) : SettingsDestinationRoute
 
+/** ShontiNuvio: the Telegram screen (live now, my series, my channels, search), shown when Telegram is connected. */
+@Serializable
+data class TelegramHubRoute(override val title: String = "טלגרם") : AppRoute
+
 @Serializable
 data class DownloadsRoute(override val title: String = "") : AppRoute {
     override val preferredTabName: String

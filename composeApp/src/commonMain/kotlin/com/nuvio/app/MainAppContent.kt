@@ -864,6 +864,16 @@ internal fun MainAppContent(
         }
     }
 
+        // ShontiNuvio: the Telegram screen opens from the Live TV header and the Shonti page.
+        LaunchedEffect(navController) {
+            if (!ownsAppRuntime) return@LaunchedEffect
+            com.nuvio.app.features.telegram.hub.TelegramHub.openRequests.collect {
+                navController.navigate(TelegramHubRoute()) {
+                    launchSingleTop = true
+                }
+            }
+        }
+
         LaunchedEffect(navController) {
             if (!ownsAppRuntime) return@LaunchedEffect
             AppDeepLinkRepository.pendingDeepLink.collectLatest { deepLink ->
@@ -1994,6 +2004,38 @@ internal fun MainAppContent(
                             PluginsSettingsScreen(onBack = onBack)
                         }
                     }
+                }
+                entry<TelegramHubRoute> { route ->
+                    val onBack = rememberGuardedPopBackStack(navController, route)
+                    com.nuvio.app.features.telegram.hub.TelegramHubScreen(
+                        onBack = onBack,
+                        onPlay = { item ->
+                            val launchId = PlayerLaunchStore.put(
+                                PlayerLaunch(
+                                    profileId = activePlaybackProfileId,
+                                    title = item.title,
+                                    sourceUrl = item.url,
+                                    streamType = if (item.isLive) "hls" else null,
+                                    logo = item.logoUrl,
+                                    seasonNumber = item.seasonNumber,
+                                    episodeNumber = item.episodeNumber,
+                                    streamTitle = item.title,
+                                    streamSubtitle = item.subtitle,
+                                    providerName = if (item.isLive) "Live TV" else "Telegram",
+                                    providerAddonId = if (item.isLive) "live-tv" else "telegram_native",
+                                    // "live" = a broadcast (Live TV player); "vod" + parent type "live" = a seekable
+                                    // video that stays out of continue watching (like Live TV's on demand).
+                                    contentType = if (item.isLive) "live" else "vod",
+                                    videoId = if (item.isLive) item.id else null,
+                                    parentMetaId = item.id,
+                                    parentMetaType = "live",
+                                    sourceFilename = item.fileName,
+                                ),
+                            )
+                            navController.navigate(PlayerRoute(launchId = launchId))
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 entry<PartyRoute> { route ->
                     SettingsDestination(route, navController) { onBack ->
