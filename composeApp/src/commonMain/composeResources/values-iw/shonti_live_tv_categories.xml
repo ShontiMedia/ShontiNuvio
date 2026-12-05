@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shonti: turning off Live TV categories of big provider lists. -->
+<resources>
+    <string name="shonti_live_tv_categories_section">קטגוריות</string>
+    <string name="shonti_live_tv_categories_title">קטגוריות מוצגות</string>
+    <string name="shonti_live_tv_categories_description">רשימות IPTV גדולות מגיעות עם מאות קטגוריות. כבו את אלה שאתם לא צופים בהן: הערוצים שלהן יוצאים מהרשימה, מהחיפוש, מהדפדוף ומלוח השידורים, והטלוויזיה החיה נהיית קלה יותר. מועדפים תמיד נשארים.</string>
+    <string name="shonti_live_tv_categories_status">%1$d מתוך %2$d קטגוריות מוצגות · %3$d ערוצים</string>
+    <string name="shonti_live_tv_categories_manage">בחירת קטגוריות</string>
+    <string name="shonti_live_tv_categories_search">חיפוש קטגוריה</string>
+    <string name="shonti_live_tv_categories_show_all">הצג הכל</string>
+    <string name="shonti_live_tv_categories_hide_all">הסתר הכל</string>
+    <string name="shonti_live_tv_categories_close">סיום</string>
+</resources>

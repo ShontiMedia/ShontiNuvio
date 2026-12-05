@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shonti: turning off Live TV categories of big provider lists. -->
+<resources>
+    <string name="shonti_live_tv_categories_section">Categories</string>
+    <string name="shonti_live_tv_categories_title">Shown categories</string>
+    <string name="shonti_live_tv_categories_description">Big IPTV lists come with hundreds of categories. Turn off the ones you never watch: their channels leave the list, search, zapping and the guide, and Live TV gets lighter. Favourites always stay.</string>
+    <string name="shonti_live_tv_categories_status">%1$d of %2$d categories shown · %3$d channels</string>
+    <string name="shonti_live_tv_categories_manage">Choose categories</string>
+    <string name="shonti_live_tv_categories_search">Search categories</string>
+    <string name="shonti_live_tv_categories_show_all">Show all</string>
+    <string name="shonti_live_tv_categories_hide_all">Hide all</string>
+    <string name="shonti_live_tv_categories_close">Done</string>
+</resources>

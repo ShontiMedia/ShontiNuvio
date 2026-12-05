@@ -92,6 +92,7 @@ import nuvio.composeapp.generated.resources.live_tv_username
 import nuvio.composeapp.generated.resources.live_tv_xtream_description
 import nuvio.composeapp.generated.resources.live_tv_xtream_server
 import nuvio.composeapp.generated.resources.live_tv_xtream_title
+import nuvio.composeapp.generated.resources.shonti_live_tv_categories_section
 import org.jetbrains.compose.resources.stringResource
 
 internal fun LazyListScope.liveTvSettingsContent(
@@ -123,6 +124,22 @@ internal fun LazyListScope.liveTvSettingsContent(
             ) {
                 SettingsGroup(isTablet = isTablet) {
                     LiveTvManualReloadRow(
+                        isTablet = isTablet,
+                        uiState = uiState,
+                    )
+                }
+            }
+        }
+    }
+
+    if (uiState.hasPlaylist) {
+        item {
+            SettingsSection(
+                title = stringResource(Res.string.shonti_live_tv_categories_section),
+                isTablet = isTablet,
+            ) {
+                SettingsGroup(isTablet = isTablet) {
+                    ShontiLiveTvCategoriesRow(
                         isTablet = isTablet,
                         uiState = uiState,
                     )

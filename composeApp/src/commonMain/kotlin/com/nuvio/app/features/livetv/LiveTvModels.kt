@@ -77,7 +77,12 @@ data class LiveTvUiState(
     val playlists: List<LiveTvPlaylist> = emptyList(),
     val stalkerSettings: LiveTvStalkerSettings = LiveTvStalkerSettings(),
     val xtreamSettings: LiveTvXtreamSettings = LiveTvXtreamSettings(),
+    /** Shonti: the channels people see: [allChannels] without hidden categories (favourites always stay). */
     val channels: List<LiveTvChannel> = emptyList(),
+    /** Shonti: every loaded channel, hidden categories included (for the categories editor). */
+    val allChannels: List<LiveTvChannel> = emptyList(),
+    /** Shonti: categories the viewer turned off ("" = uncategorised). Their channels leave the list, guide and zapping. */
+    val hiddenGroups: Set<String> = emptySet(),
     val favoriteChannelIds: Set<String> = emptySet(),
     val lastWatchedChannelId: String? = null,
     val recentChannelIds: List<String> = emptyList(),
@@ -97,4 +102,18 @@ data class LiveTvUiState(
 
     val showInNavigation: Boolean
         get() = hasPlaylist && isNavigationEnabled
+
+    /** Sets the loaded channels; [channels] becomes those whose category is not hidden. */
+    fun withAllChannels(all: List<LiveTvChannel>): LiveTvUiState =
+        copy(allChannels = all, channels = shownLiveTvChannels(all, hiddenGroups, favoriteChannelIds))
 }
+
+/** The category key a channel is hidden by: its group, or "" when it has none. */
+fun liveTvGroupKey(channel: LiveTvChannel): String = channel.group?.trim().orEmpty()
+
+internal fun shownLiveTvChannels(
+    all: List<LiveTvChannel>,
+    hiddenGroups: Set<String>,
+    favoriteIds: Set<String>,
+): List<LiveTvChannel> =
+    if (hiddenGroups.isEmpty()) all else all.filter { liveTvGroupKey(it) !in hiddenGroups || it.id in favoriteIds }

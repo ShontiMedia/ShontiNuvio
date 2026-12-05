@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -55,9 +56,9 @@ object LiveTvRepository {
                 runCatching { TelegramLive.liveTvChannels() }.getOrDefault(emptyList())
             }
             val current = _uiState.value
-            val own = current.channels.filterNot { it.playlistId == TelegramLive.PLAYLIST_ID }
-            if (telegram.isEmpty() && own.size == current.channels.size) return@launch
-            _uiState.value = current.copy(channels = own + telegram)
+            val own = current.allChannels.filterNot { it.playlistId == TelegramLive.PLAYLIST_ID }
+            if (telegram.isEmpty() && own.size == current.allChannels.size) return@launch
+            _uiState.value = current.withAllChannels(own + telegram)
         }
     }
 
@@ -79,6 +80,7 @@ object LiveTvRepository {
             stalkerSettings = LiveTvStorage.loadStalkerSettings(),
             xtreamSettings = LiveTvStorage.loadXtreamSettings(),
             favoriteChannelIds = loadFavoriteChannelIds(),
+            hiddenGroups = loadHiddenGroups(),
             lastWatchedChannelId = LiveTvStorage.loadLastWatchedChannelId(),
             recentChannelIds = loadRecentChannelIds(),
             isChannelGridEnabled = LiveTvStorage.loadChannelViewMode() == "grid",
@@ -105,8 +107,7 @@ object LiveTvRepository {
             if (cachedChannels != null && liveTvChannelSourceSignature(_uiState.value) == signature) {
                 detectedEpgUrls = cachedChannels.epgUrls
                 channelsSignature = signature
-                _uiState.value = _uiState.value.copy(
-                    channels = cachedChannels.channels,
+                _uiState.value = _uiState.value.withAllChannels(cachedChannels.channels).copy(
                     isLoading = false,
                     errorMessage = null,
                 )
@@ -127,10 +128,9 @@ object LiveTvRepository {
             listOf(createUrlPlaylist(normalized))
         }
         persistPlaylists(playlists)
-        _uiState.value = _uiState.value.copy(
+        _uiState.value = _uiState.value.withAllChannels(emptyList()).copy(
             playlistUrl = playlists.firstEnabledUrlSource(),
             playlists = playlists,
-            channels = emptyList(),
             isLoading = false,
             errorMessage = null,
         )
@@ -238,10 +238,9 @@ object LiveTvRepository {
         ensureLoaded()
         val playlists = _uiState.value.playlists.filterNot { it.id == playlistId }
         persistPlaylists(playlists)
-        _uiState.value = _uiState.value.copy(
+        _uiState.value = _uiState.value.withAllChannels(emptyList()).copy(
             playlistUrl = playlists.firstEnabledUrlSource(),
             playlists = playlists,
-            channels = emptyList(),
             isLoading = false,
             errorMessage = null,
         )
@@ -264,10 +263,9 @@ object LiveTvRepository {
             }
         }
         persistPlaylists(playlists)
-        _uiState.value = _uiState.value.copy(
+        _uiState.value = _uiState.value.withAllChannels(emptyList()).copy(
             playlistUrl = playlists.firstEnabledUrlSource(),
             playlists = playlists,
-            channels = emptyList(),
             isLoading = false,
             errorMessage = null,
         )
@@ -336,10 +334,9 @@ object LiveTvRepository {
         val currentState = _uiState.value
         val playlists = currentState.playlists
         if (!currentState.hasPlaylist) {
-            _uiState.value = _uiState.value.copy(
+            _uiState.value = _uiState.value.withAllChannels(emptyList()).copy(
                 playlistUrl = "",
                 playlists = emptyList(),
-                channels = emptyList(),
                 isLoading = false,
                 errorMessage = null,
             )
@@ -351,10 +348,9 @@ object LiveTvRepository {
         val hasEnabledPortal = (currentState.xtreamSettings.isConfigured && currentState.xtreamSettings.isEnabled) ||
             (currentState.stalkerSettings.isConfigured && currentState.stalkerSettings.isEnabled)
         if (enabledPlaylists.isEmpty() && !hasEnabledPortal) {
-            _uiState.value = _uiState.value.copy(
+            _uiState.value = _uiState.value.withAllChannels(emptyList()).copy(
                 playlistUrl = "",
                 playlists = playlists,
-                channels = emptyList(),
                 isLoading = false,
                 errorMessage = null,
             )
@@ -426,16 +422,15 @@ object LiveTvRepository {
             )
 
             val fetchedChannels = withContext(Dispatchers.Default) { loadedChannels.distinctBy { it.streamUrl } }
-            val previousChannels = _uiState.value.channels.filterNot { it.playlistId == TelegramLive.PLAYLIST_ID }
+            val previousChannels = _uiState.value.allChannels.filterNot { it.playlistId == TelegramLive.PLAYLIST_ID }
             val keepPrevious = fetchedChannels.isEmpty() &&
                 failedPlaylistNames.isNotEmpty() &&
                 previousChannels.isNotEmpty() &&
                 channelsSignature == signature
             val channels = if (keepPrevious) previousChannels else fetchedChannels
-            _uiState.value = _uiState.value.copy(
+            _uiState.value = _uiState.value.withAllChannels(channels).copy(
                 playlistUrl = playlists.firstEnabledUrlSource(),
                 playlists = playlists,
-                channels = channels,
                 isLoading = false,
                 errorMessage = when {
                     channels.isEmpty() && failedPlaylistNames.isNotEmpty() -> "Playlist could not be loaded."
@@ -628,8 +623,44 @@ object LiveTvRepository {
                 }
             }
         persistFavoriteChannelIds(favorites)
-        _uiState.value = _uiState.value.copy(favoriteChannelIds = favorites)
+        val state = _uiState.value.copy(favoriteChannelIds = favorites)
+        // A favourite in a hidden category stays shown; un-favouriting it hides it again.
+        _uiState.value = if (state.hiddenGroups.isEmpty()) state else state.withAllChannels(state.allChannels)
     }
+
+    /**
+     * Shonti: turns categories off or on ("" = uncategorised). Hidden categories leave the channel
+     * list, search, zapping and the guide match, so a huge provider list is light to browse.
+     */
+    fun setGroupsHidden(groups: Collection<String>, hidden: Boolean) {
+        ensureLoaded()
+        val current = _uiState.value.hiddenGroups
+        val next = if (hidden) current + groups else current - groups.toSet()
+        if (next == current) return
+        LiveTvStorage.saveHiddenGroupsBlob(next.sorted().joinToString("\n") { it.ifEmpty { UNGROUPED_KEY } })
+        val state = _uiState.value.copy(hiddenGroups = next)
+        _uiState.value = state.withAllChannels(state.allChannels)
+        refreshEpgSoon()
+    }
+
+    private var epgSoonJob: Job? = null
+
+    /** Matches the guide again for the shown channels once the viewer pauses toggling. */
+    private fun refreshEpgSoon() {
+        epgSoonJob?.cancel()
+        epgSoonJob = scope.launch {
+            delay(1_500)
+            refreshEpg(force = false)
+        }
+    }
+
+    private fun loadHiddenGroups(): Set<String> =
+        LiveTvStorage.loadHiddenGroupsBlob()
+            .orEmpty()
+            .lineSequence()
+            .filter(String::isNotEmpty)
+            .map { if (it == UNGROUPED_KEY) "" else it }
+            .toSet()
 
     fun markChannelWatched(channel: LiveTvChannel) {
         ensureLoaded()
@@ -697,10 +728,13 @@ object LiveTvRepository {
 
 private const val LIVE_TV_MAX_RECENT_CHANNELS = 30
 
+/** How the uncategorised group is saved (an empty line would be dropped). */
+private const val UNGROUPED_KEY = "__shonti_ungrouped__"
+
 private const val LIVE_TV_EPG_CACHE_TTL_MILLIS = 24L * 60L * 60L * 1000L
 
 private fun liveTvEpgSignature(state: LiveTvUiState, requests: List<LiveTvEpgRequest>): String =
-    liveTvChannelSourceSignature(state) + "#" + requests.joinToString("|") { it.cacheKey }.let { "${it.length}:${it.hashCode()}" }
+    liveTvChannelSourceSignature(state) + "#h" + state.hiddenGroups.sorted().hashCode() + "#" + requests.joinToString("|") { it.cacheKey }.let { "${it.length}:${it.hashCode()}" }
 
 internal data class LiveTvCachedEpgGuide(
     val guide: LiveTvEpgGuide,

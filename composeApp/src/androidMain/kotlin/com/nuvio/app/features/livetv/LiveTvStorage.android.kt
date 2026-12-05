@@ -9,6 +9,7 @@ actual object LiveTvStorage {
     private const val playlistUrlKey = "playlist_url"
     private const val playlistsBlobKey = "playlists_blob"
     private const val favoriteChannelIdsBlobKey = "favorite_channel_ids_blob"
+    private const val hiddenGroupsBlobKey = "shonti_hidden_groups_blob"
     private const val lastWatchedChannelIdKey = "last_watched_channel_id"
     private const val recentChannelIdsBlobKey = "recent_channel_ids"
     private const val channelViewModeKey = "channel_view_mode"
@@ -139,6 +140,16 @@ actual object LiveTvStorage {
         preferences
             ?.edit()
             ?.putBoolean(ProfileScopedKey.of(epgAutoDetectEnabledKey), enabled)
+            ?.apply()
+    }
+
+    actual fun loadHiddenGroupsBlob(): String? =
+        preferences?.getString(ProfileScopedKey.of(hiddenGroupsBlobKey), null)
+
+    actual fun saveHiddenGroupsBlob(blob: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(hiddenGroupsBlobKey), blob)
             ?.apply()
     }
 }
