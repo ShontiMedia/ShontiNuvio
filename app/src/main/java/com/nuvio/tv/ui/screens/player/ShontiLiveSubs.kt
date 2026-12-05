@@ -105,11 +105,19 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
 
     @Volatile private var session: Session? = null
 
-    fun start(token: String, channel: String) {
+    /** Returns a handle for [stop], so a player that closes late cannot stop the next player's session. */
+    fun start(token: String, channel: String): Any {
         stop()
-        session = Session(token, channel)
+        val started = Session(token, channel)
+        session = started
         _cues.value = emptyList()
         _status.value = Status.Listening
+        return started
+    }
+
+    /** Stops the session only when it is still the one [start] returned for [handle]. */
+    fun stop(handle: Any?) {
+        if (handle != null && session === handle) stop()
     }
 
     fun stop() {
@@ -345,10 +353,8 @@ internal fun ShontiLiveSubsHost(active: Boolean, channelName: String) {
     val token = remember { ShontiLiveSubs.token(context) }
     val running = active && enabled
     DisposableEffect(running) {
-        if (running) {
-            if (token != null) ShontiLiveSubs.start(token, channelName)
-        }
-        onDispose { if (running) ShontiLiveSubs.stop() }
+        val handle = if (running && token != null) ShontiLiveSubs.start(token, channelName) else null
+        onDispose { ShontiLiveSubs.stop(handle) }
     }
     LaunchedEffect(channelName) { ShontiLiveSubs.setChannel(channelName) }
     if (!running) return
@@ -357,11 +363,20 @@ internal fun ShontiLiveSubsHost(active: Boolean, channelName: String) {
     val status by ShontiLiveSubs.status.collectAsState()
     var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
     var noAudio by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    // Wake only when a line has to appear or go (else once a second for the status), not 7 times a second.
+    LaunchedEffect(cues) {
         while (true) {
-            now = SystemClock.elapsedRealtime()
+            val t = SystemClock.elapsedRealtime()
+            now = t
             noAudio = ShontiLiveSubs.silentForMs() > 15_000L
-            delay(150)
+            val nextChange = cues.minOfOrNull { cue ->
+                when {
+                    cue.showAtMs > t -> cue.showAtMs
+                    cue.hideAtMs > t -> cue.hideAtMs
+                    else -> Long.MAX_VALUE
+                }
+            } ?: Long.MAX_VALUE
+            delay((nextChange - t).coerceIn(30L, 1_000L))
         }
     }
     // The status line shows for a few seconds when it changes, and stays while something is wrong.

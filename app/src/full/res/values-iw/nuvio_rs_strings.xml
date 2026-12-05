@@ -12,7 +12,7 @@
     <string name="nuvio_rs_uninstall_old">הסרת האפליקציה הישנה</string>
     <string name="nuvio_rs_later">אחר כך</string>
     <string name="nuvio_rs_imported_title">ההגדרות הועברו</string>
-    <string name="nuvio_rs_imported_message">ההגדרות שלכם הועברו מגרסת ShontiNuvio הישנה, שאפשר להסיר עכשיו. יש לחבר מחדש את MDBList ו-Simkl.</string>
+    <string name="nuvio_rs_imported_message">ההגדרות שלכם הועברו מגרסת ShontiNuvio הישנה, שאפשר להסיר עכשיו. יש לחבר מחדש את MDBList, Simkl וטלגרם.</string>
     <string name="nuvio_rs_keep">להשאיר</string>
     <string name="nuvio_rs_pending_title">העברת ההגדרות</string>
     <string name="nuvio_rs_pending_message">כדי להעביר את ההגדרות, פתחו את גרסת ShontiNuvio הישנה והתקינו את העדכון האחרון שלה, ואז חזרו לכאן.</string>

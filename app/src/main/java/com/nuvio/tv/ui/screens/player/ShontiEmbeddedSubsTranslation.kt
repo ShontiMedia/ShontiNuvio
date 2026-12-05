@@ -8,10 +8,12 @@ import com.nuvio.tv.shonti.embeddedsubs.MatroskaTextTrackReader
 import com.nuvio.tv.ui.screens.player.autosync.bubble.AutoSyncBubbleKind
 import com.nuvio.tv.ui.screens.player.autosync.bubble.showAutoSyncMessage
 import kotlinx.coroutines.CancellationException
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -483,8 +485,8 @@ private suspend fun PlayerRuntimeController.runQuickMode(
             } finally {
                 if (waiting) {
                     ShontiEmbeddedSubs.preparingLine.value = null
-                    // Play again unless the viewer already did, or left.
-                    if (currentStreamUrl == streamUrl && !isPlaybackCurrentlyPlaying()) setPlaybackPaused(false)
+                    // Play again unless the viewer already did, or left (a cancelled wait = the player is closing).
+                    if (coroutineContext.isActive && currentStreamUrl == streamUrl && !isPlaybackCurrentlyPlaying()) setPlaybackPaused(false)
                 }
             }
             when (answer) {

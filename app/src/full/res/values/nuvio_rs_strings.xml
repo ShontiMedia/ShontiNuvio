@@ -12,7 +12,7 @@
     <string name="nuvio_rs_uninstall_old">Uninstall old app</string>
     <string name="nuvio_rs_later">Later</string>
     <string name="nuvio_rs_imported_title">Settings moved</string>
-    <string name="nuvio_rs_imported_message">Your settings were moved from the old Nuvio app, which you can now uninstall. MDBList and Simkl need to be connected again.</string>
+    <string name="nuvio_rs_imported_message">Your settings were moved from the old Nuvio app, which you can now uninstall. MDBList, Simkl and Telegram need to be connected again.</string>
     <string name="nuvio_rs_keep">Keep it</string>
     <string name="nuvio_rs_pending_title">Move your settings</string>
     <string name="nuvio_rs_pending_message">To move your settings, open the old Nuvio app and install its latest update, then come back.</string>

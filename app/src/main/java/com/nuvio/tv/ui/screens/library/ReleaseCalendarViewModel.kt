@@ -73,6 +73,7 @@ class ReleaseCalendarViewModel @Inject constructor(
 
     private var latestItems: List<LibraryEntry> = emptyList()
     private var buildJob: Job? = null
+    private var buildingKey: String? = null
 
     init {
         viewModelScope.launch {
@@ -104,7 +105,10 @@ class ReleaseCalendarViewModel @Inject constructor(
             )
             return
         }
+        // The library re-emits while it syncs: the same items are already being built, so let that build finish.
+        if (!force && buildingKey == cacheKey && buildJob?.isActive == true) return
         buildJob?.cancel()
+        buildingKey = cacheKey
         // Shonti: off the main thread. Every answer re-sorts all events, which janked the remote on big libraries.
         buildJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             val result = build(items)
