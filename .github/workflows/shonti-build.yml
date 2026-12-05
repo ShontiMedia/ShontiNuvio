@@ -126,11 +126,13 @@ jobs:
           files: ShontiNuvio-base.apk
 
       - name: Rename dev APK
-        if: startsWith(github.ref, 'refs/heads/claude/')
+        # main too: Downloader code 7570088 opens dev/ShontiNuvio-dev.apk, so it must always be the newest build.
+        if: startsWith(github.ref, 'refs/heads/claude/') || github.ref == 'refs/heads/main'
         run: cp app/build/outputs/apk/full/debug/app-full-universal-debug.apk ShontiNuvio-dev.apk
 
       - name: Publish rolling dev release
-        if: startsWith(github.ref, 'refs/heads/claude/')
+        # main too: Downloader code 7570088 opens dev/ShontiNuvio-dev.apk, so it must always be the newest build.
+        if: startsWith(github.ref, 'refs/heads/claude/') || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2.0.8
         with:
           tag_name: dev
