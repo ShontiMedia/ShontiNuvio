@@ -26,7 +26,70 @@ object TelegramSearchMatcher {
      */
     val DUB_TAGS = Regex("""מדובב|דיבוב|hebdub|heb[ ._-]?dub|hebrew[ ._-]?dub""", RegexOption.IGNORE_CASE)
 
-    fun isDubbed(fileName: String, caption: String): Boolean = DUB_TAGS.containsMatchIn("$fileName $caption")
+    /** "Dubbed into Japanese/English" and the plural "מדובבים" (a channel blurb) are not a Hebrew dub. */
+    private val DUB_NOT_HEBREW = Regex("""מדובבים|דיבוב (?:יפני|אנגלי|רוסי|ערבי)|מדובב ל(?:יפנית|אנגלית|רוסית|ערבית|ספרדית)""")
+
+    /** Subtitle kinds, checked in this order: machine-translated, burned-in Hebrew, no subtitles. */
+    private val MACHINE_TRANSLATED = Regex("""(?:^|[^א-ת])ת(?:רגום)?[._ ](?:מכונה|גוגל)""")
+    private val BURNED_IN = Regex("""(?:^|[^א-ת])ת(?:רגום)?(?:[._ ]עברית)?[._ ](?:מובנה|מוצמד)|מתורגם|hebsub|heb[._ -]sub""", RegexOption.IGNORE_CASE)
+    private val NOT_SUBBED = Regex("""(?:ללא|בלי)[._ ]תרגום""")
+
+    fun isDubbed(fileName: String, caption: String): Boolean =
+        DUB_TAGS.containsMatchIn("$fileName $caption".replace(DUB_NOT_HEBREW, " "))
+
+    /** A Hebrew tag that really means Hebrew: "ללא תרגום" (no subtitles) contains the word "תרגום" but is not one. */
+    fun hasHebrewTag(fileName: String, caption: String): Boolean =
+        HEBREW_TAGS.containsMatchIn("$fileName $caption".replace(NOT_SUBBED, " ").replace(DUB_NOT_HEBREW, " "))
+
+    /** Hebrew release for the sort: a Hebrew tag, or any Hebrew letter in the name/caption (but not "no subtitles"). */
+    fun isHebrewRelease(fileName: String, caption: String): Boolean =
+        isDubbed(fileName, caption) || hasHebrewTag(fileName, caption) ||
+            (isHebrew("$fileName $caption") && !NOT_SUBBED.containsMatchIn("$fileName $caption"))
+
+    /** The language part of the stream line: dub, then one subtitle kind. */
+    fun languageLabel(fileName: String, caption: String): String {
+        val text = "$fileName $caption"
+        val dubbed = isDubbed(fileName, caption)
+        val subs = when {
+            MACHINE_TRANSLATED.containsMatchIn(text) -> "🤖 תרגום מכונה"
+            BURNED_IN.containsMatchIn(text) -> "תרגום מובנה"
+            NOT_SUBBED.containsMatchIn(text) -> "ללא תרגום מובנה"
+            !dubbed && hasHebrewTag(fileName, caption) -> "עברית"
+            else -> ""
+        }
+        return listOfNotNull("🗣️ מדובב".takeIf { dubbed }, subs.takeIf { it.isNotEmpty() }).joinToString(" · ")
+    }
+
+    // ---- Quality: the file name first, the caption only when the name says nothing ----
+    private val QUALITY_KEYS = listOf(
+        "SCR" to listOf("dvdscr", "screener", ".scr.", ".r5.", ".r6."),
+        "CAM" to listOf(
+            "1xbet", "betwin", ".cam.", "camrip", "cam.rip", "dvdcam", "dvd.cam", "dvdts", "hdcam", ".hd.cam",
+            ".hctc", ".hc.tc", ".hdtc", ".hd.tc", "hdts", ".hd.ts", "hqcam", ".tc.", ".tc1", ".tc7",
+            ".ts.", ".ts1", ".ts7", "tsrip", "telecine", "telesync", "tele.sync"
+        ),
+        "360p" to listOf("360", "36o"),
+        "240p" to listOf("240", "24o"),
+        "480p" to listOf("480", "48o"),
+        "720p" to listOf("720", "72o"),
+        "1080p" to listOf("1080", "1o8o", "108o", "1o80", ".fhd."),
+        "4K" to listOf("2160", "216o", ".4k.", "ultrahd", "ultra.hd", ".uhd.", "uhdtv", "uhd.tv"),
+    )
+
+    /** Sort order, best first. "HD" = no resolution written anywhere. */
+    private val QUALITY_ORDER = listOf("4K", "1080p", "720p", "480p", "HD", "SCR", "CAM", "360p", "240p")
+
+    fun quality(fileName: String, caption: String): String = qualityOf(fileName) ?: qualityOf(caption) ?: "HD"
+
+    fun qualityRank(quality: String): Int = QUALITY_ORDER.indexOf(quality).let { if (it < 0) QUALITY_ORDER.size else it }
+
+    private fun qualityOf(raw: String): String? {
+        if (raw.isBlank()) return null
+        // dots around the text so ".ts." / ".4k." also match at the very start or end
+        val t = "." + raw.lowercase().replace(' ', '.').replace('_', '.').replace('-', '.').replace(SIZE_SUFFIX, "") + "."
+        QUALITY_KEYS.forEach { (label, keys) -> if (keys.any { it in t }) return label }
+        return if (".hd." in t) "720p" else null
+    }
 
     fun score(
         fileName: String,
@@ -159,8 +222,7 @@ object TelegramSearchMatcher {
         season: Int,
         episode: Int,
         localizedTitle: String? = null,
-        englishTitle: String? = null,
-        languageCode: String = "en"
+        englishTitle: String? = null
     ): List<String> {
         val engBase = englishTitle?.let { cleanTitle(it) } ?: cleanTitle(title)
         val locBase = localizedTitle?.let { cleanTitle(it) }
@@ -179,15 +241,16 @@ object TelegramSearchMatcher {
         queries += engBase
         if (!titlesAreSame && locBase != null) queries += locBase
 
-        if (languageCode == "he") {
-            val hebTitle = if (titlesAreSame) engBase else locBase ?: engBase
-            queries += listOf(
-                "$hebTitle ע$s פ$e",
-                "$hebTitle ע${s}פ${e}",
-                "$hebTitle עונה $s פרק $e",
-            )
-            if (season == 1) queries += listOf("$hebTitle פ$e", "$hebTitle פרק $e")
-        }
+        // Hebrew notation (ע1 פ5 / עונה 1 פרק 5) with the Hebrew name; a show with one name only
+        // (an Israeli show known by its Hebrew name, or a show with no Hebrew name) gets it too,
+        // since Hebrew uploaders write "<name> ע1 פ5" either way.
+        val hebTitle = locBase?.takeIf { isHebrew(it) } ?: engBase
+        queries += listOf(
+            "$hebTitle ע$s פ$e",
+            "$hebTitle ע${s}פ${e}",
+            "$hebTitle עונה $s פרק $e",
+        )
+        if (season == 1) queries += listOf("$hebTitle פ$e", "$hebTitle פרק $e")
 
         if (!titlesAreSame && locBase != null) {
             queries += listOf(
@@ -211,12 +274,23 @@ object TelegramSearchMatcher {
     fun isHebrew(s: String) = s.any { it.code in HEBREW_RANGE }
 
     private fun cleanTitle(title: String): String {
-        val stripped = title.replace(":", "").replace("  ", " ").trim()
+        val stripped = foldAccents(title).replace(":", "").replace("  ", " ").trim()
         return stripped
     }
 
+    private const val ACCENTED = "àáâãäåāăąçćčďđèéêëēėęěğìíîïīįıłñńňòóôõöøōőřśšşťùúûüūůűųýÿžźż"
+    private const val PLAIN = "aaaaaaaaacccddeeeeeeeegiiiiiiilnnnoooooooorssstuuuuuuuuyyzzz"
+
+    /** Shôgun -> Shogun, México -> Mexico: release names are written without accents. */
+    fun foldAccents(text: String): String = buildString(text.length) {
+        text.forEach { c ->
+            val i = ACCENTED.indexOf(c.lowercaseChar())
+            append(if (i < 0) c else if (c.isUpperCase()) PLAIN[i].uppercaseChar() else PLAIN[i])
+        }
+    }
+
     private fun normalize(text: String): String =
-        text.replace(SIZE_SUFFIX, "")
+        foldAccents(text).replace(SIZE_SUFFIX, "")
             .replace(NOISE, " ")
             .replace(MULTI_SPACE, " ")
             .trim()
