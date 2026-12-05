@@ -110,7 +110,7 @@ jobs:
           SHONTI_BUILD_NUMBER: ${{ github.run_number }}
         run: |
           if [ -n "$TELEGRAM_API_ID" ] && [ -n "$TELEGRAM_API_HASH" ]; then echo "Telegram credentials: present"; else echo "::warning::Telegram credentials missing: add TELEGRAM_API_ID and TELEGRAM_API_HASH as repository Actions secrets"; fi
-          # shontiLite: R8 shrink (no renaming) + ARM-only APKs. Was 261 MB universal with x86 and unshrunk code.
+          # shontiLite: ARM-only APKs (R8 off since autosync.58, see -PshontiMinify). Was 261 MB universal with x86 and unshrunk code.
           # Speed (2026-12-05): -x lintVitalFullDebug skips Google's lint pass (~4 of 11 min, never blocked a
           # build); --build-cache reuses unchanged native/ksp outputs. The init script puts Google's Maven Central
           # mirror first, and retries ride out "429 Too Many Requests".
@@ -119,6 +119,38 @@ jobs:
             -Dorg.gradle.internal.repository.max.retries=6 -Dorg.gradle.internal.repository.initial.backoff=2000 \
             --stacktrace
           ls -l app/build/outputs/apk/full/debug/
+
+      # Owner rule 2026-12-05 (autosync.58 installed but would not open): every build is installed and opened
+      # on an emulator before anything is published. If the app crashes or is not running after 45 s, the job
+      # fails here and no test/base APK is published (and nothing can be promoted to users).
+      # API 30 x86_64: its ARM translation runs both arm32 (what most TVs install) and arm64; API 31+ is arm64 only.
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Start-up smoke test (install + open on emulator)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
+          script: |
+            bash .github/scripts/shonti-smoke-test.sh app/build/outputs/apk/full/debug/app-full-armeabi-v7a-debug.apk com.shontinuvio.app 45 arm32
+            bash .github/scripts/shonti-smoke-test.sh app/build/outputs/apk/full/debug/app-full-arm64-v8a-debug.apk com.shontinuvio.app 45 arm64
+
+      - name: Upload smoke test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-${{ github.run_number }}
+          path: |
+            smoke-*.txt
+            smoke-*.png
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
