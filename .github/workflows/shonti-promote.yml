@@ -1,0 +1,89 @@
+name: ShontiNuvio Promote
+
+# Second step of a release (owner decision 2026-12-05): shonti-build.yml puts each build only on the test
+# channel (Downloader 7570088). After the owner installed and checked it, this sends that exact build
+# (same APK files, no rebuild) to the in-app updater: versioned release + update feed.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Run id of the ShontiNuvio Build run to release to everyone
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: shonti-promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check the build run
+        id: run
+        run: |
+          gh api "repos/${{ github.repository }}/actions/runs/${{ inputs.run_id }}" > run.json
+          jq '{name, run_number, head_branch, head_sha, conclusion}' run.json
+          [ "$(jq -r .name run.json)" = "ShontiNuvio Build" ] || { echo "::error::not a ShontiNuvio Build run"; exit 1; }
+          [ "$(jq -r .conclusion run.json)" = "success" ] || { echo "::error::that build did not pass (smoke test included)"; exit 1; }
+          echo "number=$(jq -r .run_number run.json)" >> "$GITHUB_OUTPUT"
+          echo "sha=$(jq -r .head_sha run.json)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.run.outputs.sha }}
+          sparse-checkout: |
+            app/build.gradle.kts
+            updates/notes-he.md
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          pattern: ShontiNuvio-*-${{ steps.run.outputs.number }}
+          path: dl
+          merge-multiple: true
+
+      - name: Name the APKs for the updater
+        run: |
+          ls -l dl
+          base=$(grep -oP 'shontiBaseVersion = "\K[^"]+' app/build.gradle.kts)
+          ver="$base-autosync.${{ steps.run.outputs.number }}"
+          echo "SHONTI_TAG=v$ver" >> "$GITHUB_ENV"
+          # Same names shonti-build.yml used before: ReshapedApkAssets picks -arm64/-arm32 by device, else -any.
+          cp dl/app-full-universal-debug.apk ShontiNuvio-universal.apk
+          cp dl/app-full-arm64-v8a-debug.apk "NuvioRS-ShontiNuvio-$ver-arm64.apk"
+          cp dl/app-full-armeabi-v7a-debug.apk "NuvioRS-ShontiNuvio-$ver-arm32.apk"
+          cp ShontiNuvio-universal.apk "NuvioRS-ShontiNuvio-$ver-any.apk"
+          ls -l *.apk
+
+      - name: Publish versioned release
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: ${{ env.SHONTI_TAG }}
+          target_commitish: ${{ steps.run.outputs.sha }}
+          name: ShontiNuvio ${{ env.SHONTI_TAG }}
+          prerelease: true
+          # Owner rule 2026-12-01: every version tells users in the app what it brings (Hebrew).
+          body_path: updates/notes-he.md
+          files: |
+            ShontiNuvio-universal.apk
+            NuvioRS-ShontiNuvio-*.apk
+
+      - name: Release feed for the in-app updater
+        run: gh api "repos/${{ github.repository }}/releases?per_page=30" > releases.json && ls -l releases.json
+
+      - name: Publish release feed
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: updates
+          name: ShontiNuvio update feed (used by the app, do not delete)
+          prerelease: true
+          files: releases.json

@@ -163,49 +163,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # A commit message with [no release] builds and uploads artifacts only (test builds), nothing reaches users.
-      - name: Versioned release for the in-app updater
+      # Owner decision 2026-12-05 ("קודם אצלי, ואז לכולם"): a build reaches only the test channel above
+      # (dev release = Downloader code 7570088). The in-app updater gets it only when shonti-promote.yml runs
+      # for this run id, after the owner installed and checked it.
+      - name: How to release this build to everyone
         if: ${{ !contains(github.event.head_commit.message, '[no release]') }}
         run: |
-          base=$(grep -oP 'shontiBaseVersion = "\K[^"]+' app/build.gradle.kts)
-          echo "SHONTI_TAG=v$base-autosync.${{ github.run_number }}" >> "$GITHUB_ENV"
-          out=app/build/outputs/apk/full/debug
-          ver="$base-autosync.${{ github.run_number }}"
-          cp $out/app-full-universal-debug.apk ShontiNuvio-universal.apk
-          # Every updater (old com.nuviodebug.com builds and new ones) runs ReshapedApkAssets first: it takes
-          # "NuvioRS-...-<arm64|arm32>.apk" for the device ABI, else "-any". So the small per-ABI APKs carry
-          # those names and "-any" (ARM universal) is the fallback. Old installs then offer "install ShontiNuvio",
-          # because the new app (com.shontinuvio.app) installs as a separate app and takes over their settings.
-          cp $out/app-full-arm64-v8a-debug.apk "NuvioRS-ShontiNuvio-$ver-arm64.apk"
-          cp $out/app-full-armeabi-v7a-debug.apk "NuvioRS-ShontiNuvio-$ver-arm32.apk"
-          cp ShontiNuvio-universal.apk "NuvioRS-ShontiNuvio-$ver-any.apk"
-          ls -l *.apk
-
-      - name: Publish versioned release
-        if: ${{ !contains(github.event.head_commit.message, '[no release]') }}
-        uses: softprops/action-gh-release@v2.0.8
-        with:
-          tag_name: ${{ env.SHONTI_TAG }}
-          name: ShontiNuvio ${{ env.SHONTI_TAG }}
-          prerelease: true
-          # Owner rule 2026-12-01: every version tells users in the app what it brings (Hebrew, short, cumulative).
-          # Update updates/notes-he.md in the same batch as the change.
-          body_path: updates/notes-he.md
-          files: |
-            ShontiNuvio-universal.apk
-            NuvioRS-ShontiNuvio-*.apk
-
-      - name: Release feed for the in-app updater
-        if: ${{ !contains(github.event.head_commit.message, '[no release]') }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api "repos/${{ github.repository }}/releases?per_page=30" > releases.json && ls -l releases.json
-
-      - name: Publish release feed
-        if: ${{ !contains(github.event.head_commit.message, '[no release]') }}
-        uses: softprops/action-gh-release@v2.0.8
-        with:
-          tag_name: updates
-          name: ShontiNuvio update feed (used by the app, do not delete)
-          prerelease: true
-          files: releases.json
+          echo "### Test build ready (Downloader 7570088)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Not in the in-app updater yet. After checking it on a TV, run **ShontiNuvio Promote** with run id \`${{ github.run_id }}\`." >> "$GITHUB_STEP_SUMMARY"
