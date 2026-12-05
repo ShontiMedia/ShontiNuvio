@@ -770,6 +770,7 @@ internal fun parseM3uPlaylist(
     val pendingHeaders = LinkedHashMap<String, String>()
     var pendingStreamType: String? = null
     val pendingDrm = PendingKodiDrm()
+    var pendingGroup: String? = null
 
     payload.lineSequence()
         .map(String::trim)
@@ -789,6 +790,10 @@ internal fun parseM3uPlaylist(
                     parseExtHttp(line.substringAfter(':', missingDelimiterValue = ""))
                         .forEach { (key, value) -> pendingHeaders.putM3uHeader(key, value) }
                 }
+                // ShontiNuvio: some lists name the category on its own #EXTGRP line instead of group-title.
+                line.startsWith("#EXTGRP", ignoreCase = true) -> {
+                    pendingGroup = line.substringAfter(':', missingDelimiterValue = "").trim().takeIf(String::isNotBlank)
+                }
                 line.startsWith("#KODIPROP", ignoreCase = true) -> {
                     parseKodiProp(line.substringAfter(':', missingDelimiterValue = ""), pendingHeaders, pendingDrm)
                         ?.let { pendingStreamType = it }
@@ -806,7 +811,7 @@ internal fun parseM3uPlaylist(
                         name = name,
                         streamUrl = streamUrl,
                         logoUrl = info?.logoUrl?.takeIf(String::isNotBlank),
-                        group = info?.group?.takeIf(String::isNotBlank),
+                        group = info?.group?.takeIf(String::isNotBlank) ?: pendingGroup,
                         playlistId = playlist?.id,
                         playlistName = playlist?.name,
                         // The playlist's own headers win; otherwise the channel opens as VLC does.
@@ -816,6 +821,7 @@ internal fun parseM3uPlaylist(
                         drm = pendingDrm.build(),
                     )
                     pendingInfo = null
+                    pendingGroup = null
                     pendingHeaders.clear()
                     pendingStreamType = null
                     pendingDrm.clear()
@@ -823,7 +829,8 @@ internal fun parseM3uPlaylist(
             }
         }
 
-    return channels.distinctBy { it.streamUrl }
+    // ShontiNuvio: the same link listed under two categories stays in both (was dropped from the second).
+    return channels.distinctBy { it.streamUrl to it.group }
 }
 
 private data class M3uInfo(

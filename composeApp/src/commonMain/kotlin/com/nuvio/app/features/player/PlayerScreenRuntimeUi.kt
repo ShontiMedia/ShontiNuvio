@@ -299,7 +299,12 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 onPinchZoomState = onPinchZoom,
             ),
     ) {
-        val playerSurfaceSourceUrl = if (isP2pPlaybackActive) p2pResolvedSourceUrl else activePlaybackSourceUrl
+        val rawPlayerSurfaceSourceUrl = if (isP2pPlaybackActive) p2pResolvedSourceUrl else activePlaybackSourceUrl
+        // ShontiNuvio: a saved Telegram link (Continue watching, last link) carries the port of an earlier launch,
+        // and iPhone closes the local server while the app sleeps; point it at the running local server.
+        val playerSurfaceSourceUrl = remember(rawPlayerSurfaceSourceUrl) {
+            rawPlayerSurfaceSourceUrl?.let { com.nuvio.app.features.telegram.TelegramSourceResolver.playbackUrl(it) }
+        }
         val playbackKey = activePlaybackKey
         val initialPositionRequestKey = currentInitialPositionRequestKey()
 

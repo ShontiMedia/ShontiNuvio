@@ -20,6 +20,8 @@ data class TelegramVideoMessage(
     val duration: Int,
     val mimeType: String,
     val caption: String,
+    /** The file's lasting remote id (file ids change between launches). */
+    val remoteId: String = "",
 )
 
 /** iOS twin of the Android TelegramRepository: session kept under Library/Application Support. */
@@ -145,7 +147,8 @@ object TelegramRepository {
             duration = duration,
             mimeType = mime,
             caption = caption,
+            remoteId = file.obj("remote")?.str("id").orEmpty(),
         )
 
-    fun getStreamUrl(fileId: Int): String = TelegramStreamingProxy.getUrl(fileId)
+    fun getStreamUrl(fileId: Int, remoteId: String = ""): String = TelegramStreamingProxy.getUrl(fileId, remoteId)
 }

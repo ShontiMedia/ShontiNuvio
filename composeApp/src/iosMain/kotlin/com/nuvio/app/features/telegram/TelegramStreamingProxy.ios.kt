@@ -24,6 +24,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlinx.atomicfu.atomic
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
+import platform.UIKit.UIApplicationWillEnterForegroundNotification
 import kotlin.random.Random
 
 /** Local HTTP server (127.0.0.1) that streams a Telegram file to the player while TDLib downloads it. */
@@ -39,11 +43,21 @@ object TelegramStreamingProxy {
     private var port: Int = 0
     private var server: io.ktor.server.engine.EmbeddedServer<*, *>? = null
     private var lastStreamedFileId: Int? = null
+    /** Player reads in progress; while one runs the server is alive (the app was not suspended). */
+    private val activeRequests = atomic(0)
+    private var foregroundObserverAdded = false
+
+    /** ShontiNuvio: a fixed port first, so links saved by an earlier launch keep working. */
+    private const val PREFERRED_PORT = 37_886
+    /** Names this launch in our links (TDLib file ids are only good for the launch that made them). */
+    private val launchToken = Random.nextLong(1L shl 40, Long.MAX_VALUE).toString(36)
 
     fun start() {
         if (server != null) return
-        repeat(5) {
-            val candidate = Random.nextInt(32_000, 60_000)
+        addForegroundObserver()
+        // The port used before (after a restart), then the fixed one, then a few random ones.
+        val candidates = (listOf(port, PREFERRED_PORT).filter { it > 0 } + List(4) { Random.nextInt(32_000, 60_000) }).distinct()
+        for (candidate in candidates) {
             val started = runCatching {
                 embeddedServer(CIO, port = candidate, host = "127.0.0.1") { routing { fileRoute() } }
                     .also { it.start(wait = false) }
@@ -57,12 +71,46 @@ object TelegramStreamingProxy {
         }
     }
 
+    /**
+     * ShontiNuvio: iPhone takes back the listening socket of a suspended app, so after the app was in the
+     * background the player got "Connection to tcp://127.0.0.1:PORT failed: Connection refused". Coming back to
+     * the front we open the server again (same port when free), unless a video is reading from it right now.
+     */
+    fun restartIfIdle() {
+        if (server == null || activeRequests.value > 0) return
+        val old = server
+        server = null
+        runCatching { old?.stop(0, 500) }
+        start()
+        log.d { "Streaming proxy reopened on port $port after the app came back" }
+    }
+
+    private fun addForegroundObserver() {
+        if (foregroundObserverAdded) return
+        foregroundObserverAdded = true
+        NSNotificationCenter.defaultCenter.addObserverForName(
+            name = UIApplicationWillEnterForegroundNotification,
+            `object` = null,
+            queue = NSOperationQueue.mainQueue,
+        ) { _ ->
+            runCatching { restartIfIdle() }
+            runCatching { com.nuvio.app.features.telegram.live.TelegramLiveServer.restartIfIdle() }
+        }
+    }
+
     private fun io.ktor.server.routing.Route.fileRoute() {
         get("/file/{fileId}") {
-            val fileId = call.parameters["fileId"]?.toIntOrNull()
-            if (fileId == null) {
+            val linkFileId = call.parameters["fileId"]?.toIntOrNull()
+            if (linkFileId == null) {
                 call.respond(HttpStatusCode.BadRequest)
                 return@get
+            }
+            // A link saved in an earlier launch (Continue watching, last link): find the file again by its remote id.
+            val remoteId = call.request.queryParameters["r"]
+            val fileId = if (!remoteId.isNullOrBlank() && call.request.queryParameters["s"] != launchToken) {
+                fileIdForRemote(remoteId) ?: linkFileId
+            } else {
+                linkFileId
             }
             val prev = lastStreamedFileId
             if (prev != null && prev != fileId) scope.launch { deleteFile(prev) }
@@ -81,22 +129,42 @@ object TelegramStreamingProxy {
             call.response.header(HttpHeaders.AcceptRanges, "bytes")
             call.response.header(HttpHeaders.ContentRange, "bytes $start-$end/$totalSize")
             val status = if (rangeHeader != null) HttpStatusCode.PartialContent else HttpStatusCode.OK
-            call.respondBytesWriter(contentType = ContentType.Video.Any, status = status) {
-                var offset = start
-                while (offset <= end) {
-                    val chunk = minOf(CHUNK_SIZE.toLong(), end - offset + 1).toInt()
-                    val bytes = downloadChunk(fileId, offset, chunk)
-                    if (bytes == null || bytes.isEmpty()) break
-                    writeFully(bytes)
-                    offset += bytes.size
+            activeRequests.incrementAndGet()
+            try {
+                call.respondBytesWriter(contentType = ContentType.Video.Any, status = status) {
+                    var offset = start
+                    while (offset <= end) {
+                        val chunk = minOf(CHUNK_SIZE.toLong(), end - offset + 1).toInt()
+                        val bytes = downloadChunk(fileId, offset, chunk)
+                        if (bytes == null || bytes.isEmpty()) break
+                        writeFully(bytes)
+                        offset += bytes.size
+                    }
                 }
+            } finally {
+                activeRequests.decrementAndGet()
             }
         }
     }
 
-    fun getUrl(fileId: Int): String {
+    fun getUrl(fileId: Int, remoteId: String = ""): String {
         if (server == null) start()
-        return "http://127.0.0.1:$port/file/$fileId"
+        return TelegramLocalUrls.fileUrl(port, fileId, remoteId, launchToken)
+    }
+
+    /** ShontiNuvio: a local link (maybe from an earlier launch) on the server that runs now. */
+    fun refreshUrl(url: String): String {
+        if (server == null) start()
+        return TelegramLocalUrls.withPort(url, port)
+    }
+
+    private suspend fun fileIdForRemote(remoteId: String): Int? {
+        val file = runCatching {
+            TelegramClient.sendRequest(buildJsonObject {
+                put("@type", "getRemoteFile"); put("remote_file_id", remoteId)
+            })
+        }.getOrNull() ?: return null
+        return file.str("id")?.toIntOrNull()?.takeIf { it > 0 }
     }
 
     private suspend fun deleteFile(fileId: Int) {

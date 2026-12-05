@@ -19,6 +19,25 @@ internal actual object TelegramSourceResolver {
 
     actual fun isEnabled(): Boolean = TelegramConfig.isConfigured && TelegramRepository.isAuthenticated()
 
+    actual fun playbackUrl(url: String): String {
+        TelegramLocalUrls.fileId(url)?.let {
+            if (!isSupported()) return url
+            // Off the main thread: the proxy may have to start (it starts on the first Telegram video).
+            return runCatching {
+                kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { TelegramStreamingProxy.refreshUrl(url) }
+            }.getOrDefault(url)
+        }
+        TelegramLocalUrls.livePath(url)?.let { path ->
+            return runCatching {
+                kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                    com.nuvio.app.features.telegram.live.TelegramLiveServer.start()
+                    "http://127.0.0.1:${com.nuvio.app.features.telegram.live.TelegramLiveServer.port}$path"
+                }
+            }.getOrDefault(url)
+        }
+        return url
+    }
+
     actual suspend fun resolve(
         title: String,
         year: Int?,
@@ -97,7 +116,7 @@ internal actual object TelegramSourceResolver {
             )
             .take(MAX_STREAMS)
             .map { (msg, _) ->
-                val streamUrl = TelegramRepository.getStreamUrl(msg.fileId)
+                val streamUrl = TelegramRepository.getStreamUrl(msg.fileId, msg.remoteId)
                 val displayName = if (msg.fileName == "Default_Name.mkv" || msg.fileName == "Default_Name.mp4") {
                     msg.caption.takeIf { it.isNotBlank() } ?: msg.fileName
                 } else {

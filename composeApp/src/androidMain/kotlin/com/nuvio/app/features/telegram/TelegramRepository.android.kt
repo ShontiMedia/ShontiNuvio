@@ -14,7 +14,9 @@ data class TelegramVideoMessage(
     val fileSize: Long,
     val duration: Int,
     val mimeType: String,
-    val caption: String
+    val caption: String,
+    /** The file's lasting remote id (file ids change between launches). */
+    val remoteId: String = "",
 )
 
 object TelegramRepository {
@@ -117,7 +119,8 @@ object TelegramRepository {
                                     fileSize = content.document.document.size,
                                     duration = 0,
                                     mimeType = mime,
-                                    caption = content.caption.text
+                                    caption = content.caption.text,
+                                    remoteId = content.document.document.remote?.id.orEmpty(),
                                 )
                             )
                         }
@@ -134,7 +137,8 @@ object TelegramRepository {
                                     fileSize = content.video.video.size,
                                     duration = content.video.duration,
                                     mimeType = content.video.mimeType,
-                                    caption = content.caption.text
+                                    caption = content.caption.text,
+                                    remoteId = content.video.video.remote?.id.orEmpty(),
                                 )
                             )
                         }
@@ -147,5 +151,5 @@ object TelegramRepository {
         return results
     }
 
-    fun getStreamUrl(fileId: Int): String = TelegramStreamingProxy.getUrl(fileId)
+    fun getStreamUrl(fileId: Int, remoteId: String = ""): String = TelegramStreamingProxy.getUrl(fileId, remoteId)
 }

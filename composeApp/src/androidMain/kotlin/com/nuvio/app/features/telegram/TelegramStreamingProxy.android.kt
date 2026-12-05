@@ -33,6 +33,9 @@ object TelegramStreamingProxy {
     private var port: Int = 0
     private var server: io.ktor.server.engine.EmbeddedServer<*, *>? = null
     @Volatile private var lastStreamedFileId: Int? = null
+    /** Names this launch in our links (TDLib file ids are only good for the launch that made them). */
+    private val launchToken = kotlin.random.Random.nextLong(1L shl 40, Long.MAX_VALUE).toString(36)
+    private val remoteCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
 
     @Synchronized
@@ -44,11 +47,18 @@ object TelegramStreamingProxy {
         server = embeddedServer(CIO, port = port, host = "127.0.0.1") {
             routing {
                 get("/file/{fileId}") {
-                    val fileId = call.parameters["fileId"]?.toIntOrNull()
-                    log.d { "Streaming request: fileId=$fileId range=${call.request.headers[HttpHeaders.Range]}" }
-                    if (fileId == null) {
+                    val linkFileId = call.parameters["fileId"]?.toIntOrNull()
+                    log.d { "Streaming request: fileId=$linkFileId range=${call.request.headers[HttpHeaders.Range]}" }
+                    if (linkFileId == null) {
                         call.respond(HttpStatusCode.BadRequest)
                         return@get
+                    }
+                    // ShontiNuvio: a link saved in an earlier launch: find the file again by its remote id.
+                    val remoteId = call.request.queryParameters["r"]
+                    val fileId = if (!remoteId.isNullOrBlank() && call.request.queryParameters["s"] != launchToken) {
+                        fileIdForRemote(remoteId) ?: linkFileId
+                    } else {
+                        linkFileId
                     }
 
                     val prev = lastStreamedFileId
@@ -124,9 +134,23 @@ object TelegramStreamingProxy {
         }
     }
 
-    fun getUrl(fileId: Int): String {
+    /** ShontiNuvio: a local link (maybe from an earlier launch) on the server that runs now. */
+    fun refreshUrl(url: String): String {
         if (server == null) start()
-        val url = "http://127.0.0.1:$port/file/$fileId"
+        return TelegramLocalUrls.withPort(url, port)
+    }
+
+    private suspend fun fileIdForRemote(remoteId: String): Int? {
+        remoteCache[remoteId]?.let { return it }
+        val file = runCatching {
+            TelegramClient.sendRequest(TdApi.GetRemoteFile(remoteId, null)) as? TdApi.File
+        }.getOrNull() ?: return null
+        return file.id.takeIf { it > 0 }?.also { remoteCache[remoteId] = it }
+    }
+
+    fun getUrl(fileId: Int, remoteId: String = ""): String {
+        if (server == null) start()
+        val url = TelegramLocalUrls.fileUrl(port, fileId, remoteId, launchToken)
         log.d { "Generated stream URL: $url" }
         return url
     }
