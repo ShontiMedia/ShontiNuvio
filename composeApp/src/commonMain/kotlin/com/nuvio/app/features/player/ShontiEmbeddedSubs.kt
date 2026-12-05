@@ -24,6 +24,8 @@ import com.nuvio.app.features.player.embeddedsubs.EmbeddedTrackPicker
 import com.nuvio.app.features.player.embeddedsubs.MatroskaTextTrackReader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -117,7 +119,7 @@ internal object ShontiEmbeddedSubs {
             "ready" -> Quick.Ready
             else -> Quick.Stop
         }
-    }.getOrNull()
+    }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
     /** Subtitle markup the reader may leave in (ASS overrides, HTML tags) is not shown. */
     fun plain(text: String): String = text
@@ -410,8 +412,8 @@ private suspend fun PlayerScreenRuntime.runQuickMode(
         } finally {
             if (waiting) {
                 ShontiEmbeddedSubs.preparingLine.value = null
-                // Play again unless the viewer already did, or left.
-                if (activeSourceUrl == streamUrl && !playbackSnapshot.isPlaying) playerController?.play()
+                // Play again unless the viewer already did, or left (a cancelled wait = the player is closing).
+                if (coroutineContext.isActive && activeSourceUrl == streamUrl && !playbackSnapshot.isPlaying) playerController?.play()
             }
         }
         when (answer) {

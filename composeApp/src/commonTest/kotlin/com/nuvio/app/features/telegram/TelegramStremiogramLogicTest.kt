@@ -55,6 +55,12 @@ class TelegramStremiogramLogicTest {
         assertEquals("CAM", TelegramSearchMatcher.quality("Movie 2024 TS.mkv", ""))
         assertEquals("HD", TelegramSearchMatcher.quality("Movie.2024.WEB-DL.ts", ""))
         assertEquals("4K", TelegramSearchMatcher.quality("Movie.2024.2160p.mkv", ""))
+        // An episode number or a size is not a resolution.
+        assertEquals("1080p", TelegramSearchMatcher.quality("One.Piece.360.1080p.mkv", ""))
+        assertEquals("HD", TelegramSearchMatcher.quality("Naruto 480.mkv", ""))
+        assertEquals("HD", TelegramSearchMatcher.quality("Movie.2020.720MB.mkv", ""))
+        assertEquals("1080p", TelegramSearchMatcher.quality("Show.S01E05.1920x1080.mkv", ""))
+        assertEquals("720p", TelegramSearchMatcher.quality("Movie.72op.mkv", ""))
         assertTrue(TelegramSearchMatcher.qualityRank("1080p") < TelegramSearchMatcher.qualityRank("480p"))
         assertTrue(TelegramSearchMatcher.qualityRank("HD") < TelegramSearchMatcher.qualityRank("CAM"))
     }

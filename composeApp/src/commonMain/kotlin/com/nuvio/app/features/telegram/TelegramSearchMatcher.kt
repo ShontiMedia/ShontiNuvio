@@ -68,13 +68,20 @@ object TelegramSearchMatcher {
             ".hctc", ".hc.tc", ".hdtc", ".hd.tc", "hdts", ".hd.ts", "hqcam", ".tc.", ".tc1", ".tc7",
             ".ts.", ".ts1", ".ts7", "tsrip", "telecine", "telesync", "tele.sync"
         ),
-        "360p" to listOf("360", "36o"),
-        "240p" to listOf("240", "24o"),
-        "480p" to listOf("480", "48o"),
-        "720p" to listOf("720", "72o"),
-        "1080p" to listOf("1080", "1o8o", "108o", "1o80", ".fhd."),
-        "4K" to listOf("2160", "216o", ".4k.", "ultrahd", "ultra.hd", ".uhd.", "uhdtv", "uhd.tv"),
+        "1080p" to listOf(".fhd."),
+        "4K" to listOf(".4k.", "ultrahd", "ultra.hd", ".uhd.", "uhdtv", "uhd.tv"),
     )
+
+    /** Same order as before (low first): "o" for a zero is a common typo in file names. */
+    private val RESOLUTIONS = listOf(
+        "360p" to "360|36o",
+        "240p" to "240|24o",
+        "480p" to "480|48o",
+        "720p" to "720|72o",
+        "1080p" to "1080|1o8o|108o|1o80",
+        "4K" to "2160|216o",
+    )
+    private val BARE_RESOLUTIONS = listOf("4K" to "2160", "1080p" to "1080", "720p" to "720")
 
     /** Sort order, best first. "HD" = no resolution written anywhere. */
     private val QUALITY_ORDER = listOf("4K", "1080p", "720p", "480p", "HD", "SCR", "CAM", "360p", "240p")
@@ -87,7 +94,14 @@ object TelegramSearchMatcher {
         if (raw.isBlank()) return null
         // dots around the text so ".ts." / ".4k." also match at the very start or end
         val t = "." + raw.lowercase().replace(' ', '.').replace('_', '.').replace('-', '.').replace(SIZE_SUFFIX, "") + "."
-        QUALITY_KEYS.forEach { (label, keys) -> if (keys.any { it in t }) return label }
+        QUALITY_KEYS.take(2).forEach { (label, keys) -> if (keys.any { it in t }) return label }
+        // A resolution counts with its "p"/"i" ("1080p"), or as the height of "1920x1080". A bare number is
+        // usually an episode ("One Piece 1080", "Naruto 480") or a size ("720MB").
+        RESOLUTIONS.forEach { (label, digits) -> if (Regex("(^|[^0-9a-z])([0-9o]{3,4}x)?($digits)[pi]([^0-9a-z]|$)").containsMatchIn(t)) return label }
+        RESOLUTIONS.forEach { (label, digits) -> if (Regex("(^|[^0-9a-z])[0-9o]{3,4}x($digits)([^0-9a-z]|$)").containsMatchIn(t)) return label }
+        QUALITY_KEYS.drop(2).forEach { (label, keys) -> if (keys.any { it in t }) return label }
+        // Bare and on its own, only the sizes that are rarely an episode number.
+        BARE_RESOLUTIONS.forEach { (label, token) -> if (".$token." in t) return label }
         return if (".hd." in t) "720p" else null
     }
 
