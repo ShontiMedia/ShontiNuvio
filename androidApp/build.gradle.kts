@@ -51,6 +51,12 @@ val buildsReleaseApks = requestedTaskNames.any {
     it.startsWith("assemble", ignoreCase = true) && it.endsWith("Release", ignoreCase = true)
 }
 
+// ShontiNuvio CI: -PshontiAbis=arm64-v8a,armeabi-v7a builds only the phone ABIs (Rust + native + APK splits).
+// Default keeps all four, as upstream.
+val shontiAbis: List<String> = providers.gradleProperty("shontiAbis").orNull
+    ?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.takeIf { it.isNotEmpty() }
+    ?: listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+
 android {
     namespace = "com.nuvio.android"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -136,7 +142,7 @@ android {
         abi {
             isEnable = buildsReleaseApks
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            include(*shontiAbis.toTypedArray())
             isUniversalApk = false
         }
     }
@@ -222,7 +228,7 @@ val rust = tasks.register<CargoNdkBuild>("buildRust") {
     workspace = native
     sources.from(fileTree(native) { exclude("target/**", "**/*.md") })
     crate = "aiostreams-native-android"
-    abis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+    abis = shontiAbis
     minSdk = libs.versions.android.minSdk.get().toInt()
     ndkVersion = androidComponents.sdkComponents.ndkDirectory.map { it.asFile.name }
     ndk = androidComponents.sdkComponents.ndkDirectory

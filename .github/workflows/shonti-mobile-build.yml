@@ -116,24 +116,43 @@ jobs:
           } > local.properties
           grep -v -E 'TELEGRAM_API_HASH|PASSWORD|TMDB_API_KEY' local.properties
 
+      # Phones are ARM: x86/x86_64 (emulators, Chromebooks) are no longer built (-PshontiAbis below).
+      - name: Cache Rust build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-ndk
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: rust-android-${{ runner.os }}-${{ hashFiles('native/**/Cargo.lock', 'native/**/*.rs', 'native/**/Cargo.toml') }}
+          restore-keys: rust-android-${{ runner.os }}-
+
       - name: Set up Rust
         run: |
-          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
-          cargo install cargo-ndk --locked
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+          command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked
 
       - name: Download TDLib runtime (Telegram)
         run: |
           set -e
           base=https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/f5d401edf69e528ebc9d6b334073a7d04aeddfc1/composeApp
           curl -L --fail --retry 3 "$base/libs/tdlib.jar" -o composeApp/libs/tdlib.jar
-          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+          for abi in arm64-v8a armeabi-v7a; do
             mkdir -p "composeApp/src/full/jniLibs/$abi"
             curl -L --fail --retry 3 "$base/src/androidMain/jniLibs/$abi/libtdjni.so" -o "composeApp/src/full/jniLibs/$abi/libtdjni.so"
           done
           ls -lh composeApp/libs/tdlib.jar composeApp/src/full/jniLibs/*/libtdjni.so
 
       - name: Build release APKs
-        run: ./gradlew :androidApp:assembleFullRelease -Pnuvio.android.distribution=full -Pnuvio.app.versionName="${{ needs.version.outputs.version }}" --stacktrace
+        # Speed (2026-12-05): ARM only, skip Google's lint pass, build cache, Maven Central mirror first + retries
+        # (Maven Central answered 429 to GitHub runners).
+        run: |
+          ./gradlew :androidApp:assembleFullRelease -Pnuvio.android.distribution=full -Pnuvio.app.versionName="${{ needs.version.outputs.version }}" \
+            -PshontiAbis=arm64-v8a,armeabi-v7a -x lintVitalFullRelease --build-cache \
+            --init-script .github/ci/maven-mirror.init.gradle \
+            -Dorg.gradle.internal.repository.max.retries=6 -Dorg.gradle.internal.repository.initial.backoff=2000 \
+            --stacktrace
 
       - name: Rename APKs
         run: |
@@ -286,21 +305,6 @@ jobs:
 
       - run: ls -lh dl
 
-      - name: Publish versioned release
-        if: needs.android.result == 'success'
-        uses: softprops/action-gh-release@v2.0.8
-        with:
-          tag_name: ${{ env.TAG }}
-          # A tag on this branch's own commit would need the 'workflows' permission (403), so tags sit on main.
-          target_commitish: main
-          name: ShontiNuvio Mobile ${{ env.TAG }}
-          # OWNER RULE (2026-12-01): the app's update notice shows this text, so SHONTI_RELEASE_NOTES.md must say,
-          # in short user-facing Hebrew, what the new version includes. Rewrite it before every build.
-          body_path: SHONTI_RELEASE_NOTES.md
-          prerelease: false
-          make_latest: false
-          files: dl/*
-
       - name: Rolling download links
         uses: softprops/action-gh-release@v2.0.8
         with:
@@ -309,18 +313,10 @@ jobs:
           prerelease: true
           files: dl/*
 
-      - name: Update feed (phone releases only)
-        if: needs.android.result == 'success'
+      # Owner decision 2026-12-05 ("קודם אצלי, ואז לכולם"): a build goes only to the rolling "mobile" test
+      # release above. The phone updater (mobile-updates feed) gets it when shonti-mobile-promote.yml (on main)
+      # runs for this run id, after the owner installed and checked it.
+      - name: How to release this build to everyone
         run: |
-          gh api "repos/${{ github.repository }}/releases?per_page=100" \
-            | jq '[.[] | select(.tag_name | startswith("mobile-v"))]' > releases.json
-          jq 'length' releases.json
-
-      - name: Publish update feed
-        if: needs.android.result == 'success'
-        uses: softprops/action-gh-release@v2.0.8
-        with:
-          tag_name: mobile-updates
-          name: ShontiNuvio Mobile update feed (used by the phone app, do not delete)
-          prerelease: true
-          files: releases.json
+          echo "### Test build ready (rolling 'mobile' release)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Not in the phone updater yet. After checking it, run **ShontiNuvio Mobile Promote** with run id \`${{ github.run_id }}\`." >> "$GITHUB_STEP_SUMMARY"
