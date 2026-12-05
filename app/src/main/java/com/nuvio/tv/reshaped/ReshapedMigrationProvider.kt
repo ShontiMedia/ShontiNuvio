@@ -69,6 +69,9 @@ internal object ReshapedMigrationFiles {
         // Encrypted with Android Keystore keys that stay with the old app; the user signs in again.
         "shared_prefs/mdblist_auth.xml",
         "shared_prefs/nuvio_simkl_auth.xml",
+        // Shonti (owner 2026-12-05): the Telegram session stays with the old app and the user signs in again here.
+        // Two installs on one session key can make Telegram end the session for both (AUTH_KEY_DUPLICATED).
+        "files/tdlib",
     )
     private const val MAX_FILE_BYTES = 32L * 1024 * 1024
     const val COMPLETE_MARKER = "nuvio-rs-export-complete"
