@@ -136,7 +136,8 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "com.shonti.nuvio"
+        // ShontiNuvio's own id (2026-12-05): installs next to official Nuvio, Nuvio RS and their debug builds.
+        applicationId = "com.shontinuvio.app"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
@@ -394,7 +395,9 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         val isPlaystore = variant.productFlavors.any { it.second == "playstore" }
-        variant.applicationId.set(if (isPlaystore) "com.nuvio.appdebug" else "com.nuviodebug.com")
+        // ShontiNuvio ships the fullDebug variant, so it carries our own id instead of the upstream debug id
+        // com.nuviodebug.com, which clashed with official Nuvio debug and Nuvio RS bridge installs.
+        variant.applicationId.set(if (isPlaystore) "com.nuvio.appdebug" else "com.shontinuvio.app")
     }
     // Only the full flavor ships the in-app updater.
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->

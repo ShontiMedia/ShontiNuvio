@@ -15,3 +15,7 @@
 -keep class ai.onnxruntime.** { *; }
 -keepclasseswithmembernames,includedescriptorclasses class * { native <methods>; }
 -dontwarn org.drinkless.tdlib.**
+
+# Settings hand-over from the old com.nuviodebug.com install (Nuvio RS migration) reads data by name.
+-keep class com.nuvio.tv.reshaped.** { *; }
+-keep class com.nuvio.tv.ui.reshaped.** { *; }

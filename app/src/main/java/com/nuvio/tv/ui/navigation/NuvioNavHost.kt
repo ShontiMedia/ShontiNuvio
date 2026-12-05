@@ -1327,6 +1327,11 @@ private fun PlaybackNavHost(
             )
         }
 
+        // Shonti: everything from the viewer's Telegram (side menu ✈️, once Telegram is connected).
+        rootComposable(com.nuvio.tv.ui.screens.telegram.TELEGRAM_HUB_ROUTE) {
+            com.nuvio.tv.ui.screens.telegram.TelegramHubScreen(onNavigate = { navController.navigate(it) })
+        }
+
         rootComposable(com.nuvio.tv.reshaped.livetv.LIVE_TV_ROUTE) { // Nuvio RS hook: Live TV
             com.nuvio.tv.ui.reshaped.livetv.LiveTvScreen(onPlay = { navController.navigate(it) }, showBuiltInHeader = !hideBuiltInHeaders)
         }

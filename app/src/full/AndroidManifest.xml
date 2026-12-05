@@ -1,15 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Nuvio RS: settings hand-over from builds made before the rename (same signing key only). -->
+    <!-- ShontiNuvio: settings hand-over between our builds (same signing key only). Our own permission name:
+         Nuvio RS defines com.nuvio.reshaped.tv.permission.MIGRATE with its key, and defining it here too made
+         the two apps refuse to install side by side. -->
     <permission
-        android:name="com.nuvio.reshaped.tv.permission.MIGRATE"
+        android:name="com.shontinuvio.app.permission.MIGRATE"
         android:protectionLevel="signature" />
+    <uses-permission android:name="com.shontinuvio.app.permission.MIGRATE" />
+    <!-- Defined by our pre-2026-12-05 builds (com.nuviodebug.com); lets this build read their export once. -->
     <uses-permission android:name="com.nuvio.reshaped.tv.permission.MIGRATE" />
 
     <queries>
         <package android:name="com.nuviodebug.com" />
-        <package android:name="com.nuvioreshaped.tv" />
+        <package android:name="com.shontinuvio.app" />
     </queries>
 
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
@@ -19,7 +23,7 @@
             android:name="com.nuvio.tv.reshaped.ReshapedMigrationProvider"
             android:authorities="${applicationId}.reshaped.migration"
             android:exported="true"
-            android:permission="com.nuvio.reshaped.tv.permission.MIGRATE" />
+            android:permission="com.shontinuvio.app.permission.MIGRATE" />
 
         <service
             android:name=".updater.UpdateJobService"
