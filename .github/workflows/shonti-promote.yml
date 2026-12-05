@@ -32,6 +32,8 @@ jobs:
           jq '{name, run_number, head_branch, head_sha, conclusion}' run.json
           [ "$(jq -r .name run.json)" = "ShontiNuvio Build" ] || { echo "::error::not a ShontiNuvio Build run"; exit 1; }
           [ "$(jq -r .conclusion run.json)" = "success" ] || { echo "::error::that build did not pass (smoke test included)"; exit 1; }
+          # Only main builds reach everyone (branch builds once leaked to the updater: autosync.43, .47).
+          [ "$(jq -r .head_branch run.json)" = "main" ] || { echo "::error::only builds of main can be promoted"; exit 1; }
           echo "number=$(jq -r .run_number run.json)" >> "$GITHUB_OUTPUT"
           echo "sha=$(jq -r .head_sha run.json)" >> "$GITHUB_OUTPUT"
 
@@ -76,6 +78,29 @@ jobs:
           files: |
             ShontiNuvio-universal.apk
             NuvioRS-ShontiNuvio-*.apk
+
+      # Public links follow the promoted build: Downloader code 7570088 opens dev/ShontiNuvio-dev.apk,
+      # the site /app page links stable/ShontiNuvio-stable.apk.
+      - name: Public download aliases
+        run: |
+          cp ShontiNuvio-universal.apk ShontiNuvio-dev.apk
+          cp ShontiNuvio-universal.apk ShontiNuvio-stable.apk
+
+      - name: Publish dev alias (Downloader 7570088)
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: dev
+          name: ShontiNuvio (latest released build)
+          prerelease: true
+          files: ShontiNuvio-dev.apk
+
+      - name: Publish stable alias (site /app page)
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: stable
+          name: ShontiNuvio (latest released build)
+          prerelease: true
+          files: ShontiNuvio-stable.apk
 
       - name: Release feed for the in-app updater
         run: gh api "repos/${{ github.repository }}/releases?per_page=30" > releases.json && ls -l releases.json
