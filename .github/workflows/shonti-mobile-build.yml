@@ -305,6 +305,17 @@ jobs:
 
       - run: ls -lh dl
 
+      # The site's iPhone install source (shonti-nuvio.dev/api/public/app/ios-source?channel=test) reads this
+      # to offer the rolling test IPA. Must match the IPA's CFBundleShortVersionString / CFBundleVersion.
+      - name: Test IPA version file
+        run: |
+          if [ -f dl/ShontiNuvio-Mobile.ipa ]; then
+            jq -n --arg v "${{ needs.version.outputs.version }}" --arg b "${{ needs.version.outputs.code }}" \
+              --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson s "$(stat -c %s dl/ShontiNuvio-Mobile.ipa)" \
+              '{version: $v, build: $b, date: $d, size: $s}' > dl/ShontiNuvio-Mobile-version.json
+            cat dl/ShontiNuvio-Mobile-version.json
+          fi
+
       - name: Rolling download links
         uses: softprops/action-gh-release@v2.0.8
         with:
