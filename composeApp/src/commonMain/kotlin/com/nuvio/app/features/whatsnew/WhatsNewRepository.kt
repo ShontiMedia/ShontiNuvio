@@ -8,6 +8,7 @@ import com.nuvio.app.features.updater.GITHUB_OWNER
 import com.nuvio.app.features.updater.GITHUB_REPO
 import com.nuvio.app.features.updater.GitHubReleaseDto
 import com.nuvio.app.features.updater.ReleaseSelector
+import com.nuvio.app.features.updater.SHONTI_MOBILE_TAG_PREFIX
 import com.nuvio.app.features.updater.UpdateChannel
 import com.nuvio.app.features.updater.UpdatePreferences
 import com.nuvio.app.features.updater.VersionUtils
@@ -207,7 +208,15 @@ internal object WhatsNewRepository {
             json.decodeFromString<List<GitHubReleaseDto>>(body)
         }.getOrNull() ?: return null
 
-        val eligible = ReleaseSelector.eligibleReleases(releases, channel)
+        // Shonti: the repo also holds the TV app's releases (v1.2.0-…-autosync.N). Only the phone ones
+        // (tag "mobile-v…") belong here, with the prefix stripped, like AppUpdaterRepository.selectShontiUpdate.
+        val phoneReleases = releases
+            .filter { it.tagName.orEmpty().startsWith(SHONTI_MOBILE_TAG_PREFIX) }
+            .map {
+                val version = it.tagName?.removePrefix(SHONTI_MOBILE_TAG_PREFIX)
+                it.copy(tagName = version, name = version, prerelease = false)
+            }
+        val eligible = ReleaseSelector.eligibleReleases(phoneReleases, channel)
         val mapped = eligible.mapNotNull { release ->
             val rawVersion = release.tagName?.takeIf { VersionUtils.parse(it) != null }
                 ?: release.name?.takeIf { VersionUtils.parse(it) != null }
