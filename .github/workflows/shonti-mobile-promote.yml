@@ -1,0 +1,88 @@
+name: ShontiNuvio Mobile Promote
+
+# Second step of a phone release (owner decision 2026-12-05): shonti-mobile-build.yml (phone branch) puts each
+# build only on the rolling "mobile" test release. After the owner installed and checked it, this sends that
+# exact build (same files, no rebuild) to the phone updater: mobile-v<version> release + mobile-updates feed.
+# Lives on main because GitHub only lists workflow_dispatch workflows from the default branch.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Run id of the ShontiNuvio Mobile Build run to release to everyone
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: shonti-mobile-promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check the build run
+        id: run
+        run: |
+          gh api "repos/${{ github.repository }}/actions/runs/${{ inputs.run_id }}" > run.json
+          jq '{name, run_number, head_branch, head_sha, conclusion}' run.json
+          [ "$(jq -r .name run.json)" = "ShontiNuvio Mobile Build" ] || { echo "::error::not a ShontiNuvio Mobile Build run"; exit 1; }
+          gh api "repos/${{ github.repository }}/actions/runs/${{ inputs.run_id }}/jobs" \
+            --jq '.jobs[] | select(.name=="Android APKs") | .conclusion' | grep -qx success \
+            || { echo "::error::the Android build of that run did not pass"; exit 1; }
+          echo "sha=$(jq -r .head_sha run.json)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.run.outputs.sha }}
+          sparse-checkout: SHONTI_RELEASE_NOTES.md
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          pattern: ShontiNuvio-Mobile-*
+          path: dl
+          merge-multiple: true
+
+      - name: Version from the build
+        run: |
+          ls -lh dl
+          v=$(gh api "repos/${{ github.repository }}/actions/runs/${{ inputs.run_id }}/artifacts" \
+            --jq '[.artifacts[].name | select(startswith("ShontiNuvio-Mobile-android-"))][0] | sub("^ShontiNuvio-Mobile-android-"; "")')
+          [ -n "$v" ] && [ "$v" != "null" ] || { echo "::error::no Android artifact on that run (expired after 14 days?)"; exit 1; }
+          echo "TAG=mobile-v$v" >> "$GITHUB_ENV"
+          echo "Promoting $v"
+
+      - name: Publish versioned release
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: ${{ env.TAG }}
+          # A tag on the phone branch's commit would need the 'workflows' permission (403), so tags sit on main.
+          target_commitish: main
+          name: ShontiNuvio Mobile ${{ env.TAG }}
+          # OWNER RULE (2026-12-01): the app's update notice shows SHONTI_RELEASE_NOTES.md (short Hebrew).
+          body_path: SHONTI_RELEASE_NOTES.md
+          prerelease: false
+          make_latest: false
+          files: dl/*
+
+      - name: Update feed (phone releases only)
+        run: |
+          gh api "repos/${{ github.repository }}/releases?per_page=100" \
+            | jq '[.[] | select(.tag_name | startswith("mobile-v"))]' > releases.json
+          jq 'length' releases.json
+
+      - name: Publish update feed
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: mobile-updates
+          name: ShontiNuvio Mobile update feed (used by the phone app, do not delete)
+          prerelease: true
+          files: releases.json
