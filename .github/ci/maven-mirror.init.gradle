@@ -20,7 +20,10 @@ def addMirror = { handler ->
     handler.addFirst(mirror)
 }
 
-settingsEvaluated { settings ->
+// beforeSettings, not settingsEvaluated: the settings `plugins {}` block (foojay resolver) resolves its
+// classpath while the settings script runs, so the mirror must already be there (run 67 failed on 429 for gson).
+// Repositories the settings script declares later are appended after it.
+beforeSettings { settings ->
     addMirror(settings.pluginManagement.repositories)
     addMirror(settings.dependencyResolutionManagement.repositories)
 }
