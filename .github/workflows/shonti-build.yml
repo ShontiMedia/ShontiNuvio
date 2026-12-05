@@ -114,7 +114,7 @@ jobs:
           # Speed (2026-12-05): -x lintVitalFullDebug skips Google's lint pass (~4 of 11 min, never blocked a
           # build); --build-cache reuses unchanged native/ksp outputs. The init script puts Google's Maven Central
           # mirror first, and retries ride out "429 Too Many Requests".
-          ./gradlew :app:assembleFullDebug -PshontiLite=true -PshontiMinify=true -x lintVitalFullDebug --build-cache \
+          ./gradlew :app:assembleFullDebug -PshontiLite=true -x lintVitalFullDebug --build-cache \
             --init-script .github/ci/maven-mirror.init.gradle \
             -Dorg.gradle.internal.repository.max.retries=6 -Dorg.gradle.internal.repository.initial.backoff=2000 \
             --stacktrace
