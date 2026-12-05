@@ -143,6 +143,10 @@ jobs:
           base=$(grep -oP 'shontiBaseVersion = "\K[^"]+' app/build.gradle.kts)
           echo "SHONTI_TAG=v$base-autosync.${{ github.run_number }}" >> "$GITHUB_ENV"
           cp app/build/outputs/apk/full/debug/app-full-universal-debug.apk ShontiNuvio-universal.apk
+          # Same APK under the name builds from before the app id change (com.nuviodebug.com) look for: their
+          # updater prefers "NuvioRS-...-any.apk" and then shows "install ShontiNuvio" instead of a normal update,
+          # because the new app (com.shontinuvio.app) installs as a separate app and takes over their settings.
+          cp ShontiNuvio-universal.apk "NuvioRS-ShontiNuvio-$(grep -oP 'shontiBaseVersion = "\K[^"]+' app/build.gradle.kts)-autosync.${{ github.run_number }}-any.apk"
 
       - name: Publish versioned release
         uses: softprops/action-gh-release@v2.0.8
@@ -153,7 +157,9 @@ jobs:
           # Owner rule 2026-12-01: every version tells users in the app what it brings (Hebrew, short, cumulative).
           # Update updates/notes-he.md in the same batch as the change.
           body_path: updates/notes-he.md
-          files: ShontiNuvio-universal.apk
+          files: |
+            ShontiNuvio-universal.apk
+            NuvioRS-ShontiNuvio-*-any.apk
 
       - name: Release feed for the in-app updater
         env:

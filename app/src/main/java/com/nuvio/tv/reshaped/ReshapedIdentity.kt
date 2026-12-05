@@ -10,7 +10,9 @@ import android.content.pm.PackageManager
  */
 internal object ReshapedIdentity {
     const val LEGACY_PACKAGE = "com.nuviodebug.com"
-    const val RESHAPED_PACKAGE = "com.nuvioreshaped.tv"
+    // ShontiNuvio: our own id since 2026-12-05. Builds before that ran as com.nuviodebug.com
+    // (LEGACY_PACKAGE); this build imports their settings once, then offers to remove the old app.
+    const val RESHAPED_PACKAGE = "com.shontinuvio.app"
     const val MIGRATION_AUTHORITY_SUFFIX = ".reshaped.migration"
     const val MIGRATION_PATH = "data.zip"
 
