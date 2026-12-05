@@ -10,6 +10,10 @@ on:
         description: Run id of the ShontiNuvio Build run to release to everyone
         required: true
         type: string
+      legacy_feed:
+        description: Also update releases.json (the list the old com.nuviodebug.com app reads). Turn off to freeze it.
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -103,7 +107,14 @@ jobs:
           files: ShontiNuvio-stable.apk
 
       - name: Release feed for the in-app updater
-        run: gh api "repos/${{ github.repository }}/releases?per_page=30" > releases.json && ls -l releases.json
+        # releases-app.json: read by com.shontinuvio.app builds from 2026-12-05 on. releases.json: read by every
+        # earlier build, including the old com.nuviodebug.com app, which treats every release as an update for
+        # itself. Once users are on a build that reads releases-app.json, stop writing releases.json
+        # (legacy_feed = false) and the old app stops downloading every release.
+        run: |
+          gh api "repos/${{ github.repository }}/releases?per_page=30" > releases-app.json
+          if [ "${{ inputs.legacy_feed }}" != "false" ]; then cp releases-app.json releases.json; fi
+          ls -l releases*.json
 
       - name: Publish release feed
         uses: softprops/action-gh-release@v2.0.8
@@ -111,4 +122,4 @@ jobs:
           tag_name: updates
           name: ShontiNuvio update feed (used by the app, do not delete)
           prerelease: true
-          files: releases.json
+          files: releases*.json

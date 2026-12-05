@@ -20,4 +20,6 @@
     <string name="nuvio_rs_restart">הפעלה מחדש</string>
     <string name="nuvio_rs_open_old">פתיחת האפליקציה הישנה</string>
     <string name="nuvio_rs_start_fresh">התחלה מחדש</string>
+    <string name="shonti_legacy_still_title">האפליקציה הישנה עדיין מותקנת</string>
+    <string name="shonti_legacy_still_message">ShontiNuvio הישנה עדיין מותקנת בטלוויזיה. היא תופסת מקום וממשיכה להוריד עדכונים. ההגדרות שלכם כבר כאן, ולכן אפשר להסיר אותה בלי חשש.</string>
 </resources>

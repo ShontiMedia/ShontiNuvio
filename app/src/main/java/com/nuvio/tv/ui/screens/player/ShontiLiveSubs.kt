@@ -1,6 +1,9 @@
 package com.nuvio.tv.ui.screens.player
 
 import android.content.Context
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
 import android.os.SystemClock
 import android.util.Base64
 import androidx.compose.foundation.background
@@ -64,6 +67,7 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
     private const val URL = "https://shonti-nuvio.dev/api/public/hebsubs/live"
 
     private const val RATE = 16_000
+    private const val AAC_BIT_RATE = 48_000
     private const val WINDOW = RATE / 50 // 20 ms
     private const val MIN_SAMPLES = RATE * 4
     private const val MAX_SAMPLES = RATE * 8
@@ -257,10 +261,12 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
             val seconds = pcm.size.toDouble() / RATE
             val prev = synchronized(recent) { recent.toList() }
             if (_status.value == Status.Listening || _status.value == Status.Offline) _status.value = Status.Working
+            // AAC is about a fifth of the WAV (48 KB instead of 256 KB for 8 s); WAV stays as the fallback.
+            val compressed = aac(pcm)
             val body = JSONObject()
                 .put("token", token)
-                .put("audio", Base64.encodeToString(wav(pcm), Base64.NO_WRAP))
-                .put("mime", "audio/wav")
+                .put("audio", Base64.encodeToString(compressed ?: wav(pcm), Base64.NO_WRAP))
+                .put("mime", if (compressed != null) "audio/aac" else "audio/wav")
                 .put("seconds", seconds)
                 .put("prev", JSONArray(prev))
                 .put("channel", channel)
@@ -320,6 +326,80 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
         }
 
         fun silentForMs(): Long = SystemClock.elapsedRealtime() - lastPcmAtMs
+
+        /** [pcm] as AAC-LC in ADTS frames (what "audio/aac" means), or null when this device can't encode it. */
+        private fun aac(pcm: ShortArray): ByteArray? = runCatching {
+            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 1).apply {
+                setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                setInteger(MediaFormat.KEY_BIT_RATE, AAC_BIT_RATE)
+                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16_384)
+            }
+            val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+            try {
+                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                codec.start()
+                val out = ByteArrayOutputStream(pcm.size / 4)
+                val info = MediaCodec.BufferInfo()
+                var offset = 0
+                var inputDone = false
+                var outputDone = false
+                var frames = 0
+                val deadline = SystemClock.elapsedRealtime() + 4_000L
+                while (!outputDone) {
+                    check(SystemClock.elapsedRealtime() < deadline) { "aac encoder too slow" }
+                    if (!inputDone) {
+                        val index = codec.dequeueInputBuffer(10_000L)
+                        if (index >= 0) {
+                            val buffer = codec.getInputBuffer(index) ?: error("no input buffer")
+                            buffer.clear()
+                            val n = minOf(buffer.remaining() / 2, pcm.size - offset)
+                            buffer.order(ByteOrder.nativeOrder()).asShortBuffer().put(pcm, offset, n)
+                            val timeUs = offset * 1_000_000L / RATE
+                            offset += n
+                            inputDone = offset >= pcm.size
+                            codec.queueInputBuffer(index, 0, n * 2, timeUs, if (inputDone) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
+                        }
+                    }
+                    var index = codec.dequeueOutputBuffer(info, 10_000L)
+                    while (index >= 0) {
+                        if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0 && info.size > 0) {
+                            val buffer = codec.getOutputBuffer(index) ?: error("no output buffer")
+                            val frame = ByteArray(info.size)
+                            buffer.position(info.offset)
+                            buffer.limit(info.offset + info.size)
+                            buffer.get(frame)
+                            out.write(adtsHeader(frame.size))
+                            out.write(frame)
+                            frames++
+                        }
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
+                        codec.releaseOutputBuffer(index, false)
+                        if (outputDone) break
+                        index = codec.dequeueOutputBuffer(info, 0L)
+                    }
+                }
+                // 1024 samples a frame: far fewer frames than that means the encoder dropped audio.
+                check(frames >= pcm.size / 1024 - 2) { "aac encoder lost frames" }
+                out.toByteArray()
+            } finally {
+                runCatching { codec.stop() }
+                codec.release()
+            }
+        }.getOrNull()
+
+        /** ADTS header for one AAC-LC frame, 16 kHz (index 8), mono. */
+        private fun adtsHeader(payload: Int): ByteArray {
+            val length = payload + 7
+            return byteArrayOf(
+                0xFF.toByte(),
+                0xF1.toByte(),
+                ((1 shl 6) or (8 shl 2)).toByte(),
+                ((1 shl 6) or (length shr 11)).toByte(),
+                ((length shr 3) and 0xFF).toByte(),
+                (((length and 7) shl 5) or 0x1F).toByte(),
+                0xFC.toByte(),
+            )
+        }
 
         private fun wav(pcm: ShortArray): ByteArray {
             val dataBytes = pcm.size * 2

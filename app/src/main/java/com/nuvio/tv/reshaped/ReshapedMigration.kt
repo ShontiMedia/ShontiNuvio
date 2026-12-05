@@ -91,5 +91,20 @@ internal object ReshapedMigration {
         }
     }
 
+    /**
+     * Shonti: the viewer kept the old app. It still takes space and keeps downloading updates, so each new
+     * version of this app asks once more whether to remove it.
+     */
+    fun shouldRemindLegacy(context: Context, versionCode: Int): Boolean =
+        state(context) == STATE_DONE &&
+            ReshapedIdentity.isOurInstalledPackage(context, ReshapedIdentity.LEGACY_PACKAGE) &&
+            runCatching { remindFile(context).takeIf { it.exists() }?.readText()?.trim() }.getOrNull() != versionCode.toString()
+
+    fun markLegacyReminded(context: Context, versionCode: Int) {
+        runCatching { remindFile(context).writeText(versionCode.toString()) }
+    }
+
+    private fun remindFile(context: Context) = File(context.noBackupFilesDir, "nuvio_rs_legacy_reminded")
+
     private fun markerFile(context: Context) = File(context.noBackupFilesDir, "nuvio_rs_migration")
 }
