@@ -17,6 +17,7 @@ object ShontiStorage {
 
     /** Half-written downloads left when the app was closed in the middle of one. */
     private const val STALE_PART_MS = 60 * 60 * 1000L
+    private const val IN_USE_PART_MS = 2 * 60 * 1000L
 
     data class Usage(val dataBytes: Long, val cacheBytes: Long)
 
@@ -61,7 +62,8 @@ object ShontiStorage {
             if (child.name in KEPT_CACHE_DIRS || child.name == "tdlib_files") return@forEach
             freed += deleteFilesKeepingFolders(child)
         }
-        freed += sweepStaleParts(app, maxAgeMs = 0L)
+        // Not the newest ones: a list being imported right now writes its .tmp, and losing it loses the list.
+        freed += sweepStaleParts(app, maxAgeMs = IN_USE_PART_MS)
         freed
     }
 
