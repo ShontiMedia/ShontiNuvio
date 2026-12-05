@@ -115,6 +115,9 @@ val testerArm32Only = truthy(providers.gradleProperty("testerArm32Only").orNull)
 // ShontiNuvio CI (-PshontiLite=true): shrink the debug build with R8 (no renaming) and ship ARM only.
 // TV boxes are ARM; x86/x86_64 were ~109 MB of the 261 MB universal APK.
 val shontiLite = truthy(providers.gradleProperty("shontiLite").orNull)
+// R8 for the debug build is OFF again: autosync.58 (R8 on) installed but would not open on a Hisense TV
+// (2026-12-05). Turn back on with -PshontiMinify=true only after a device test.
+val shontiMinify = shontiLite && truthy(providers.gradleProperty("shontiMinify").orNull)
 val useDebugReleaseSigning = env("CI_USE_DEBUG_SIGNING").equals("true", ignoreCase = true)
 val useLocalFfmpegDecoder = truthy(
     providers.gradleProperty("useLocalFfmpegDecoder").orNull
@@ -239,9 +242,9 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("release")
             isDebuggable = parseBooleanProperty(providers.gradleProperty("debuggable").orNull)
-            isMinifyEnabled = shontiLite
-            isShrinkResources = shontiLite
-            if (shontiLite) {
+            isMinifyEnabled = shontiMinify
+            isShrinkResources = shontiMinify
+            if (shontiMinify) {
                 proguardFiles(
                     getDefaultProguardFile("proguard-android-optimize.txt"),
                     "proguard-rules.pro",
