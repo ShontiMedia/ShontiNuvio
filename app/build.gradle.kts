@@ -112,6 +112,9 @@ fun truthy(value: String?): Boolean {
 
 val buildingAppBundle = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
 val testerArm32Only = truthy(providers.gradleProperty("testerArm32Only").orNull)
+// ShontiNuvio CI (-PshontiLite=true): shrink the debug build with R8 (no renaming) and ship ARM only.
+// TV boxes are ARM; x86/x86_64 were ~109 MB of the 261 MB universal APK.
+val shontiLite = truthy(providers.gradleProperty("shontiLite").orNull)
 val useDebugReleaseSigning = env("CI_USE_DEBUG_SIGNING").equals("true", ignoreCase = true)
 val useLocalFfmpegDecoder = truthy(
     providers.gradleProperty("useLocalFfmpegDecoder").orNull
@@ -236,7 +239,15 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("release")
             isDebuggable = parseBooleanProperty(providers.gradleProperty("debuggable").orNull)
-            isMinifyEnabled = false
+            isMinifyEnabled = shontiLite
+            isShrinkResources = shontiLite
+            if (shontiLite) {
+                proguardFiles(
+                    getDefaultProguardFile("proguard-android-optimize.txt"),
+                    "proguard-rules.pro",
+                    "proguard-shonti.pro"
+                )
+            }
 
             buildConfigField("boolean", "IS_DEBUG_BUILD", "true")
             buildConfigField("String", "SENTRY_ENVIRONMENT", buildConfigString("debug"))
@@ -318,6 +329,8 @@ android {
             reset()
             if (testerArm32Only) {
                 include("armeabi-v7a")
+            } else if (shontiLite) {
+                include("armeabi-v7a", "arm64-v8a")
             } else {
                 include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
             }
@@ -358,6 +371,8 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // Universal APK too: drop x86 libs that dependencies (mpv, ffmpeg, TDLib, onnx) bring in.
+            if (shontiLite) excludes += listOf("lib/x86/**", "lib/x86_64/**")
             // Keep one consistent native set across dependencies.
             pickFirsts += listOf(
                 "lib/*/libc++_shared.so",
