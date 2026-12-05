@@ -67,6 +67,7 @@ jobs:
       - name: Prepare CI signing config
         env:
           SHONTI_KEYSTORE_B64: ${{ secrets.SHONTI_KEYSTORE_B64 }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           # One fixed key for every build, so the app can update itself. Without the secret, a throwaway key
           # is made (that APK can't update an installed one).
@@ -74,6 +75,8 @@ jobs:
             echo "$SHONTI_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ci-debug.jks"
             echo "Signing with the fixed ShontiNuvio key"
           else
+          # A throwaway-signed APK can't update installed apps, so it must never reach the test channel either.
+          if ! printf '%s' "$COMMIT_MSG" | grep -q '\[no release\]'; then echo "::error::SHONTI_KEYSTORE_B64 missing"; exit 1; fi
           echo "::warning::SHONTI_KEYSTORE_B64 secret missing: signing with a throwaway key"
           keytool -genkeypair -v \
             -keystore "$RUNNER_TEMP/ci-debug.jks" \
