@@ -697,6 +697,7 @@ class PlayerSettingsDataStore @Inject constructor(
     private val skipIntroEnabledKey = booleanPreferencesKey("skip_intro_enabled")
     private val parentalGuideEnabledKey = booleanPreferencesKey("parental_guide_enabled")
     private val autoSkipSegmentTypesKey = stringSetPreferencesKey("auto_skip_segment_types")
+    private val shontiHebrewPlaybackDefaultsSeededKey = booleanPreferencesKey("shonti_hebrew_playback_defaults_seeded")
 
     // DV Keys
     // NOTE: pref-key STRINGS retain the legacy `experimental_*` names so users upgrading
@@ -823,6 +824,25 @@ class PlayerSettingsDataStore @Inject constructor(
 
     private suspend fun migrateProfile(profileId: Int) {
         factory.get(profileId, FEATURE).edit { prefs ->
+                // ShontiNuvio: one-time Hebrew defaults. Only fills settings the user (or a synced
+                // Nuvio account) never set, so the account still wins.
+                if (prefs[shontiHebrewPlaybackDefaultsSeededKey] != true) {
+                    if (prefs[subtitlePreferredLanguageKey] == null) {
+                        prefs[subtitlePreferredLanguageKey] = "he"
+                        if (prefs[subtitleSecondaryLanguageKey] == null) prefs[subtitleSecondaryLanguageKey] = "en"
+                    }
+                    if (prefs[subtitleShowOnlyPreferredLanguagesKey] == null) {
+                        prefs[subtitleShowOnlyPreferredLanguagesKey] = true
+                    }
+                    if (prefs[autoSkipSegmentTypesKey] == null) {
+                        prefs[autoSkipSegmentTypesKey] = setOf(
+                            AutoSkipSegmentType.INTRO.storedValue,
+                            AutoSkipSegmentType.RECAP.storedValue
+                        )
+                    }
+                    prefs[shontiHebrewPlaybackDefaultsSeededKey] = true
+                }
+
                 val loadControlMigrated = prefs[migrationLoadControlDefaultsAlignedDoneKey] ?: false
                 if (!loadControlMigrated) {
                     val currentMin = prefs[minBufferMsKey]
