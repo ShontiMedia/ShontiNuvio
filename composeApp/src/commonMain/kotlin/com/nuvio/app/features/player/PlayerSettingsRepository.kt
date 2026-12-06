@@ -424,6 +424,22 @@ object PlayerSettingsRepository {
 
     private fun loadFromDisk() {
         hasLoaded = true
+        // ShontiNuvio: Hebrew defaults for settings the user (or a synced Nuvio account) never set.
+        val seedShontiSubtitleDefaults = PlayerSettingsStorage.loadPreferredSubtitleLanguage() == null
+        if (seedShontiSubtitleDefaults) {
+            PlayerSettingsStorage.savePreferredSubtitleLanguage("he")
+            if (PlayerSettingsStorage.loadSecondaryPreferredSubtitleLanguage() == null) {
+                PlayerSettingsStorage.saveSecondaryPreferredSubtitleLanguage("en")
+            }
+            if (PlayerSettingsStorage.loadSubtitleShowOnlyPreferredLanguages() == null) {
+                PlayerSettingsStorage.saveSubtitleShowOnlyPreferredLanguages(true)
+            }
+        }
+        if (PlayerSettingsStorage.loadAutoSkipSegmentTypes() == null) {
+            PlayerSettingsStorage.saveAutoSkipSegmentTypes(
+                linkedSetOf(AutoSkipSegmentType.INTRO.storedValue, AutoSkipSegmentType.RECAP.storedValue)
+            )
+        }
         useLegacyPlayerLayout = PlayerSettingsStorage.loadUseLegacyPlayerLayout() ?: false
         showPlayerTitleLogo = PlayerSettingsStorage.loadShowPlayerTitleLogo() ?: false
         showLoadingOverlay = PlayerSettingsStorage.loadShowLoadingOverlay() ?: true
@@ -493,6 +509,10 @@ object PlayerSettingsRepository {
             profileId = ProfileRepository.activeProfileId,
             legacyStyle = legacySubtitleStyle,
         )
+        if (seedShontiSubtitleDefaults && !subtitleStyle.showOnlyPreferredLanguages) {
+            subtitleStyle = subtitleStyle.copy(showOnlyPreferredLanguages = true)
+            SubtitleDevicePreferencesRepository.save(ProfileRepository.activeProfileId, subtitleStyle)
+        }
         assSubtitleStyle = decodeAssSubtitleStyle(PlayerSettingsStorage.loadAssSubtitleStyle())
         streamReuseLastLinkEnabled = PlayerSettingsStorage.loadStreamReuseLastLinkEnabled() ?: false
         streamReuseLastLinkCacheHours = PlayerSettingsStorage.loadStreamReuseLastLinkCacheHours() ?: 24
