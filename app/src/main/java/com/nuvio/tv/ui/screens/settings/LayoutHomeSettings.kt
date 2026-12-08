@@ -103,7 +103,12 @@ internal fun LayoutHomeLayoutSection(
             checked = uiState.heroSectionEnabled,
             onToggle = { onEvent(LayoutSettingsEvent.SetHeroSectionEnabled(!uiState.heroSectionEnabled)) }
         )
-        if (uiState.heroSectionEnabled && uiState.availableCatalogs.isNotEmpty()) {
+    }
+    // ShontiNuvio: the hero catalog picker is shown on the Netflix-style (Modern) Home too; with nothing picked the
+    // hero shows what is trending (see HomeViewModel.resolvedHeroCatalogKeys).
+    run {
+        val heroVisible = uiState.selectedLayout == HomeLayout.MODERN || uiState.heroSectionEnabled
+        if (heroVisible && uiState.availableCatalogs.isNotEmpty()) {
             Text(
                 text = stringResource(R.string.layout_hero_catalogs),
                 style = MaterialTheme.typography.labelLarge,

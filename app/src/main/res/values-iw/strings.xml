@@ -1064,7 +1064,7 @@
     <string name="layout_preview_row">הצגת שורת תצוגה מקדימה</string>
     <string name="layout_preview_row_sub">הצגת תצוגה מקדימה חלקית של השורה הבאה בפריסת הבית המודרני.</string>
     <string name="layout_hero_catalogs">קטלוגי הבאנר הראשי</string>
-    <string name="layout_hero_catalogs_sub">בחירת קטלוג אחד או יותר לתוכן הבאנר הראשי.</string>
+    <string name="layout_hero_catalogs_sub">בחירת קטלוג אחד או יותר לבאנר הראשי. בלי בחירה, הבאנר מציג את מה שטרנדי עכשיו.</string>
     <string name="layout_section_content">תוכן הבית</string>
     <string name="layout_section_content_desc">שליטה במה שמופיע בבית ובחיפוש.</string>
     <string name="layout_section_sidebar">סרגל צד וניווט</string>

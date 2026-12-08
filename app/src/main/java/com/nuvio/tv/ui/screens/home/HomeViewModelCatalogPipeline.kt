@@ -212,7 +212,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
         // home rows.  When no hero catalogs are selected, the hero simply
         // piggybacks on whatever home catalogs are loaded — if none are
         // loaded, the hero has no data and won't render.
-        val heroCatalogSet = currentHeroCatalogKeys.toSet()
+        val heroCatalogSet = resolvedHeroCatalogKeys(addons).toSet()
         val hasHeroSelections = heroCatalogSet.isNotEmpty()
 
         if (isCatalogOrderEmpty() && !hasHeroSelections) {
@@ -374,7 +374,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
  * after the initial catalog load (due to the layout preference debounce).
  */
 internal fun HomeViewModel.loadHeroCatalogsPipeline() {
-    val heroCatalogKeys = currentHeroCatalogKeys
+    val heroCatalogKeys = resolvedHeroCatalogKeys()
     if (heroCatalogKeys.isEmpty() || addonsCache.isEmpty()) return
 
     val heroCatalogSet = heroCatalogKeys.toSet()
@@ -597,7 +597,7 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
 internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
     val (orderedKeys, catalogSnapshot) = snapshotCatalogState()
     val collectionsSnapshot = collectionsCache.associateBy { "collection_${it.id}" }
-    val heroCatalogKeys = currentHeroCatalogKeys
+    val heroCatalogKeys = resolvedHeroCatalogKeys()
     val currentLayout = _uiState.value.homeLayout
     val currentGridItems = _uiState.value.gridItems
     val heroSectionEnabled = _uiState.value.heroSectionEnabled
