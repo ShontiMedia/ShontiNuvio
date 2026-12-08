@@ -1334,6 +1334,10 @@ private fun PlaybackNavHost(
 
         // Shonti: the Sports page (scores, schedules, tables, your teams), ported from NuvioTVLauncher.
         rootComposable(Screen.Sports.route) {
+            // With the top menu shown, the page starts below it (as Live TV does).
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.padding(top = if (hideBuiltInHeaders) 68.dp else 0.dp)
+            ) {
             com.nuvio.tv.livetv.sports.SportsScreen(
                 onOpenLive = { com.nuvio.tv.livetv.sports.openLiveTvFullscreen(navController) },
                 onReturnTo = { route ->
@@ -1346,6 +1350,7 @@ private fun PlaybackNavHost(
                     }
                 }
             )
+            }
         }
 
         rootComposable(com.nuvio.tv.reshaped.livetv.LIVE_TV_ROUTE) { // Nuvio RS hook: Live TV
