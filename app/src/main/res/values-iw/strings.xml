@@ -3494,4 +3494,7 @@
     <string name="mdblist_subtitle">הגדרת דירוגים חיצוניים המוצגים בבאנר הראשי של דף הפרטים</string>
     <string name="mdblist_rating_order_subtitle">First 3 enabled and available ratings are shown on the modern hero. Use the reorder button to change their order.</string>
     <string name="autosync_toast_no_fit">הסנכרון נכשל: הכתוביות האלה אינן תואמות לגרסה הזו של הסרטון.</string>
+    <string name="live_tv_menu_use_mpv">ניגון ערוצים ב-mpv</string>
+    <string name="live_tv_menu_use_mpv_on">פועל: ערוצים נפתחים בנגן mpv, שמנגן גם שידורי IPTV ש-ExoPlayer נתקע עליהם. סרטים וסדרות נשארים עם הנגן שבחרת.</string>
+    <string name="live_tv_menu_use_mpv_off">כבוי: ערוצים משתמשים בנגן שנבחר בהגדרות ההפעלה</string>
 </resources>

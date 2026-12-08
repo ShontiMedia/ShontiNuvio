@@ -153,6 +153,9 @@
     <string name="live_tv_menu_on">On</string>
     <string name="live_tv_menu_show_favorites">Show Favorites</string>
     <string name="live_tv_menu_show_all">Show All channels</string>
+    <string name="live_tv_menu_use_mpv">Play channels with mpv</string>
+    <string name="live_tv_menu_use_mpv_on">On: channels open in mpv, which plays IPTV streams ExoPlayer gets stuck on. Films and series keep your player.</string>
+    <string name="live_tv_menu_use_mpv_off">Off: channels use the player chosen in Playback settings</string>
     <string name="live_tv_menu_prefer_hls">Prefer HLS for replays</string>
     <string name="live_tv_menu_prefer_hls_on">On: replays ask the panel for HLS first, so they have a progress bar and seek. Falls back to TS.</string>
     <string name="live_tv_menu_prefer_hls_off">Off: replays play in the channel\'s own format</string>
