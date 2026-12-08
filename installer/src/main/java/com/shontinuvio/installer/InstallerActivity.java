@@ -348,7 +348,8 @@ public class InstallerActivity extends Activity {
         message.setLineSpacing(0, 1.15f);
         message.setGravity(Gravity.START);
         message.setTextDirection(View.TEXT_DIRECTION_RTL);
-        column.addView(message, new LinearLayout.LayoutParams(dp(820), LinearLayout.LayoutParams.WRAP_CONTENT));
+        message.setMaxWidth(dp(820));
+        column.addView(message, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
