@@ -20,3 +20,14 @@ internal fun String?.withoutErrorText(): String? {
     if (head.startsWith("<!doctype html") || head.startsWith("<html")) return null
     return s
 }
+
+/**
+ * ShontiNuvio: AIOStreams answers for an addon of its that failed with a made-up title, id
+ * "aiostreamserror.{errorTitle, errorDescription}" ("[❌] Shonti live tv", "404 - NOT FOUND"). It is not
+ * the title asked for: a page took its name, and playing it found no streams.
+ */
+internal fun isAddonErrorId(id: String?): Boolean = id?.startsWith("aiostreamserror", ignoreCase = true) == true
+
+/** [MetaResponseDto.meta], unless it is an addon's error stand-in ([isAddonErrorId]). */
+internal fun com.nuvio.tv.data.remote.dto.MetaResponseDto.realMeta(): com.nuvio.tv.data.remote.dto.MetaDto? =
+    meta?.takeUnless { isAddonErrorId(it.id) }
