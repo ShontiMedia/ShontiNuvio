@@ -724,10 +724,14 @@ internal fun HomeViewModel.onItemFocusPipeline(item: MetaPreview) {
             if (item.id !in backgroundMetaPrefetchedIds) {
                 backgroundMetaPrefetchedIds.add(item.id)
                 viewModelScope.launch {
-                    metaRepository.getMetaFromAllAddons(
+                    val full = metaRepository.getMetaFromAllAddons(
                         type = item.apiType,
                         id = item.id
                     ).first { it !is NetworkResult.Loading }
+                    // ShontiNuvio: a row title with no description of its own (or only a server error,
+                    // dropped when read) takes the one its page shows, so Home isn't left blank.
+                    (full as? NetworkResult.Success)?.data?.description?.takeIf { it.isNotBlank() }
+                        ?.let { fillMissingDescription(item.id, it) }
                 }
             }
 
@@ -1052,6 +1056,23 @@ private fun HomeViewModel.updateCatalogItemWithMeta(itemId: String, meta: Meta) 
         trailerPreviewRequestVersion++
         val currentItem = findCatalogItemById(itemId) ?: return
         requestTrailerPreviewPipeline(currentItem)
+    }
+}
+
+/** ShontiNuvio: [description] for a Home title that has none; a title with its own text keeps it. */
+private fun HomeViewModel.fillMissingDescription(itemId: String, description: String) {
+    fun mergeItem(currentItem: MetaPreview): MetaPreview =
+        if (currentItem.description.isNullOrBlank()) currentItem.copy(description = description) else currentItem
+    updateIndexedCatalogItem(itemId, ::mergeItem)
+    applyEnrichmentToDisplayedRows(itemId, ::mergeItem)
+    _enrichedPreviews.value[itemId]?.let { existing ->
+        val merged = mergeItem(existing)
+        if (merged != existing) addEnrichedPreview(itemId, merged)
+    }
+    findCatalogItemById(itemId)?.let { current ->
+        if (_lastEnrichedPreview.value?.id == itemId && _lastEnrichedPreview.value?.description.isNullOrBlank()) {
+            _lastEnrichedPreview.value = current
+        }
     }
 }
 
