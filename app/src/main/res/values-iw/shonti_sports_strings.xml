@@ -2,5 +2,4 @@
 <resources>
     <string name="shonti_sports_title">ספורט</string>
     <string name="shonti_sports_setting_description">מציג "ספורט" בתפריט: תוצאות בזמן אמת, לוחות משחקים, טבלאות והקבוצות שלך</string>
-    <string name="shonti_sports_group_description">תוצאות בזמן אמת, לוחות משחקים והקבוצות שלך</string>
 </resources>

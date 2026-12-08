@@ -25,6 +25,7 @@ internal fun ShontiSettingsContent(initialFocusRequester: FocusRequester?) {
         }
         shontiDebridSettingsItems(firstFocusRequester = initialFocusRequester)
         shontiExtraSettingsItems()
+        sportsSettingsItems() // Shonti: Sports page in the side menu
         shontiKidsSettingsItems()
         shontiTelegramSettingsItems()
         shontiTelegramSeriesItems()
