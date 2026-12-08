@@ -361,8 +361,9 @@ internal class AudioSyncFallback private constructor(
                     apply(current, model)
                 }
                 announcePending(current)
-                // Still nothing confirmed after a while (an unconfirmed provisional estimate counts as nothing): say so once, and keep searching quietly. A later
-                // match is still announced.
+                // Still nothing confirmed after a while (a provisional estimate counts as nothing):
+                // say so once and stop the spinner, and keep searching quietly. A later match is
+                // still announced.
                 if (current != null && target.get() === current && !unmatchedReported && !controller.isModelConfirmed) {
                     if (runtime.isPlaybackCurrentlyPlaying()) unmatchedPlayedMs += TICK_MS
                     if (unmatchedPlayedMs >= UNMATCHED_REPORT_MS) {
