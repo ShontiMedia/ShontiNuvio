@@ -108,6 +108,10 @@ internal fun NetflixBillboard(
                 .padding(start = 36.dp, bottom = 30.dp)
         ) {
             val pillShape = remember { RoundedCornerShape(50) }
+            // Shonti: in Hebrew (right to left) the next page is to the left, as the dots and the page order read.
+            val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+            val nextKey = if (rtl) AndroidKeyEvent.KEYCODE_DPAD_LEFT else AndroidKeyEvent.KEYCODE_DPAD_RIGHT
+            val backKey = if (rtl) AndroidKeyEvent.KEYCODE_DPAD_RIGHT else AndroidKeyEvent.KEYCODE_DPAD_LEFT
             Surface(
                 onClick = { onClick(item) },
                 modifier = Modifier
@@ -122,8 +126,8 @@ internal fun NetflixBillboard(
                         val native = event.nativeKeyEvent
                         if (native.action != AndroidKeyEvent.ACTION_DOWN || items.size < 2) return@onPreviewKeyEvent false
                         when (native.keyCode) {
-                            AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> { index = (index + 1) % items.size; true }
-                            AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
+                            nextKey -> { index = (index + 1) % items.size; true }
+                            backKey -> {
                                 if (index == 0) false else { index -= 1; true }
                             }
                             else -> false
