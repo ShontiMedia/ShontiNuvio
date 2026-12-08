@@ -55,7 +55,7 @@ internal fun LazyListScope.shontiDebridSettingsItems(firstFocusRequester: androi
         val subtitle = when {
             busy -> stringResource(R.string.shonti_debrid_qr_loading)
             status == null -> stringResource(R.string.shonti_build_status_none)
-            status == "account" -> stringResource(R.string.shonti_debrid_account_wins)
+            status == "account" -> stringResource(R.string.shonti_build_status_account)
             status!!.startsWith("ok:") -> stringResource(
                 R.string.shonti_build_status_ok,
                 status!!.split(':').getOrNull(2).orEmpty()
@@ -75,7 +75,9 @@ internal fun LazyListScope.shontiDebridSettingsItems(firstFocusRequester: androi
                 if (busy) return@SettingsActionRow
                 busy = true
                 scope.launch {
-                    runCatching { service.applyIfSignedOut(force = true) }
+                    // Signed out it refreshes the built-in build; in an account with add-ons of its own it updates
+                    // Shonti's add-ons and folders there and puts them first (ShontiBuildService.updateAccount).
+                    runCatching { service.updateAccount() }
                     status = service.lastStatus
                     busy = false
                 }
