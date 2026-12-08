@@ -1329,12 +1329,21 @@ private fun PlaybackNavHost(
 
         // Shonti: launcher mode's Apps page (side menu, and the remote's Apps button).
         rootComposable(com.nuvio.tv.shonti.launcher.APPS_ROUTE) {
-            com.nuvio.tv.shonti.launcher.AppsScreen()
+            // With the top menu shown, the page starts below it (as Sports and Live TV do).
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.padding(top = if (hideBuiltInHeaders) 68.dp else 0.dp)
+            ) {
+                com.nuvio.tv.shonti.launcher.AppsScreen()
+            }
         }
 
         // Shonti: everything from the viewer's Telegram (side menu ✈️, once Telegram is connected).
         rootComposable(com.nuvio.tv.ui.screens.telegram.TELEGRAM_HUB_ROUTE) {
-            com.nuvio.tv.ui.screens.telegram.TelegramHubScreen(onNavigate = { navController.navigate(it) })
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.padding(top = if (hideBuiltInHeaders) 68.dp else 0.dp)
+            ) {
+                com.nuvio.tv.ui.screens.telegram.TelegramHubScreen(onNavigate = { navController.navigate(it) })
+            }
         }
 
         // Shonti: the Sports page (scores, schedules, tables, your teams), ported from NuvioTVLauncher.
