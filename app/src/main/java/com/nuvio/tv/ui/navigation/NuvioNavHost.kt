@@ -1332,6 +1332,22 @@ private fun PlaybackNavHost(
             com.nuvio.tv.ui.screens.telegram.TelegramHubScreen(onNavigate = { navController.navigate(it) })
         }
 
+        // Shonti: the Sports page (scores, schedules, tables, your teams), ported from NuvioTVLauncher.
+        rootComposable(Screen.Sports.route) {
+            com.nuvio.tv.livetv.sports.SportsScreen(
+                onOpenLive = { com.nuvio.tv.livetv.sports.openLiveTvFullscreen(navController) },
+                onReturnTo = { route ->
+                    runCatching {
+                        navController.navigate(route) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                }
+            )
+        }
+
         rootComposable(com.nuvio.tv.reshaped.livetv.LIVE_TV_ROUTE) { // Nuvio RS hook: Live TV
             com.nuvio.tv.ui.reshaped.livetv.LiveTvScreen(onPlay = { navController.navigate(it) }, showBuiltInHeader = !hideBuiltInHeaders)
         }
