@@ -407,6 +407,7 @@ open class MainActivity : ComponentActivity() {
         val launchEpisode = intent?.getIntExtra("episode", -1)?.takeIf { it >= 0 }
         val launchEpisodeTitle = intent?.getStringExtra("episodeTitle")
         captureDeepLinkIntent(intent)
+        com.nuvio.tv.shonti.launcher.LauncherHooks.onIntent(intent) // Shonti: launcher mode
 
         setContent {
             var hasSelectedProfileThisSession by rememberSaveable { mutableStateOf(false) }
@@ -907,6 +908,9 @@ open class MainActivity : ComponentActivity() {
                         else -> Screen.LayoutSelection.route
                     }
                     val navController = rememberNavController()
+                    com.nuvio.tv.shonti.launcher.LauncherHooks.NavigationEffects(navController) { // Shonti: launcher mode
+                        navigateToDrawerRoute(navController, navController.currentDestination?.route, Screen.Home.route)
+                    }
                     val navViewModelStoreOwner = rememberNavSessionViewModelStoreOwner(navController)
                     var optimisticRoute by remember { mutableStateOf<String?>(null) }
                     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -1107,8 +1111,10 @@ open class MainActivity : ComponentActivity() {
 
                     val liveTvMenuItem = com.nuvio.tv.ui.reshaped.livetv.rememberLiveTvMenuItem(currentRoute, navController) // Nuvio RS hook: Live TV menu entry
                     val telegramMenuItem = com.nuvio.tv.ui.screens.telegram.rememberTelegramMenuItem(currentRoute, navController) // Shonti: Telegram screen
-                    val rootRoutes = remember(discoverLocation, liveTvMenuItem, telegramMenuItem) {
+                    val launcherAppsMenuItem = com.nuvio.tv.shonti.launcher.LauncherHooks.rememberAppsMenuItem() // Shonti: launcher mode
+                    val rootRoutes = remember(discoverLocation, liveTvMenuItem, telegramMenuItem, launcherAppsMenuItem) {
                         buildSet {
+                            add(com.nuvio.tv.shonti.launcher.APPS_ROUTE) // Shonti: launcher mode (Apps page)
                             telegramMenuItem?.let { add(it.route) } // Shonti: Telegram screen
                             liveTvMenuItem?.let { add(it.route) } // Nuvio RS hook: Live TV menu entry
                             add(Screen.Home.route)
@@ -1134,7 +1140,8 @@ open class MainActivity : ComponentActivity() {
                         strNavSettings,
                         discoverLocation,
                         liveTvMenuItem,
-                        telegramMenuItem
+                        telegramMenuItem,
+                        launcherAppsMenuItem
                     ) {
                         buildList {
                             add(
@@ -1169,6 +1176,7 @@ open class MainActivity : ComponentActivity() {
                             )
                             liveTvMenuItem?.let(::add) // Nuvio RS hook: Live TV menu entry
                             telegramMenuItem?.let(::add) // Shonti: Telegram screen
+                            launcherAppsMenuItem?.let(::add) // Shonti: launcher mode
                             add(
                                 DrawerItem(
                                     route = Screen.Settings.route,
@@ -1191,7 +1199,9 @@ open class MainActivity : ComponentActivity() {
                             backPressedOnce = false
                         }
                     }
-                    val handleExitApp: () -> Unit = {
+                    val handleExitApp: () -> Unit = handleExitApp@{
+                        // Shonti: as the TV's home screen, Back never leaves the app.
+                        if (com.nuvio.tv.shonti.launcher.LauncherHooks.suppressAppExit(this@MainActivity)) return@handleExitApp
                         if (!confirmExitEnabled || backPressedOnce) {
                             finishAffinity()
                             finishAndRemoveTask()
@@ -1369,6 +1379,7 @@ open class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.nuvio.tv.shonti.launcher.LauncherHooks.onResume(this) // Shonti: launcher mode
         ambientIdleController.dismiss()
         if (::jankStats.isInitialized) jankStats.isTrackingEnabled = true
         memberAccessRepository.refreshIfStale()
@@ -1392,6 +1403,7 @@ open class MainActivity : ComponentActivity() {
         setIntent(intent)
         captureDeepLinkIntent(intent)
         captureLaunchIntent(intent)
+        com.nuvio.tv.shonti.launcher.LauncherHooks.onIntent(intent) // Shonti: launcher mode
     }
 
     private fun captureDeepLinkIntent(intent: Intent?) {
@@ -1408,6 +1420,7 @@ open class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        com.nuvio.tv.shonti.launcher.LauncherHooks.onPause(this) // Shonti: launcher mode
         if (::jankStats.isInitialized) jankStats.isTrackingEnabled = false
     }
 

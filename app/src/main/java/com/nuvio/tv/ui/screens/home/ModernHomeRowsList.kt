@@ -273,6 +273,7 @@ internal fun ModernHomeRowsList(
         null
     }
 
+    val showLauncherAppsRow = com.nuvio.tv.shonti.launcher.rememberLauncherAppsRowVisible() // ShontiNuvio launcher mode
     CompositionLocalProvider(
         LocalBringIntoViewSpec provides verticalRowBringIntoViewSpec,
         LocalFastScrollActive provides isFastScrolling,
@@ -476,6 +477,12 @@ internal fun ModernHomeRowsList(
                         StableRef(mutableMapOf())
                     }
                 )
+            }
+            // ShontiNuvio launcher mode: "My apps" after the last row (after the rows, so row indices stay as they are).
+            if (showLauncherAppsRow) {
+                item(key = "shonti_launcher_apps_row", contentType = "shonti_launcher_apps_row") {
+                    com.nuvio.tv.shonti.launcher.LauncherAppsRow()
+                }
             }
         }
     }

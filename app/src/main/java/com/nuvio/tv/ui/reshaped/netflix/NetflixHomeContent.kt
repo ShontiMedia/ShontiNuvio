@@ -383,7 +383,9 @@ private fun NetflixHomeContent(
     // they are now (Continue Watching often arrives after the first rows).
     val latestOnRequestLazyCatalogLoad = rememberUpdatedState(onRequestLazyCatalogLoad)
     val latestVisibleHomeRows = rememberUpdatedState(visibleHomeRows)
+    val showLauncherAppsRow = com.nuvio.tv.shonti.launcher.rememberLauncherAppsRowVisible() // ShontiNuvio launcher mode
     val latestRowsOffset = rememberUpdatedState(
+        (if (showLauncherAppsRow) 1 else 0) + // ShontiNuvio launcher mode: "My apps" sits above the rows
         (if (heroVisible) 1 else 0) +
             (if (uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty()) 1 else 0) +
             (if (uiState.continueWatchingEnabled && uiState.upcomingItems.isNotEmpty()) 1 else 0)
@@ -614,6 +616,13 @@ private fun NetflixHomeContent(
                         cornerRadius = NetflixTokens.tileCorner,
                         listState = upcomingListState
                     )
+                }
+            }
+
+            // ShontiNuvio launcher mode: "My apps" right after Continue watching, above the catalog rows.
+            if (showLauncherAppsRow) {
+                item(key = "shonti_launcher_apps_row", contentType = "shonti_launcher_apps_row") {
+                    com.nuvio.tv.shonti.launcher.LauncherAppsRow(startPadding = NetflixTokens.pageStart)
                 }
             }
 
