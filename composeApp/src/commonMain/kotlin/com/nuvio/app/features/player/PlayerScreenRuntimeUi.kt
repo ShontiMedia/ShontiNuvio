@@ -312,7 +312,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             mutableStateOf<AndroidPlaybackEngine?>(null)
         }
         if (!initialLoadCompleted || resolvedAutoEngineState.value == null) {
-            resolvedAutoEngineState.value = resolveAutoPlaybackEngine(
+            // ShontiNuvio: Live TV channels play in libmpv (Android). Some IPTV providers cut their
+            // segments mid-packet and ExoPlayer never shows a picture; films keep the setting.
+            resolvedAutoEngineState.value = if (isLiveTvPlayback) AndroidPlaybackEngine.Libmpv else resolveAutoPlaybackEngine(
                 playbackEngineSetting = playerSettingsUiState.androidPlaybackEngine,
                 videoId = activeVideoId,
                 streamFilename = activeTorrentFilename ?: activeStreamFilename,
