@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import com.nuvio.tv.mobile.mobileTapBack
@@ -732,7 +733,9 @@ private fun VideoLayer(
     }
     val place = if (placed) with(density) {
         Modifier
-            .offset { IntOffset((slot!!.left - root!!.left).toInt(), (slot.top - root.top).toInt()) }
+            // Absolute: the slot's place on screen is measured left to right, and a plain offset is
+            // mirrored when the page runs right to left (Hebrew), which put the video on the wrong side.
+            .absoluteOffset { IntOffset((slot!!.left - root!!.left).toInt(), (slot.top - root.top).toInt()) }
             .size(slot!!.width.toDp(), slot.height.toDp())
     } else Modifier.size(1.dp)
     if (!hidden || placed) LivePlayerSurface(
