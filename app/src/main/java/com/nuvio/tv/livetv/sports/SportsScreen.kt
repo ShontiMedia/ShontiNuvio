@@ -429,15 +429,12 @@ fun SportsScreen(
         if (viewModel.watchFromStart(ev, m)) onOpenLive()
         else LiveTvNotice.show("${m.channel.name} can't replay this from the start")
     }
-    /** A channel picked on the game page: in the window (again: full screen), or full screen. */
-    fun choose(ev: SportsEvent, m: ChannelMatch) {
-        when {
-            !videoOn -> watch(ev, m)
-            ev.state == GameState.POST -> watch(ev, m)
-            playingKey == m.channel.key -> watch(ev, m)
-            else -> { SportsLaunch.pickGame(ev.id, m.channel.key); viewModel.playHere(m) }
-        }
-    }
+    /**
+     * A channel picked on the game page: full screen. ShontiNuvio: always, not in the page's window first.
+     * The window's small player can't play many IPTV channels that the app's own player plays (it sat on
+     * a black picture with no sound), so a channel opens where it surely plays.
+     */
+    fun choose(ev: SportsEvent, m: ChannelMatch) = watch(ev, m)
     /** Quickly watch a game's best channel. */
     fun quickWatch(ev: SportsEvent) {
         val m = matches[ev.id]?.firstOrNull()
@@ -445,11 +442,9 @@ fun SportsScreen(
             overtimeFor = ev
             return
         }
-        when {
-            m == null -> LiveTvNotice.show("No channel found for ${ev.title}. Open Fix Channel to search or pick one.")
-            videoOn && ev.state != GameState.POST -> { SportsLaunch.pickGame(ev.id, m.channel.key); viewModel.playHere(m) }
-            else -> watch(ev, m)
-        }
+        // ShontiNuvio: full screen in the app's own player, not the page's window (see [choose]).
+        if (m == null) LiveTvNotice.show("No channel found for ${ev.title}. Open Fix Channel to search or pick one.")
+        else watch(ev, m)
     }
     /**
      * OK on a game: its first channel, straight away. A game with no channel found yet (or one
