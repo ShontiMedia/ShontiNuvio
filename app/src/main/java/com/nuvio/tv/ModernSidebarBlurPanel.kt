@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Icon
@@ -67,7 +68,12 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.hazeEffect
 
-private val SidebarLeadingVisualSize = NuvioComponents.tokens.sidebar.leadingVisual
+// ShontiNuvio (owner 2026-12-08): a compact menu. TVs are 540dp tall, and with Sports, Telegram and Apps the
+// regular sizes pushed "Settings" off the bottom. Smaller text, icons and gaps keep every entry on screen.
+private val SidebarLeadingVisualSize = 26.dp
+private val SidebarItemVerticalPadding = 5.dp
+private val SidebarItemSpacing = 2.dp
+private val SidebarLabelFontSize = 14.sp
 private val SidebarContentGap = NuvioComponents.tokens.sidebar.contentGap
 private val SidebarProfileContentGap = NuvioComponents.tokens.sidebar.contentGap + NuvioTheme.spacing.xs
 
@@ -189,7 +195,7 @@ internal fun ModernSidebarBlurPanel(
             }
         }
 
-        Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
+        Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
 
         Column(
             modifier = Modifier
@@ -200,7 +206,7 @@ internal fun ModernSidebarBlurPanel(
         ) {
             Column(
                 modifier = Modifier.offset(y = (-12).dp),
-                verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm - NuvioTheme.spacing.xxs)
+                verticalArrangement = Arrangement.spacedBy(SidebarItemSpacing)
             ) {
                 drawerItems.forEachIndexed { index, item ->
                     key(item.route) {
@@ -325,7 +331,7 @@ private fun SidebarNavigationItem(
                     this.selected = selected
                 }
                 .fillMaxWidth()
-                .padding(horizontal = NuvioTheme.spacing.lg - NuvioTheme.spacing.xxs, vertical = NuvioTheme.spacing.sm + NuvioTheme.spacing.xxs),
+                .padding(horizontal = NuvioTheme.spacing.lg - NuvioTheme.spacing.xxs, vertical = SidebarItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
         Box(
@@ -372,7 +378,8 @@ private fun SidebarNavigationItem(
             color = contentColor,
             modifier = Modifier
                 .weight(1f)
-                .graphicsLayer { alpha = labelAlpha }
+                .graphicsLayer { alpha = labelAlpha },
+            style = androidx.tv.material3.LocalTextStyle.current.copy(fontSize = SidebarLabelFontSize)
         )
         }
     }
@@ -422,7 +429,7 @@ private fun SidebarProfileItem(
                     role = Role.Button
                 }
                 .fillMaxWidth()
-                .padding(horizontal = NuvioTheme.spacing.lg - NuvioTheme.spacing.xxs, vertical = NuvioTheme.spacing.sm + NuvioTheme.spacing.xxs),
+                .padding(horizontal = NuvioTheme.spacing.lg - NuvioTheme.spacing.xxs, vertical = SidebarItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
         Box(
@@ -444,7 +451,7 @@ private fun SidebarProfileItem(
             modifier = Modifier
                 .weight(1f)
                 .graphicsLayer { alpha = labelAlpha },
-            style = androidx.tv.material3.MaterialTheme.typography.titleLarge.copy(
+            style = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(
                 fontWeight = FontWeight.SemiBold,
                 textDirection = profileName.contentTextDirection()
             )
