@@ -46,12 +46,25 @@ internal object SportsHebrew {
             val m = re.matchEntire(trimmed) ?: continue
             return text.replace(trimmed, make(m))
         }
+        // An icon in front ("🔔  Reminder set"): the words after it.
+        ICON_PREFIX.matchEntire(trimmed)?.let { m ->
+            val rest = m.groupValues[2]
+            val done = EXACT[rest.uppercase()] ?: PATTERNS.firstNotNullOfOrNull { (re, make) -> re.matchEntire(rest)?.let(make) }
+            if (done != null) return text.replace(trimmed, m.groupValues[1] + done)
+        }
         return null
     }
+
+    private val ICON_PREFIX = Regex("([^\\p{L}\\p{N}]+?\\s+)(\\p{L}.*)")
 
     private fun sub(s: String): String = EXACT[s.trim().uppercase()] ?: s
 
     private val PATTERNS: List<Pair<Regex, (MatchResult) -> String>> = listOf(
+        Regex("in (\\d+) h (\\d+)") to { m -> "בעוד ${m.groupValues[1]} ש' ${m.groupValues[2]} ד'" },
+        Regex("in (\\d+) min") to { m -> "בעוד ${m.groupValues[1]} דק'" },
+        Regex("in 1 day(?: (\\d+) h)?") to { m -> "בעוד יום" + m.groupValues[1].let { if (it.isEmpty()) "" else " ו-$it ש'" } },
+        Regex("in (\\d+) days(?: (\\d+) h)?") to { m -> "בעוד ${m.groupValues[1]} ימים" + m.groupValues[2].let { if (it.isEmpty()) "" else " ו-$it ש'" } },
+        Regex("(\\d+)(?:st|nd|rd|th)") to { m -> "מקום ${m.groupValues[1]}" },
         Regex("NEXT FOR (.+)", RegexOption.IGNORE_CASE) to { m -> "המשחק הבא של ${m.groupValues[1]}" },
         Regex("(Today|Tomorrow|Yesterday|Tonight) (\\d.*)", RegexOption.IGNORE_CASE) to { m -> "${sub(m.groupValues[1])} ${m.groupValues[2]}" },
         Regex("(\\d+)(?:st|nd|rd|th) in (.+)") to { m -> "מקום ${m.groupValues[1]} ב-${m.groupValues[2]}" },
@@ -293,6 +306,17 @@ internal object SportsHebrew {
         "OK: game info  ·  Hold OK: watch it in the window" to "OK: פרטי המשחק  ·  לחיצה ארוכה: צפייה בחלון",
         "Add-on stream" to "שידור מתוסף",
         "the next 7 days" to "7 הימים הקרובים",
+        "Sort channels" to "מיון ערוצים",
+        "No matching channels yet. Open Fix channel to search your guide again or pick a channel by name." to "עוד לא נמצא ערוץ מתאים. פתחו \"תיקון ערוץ\" כדי לחפש שוב במדריך או לבחור ערוץ לפי שם.",
+        "Reminder set" to "תזכורת נקבעה",
+        "Remind me" to "תזכורת",
+        "Auto-switch on" to "מעבר אוטומטי פועל",
+        "Auto-switch" to "מעבר אוטומטי",
+        "Score alerts on" to "התראות תוצאה פועלות",
+        "Score alerts" to "התראות תוצאה",
+        "You'll see this game's scores and the final result wherever you are" to "התוצאות והתוצאה הסופית של המשחק יוצגו לך בכל מקום באפליקציה",
+        "Watch" to "צפייה",
+        "Fix Channel" to "תיקון ערוץ",
         "OK: game info" to "OK: פרטי המשחק",
         "Hold OK: watch it" to "לחיצה ארוכה: צפייה",
         "Hold OK: watch it in the window" to "לחיצה ארוכה: צפייה בחלון",
