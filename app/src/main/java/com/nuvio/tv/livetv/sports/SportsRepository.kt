@@ -1961,7 +1961,12 @@ class SportsRepository @Inject constructor(
         val list = SportsTvListings.parse(raw)
         if (list.isEmpty()) return
         sportsCatching { File(dir, "tv_il.json").writeText(raw) }
+        fun sig(l: List<TvListing>) = l.map { Triple(it.name, it.startMs, it.channels) }.toSet()
+        val changed = sig(israelTv.value) != sig(list)
         israelTv.value = list
+        // New channels for games: the quick match doesn't look networks up, so ask for a full search
+        // (it keeps its usual 10-minute gap). Without this they waited for the next safety round, hours away.
+        if (changed) kickMatch("Israeli channels from 365Scores")
     }
 
     private var playersIndex: List<SportsPlayers.Entry>? = null
