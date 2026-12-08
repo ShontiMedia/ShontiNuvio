@@ -19,7 +19,8 @@ internal object SportsHebrew {
 
     fun translate(text: String): String {
         if (text.isBlank() || text.length > 240) return text
-        whole(text)?.let { return it }
+        val trimmed = text.trim()
+        EXACT[trimmed.uppercase()]?.let { return text.replace(trimmed, it) }
         // Joined parts ("NEXT FOR BAYERN · TODAY", "OK: game info  ·  Hold OK: watch it"): each part on its own.
         if (text.contains(" · ") || text.contains("  ·  ")) {
             return SEPARATOR.split(text).let { parts ->
@@ -32,7 +33,7 @@ internal object SportsHebrew {
                 }
             }
         }
-        return text
+        return whole(text) ?: text
     }
 
     private val SEPARATOR = Regex("\\s+·\\s+")
@@ -290,6 +291,8 @@ internal object SportsHebrew {
         "OK on a game to watch it here while you browse. Hold OK for its game stats." to "OK על משחק לצפייה כאן תוך כדי גלישה. לחיצה ארוכה על OK לנתוני המשחק.",
         "Hold OK on a game, or open it and pick a channel" to "לחיצה ארוכה על OK על משחק, או פתחו אותו ובחרו ערוץ",
         "OK: game info  ·  Hold OK: watch it in the window" to "OK: פרטי המשחק  ·  לחיצה ארוכה: צפייה בחלון",
+        "Add-on stream" to "שידור מתוסף",
+        "the next 7 days" to "7 הימים הקרובים",
         "OK: game info" to "OK: פרטי המשחק",
         "Hold OK: watch it" to "לחיצה ארוכה: צפייה",
         "Hold OK: watch it in the window" to "לחיצה ארוכה: צפייה בחלון",
