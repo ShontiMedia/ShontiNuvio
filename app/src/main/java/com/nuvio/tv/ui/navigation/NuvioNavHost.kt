@@ -1343,8 +1343,9 @@ private fun PlaybackNavHost(
             androidx.compose.foundation.layout.Box(
                 androidx.compose.ui.Modifier.padding(top = if (hideBuiltInHeaders) 68.dp else 0.dp)
             ) {
+            val openLive = com.nuvio.tv.livetv.sports.rememberSportsOpenLive(navController)
             com.nuvio.tv.livetv.sports.SportsScreen(
-                onOpenLive = { com.nuvio.tv.livetv.sports.openLiveTvFullscreen(navController) },
+                onOpenLive = openLive,
                 onReturnTo = { route ->
                     runCatching {
                         navController.navigate(route) {

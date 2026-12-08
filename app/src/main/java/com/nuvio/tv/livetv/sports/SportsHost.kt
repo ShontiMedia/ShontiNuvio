@@ -54,6 +54,7 @@ interface SportsEntryPoint {
     fun sportsRepository(): SportsRepository
     fun sportsPlayback(): com.nuvio.tv.livetv.player.LiveTvPlaybackController
     fun sportsLivePrefs(): com.nuvio.tv.livetv.data.LiveTvPreferences
+    fun sportsLiveRepository(): com.nuvio.tv.livetv.data.LiveTvRepository
 }
 
 /** Opens Live TV full screen on whatever it's now playing (or about to replay). */
