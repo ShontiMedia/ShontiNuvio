@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The test installer (beta flavor): installs the latest unchecked build from the rolling test release. -->
+<resources>
+    <string name="app_name">מתקין שונטי בדיקה</string>
+    <string name="title">מתקין שונטי: גרסת בדיקה</string>
+    <string name="intro">האפליקציה הזו מורידה את גרסת הבדיקה האחרונה של שונטי ומתקינה אותה בטלוויזיה.\n\nגרסת בדיקה עוד לא נבדקה עד הסוף, ויכול להיות שמשהו בה לא יעבוד.\n\nלחצו על הכפתור כדי להתחיל. כל לחיצה מתקינה את הגרסה הכי חדשה שיש.</string>
+    <string name="downloading">מוריד את גרסת הבדיקה… %1$d%%\n\nזה יכול לקחת כמה דקות. אל תכבו את הטלוויזיה.</string>
+    <string name="downloading_unknown">מוריד את גרסת הבדיקה… %1$d MB\n\nזה יכול לקחת כמה דקות. אל תכבו את הטלוויזיה.</string>
+    <string name="done">גרסת הבדיקה הותקנה!\n\nעכשיו פתחו את שונטי.\n\nכשתצא גרסת בדיקה חדשה, פתחו שוב את המתקין הזה ולחצו על הכפתור.</string>
+    <string name="intro_installed">שונטי כבר מותקנת בטלוויזיה.
+
+לחצו "עדכון לגרסת הבדיקה" כדי להתקין את גרסת הבדיקה הכי חדשה. ההגדרות של שונטי נשארות.
+
+גרסת בדיקה עוד לא נבדקה עד הסוף, ויכול להיות שמשהו בה לא יעבוד.</string>
+    <string name="update">עדכון לגרסת הבדיקה</string>
+</resources>
