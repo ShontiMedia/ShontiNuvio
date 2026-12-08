@@ -18,7 +18,7 @@ fun MetaPreviewDto.toDomainOrNull(catalogType: String, sourceAddonBaseUrl: Strin
         posterShape = PosterShape.fromString(posterShape),
         background = background,
         logo = logo,
-        description = description,
+        description = description.withoutErrorText(),
         releaseInfo = releaseInfo,
         imdbRating = imdbRating?.toFloatOrNull(),
         genres = genres ?: emptyList(),
