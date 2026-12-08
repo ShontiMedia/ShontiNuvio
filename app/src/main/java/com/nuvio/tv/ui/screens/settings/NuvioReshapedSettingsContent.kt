@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material.icons.filled.Speed
@@ -114,6 +115,10 @@ internal fun NuvioReshapedSettingsContent(
         group("live_tv", R.string.settings_live_tv_title, R.string.reshaped_group_live_tv_description,
             Icons.Default.LiveTv) {
             liveTvSettingsItems()
+        }
+        group("sports", R.string.shonti_sports_title, R.string.shonti_sports_group_description,
+            Icons.Default.SportsSoccer) {
+            sportsSettingsItems() // Shonti: Sports page
         }
         group("sync", R.string.reshaped_sync_sign_in_title, R.string.reshaped_group_sync_description,
             Icons.Default.CloudSync) {

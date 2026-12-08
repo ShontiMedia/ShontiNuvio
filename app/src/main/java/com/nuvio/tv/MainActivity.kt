@@ -1107,8 +1107,10 @@ open class MainActivity : ComponentActivity() {
 
                     val liveTvMenuItem = com.nuvio.tv.ui.reshaped.livetv.rememberLiveTvMenuItem(currentRoute, navController) // Nuvio RS hook: Live TV menu entry
                     val telegramMenuItem = com.nuvio.tv.ui.screens.telegram.rememberTelegramMenuItem(currentRoute, navController) // Shonti: Telegram screen
-                    val rootRoutes = remember(discoverLocation, liveTvMenuItem, telegramMenuItem) {
+                    val sportsMenuItem = com.nuvio.tv.shonti.sports.rememberSportsMenuItem(currentRoute, navController) // Shonti: Sports page
+                    val rootRoutes = remember(discoverLocation, liveTvMenuItem, telegramMenuItem, sportsMenuItem) {
                         buildSet {
+                            sportsMenuItem?.let { add(it.route) } // Shonti: Sports page
                             telegramMenuItem?.let { add(it.route) } // Shonti: Telegram screen
                             liveTvMenuItem?.let { add(it.route) } // Nuvio RS hook: Live TV menu entry
                             add(Screen.Home.route)
@@ -1134,7 +1136,8 @@ open class MainActivity : ComponentActivity() {
                         strNavSettings,
                         discoverLocation,
                         liveTvMenuItem,
-                        telegramMenuItem
+                        telegramMenuItem,
+                        sportsMenuItem
                     ) {
                         buildList {
                             add(
@@ -1168,6 +1171,7 @@ open class MainActivity : ComponentActivity() {
                                 )
                             )
                             liveTvMenuItem?.let(::add) // Nuvio RS hook: Live TV menu entry
+                            sportsMenuItem?.let(::add) // Shonti: Sports page
                             telegramMenuItem?.let(::add) // Shonti: Telegram screen
                             add(
                                 DrawerItem(
@@ -1303,6 +1307,11 @@ open class MainActivity : ComponentActivity() {
                                 if (!isTrailerPlaying) ambientIdleController.onInteraction()
                             }
                             com.nuvio.tv.shonti.ShontiCommunityListsHost()
+                            // Shonti: Sports (reminders for your teams, scoring alerts, pinned scores) while Sports is on.
+                            if (com.nuvio.tv.shonti.sports.rememberSportsEnabled()) {
+                                com.nuvio.tv.livetv.sports.SportsHost(navController)
+                                com.nuvio.tv.livetv.sports.SportsPinsHost(navController)
+                            }
                             AmbientModeHost(
                                 controller = ambientIdleController,
                                 allowed = currentRoute?.startsWith("player/") != true &&

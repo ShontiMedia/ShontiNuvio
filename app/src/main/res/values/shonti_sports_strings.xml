@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shonti_sports_title">Sports</string>
+    <string name="shonti_sports_setting_description">Show Sports in the menu: live scores, schedules, tables and your teams</string>
+    <string name="shonti_sports_group_description">Live scores, schedules and your teams</string>
+</resources>

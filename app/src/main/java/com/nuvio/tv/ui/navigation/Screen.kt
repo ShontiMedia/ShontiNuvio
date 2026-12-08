@@ -144,6 +144,8 @@ sealed class Screen(val route: String) {
     data object Discover : Screen("discover")
     data object Library : Screen("library")
     data object ReleaseCalendar : Screen("release_calendar") // Shonti
+    data object Sports : Screen("sports") // Shonti: Sports page (ported from NuvioTVLauncher)
+    data object LiveTv : Screen(com.nuvio.tv.reshaped.livetv.LIVE_TV_ROUTE) // Shonti: Live TV, as the Sports page names it
     data object Settings : Screen("settings")
     data object Tracking : Screen("trakt")
     data object WatchParty : Screen("watch_party?code={code}") {
