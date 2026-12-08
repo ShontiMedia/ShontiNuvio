@@ -480,7 +480,7 @@ internal fun ModernHomeRowsList(
             }
             // ShontiNuvio launcher mode: "My apps" after the last row (after the rows, so row indices stay as they are).
             if (showLauncherAppsRow) {
-                item(key = "shonti_launcher_apps_row", contentType = "shonti_launcher_apps_row") {
+                item(key = com.nuvio.tv.shonti.launcher.LAUNCHER_APPS_ROW_KEY, contentType = "shonti_launcher_apps_row") {
                     com.nuvio.tv.shonti.launcher.LauncherAppsRow()
                 }
             }
