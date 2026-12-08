@@ -2,7 +2,6 @@ package com.nuvio.tv.livetv.sports
 
 import android.content.Context
 import android.util.Log
-import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
 import com.nuvio.tv.livetv.data.ForkHttp
 import com.nuvio.tv.livetv.model.LiveChannel
 import java.io.File

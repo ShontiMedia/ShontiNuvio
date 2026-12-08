@@ -16,4 +16,7 @@ data class StalkerStreamRef(
     val providerId: String,
     val command: String,
     val sourceIdentity: String? = null,
-)
+) {
+    /** A stable text form (channel checks key their saved results on it). */
+    fun encode(): String = "stalker:$providerId|$command|${sourceIdentity.orEmpty()}"
+}
