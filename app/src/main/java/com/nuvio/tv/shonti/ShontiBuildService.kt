@@ -169,11 +169,14 @@ class ShontiBuildService @Inject constructor(
 
     /**
      * Marks the active profile as a kids profile: kids Data with a PG cap, kids folders, no plugins. Only for a
-     * profile other than the main one, and only while signed out (the account wins). Turning it back is done from
-     * the main profile ([releaseKidsProfile]), so a child cannot switch it off from inside the kids profile.
+     * profile other than the main one. Works signed out and inside a Nuvio account (owner 2026-12-08): in an account
+     * with add-ons of its own, only this profile's add-ons and folders are replaced and pushed to the account; the
+     * other profiles are never touched. Turning it back is done from the main profile ([releaseKidsProfile]), so a
+     * child cannot switch it off from inside the kids profile.
      */
     suspend fun makeActiveProfileKids(): KidsResult = withContext(Dispatchers.IO) {
-        if (!isBuiltInBuildActive()) return@withContext KidsResult.SignedIn
+        val state = authManager.authState.first { it !is AuthState.Loading }
+        if (state !is AuthState.SignedOut && state !is AuthState.FullAccount) return@withContext KidsResult.SignedIn
         val profile = profileManager.activeProfile ?: return@withContext KidsResult.Failed
         if (profile.isPrimary) return@withContext KidsResult.PrimaryProfile
         val id = profile.id.toString()
@@ -212,6 +215,15 @@ class ShontiBuildService @Inject constructor(
                 .remove("${KEY_SIGNATURE}_kids$id")
                 .putStringSet(KEY_KIDS_RELEASE, kidsReleaseIds() - id.toString())
                 .apply()
+        }
+        if (!isBuiltInBuildActive()) {
+            // An account with its own add-ons: the regular build does not apply here, so the released profile goes
+            // back to sharing the main profile's add-ons and plugins instead of staying empty.
+            profileManager.activeProfile?.takeIf { !it.isPrimary }?.let {
+                profileManager.updateProfile(it.copy(usesPrimaryAddons = true, usesPrimaryPlugins = true))
+            }
+            collectionSyncService.pushToRemote()
+            return
         }
         applyIfSignedOut(force = true)
     }
@@ -357,7 +369,9 @@ class ShontiBuildService @Inject constructor(
     suspend fun applyIfSignedOut(force: Boolean = false): Boolean = mutex.withLock {
         val state = authManager.authState.first { it !is AuthState.Loading }
         val account = state as? AuthState.FullAccount
-        if (state !is AuthState.SignedOut) {
+        // A kids profile inside an account that manages its own add-ons: the kids build goes into this profile only.
+        val kidsInAccount = account != null && activeIsKids && prefs.getString(KEY_ACCOUNT_USER, null) != account.userId
+        if (state !is AuthState.SignedOut && !kidsInAccount) {
             if (account == null || !accountTakesBuild(account)) {
                 setStatus("account")
                 return@withLock false
@@ -381,14 +395,16 @@ class ShontiBuildService @Inject constructor(
         val stillInstalled = wanted.all { url -> current.any { it.equals(url, true) } }
         if (!force && stillInstalled && prefs.getString(scopedKey(KEY_SIGNATURE), null) == signature) {
             // First time into this account: the build may already be local (guest use), push it up once.
-            val fresh = account != null && prefs.getString(KEY_ACCOUNT_USER, null) != account.userId
+            val fresh = account != null && !kidsInAccount && prefs.getString(KEY_ACCOUNT_USER, null) != account.userId
             if (fresh && !pushToAccount(account!!)) return@withLock false
             setStatus("ok:${build.track}:${wanted.size}")
             return@withLock true
         }
         // First run: the stock defaults make way for ours. Later: only what we wrote before is replaced.
         val ours = STOCK_DEFAULTS + previous
-        val kept = current.filter { url -> ours.none { it.equals(url, true) } && wanted.none { it.equals(url, true) } }
+        // The first time a profile of an account becomes a kids profile, the account's grown-up add-ons it held go.
+        val kept = if (kidsInAccount && previous.isEmpty()) emptyList()
+            else current.filter { url -> ours.none { it.equals(url, true) } && wanted.none { it.equals(url, true) } }
         addonPreferences.setAddonOrder(wanted + kept)
 
         applyCollections(build.collectionsUrl)
@@ -399,7 +415,7 @@ class ShontiBuildService @Inject constructor(
             .putString(scopedKey(KEY_APPLIED), gson.toJson(wanted))
             .putString(scopedKey(KEY_SIGNATURE), signature)
             .apply()
-        if (account != null && !pushToAccount(account)) return@withLock false
+        if (account != null && !(if (kidsInAccount) pushProfileToAccount() else pushToAccount(account))) return@withLock false
         setStatus("ok:${build.track}:${wanted.size}")
         true
     }
@@ -424,6 +440,16 @@ class ShontiBuildService @Inject constructor(
 
     /** Pushes the build into the signed-in account (add-ons, folders, plugin repositories) and remembers it. */
     private suspend fun pushToAccount(account: AuthState.FullAccount): Boolean {
+        if (!pushProfileToAccount()) return false
+        prefs.edit().putString(KEY_ACCOUNT_USER, account.userId).apply()
+        return true
+    }
+
+    /**
+     * Pushes the active profile's add-ons, folders and plugin repositories to the account. Alone (without marking the
+     * account as built) for a kids profile in an account that keeps its own add-ons everywhere else.
+     */
+    private suspend fun pushProfileToAccount(): Boolean {
         val addons = addonSyncService.pushToRemote()
         collectionSyncService.pushToRemote()
         pluginSyncService.pushToRemote()
@@ -431,7 +457,6 @@ class ShontiBuildService @Inject constructor(
             setStatus("error:${addons.exceptionOrNull()?.javaClass?.simpleName}: ${addons.exceptionOrNull()?.message}")
             return false
         }
-        prefs.edit().putString(KEY_ACCOUNT_USER, account.userId).apply()
         return true
     }
 
