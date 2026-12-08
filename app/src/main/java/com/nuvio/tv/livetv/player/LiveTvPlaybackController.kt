@@ -110,7 +110,29 @@ class LiveTvPlaybackController @Inject constructor(
         if (attached == 0 && currentChannel == null) release()
     }
 
+    /**
+     * ShontiNuvio: "watch full screen" opens the channel in the app's own player (as Live TV does), not in this
+     * small one. The page asks first ([requestFullscreen]); the next live channel it starts goes to [onFullscreen].
+     */
+    var onFullscreen: ((LiveChannel) -> Unit)? = null
+    @Volatile private var fullscreenAskedAt = 0L
+
+    fun requestFullscreen() { fullscreenAskedAt = android.os.SystemClock.elapsedRealtime() }
+
+    /** A full-screen request still waiting (taken once). */
+    fun takeFullscreenRequest(): Boolean {
+        val asked = fullscreenAskedAt
+        fullscreenAskedAt = 0L
+        return asked != 0L && android.os.SystemClock.elapsedRealtime() - asked < FULLSCREEN_WAIT_MS
+    }
+
     fun play(channel: LiveChannel, catchupTitle: String? = null) {
+        val handler = onFullscreen
+        if (catchupTitle == null && handler != null && takeFullscreenRequest()) {
+            stop()
+            handler(channel)
+            return
+        }
         val p = ensurePlayer()
         currentChannel = channel
         _state.value = LivePlaybackState(channelKey = channel.key, isBuffering = true, catchupTitle = catchupTitle)
@@ -149,5 +171,9 @@ class LiveTvPlaybackController @Inject constructor(
         exo?.removeListener(listener)
         exo?.release()
         exo = null
+    }
+
+    private companion object {
+        const val FULLSCREEN_WAIT_MS = 6_000L
     }
 }
