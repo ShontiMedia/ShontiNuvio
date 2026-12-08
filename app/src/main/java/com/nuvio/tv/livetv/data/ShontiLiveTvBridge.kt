@@ -14,7 +14,10 @@ internal object ShontiLiveTvBridge {
 
     @Volatile private var byKey: Map<String, LiveTvChannel> = emptyMap()
 
-    /** The Live TV channel behind a Sports channel key, if it is still listed. */
+    /** Every listed channel, by Sports channel key. */
+    fun all(): Map<String, LiveTvChannel> = byKey
+
+        /** The Live TV channel behind a Sports channel key, if it is still listed. */
     fun channelFor(key: String): LiveTvChannel? = byKey[key]
 
     fun convert(state: LiveTvUiState): List<LiveChannel> {

@@ -129,6 +129,9 @@ object LiveTvRepository {
     @Volatile private var epgGeneration = 0
     /** The guide programmes kept for each [LiveTvChannel.guideKey], for "up next" and the guide. */
     @Volatile private var keptSchedule: LiveTvSchedule = emptyMap()
+
+    /** ShontiNuvio Sports: the kept guide as it is now (read only), by [LiveTvChannel.guideKey]. */
+    internal fun guideSnapshot(): LiveTvSchedule = keptSchedule
     private var epgKey: Triple<List<String>, Set<String>, Long>? = null
     /** A guide read waiting for the sources still loading; set and started on [serial]. */
     @Volatile private var pendingEpg: Triple<List<String>, List<LiveTvChannel>, Set<String>>? = null

@@ -44,8 +44,11 @@ class LiveTvRepository @Inject constructor(
     private val _status = MutableStateFlow(LiveTvStatus(loadedOnce = true))
     val status: StateFlow<LiveTvStatus> = _status.asStateFlow()
 
-    private val _guideGeneration = MutableStateFlow(0)
-    val guideGeneration: StateFlow<Int> = _guideGeneration.asStateFlow()
+    /** Goes up when Live TV's guide is read again: Sports then looks for game channels again. */
+    val guideGeneration: StateFlow<Int> = live.uiState
+        .map { it.guideVersion }
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 120_000), 0)
 
     val channels: StateFlow<List<LiveChannel>> = live.uiState
         .distinctUntilChanged { a, b -> a.shownChannels === b.shownChannels && a.sources === b.sources }
