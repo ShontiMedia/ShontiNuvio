@@ -87,6 +87,8 @@ data class PlayerUiState(
     val showControls: Boolean = true,
     val showSeekOverlay: Boolean = false,
     val pendingPreviewSeekPosition: Long? = null,
+    /** ShontiNuvio: where playback was when the current D-pad scrub started, to show the jump size (+1:30). */
+    val previewSeekOriginMs: Long? = null,
     val playbackSpeed: Float = 1f,
     val loadingOverlayEnabled: Boolean = true,
     val showPlayerLoadingStatus: Boolean = false,

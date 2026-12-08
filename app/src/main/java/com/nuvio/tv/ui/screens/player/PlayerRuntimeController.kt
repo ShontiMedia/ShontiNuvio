@@ -730,7 +730,10 @@ class PlayerRuntimeController(
                 if (state.pendingPreviewSeekPosition == value) {
                     state
                 } else {
-                    state.copy(pendingPreviewSeekPosition = value)
+                    state.copy(
+                        pendingPreviewSeekPosition = value,
+                        previewSeekOriginMs = if (value == null) null else state.previewSeekOriginMs,
+                    )
                 }
             }
         }
