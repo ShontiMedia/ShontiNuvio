@@ -223,7 +223,15 @@ class TmdbMetadataService(
                 val genres = details?.genres?.mapNotNull { genre ->
                     genre.name.trim().takeIf { name -> name.isNotBlank() }
                 } ?: emptyList()
+                // ShontiNuvio: TMDB has no Hebrew overview for many titles (it sends an empty one); the English one
+                // then, as TMDB's own site shows, instead of leaving a catalog's text (sometimes a server error) in place.
                 val description = details?.overview?.takeIf { it.isNotBlank() }
+                    ?: if (!normalizedLanguage.startsWith("en")) runCatching {
+                        when (tmdbType) {
+                            "tv" -> tmdbApi.getTvDetails(numericId, TMDB_API_KEY, "en-US").body()?.overview
+                            else -> tmdbApi.getMovieDetails(numericId, TMDB_API_KEY, "en-US").body()?.overview
+                        }?.takeIf { it.isNotBlank() }
+                    }.getOrNull() else null
                 val status = details?.status?.trim()?.takeIf { it.isNotBlank() }
                 val releaseInfo = if (tmdbType == "tv") {
                     details?.firstAirDate.yearPart()?.let { startYear ->
