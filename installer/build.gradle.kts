@@ -32,6 +32,33 @@ android {
         }
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
+    // Two installers from one source (owner 2026-12-08): "store" installs the public build, "beta" (its own app,
+    // "מתקין שונטי בדיקה", next to the other) installs the latest unchecked build from the rolling test release.
+    flavorDimensions += "channel"
+    productFlavors {
+        create("store") {
+            dimension = "channel"
+            buildConfigField(
+                "String[]", "APK_URLS",
+                "{\"https://github.com/ShontiMedia/ShontiNuvio/releases/download/stable/ShontiNuvio-stable.apk\", " +
+                    "\"https://github.com/ShontiMedia/ShontiNuvio/releases/download/dev/ShontiNuvio-dev.apk\"}"
+            )
+        }
+        create("beta") {
+            dimension = "channel"
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+            buildConfigField(
+                "String[]", "APK_URLS",
+                "{\"https://github.com/ShontiMedia/ShontiNuvio/releases/download/test/ShontiNuvio-test.apk\"}"
+            )
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

@@ -39,11 +39,11 @@ public class InstallerActivity extends Activity {
 
     static final String TARGET_PACKAGE = "com.shontinuvio.app";
 
-    /** The public build, the same file the Downloader code opens. The first that answers is used. */
-    private static final String[] APK_URLS = {
-            "https://github.com/ShontiMedia/ShontiNuvio/releases/download/stable/ShontiNuvio-stable.apk",
-            "https://github.com/ShontiMedia/ShontiNuvio/releases/download/dev/ShontiNuvio-dev.apk",
-    };
+    /**
+     * What this installer installs, from its flavor (installer/build.gradle.kts): the public build (the same file the
+     * Downloader code opens), or for the test installer the latest test build. The first that answers is used.
+     */
+    private static final String[] APK_URLS = BuildConfig.APK_URLS;
 
     private static final String ACTION_INSTALL_RESULT = "com.shontinuvio.installer.INSTALL_RESULT";
 

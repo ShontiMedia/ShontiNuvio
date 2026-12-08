@@ -127,8 +127,10 @@ jobs:
           ./gradlew :installer:assembleRelease --build-cache \
             --init-script .github/ci/maven-mirror.init.gradle \
             -Dorg.gradle.internal.repository.max.retries=6 -Dorg.gradle.internal.repository.initial.backoff=2000
-          cp installer/build/outputs/apk/release/installer-release.apk ShontiNuvio-installer.apk
-          ls -l ShontiNuvio-installer.apk
+          cp installer/build/outputs/apk/store/release/installer-store-release.apk ShontiNuvio-installer.apk
+          # The test installer (owner 2026-12-08): installs the latest build of the rolling test release.
+          cp installer/build/outputs/apk/beta/release/installer-beta-release.apk ShontiNuvio-installer-test.apk
+          ls -l ShontiNuvio-installer.apk ShontiNuvio-installer-test.apk
 
       # Owner rule 2026-12-05 (autosync.58 installed but would not open): every build is installed and opened
       # on an emulator before anything is published. If the app crashes or is not running after 45 s, the job
@@ -151,6 +153,7 @@ jobs:
             bash .github/scripts/shonti-smoke-test.sh app/build/outputs/apk/full/debug/app-full-armeabi-v7a-debug.apk com.shontinuvio.app 45 arm32
             bash .github/scripts/shonti-smoke-test.sh app/build/outputs/apk/full/debug/app-full-arm64-v8a-debug.apk com.shontinuvio.app 45 arm64
             bash .github/scripts/shonti-smoke-test.sh ShontiNuvio-installer.apk com.shontinuvio.installer 8 installer
+            bash .github/scripts/shonti-smoke-test.sh ShontiNuvio-installer-test.apk com.shontinuvio.installer.test 8 installer-test
 
       - name: Upload smoke test log
         if: always()
@@ -198,13 +201,17 @@ jobs:
           tag_name: test
           name: ShontiNuvio (test build, not checked yet)
           prerelease: true
-          files: ShontiNuvio-test.apk
+          files: |
+            ShontiNuvio-test.apk
+            ShontiNuvio-installer-test.apk
 
       - name: Upload installer APK
         uses: actions/upload-artifact@v4
         with:
           name: ShontiNuvio-installer-${{ github.run_number }}
-          path: ShontiNuvio-installer.apk
+          path: |
+            ShontiNuvio-installer.apk
+            ShontiNuvio-installer-test.apk
           if-no-files-found: error
           retention-days: 14
 
