@@ -23,7 +23,9 @@ import com.nuvio.tv.ui.navigation.Screen
 @Composable
 fun rememberTelegramMenuItem(currentRoute: String?, navController: NavHostController): DrawerItem? {
     val authState by TelegramRepository.authState.collectAsState()
-    val enabled = TelegramConfig.isConfigured &&
+    // ShontiNuvio: hidden in kids profiles.
+    val kids = com.nuvio.tv.shonti.rememberActiveIsKids()
+    val enabled = !kids && TelegramConfig.isConfigured &&
         (authState is TelegramAuthState.Ready || runCatching { TelegramRepository.hasSession() }.getOrDefault(false))
     LaunchedEffect(enabled, currentRoute) {
         if (!enabled && currentRoute == TELEGRAM_HUB_ROUTE) {

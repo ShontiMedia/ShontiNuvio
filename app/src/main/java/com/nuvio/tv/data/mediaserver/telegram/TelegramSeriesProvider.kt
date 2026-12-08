@@ -47,8 +47,9 @@ class TelegramSeriesProvider : ServerProvider {
     override val minimumVersion: String = ""
     override val syncsSignIn: Boolean = false
 
+    // Kids profiles get no Telegram row (channel content can't be filtered by age).
     override suspend fun libraries(session: ServerSession): List<ServerLibrary> =
-        listOf(ServerLibrary(id = LIBRARY_ID, name = LIBRARY_NAME, kind = ServerMediaKind.SERIES))
+        if (com.nuvio.tv.shonti.ShontiKidsState.active) emptyList() else listOf(ServerLibrary(id = LIBRARY_ID, name = LIBRARY_NAME, kind = ServerMediaKind.SERIES))
 
     override suspend fun libraryPage(
         session: ServerSession,

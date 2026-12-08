@@ -129,4 +129,8 @@
     <string name="shonti_sub_chosen_ai">Subtitle chosen: 🤖 Shonti AI translation</string>
     <string name="shonti_sub_builtin">built into the file</string>
     <string name="shonti_sub_none">No subtitle chosen</string>
+    <string name="shonti_hebrew_first_title">Hebrew first</string>
+    <string name="shonti_hebrew_first_description">In each add-on\'s list, releases with Hebrew subtitles or dubbing come first.</string>
+    <string name="shonti_home_clock_title">Clock on Home</string>
+    <string name="shonti_home_clock_description">The time in the top corner of the Home screen.</string>
 </resources>

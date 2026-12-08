@@ -129,4 +129,8 @@
     <string name="shonti_sub_chosen_ai">נבחרה כתובית: 🤖 תרגום AI של שונטי</string>
     <string name="shonti_sub_builtin">מובנית בקובץ</string>
     <string name="shonti_sub_none">לא נבחרה כתובית</string>
+    <string name="shonti_hebrew_first_title">עברית קודם</string>
+    <string name="shonti_hebrew_first_description">בכל תוסף, מקורות עם כתוביות עבריות מובנות או דיבוב לעברית מופיעים ראשונים ברשימה.</string>
+    <string name="shonti_home_clock_title">שעון בדף הבית</string>
+    <string name="shonti_home_clock_description">השעה בפינה העליונה של דף הבית.</string>
 </resources>

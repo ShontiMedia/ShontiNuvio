@@ -575,7 +575,10 @@ class StreamScreenViewModel @Inject constructor(
                     }
                 }
                 val addonOrderedStreams = StreamAutoPlaySelector.orderAddonStreams(addonStreamGroups, installedAddonOrder, preferredServerNames)
-                val orderedAddonStreams = connectionFit?.applyToGroups(addonOrderedStreams) ?: addonOrderedStreams
+                val orderedAddonStreams = com.nuvio.tv.shonti.ShontiHebrewBadge.hebrewFirst(
+                    context,
+                    connectionFit?.applyToGroups(addonOrderedStreams) ?: addonOrderedStreams,
+                ) // Shonti: Hebrew subtitles/dubbing first inside each add-on
 
                 // Preserve badges already computed by prior badge jobs so they
                 // don't vanish when repository emits fresh (badge-less) streams.
