@@ -273,13 +273,17 @@ class SportsRepository @Inject constructor(
     private val tvData = MutableStateFlow<List<TvListing>>(emptyList())
     private val tvCache = SportsTvListings.Cache()
     private val tvCountries = settings.map { SportsTvListings.countriesFor(it) }.distinctUntilChanged()
+    /** ShontiNuvio: the Israeli channels 365Scores lists for games (see [SportsIsraelTv]), added ahead of all others. */
+    private val israelTv = MutableStateFlow<List<TvListing>>(emptyList())
+    private val israelTvCache = SportsTvListings.Cache()
 
     /** Last round's clock copies of schedule and guide events, by the event they were made from. */
     @Volatile private var timedCopies: Map<SportsEvent, SportsEvent> = java.util.IdentityHashMap()
 
     /** The newest data, before Score Delay: only [events] reads it. */
-    private val withChannels: StateFlow<List<SportsEvent>> = combine(plainEvents(), tvData, tvCountries, TeamColors.version) { ev, tv, countries, _ ->
-        val listed = runCatching { SportsTvListings.addChannels(ev, tv, countries, tvCache) }.getOrDefault(ev)
+    private val withChannels: StateFlow<List<SportsEvent>> = combine(plainEvents(), tvData, tvCountries, israelTv, TeamColors.version) { ev, tv, countries, il, _ ->
+        val abroad = runCatching { SportsTvListings.addChannels(ev, tv, countries, tvCache) }.getOrDefault(ev)
+        val listed = runCatching { SportsTvListings.addChannels(abroad, il, SportsIsraelTv.COUNTRIES, israelTvCache) }.getOrDefault(abroad)
         // Each team in the same colours everywhere (see TeamColors).
         TeamColors.learnAll(listed)
         TeamColors.paintAll(listed)
@@ -1072,6 +1076,7 @@ class SportsRepository @Inject constructor(
         var lastKick = -1
         var lastFixtures = 0L
         var lastTv = 0L
+        var lastIsraelTv = 0L
         var lastColors = 0L
         var extrasJob: kotlinx.coroutines.Job? = null
         while (true) {
@@ -1092,6 +1097,12 @@ class SportsRepository @Inject constructor(
             }
             // Week, past, and non-league requests can take minutes. Keep the live-score
             // round on its own clock even while those requests are still in progress.
+            // ShontiNuvio: Israeli channels for the coming games, early and on its own (a few dozen small requests),
+            // so tonight's games know their channel without waiting for the long updates below.
+            if (active && System.currentTimeMillis() - lastIsraelTv > 2 * HOUR) {
+                lastIsraelTv = System.currentTimeMillis()
+                scope.launch(Dispatchers.IO) { sportsCatching { updateIsraelTv() }.onFailure { Log.w(TAG, "Israeli channels update failed", it) } }
+            }
             if (active && !com.nuvio.tv.livetv.data.BackgroundWork.onDemandPlaying.value && extrasJob?.isActive != true) extrasJob = scope.launch {
                 val force = forceExtras.also { forceExtras = false }
                 com.nuvio.tv.livetv.data.BackgroundWork.awaitOnDemandIdle()
@@ -1944,6 +1955,15 @@ class SportsRepository @Inject constructor(
         if (list.isNotEmpty()) tvData.value = list
     }
 
+    /** ShontiNuvio: 365Scores' Israeli channels (see [SportsIsraelTv]); the last saved copy when it can't be reached. */
+    private fun updateIsraelTv() {
+        val raw = feeds.israelTvRaw(System.currentTimeMillis())
+        val list = SportsTvListings.parse(raw)
+        if (list.isEmpty()) return
+        sportsCatching { File(dir, "tv_il.json").writeText(raw) }
+        israelTv.value = list
+    }
+
     private var playersIndex: List<SportsPlayers.Entry>? = null
 
     /**
@@ -2170,6 +2190,12 @@ class SportsRepository @Inject constructor(
             File(dir, "tv.json").takeIf { it.exists() }?.readText()?.let { raw ->
                 val list = SportsTvListings.parse(raw)
                 if (list.isNotEmpty()) tvData.value = list
+            }
+        }
+        runCatching {
+            File(dir, "tv_il.json").takeIf { it.exists() }?.readText()?.let { raw ->
+                val list = SportsTvListings.parse(raw)
+                if (list.isNotEmpty()) israelTv.value = list
             }
         }
         runCatching { File(dir, "team_colors.json").takeIf { it.exists() }?.readText()?.let { TeamColors.loadFile(it) } }

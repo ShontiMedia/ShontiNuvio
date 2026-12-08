@@ -541,8 +541,9 @@ internal class SportsMatcher(
                     input.settings.networkChannels[n]?.let { key -> add(ev.id, key, 75, "Your channel for $b", onNow[key]) }
                     // No start time (a race weekend, a tournament): the network's listing says nothing about what's on now.
                     if (ev.id in noStart) continue
-                    val national = n in NATIONAL
-                    val reason = "$b listed by ESPN"
+                    val israeli = n in ISRAELI
+                    val national = n in NATIONAL || israeli
+                    val reason = if (israeli) "$b (365Scores)" else "$b listed by ESPN"
                     val networkMatches = candidates[n].orEmpty()
                         .mapNotNull { ch ->
                             val p = onNow[ch.key]
@@ -550,9 +551,13 @@ internal class SportsMatcher(
                             val score = when {
                                 p != null && input.exclusions.matches(p.title) -> 0
                                 ev.id !in discIds && showText != null && hasWord(showText, "disc golf") -> 0
+                                // ShontiNuvio: 365Scores names the Israeli channel for this very game; those channels
+                                // mostly have no guide, and a Hebrew one has no English sports words to look for.
+                                p == null && israeli -> ISRAELI_LISTED_SCORE
                                 p == null -> if (keys.size < 400 && national) 45 else 0
                                 // The guide says it's a different game: not this one.
                                 terms[ev.id]?.otherGame(showText!!) == true -> 0
+                                israeli -> if (SportsCatalog.NOT_LIVE_WORDS.none { hasWord(titleOf(ch.key, p), it) }) ISRAELI_LISTED_SCORE else 0
                                 titleOf(ch.key, p).let { t -> sporty.any { hasWord(t, it) } && SportsCatalog.NOT_LIVE_WORDS.none { hasWord(t, it) } } ->
                                     if (national) NATIONAL_GUIDE_SCORE else REGIONAL_GUIDE_SCORE
                                 else -> 0
@@ -1605,6 +1610,8 @@ internal class SportsMatcher(
         /** How far ahead games are looked for in your channels (most guides cover 2–3 days). */
         const val AHEAD_MS = 56 * HOUR
         const val NATIONAL_GUIDE_SCORE = 62
+        /** ShontiNuvio: an Israeli channel 365Scores lists for the game, on a channel without a guide. */
+        const val ISRAELI_LISTED_SCORE = 70
         const val REGIONAL_GUIDE_SCORE = 52
 
         /** What the guide gave each half-hour of games, and the guide-only sports by day (see [match], [guideEventsDays]). */
@@ -1728,6 +1735,31 @@ internal class SportsMatcher(
         /** Words a network's own name is never worth searching on (too common to mean anything alone). */
         private val GENERIC_NETWORK_WORDS = setOf("sports", "network", "tv", "channel", "the", "regional", "home", "plus")
 
+        /**
+         * ShontiNuvio: Israeli channels as 365Scores names them (see SportsIsraelTv), and how playlists name them
+         * ("Sport 5 Stars HD", "ספורט 5"). Exact: "Sport 5" is not "Sport 5+" or "Sport 5 Live".
+         */
+        private val ISRAELI_NETWORKS: Map<String, List<String>> = buildMap {
+            for (n in listOf("1", "2", "3", "4", "5", "6")) put("sport $n", listOf("sport $n", "ספורט $n"))
+            put("sport 5 plus", listOf("sport 5 plus", "ספורט 5 plus"))
+            put("sport 5 live", listOf("sport 5 live", "ספורט 5 live", "ספורט 5 לייב"))
+            put("sport 5 stars", listOf("sport 5 stars", "ספורט 5 stars", "ספורט 5 סטארס"))
+            put("sport 5 gold", listOf("sport 5 gold", "sport 5 plus gold", "ספורט 5 gold", "ספורט 5 plus gold", "ספורט 5 גולד"))
+            put("sport 5 max", listOf("sport 5 max", "sport 5max", "5max", "ספורט 5 max"))
+            put("one", listOf("one hd", "one fhd", "one sd", "one 4k", "one il", "il one", "ערוץ one", "וואן"))
+            put("one 2", listOf("one 2", "וואן 2"))
+        }
+
+        /** Channel names that are someone else's "Sport 1" or "One" (Fox Sport 1, BBC One...). */
+        private val NOT_ISRAELI = listOf(
+            "fox", "eurosport", "polsat", "nova", "arena", "digi", "sky", "bt", "tnt", "espn", "setanta", "premier",
+            "ziggo", "canal", "rtl", "orf", "srf", "bbc", "sportsnet", "itv", "rte", "cbs", "dazn", "bein", "ssc", "max sport",
+            "sport tv", "cosmote", "nova sport", "match", "tv one", "vh1", "us", "uk", "de", "pl", "cz", "pt", "ro"
+        )
+
+        /** Israeli networks, which 365Scores lists for the game itself: no guide needed to trust them. */
+        private val ISRAELI = ISRAELI_NETWORKS.keys
+
         /** How each network appears in channel names. */
         private val NETWORKS: Map<String, List<String>> = mapOf(
             "fox" to listOf("fox"),
@@ -1814,10 +1846,17 @@ internal class SportsMatcher(
             "bein sports 1" to listOf("bein sports 1", "bein 1"),
             "bein sports 2" to listOf("bein sports 2", "bein 2"),
             "bein sports 3" to listOf("bein sports 3", "bein 3")
-        )
+        ) + ISRAELI_NETWORKS
 
         /** Channel-name words that rule a channel out for that network (FOX News isn't FOX). */
-        private val NETWORK_NOT: Map<String, List<String>> = mapOf(
+        private val NETWORK_NOT: Map<String, List<String>> = ISRAELI_NETWORKS.keys.associateWith { n ->
+            NOT_ISRAELI + when (n) {
+                "sport 5" -> listOf("plus", "live", "stars", "gold", "max")
+                "sport 5 plus" -> listOf("gold", "live", "stars")
+                "one" -> listOf("2", "two", "plus")
+                else -> emptyList()
+            }
+        } + mapOf(
             "fox" to listOf("news", "business", "deportes", "sports 1", "sports 2", "fs1", "fs2", "soccer", "weather", "life", "kids", "movies", "classics", "comedy", "nation", "family", "crime", "reality"),
             "cbs" to listOf("news", "sports", "cbssn", "golazo", "reality", "drama", "action"),
             "nbc" to listOf("news", "nbcsn", "sports", "universo", "golf"),
