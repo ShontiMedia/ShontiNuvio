@@ -280,9 +280,36 @@ public class InstallerActivity extends Activity {
             case PackageInstaller.STATUS_FAILURE_ABORTED:
                 showError(getString(R.string.error_cancelled));
                 break;
+            case PackageInstaller.STATUS_FAILURE_CONFLICT:
+            case PackageInstaller.STATUS_FAILURE_INCOMPATIBLE:
+                // A newer ShontiNuvio is already on the TV (VERSION_DOWNGRADE), or one signed differently
+                // (UPDATE_INCOMPATIBLE): only removing it first lets this one in.
+                showBlockedByInstalled(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+                break;
             default:
-                showError(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+                String detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+                if (detail != null && (detail.contains("VERSION_DOWNGRADE") || detail.contains("UPDATE_INCOMPATIBLE"))) {
+                    showBlockedByInstalled(detail);
+                } else {
+                    showError(detail);
+                }
         }
+    }
+
+    /** The ShontiNuvio already on the TV is in the way: say so plainly and offer to remove it. */
+    private void showBlockedByInstalled(String detail) {
+        busy = false;
+        screen = SCREEN_ERROR;
+        progress.setVisibility(View.GONE);
+        boolean newer = detail != null && detail.contains("VERSION_DOWNGRADE");
+        message.setText(newer ? R.string.error_newer_installed : R.string.error_other_copy_installed);
+        primary.setText(R.string.uninstall);
+        primary.setVisibility(View.VISIBLE);
+        primary.setOnClickListener(v -> uninstallTarget());
+        secondary.setText(R.string.try_again);
+        secondary.setVisibility(View.VISIBLE);
+        secondary.setOnClickListener(v -> startInstall());
+        primary.requestFocus();
     }
 
     // ---- ShontiNuvio ----
