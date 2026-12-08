@@ -116,6 +116,31 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             )
         }
     }
+    item(key = "shonti_share_all_profiles") {
+        // One switch so the Gemini key and debrid linked on this TV work in every profile (owner 2026-12-08), off by default.
+        val context = LocalContext.current
+        val service = remember {
+            EntryPointAccessors.fromApplication(context.applicationContext, ShontiBuildEntryPoint::class.java).shontiBuildService()
+        }
+        val scope = rememberCoroutineScope()
+        var on by remember { mutableStateOf(service.shareAllProfiles) }
+        var busy by remember { mutableStateOf(false) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_share_profiles_title),
+            subtitle = stringResource(if (busy) R.string.shonti_debrid_qr_loading else R.string.shonti_share_profiles_description),
+            checked = on,
+            enabled = !busy,
+            onToggle = {
+                val next = !on
+                on = next
+                busy = true
+                scope.launch {
+                    service.setShareAllProfiles(next)
+                    busy = false
+                }
+            },
+        )
+    }
     item(key = "shonti_live_subs") {
         // Live TV AI subtitles (owner 2026-12-04): off by default, only with the viewer's own Gemini key.
         val context = LocalContext.current

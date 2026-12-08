@@ -128,7 +128,9 @@ class ShontiBuildService @Inject constructor(
                 .distinctUntilChanged()
                 .collect { id ->
                     val release = id.toString() in kidsReleaseIds()
-                    if (!isKidsProfile(id) && !release) return@collect
+                    // With "connections for all profiles" on, every profile gets the build again on switch, so the
+                    // Gemini key and debrid linked once on this TV reach its add-ons too.
+                    if (!isKidsProfile(id) && !release && !shareAllProfiles) return@collect
                     delay(PROFILE_SWITCH_SETTLE_MS)
                     if (profileManager.activeProfileId.value != id) return@collect
                     runCatching { if (release) releaseActiveKids() else applyIfSignedOut() }
@@ -290,6 +292,18 @@ class ShontiBuildService @Inject constructor(
 
     suspend fun setSubsToken(token: String?): Boolean {
         subsToken = token
+        return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
+    }
+
+    /**
+     * The Gemini key and debrid are kept once per TV; this decides whether every profile's add-ons get them
+     * (re-applied when a profile opens) or only the profile they were linked on. Off by default (owner 2026-12-08).
+     */
+    val shareAllProfiles: Boolean get() = prefs.getBoolean(KEY_SHARE_ALL_PROFILES, false)
+
+    suspend fun setShareAllProfiles(on: Boolean): Boolean {
+        prefs.edit().putBoolean(KEY_SHARE_ALL_PROFILES, on).apply()
+        if (!on) return true
         return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
     }
 
@@ -597,6 +611,7 @@ class ShontiBuildService @Inject constructor(
         private val LEGACY_LIVE_COLLECTION_IDS =
             setOf("tv.sports", "tv.israel", "tv.usa", "f9c11357-ff17-4b64-b24e-c037df6c9861")
         const val KEY_SUBS_TOKEN = "gemini_subs_token"
+        const val KEY_SHARE_ALL_PROFILES = "connections_all_profiles"
         const val KEY_ANIME = "anime_enabled"
         const val KEY_META_LANG = "meta_language"
         const val KEY_SIGNATURE = "applied_signature"
