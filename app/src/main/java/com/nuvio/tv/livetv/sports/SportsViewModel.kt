@@ -150,15 +150,20 @@ class SportsViewModel @Inject constructor(
         playbackRequest++
         playbackJob?.cancel()
         videoJob?.cancel()
+        playback.playPending = false
     }
 
     private fun playAfterChecks(m: ChannelMatch, rememberWatched: Boolean, replay: Boolean = false, onStarted: () -> Unit = {}) {
         cancelPendingPlayback()
         val request = playbackRequest
         val stillAllowed = channelProbeHost.playbackGuard(m.channel, replay)
+        playback.playPending = true
         playbackJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             channelProbeHost.stopAndJoin()
-            if (request != playbackRequest || !stillAllowed()) return@launch
+            if (request != playbackRequest || !stillAllowed()) {
+                if (request == playbackRequest) playback.playPending = false
+                return@launch
+            }
             playback.play(m.channel)
             onStarted()
             if (rememberWatched) runCatching { livePrefs.recordWatched(m.channel.key) }

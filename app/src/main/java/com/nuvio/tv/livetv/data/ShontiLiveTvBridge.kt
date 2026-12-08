@@ -17,8 +17,10 @@ internal object ShontiLiveTvBridge {
     /** Every listed channel, by Sports channel key. */
     fun all(): Map<String, LiveTvChannel> = byKey
 
-        /** The Live TV channel behind a Sports channel key, if it is still listed. */
+    /** The Live TV channel behind a Sports channel key, if it is still listed. */
     fun channelFor(key: String): LiveTvChannel? = byKey[key]
+        // Sports' channel list isn't being kept (nothing on screen uses it): look in Live TV's own list.
+        ?: com.nuvio.tv.reshaped.livetv.LiveTvRepository.uiState.value.channels.firstOrNull { it.streamUrl == key }
 
     fun convert(state: LiveTvUiState): List<LiveChannel> {
         val names = state.sources.associate { it.id to (it.name.ifBlank { it.id }) }

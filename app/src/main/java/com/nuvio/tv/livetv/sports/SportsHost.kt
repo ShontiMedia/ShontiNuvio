@@ -82,6 +82,7 @@ fun SportsHost(navController: NavController) {
         runCatching { EntryPointAccessors.fromApplication(context.applicationContext, SportsEntryPoint::class.java) }.getOrNull()
     } ?: return
     val repo = remember { entry.sportsRepository() }
+    val hostScope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(Unit) { repo.start() }
     // Only update while the app is in front (TV boxes keep apps alive in the background for days).
     val owner = LocalLifecycleOwner.current
@@ -109,8 +110,8 @@ fun SportsHost(navController: NavController) {
     fun switchNow(ev: SportsEvent, m: ChannelMatch) {
         armed = null; countdown = null; due = null
         repo.dropReminder(ev.id)
-        entry.sportsPlayback().play(m.channel)
-        openLiveTvFullscreen(navController)
+        // ShontiNuvio: straight into the app's own player (not the Sports window's player behind Live TV's guide).
+        openInShontiPlayer(context, navController, hostScope, entry.sportsLiveRepository().profileId, m.channel)
     }
     // A minute before the start: ten seconds' warning (Cancel stops it), then the switch.
     LaunchedEffect(armed) {

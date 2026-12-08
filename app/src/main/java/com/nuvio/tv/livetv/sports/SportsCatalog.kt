@@ -604,9 +604,17 @@ object SportsCatalog {
         // quick pass. The full way below, for letters with accents and the like, is much slower,
         // and Sports runs this for every show in the guide.
         if (s.all { it.code < 128 }) return asciiNorm(s)
+        // ShontiNuvio: Hebrew guides send every title down this slow way, and the same titles come back on
+        // every scan (and on many channels): each one is worked out once.
+        if (s.length <= SLOW_CACHE_MAX_LENGTH) slowNorms.get(s)?.let { return it }
         val plain = Normalizer.normalize(plainSmall(s), Normalizer.Form.NFD).replace(MARKS, "")
-        return " " + plain.lowercase(Locale.ROOT).replace("&", " and ").replace(NOT_WORD, " ").trim().replace(SPACES, " ") + " "
+        val out = " " + plain.lowercase(Locale.ROOT).replace("&", " and ").replace(NOT_WORD, " ").trim().replace(SPACES, " ") + " "
+        if (s.length <= SLOW_CACHE_MAX_LENGTH) slowNorms.put(s, out)
+        return out
     }
+
+    private const val SLOW_CACHE_MAX_LENGTH = 200
+    private val slowNorms = android.util.LruCache<String, String>(8_192)
 
     /** [norm] for text with no letters outside plain ASCII: the same result, without the slow steps. */
     private fun asciiNorm(s: String): String {

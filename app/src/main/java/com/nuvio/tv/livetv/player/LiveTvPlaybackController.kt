@@ -126,7 +126,11 @@ class LiveTvPlaybackController @Inject constructor(
         return asked != 0L && android.os.SystemClock.elapsedRealtime() - asked < FULLSCREEN_WAIT_MS
     }
 
+    /** The Sports page is checking a channel before it plays it ([play] comes next, or the check is dropped). */
+    @Volatile var playPending = false
+
     fun play(channel: LiveChannel, catchupTitle: String? = null) {
+        playPending = false
         val handler = onFullscreen
         if (catchupTitle == null && handler != null && takeFullscreenRequest()) {
             stop()

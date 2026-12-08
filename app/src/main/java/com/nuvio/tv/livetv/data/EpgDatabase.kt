@@ -29,10 +29,50 @@ class EpgDatabase @Inject constructor() {
     /** Sports channel keys to their guide keys (only channels the guide has listings for). */
     private fun guideKeys(channels: Collection<String>?): Map<String, String> {
         val all = ShontiLiveTvBridge.all()
-        val keys = channels ?: all.keys
-        val out = HashMap<String, String>(keys.size * 2)
-        for (k in keys) all[k]?.guideKey?.takeIf { it.isNotEmpty() }?.let { out[k] = it }
+        if (channels == null) return allGuideKeys(all)
+        val out = HashMap<String, String>(channels.size * 2)
+        for (k in channels) all[k]?.guideKey?.takeIf { it.isNotEmpty() }?.let { out[k] = it }
         return out
+    }
+
+    // Every channel's guide key, and the channels sharing each guide entry: worked out once per channel list.
+    @Volatile private var keysFor: Map<String, com.nuvio.tv.reshaped.livetv.LiveTvChannel>? = null
+    @Volatile private var keysCache: Map<String, String> = emptyMap()
+    @Volatile private var byGuideCache: Map<String, List<String>> = emptyMap()
+
+    private fun allGuideKeys(all: Map<String, com.nuvio.tv.reshaped.livetv.LiveTvChannel>): Map<String, String> {
+        if (keysFor !== all) synchronized(this) {
+            if (keysFor !== all) {
+                val out = HashMap<String, String>(all.size * 2)
+                for ((k, c) in all) c.guideKey.takeIf { it.isNotEmpty() }?.let { out[k] = it }
+                val byGuide = HashMap<String, MutableList<String>>()
+                for ((ch, gk) in out) byGuide.getOrPut(gk) { ArrayList(2) } += ch
+                keysCache = out
+                byGuideCache = byGuide
+                keysFor = all
+            }
+        }
+        return keysCache
+    }
+
+    private fun channelsByGuideKey(): Map<String, List<String>> {
+        allGuideKeys(ShontiLiveTvBridge.all())
+        return byGuideCache
+    }
+
+    /**
+     * The first show in [list] (sorted by start, one at a time) still on at or after [fromMs] when [byStop],
+     * or starting at or after it otherwise: found by halving instead of walking the whole day.
+     */
+    private fun firstIndex(list: List<LiveTvProgramme>, fromMs: Long, byStop: Boolean): Int {
+        var lo = 0
+        var hi = list.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (list[mid].startEpochMs < fromMs) lo = mid + 1 else hi = mid
+        }
+        if (byStop) while (lo > 0 && list[lo - 1].stopEpochMs > fromMs) lo--
+        return lo
     }
 
     fun range(
@@ -49,7 +89,12 @@ class EpgDatabase @Inject constructor() {
         for ((ch, gk) in keys) {
             checkpoint?.invoke()
             val list = schedule[gk] ?: continue
-            val shows = list.filter { it.stopEpochMs > fromMs && it.startEpochMs < toMs }.map(::EpgProgram)
+            var i = firstIndex(list, fromMs, byStop = true)
+            val shows = ArrayList<EpgProgram>()
+            while (i < list.size && list[i].startEpochMs < toMs) {
+                val p = list[i++]
+                if (p.stopEpochMs > fromMs) shows.add(EpgProgram(p))
+            }
             if (shows.isNotEmpty()) out[ch] = shows
         }
         return out
@@ -69,8 +114,10 @@ class EpgDatabase @Inject constructor() {
         for ((ch, gk) in guideKeys(channels)) {
             checkpoint?.invoke()
             val list = schedule[gk] ?: continue
-            val shows = list.asSequence().filter { it.stopEpochMs > atMs }.take(2).map(::EpgProgram).toList()
-            if (shows.isNotEmpty()) out[ch] = shows
+            var i = firstIndex(list, atMs, byStop = true)
+            while (i < list.size && list[i].stopEpochMs <= atMs) i++
+            if (i >= list.size) continue
+            out[ch] = if (i + 1 < list.size) listOf(EpgProgram(list[i]), EpgProgram(list[i + 1])) else listOf(EpgProgram(list[i]))
         }
         return out
     }
@@ -83,12 +130,13 @@ class EpgDatabase @Inject constructor() {
         onRow: (channels: List<String>, start: Long, stop: Long, title: String, descr: String?, cat: String?) -> Unit
     ) {
         val schedule = live.guideSnapshot()
-        val byGuide = HashMap<String, MutableList<String>>()
-        for ((ch, gk) in guideKeys(null)) byGuide.getOrPut(gk) { ArrayList(2) } += ch
-        for ((gk, chans) in byGuide) {
+        for ((gk, chans) in channelsByGuideKey()) {
             val list = schedule[gk] ?: continue
-            for (p in list) {
-                if (p.startEpochMs < fromMs || p.startEpochMs >= toMs || p.stopEpochMs <= minStopMs) continue
+            var i = firstIndex(list, fromMs, byStop = false)
+            while (i < list.size) {
+                val p = list[i++]
+                if (p.startEpochMs >= toMs) break
+                if (p.stopEpochMs <= minStopMs) continue
                 onRow(chans, p.startEpochMs, p.stopEpochMs, p.title, p.description, null)
             }
         }
