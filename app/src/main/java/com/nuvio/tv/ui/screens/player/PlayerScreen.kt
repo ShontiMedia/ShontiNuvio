@@ -2241,6 +2241,15 @@ fun PlayerScreen(
         val shontiLiveTvNow = remember(uiState.currentStreamUrl) { liveTvPlayer.isActive() }
         ShontiLiveSubsHost(active = shontiLiveTvNow, channelName = uiState.title)
 
+        // Shonti: a few seconds into each episode, which subtitle was chosen.
+        ShontiSubtitleChosenNotice(
+            uiState = uiState,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 40.dp, end = 48.dp)
+                .zIndex(2.2f),
+        )
+
         ShontiSleepTimerHost(
             isPlaying = uiState.isPlaying,
             timeline = viewModel.playbackTimeline,

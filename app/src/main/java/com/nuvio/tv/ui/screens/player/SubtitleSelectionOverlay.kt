@@ -1300,6 +1300,8 @@ private fun SubtitleOptionCard(
         border = overlayCardBorder(),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
+        val shontiMatch = if (item.addonSubtitle != null) ShontiSubtitleMatch.percent(item.title) else null
+        val shontiTitle = if (shontiMatch != null) ShontiSubtitleMatch.withoutPercent(item.title) else item.title
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1321,9 +1323,11 @@ private fun SubtitleOptionCard(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     item.addonSubtitle?.let { AutoSyncedChip(it.url, item.isSelected) } // AutoSync hook
+                    // Shonti: how well the subtitle matches the playing file, from our addon's label.
+                    shontiMatch?.let { ShontiMatchBadge(it) }
                 }
                 Text(
-                    text = item.title,
+                    text = shontiTitle,
                     style = MaterialTheme.typography.bodyLarge,
                     color = titleColor
                 )
