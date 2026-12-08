@@ -133,4 +133,7 @@
     <string name="shonti_hebrew_first_description">In each add-on\'s list, releases with Hebrew subtitles or dubbing come first.</string>
     <string name="shonti_home_clock_title">Clock on Home</string>
     <string name="shonti_home_clock_description">The time in the top corner of the Home screen.</string>
+    <string name="theme_color_shonti">Shonti</string>
+    <string name="shonti_share_profiles_title">Connections for all profiles</string>
+    <string name="shonti_share_profiles_description">The Gemini key and debrid linked on this TV work in every profile, without linking again in each one. Telegram is already one connection for the whole TV.</string>
 </resources>

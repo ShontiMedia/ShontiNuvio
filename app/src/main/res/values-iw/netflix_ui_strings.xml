@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_netflix_ui_title">דף בית בסגנון נטפליקס</string>
+    <string name="settings_netflix_ui_description">תמונה גדולה למעלה ושורות שבהן הכותר שעומדים עליו מתרחב ומראה פרטים. רק המראה משתנה; השורות, ההגדרות והפעולות נשארות אותו דבר.</string>
+    <string name="settings_pill_nav_forced_by_netflix_ui">תמיד פועל כשדף הבית בסגנון נטפליקס פועל.</string>
+    <string name="netflix_ui_view_details">לפרטים</string>
+</resources>
