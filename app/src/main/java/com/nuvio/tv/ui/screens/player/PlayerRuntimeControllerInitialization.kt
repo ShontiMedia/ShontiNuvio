@@ -251,12 +251,15 @@ internal fun PlayerRuntimeController.initializePlayer(
             mpvHi10pGnextSoftwareFallbackEnabledSetting =
                 playerSettings.mpvHi10pGnextSoftwareFallbackEnabled
             mpvHardwareDecodeModeSetting = playerSettings.mpvHardwareDecodeMode
-            var effectiveInternalPlayerEngine = overrideInternalPlayerEngine ?: playerSettings.internalPlayerEngine
+            var effectiveInternalPlayerEngine = overrideInternalPlayerEngine
+                ?: liveTvMpvEngineFor(url) // Nuvio RS hook: Live TV opens in mpv
+                ?: playerSettings.internalPlayerEngine
             if (effectiveInternalPlayerEngine == InternalPlayerEngine.AUTO) {
                 effectiveInternalPlayerEngine = resolveAutoInternalPlayerEngine()
             }
             runtimeInternalPlayerEngineOverride = overrideInternalPlayerEngine
-            if (overrideInternalPlayerEngine == null && playerSettings.internalPlayerEngine == InternalPlayerEngine.AUTO) {
+            if (overrideInternalPlayerEngine == null && playerSettings.internalPlayerEngine == InternalPlayerEngine.AUTO &&
+                liveTvMpvEngineFor(url) == null) {
                 resolvedAutoPlayerEngine = effectiveInternalPlayerEngine
             } else if (overrideInternalPlayerEngine != null) {
                 resolvedAutoPlayerEngine = null
@@ -3129,4 +3132,11 @@ private fun PlayerView.videoBoundsFraction(aspectRatio: Float): RectF? {
         left + frameWidth / viewWidth,
         top + frameHeight / viewHeight,
     )
+}
+
+/** ShontiNuvio: a Live TV channel opens in mpv while that Live TV setting is on (the default). */
+private fun PlayerRuntimeController.liveTvMpvEngineFor(url: String): InternalPlayerEngine? {
+    if (!com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry.isLiveTv(url)) return null
+    com.nuvio.tv.reshaped.livetv.LiveTvPreferences.ensureLoaded(context)
+    return if (com.nuvio.tv.reshaped.livetv.LiveTvPreferences.useMpv.value) InternalPlayerEngine.MVP_PLAYER else null
 }

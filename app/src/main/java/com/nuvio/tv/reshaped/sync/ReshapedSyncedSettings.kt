@@ -48,6 +48,7 @@ internal object ReshapedSyncedSettings {
         bool(TV, "live_tv_show_favorites", { LiveTvPreferences.ensureLoaded(it); LiveTvPreferences.showFavorites.value }, LiveTvPreferences::setShowFavorites),
         bool(TV, "live_tv_show_all", { LiveTvPreferences.ensureLoaded(it); LiveTvPreferences.showAll.value }, LiveTvPreferences::setShowAll),
         bool(TV, "live_tv_prefer_hls", { LiveTvPreferences.ensureLoaded(it); LiveTvPreferences.preferHls.value }, LiveTvPreferences::setPreferHls),
+        bool(TV, "live_tv_use_mpv", { LiveTvPreferences.ensureLoaded(it); LiveTvPreferences.useMpv.value }, LiveTvPreferences::setUseMpv),
         Setting(
             TV, "live_tv_guide_refresh_hours",
             read = { LiveTvPreferences.ensureLoaded(it); JsonPrimitive(LiveTvPreferences.guideRefreshHours.value) },

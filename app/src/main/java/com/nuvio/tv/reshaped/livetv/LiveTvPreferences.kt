@@ -17,6 +17,7 @@ object LiveTvPreferences {
     private const val KEY_SHOW_FAVORITES = "live_tv_show_favorites"
     private const val KEY_SHOW_ALL = "live_tv_show_all"
     private const val KEY_PREFER_HLS = "live_tv_prefer_hls"
+    private const val KEY_USE_MPV = "live_tv_use_mpv"
     private const val KEY_GUIDE_REFRESH_HOURS = "live_tv_guide_refresh_hours"
 
     /** How often a saved guide is downloaded again; the first is the default. */
@@ -45,6 +46,14 @@ object LiveTvPreferences {
     /** Replays (catch-up) ask an Xtream panel for HLS first, which has a length and seeks; TS when it has none. */
     val preferHls: StateFlow<Boolean> = _preferHls.asStateFlow()
 
+    private val _useMpv = MutableStateFlow(true)
+    /**
+     * ShontiNuvio: Live TV channels open in the mpv engine (on by default), whatever engine films
+     * and series use. Some IPTV providers cut their segments mid-packet; ExoPlayer then never shows
+     * a picture, while mpv plays them (Antifreeze, 2026-12-08).
+     */
+    val useMpv: StateFlow<Boolean> = _useMpv.asStateFlow()
+
     private val _guideRefreshHours = MutableStateFlow(guideRefreshOptionsHours.first())
     val guideRefreshHours: StateFlow<Int> = _guideRefreshHours.asStateFlow()
 
@@ -62,6 +71,7 @@ object LiveTvPreferences {
             _showFavorites.value = prefs.getBoolean(KEY_SHOW_FAVORITES, true)
             _showAll.value = prefs.getBoolean(KEY_SHOW_ALL, true)
             _preferHls.value = prefs.getBoolean(KEY_PREFER_HLS, false)
+            _useMpv.value = prefs.getBoolean(KEY_USE_MPV, true)
             _guideRefreshHours.value = prefs.getInt(KEY_GUIDE_REFRESH_HOURS, guideRefreshOptionsHours.first())
                 .takeIf { it in guideRefreshOptionsHours } ?: guideRefreshOptionsHours.first()
             loaded = true
@@ -102,6 +112,12 @@ object LiveTvPreferences {
         ensureLoaded(context)
         _preferHls.value = enabled
         prefs(context).edit().putBoolean(KEY_PREFER_HLS, enabled).apply()
+    }
+
+    fun setUseMpv(context: Context, enabled: Boolean) {
+        ensureLoaded(context)
+        _useMpv.value = enabled
+        prefs(context).edit().putBoolean(KEY_USE_MPV, enabled).apply()
     }
 
     fun setGuideRefreshHours(context: Context, hours: Int) {

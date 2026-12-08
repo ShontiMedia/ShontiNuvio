@@ -756,6 +756,7 @@ private fun LiveTvMenuDialog(
     val showFavorites by LiveTvPreferences.showFavorites.collectAsStateWithLifecycle()
     val showAll by LiveTvPreferences.showAll.collectAsStateWithLifecycle()
     val preferHls by LiveTvPreferences.preferHls.collectAsStateWithLifecycle()
+    val useMpv by LiveTvPreferences.useMpv.collectAsStateWithLifecycle()
     val guideRefreshHours by LiveTvPreferences.guideRefreshHours.collectAsStateWithLifecycle()
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -818,6 +819,11 @@ private fun LiveTvMenuDialog(
                 title = stringResource(R.string.live_tv_menu_show_all),
                 description = stringResource(if (showAll) R.string.live_tv_menu_on else R.string.live_tv_menu_off),
                 onClick = { LiveTvPreferences.setShowAll(context, !showAll) },
+            )
+            LiveTvMenuRow(
+                title = stringResource(R.string.live_tv_menu_use_mpv),
+                description = stringResource(if (useMpv) R.string.live_tv_menu_use_mpv_on else R.string.live_tv_menu_use_mpv_off),
+                onClick = { LiveTvPreferences.setUseMpv(context, !useMpv) },
             )
             LiveTvMenuRow(
                 title = stringResource(R.string.live_tv_menu_prefer_hls),
