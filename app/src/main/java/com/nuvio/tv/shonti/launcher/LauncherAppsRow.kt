@@ -46,6 +46,7 @@ fun rememberLauncherAppsRowVisible(): Boolean {
  * ShontiNuvio launcher mode: "My apps" on the Home screen. OK opens an app; the full list (and moving or hiding apps)
  * is on the Apps page in the side menu.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun LauncherAppsRow(
     modifier: Modifier = Modifier,
@@ -94,6 +95,7 @@ fun LauncherAppsRow(
  * Scrolls only when the focused app is not fully on screen, and then just far enough to show it [edgePx] from the
  * edge (the page's side margin): the row stays still while focus moves across what is already visible.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun keepInViewSpec(edgePx: Float): BringIntoViewSpec =
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     object : BringIntoViewSpec {
