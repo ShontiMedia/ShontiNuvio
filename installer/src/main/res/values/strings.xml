@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hebrew is the default: the installer is for ShontiNuvio's Hebrew-speaking users, on TVs set to any language. -->
+<resources>
+    <string name="app_name">מתקין שונטי</string>
+    <string name="title">מתקין שונטי</string>
+    <string name="intro">האפליקציה הזו מורידה את שונטי ומתקינה אותה בטלוויזיה.\n\nכך אפשר אחר כך להדליק את \"כפתור הבית של שונטי\" בלי בעיות.\n\nלחצו על הכפתור כדי להתחיל.</string>
+    <string name="intro_installed">שונטי כבר מותקנת בטלוויזיה.\n\nאם התקנתם אותה בעבר דרך Downloader, הטלוויזיה לא תיתן להדליק את \"כפתור הבית של שונטי\".\nכדי לתקן:\n\n1. לחצו \"מחיקת שונטי\" ואשרו.\n\n2. חזרו לכאן ולחצו \"התקנת שונטי\".\n\nשימו לב: המחיקה מוחקת את ההגדרות של שונטי בטלוויזיה הזו, ואחריה צריך להיכנס שוב.\n\nאם כפתור הבית כבר עובד אצלכם, אין צורך לעשות כלום.</string>
+    <string name="install">התקנת שונטי</string>
+    <string name="update">עדכון שונטי</string>
+    <string name="uninstall">מחיקת שונטי</string>
+    <string name="permission_needed">צעד אחד לפני שמתחילים:\n\nהטלוויזיה צריכה לתת למתקין רשות להתקין אפליקציות.\n\n1. לחצו על הכפתור. ייפתח מסך של הטלוויזיה.\n\n2. הדליקו את \"מתקין שונטי\".\n\n3. לחצו \"חזור\" בשלט.</string>
+    <string name="open_permission">פתיחת המסך של הרשות</string>
+    <string name="downloading">מוריד את שונטי… %1$d%%\n\nזה יכול לקחת כמה דקות. אל תכבו את הטלוויזיה.</string>
+    <string name="downloading_unknown">מוריד את שונטי… %1$d MB\n\nזה יכול לקחת כמה דקות. אל תכבו את הטלוויזיה.</string>
+    <string name="installing">מתקין…\n\nאם הטלוויזיה שואלת אם להתקין, בחרו \"התקנה\".</string>
+    <string name="done">שונטי הותקנה!\n\nעכשיו פתחו את שונטי. בהגדרות של שונטי, תחת \"שונטי כמסך הבית\", יש הוראות קצרות להדלקת כפתור הבית.\n\nאת המתקין אפשר למחוק.</string>
+    <string name="open_app">פתיחת שונטי</string>
+    <string name="error">משהו לא הצליח.\n\n%1$s\n\nבדקו שהטלוויזיה מחוברת לאינטרנט ונסו שוב.</string>
+    <string name="error_cancelled">ההתקנה בוטלה.</string>
+    <string name="error_newer_installed">על הטלוויזיה כבר מותקנת גרסה חדשה יותר של שונטי, ולכן אי אפשר להתקין עליה את הגרסה הזו.\n\nכדי להתקין מחדש: הסירו את שונטי (הכפתור למטה), ואז לחצו \"לנסות שוב\". ההסרה מוחקת את ההגדרות של שונטי בטלוויזיה הזו.</string>
+    <string name="error_other_copy_installed">על הטלוויזיה מותקן עותק אחר של שונטי, ולכן אי אפשר להתקין עליו את הגרסה הזו.\n\nכדי להתקין מחדש: הסירו את שונטי (הכפתור למטה), ואז לחצו \"לנסות שוב\". ההסרה מוחקת את ההגדרות של שונטי בטלוויזיה הזו.</string>
+    <string name="try_again">לנסות שוב</string>
+</resources>

@@ -383,7 +383,9 @@ private fun NetflixHomeContent(
     // they are now (Continue Watching often arrives after the first rows).
     val latestOnRequestLazyCatalogLoad = rememberUpdatedState(onRequestLazyCatalogLoad)
     val latestVisibleHomeRows = rememberUpdatedState(visibleHomeRows)
+    val showLauncherAppsRow = com.nuvio.tv.shonti.launcher.rememberLauncherAppsRowVisible() // ShontiNuvio launcher mode
     val latestRowsOffset = rememberUpdatedState(
+        (if (showLauncherAppsRow) 1 else 0) + // ShontiNuvio launcher mode: "My apps" sits above the rows
         (if (heroVisible) 1 else 0) +
             (if (uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty()) 1 else 0) +
             (if (uiState.continueWatchingEnabled && uiState.upcomingItems.isNotEmpty()) 1 else 0)
@@ -451,6 +453,7 @@ private fun NetflixHomeContent(
         if (heroVisible) add(HERO_KEY)
         if (cwCount > 0) add(CW_KEY)
         if (upcomingCount > 0) add(UPCOMING_KEY)
+        if (showLauncherAppsRow) add(com.nuvio.tv.shonti.launcher.LAUNCHER_APPS_ROW_KEY) // ShontiNuvio launcher mode
         addAll(homeRowKeys)
     }
     SideEffect { listKeys.value = pageKeys }
@@ -613,6 +616,21 @@ private fun NetflixHomeContent(
                         cardStyle = uiState.continueWatchingCardStyle,
                         cornerRadius = NetflixTokens.tileCorner,
                         listState = upcomingListState
+                    )
+                }
+            }
+
+            // ShontiNuvio launcher mode: "My apps" right after Continue watching, above the catalog rows.
+            if (showLauncherAppsRow) {
+                item(key = com.nuvio.tv.shonti.launcher.LAUNCHER_APPS_ROW_KEY, contentType = "shonti_launcher_apps_row") {
+                    com.nuvio.tv.shonti.launcher.LauncherAppsRow(
+                        startPadding = NetflixTokens.pageStart,
+                        // Like the other rows: the page glides this row to the top line when it takes focus.
+                        onFocused = {
+                            billboardFocused = false
+                            focusedListKey.value = com.nuvio.tv.shonti.launcher.LAUNCHER_APPS_ROW_KEY
+                            activeRowKeyState.value = null // Back on this row is not "back to the first title"
+                        }
                     )
                 }
             }
