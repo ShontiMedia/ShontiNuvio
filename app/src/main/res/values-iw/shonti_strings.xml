@@ -133,4 +133,5 @@
     <string name="shonti_hebrew_first_description">בכל תוסף, מקורות עם כתוביות עבריות מובנות או דיבוב לעברית מופיעים ראשונים ברשימה.</string>
     <string name="shonti_home_clock_title">שעון בדף הבית</string>
     <string name="shonti_home_clock_description">השעה בפינה העליונה של דף הבית.</string>
+    <string name="theme_color_shonti">שונטי</string>
 </resources>

@@ -9,12 +9,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Whether Home uses the Netflix-style look. Purely visual; off by default. */
+/** Whether Home uses the Netflix-style look. Purely visual; ShontiNuvio: on by default (a choice saved here or in the account wins). */
 internal object NetflixUiPreferences {
     private const val PREFS = "nuvio_netflix_ui_settings"
     private const val KEY_ENABLED = "netflix_ui_enabled"
 
-    private val _enabled = MutableStateFlow(false)
+    private val _enabled = MutableStateFlow(true)
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
     @Volatile
@@ -24,7 +24,7 @@ internal object NetflixUiPreferences {
         if (loaded) return
         synchronized(this) {
             if (loaded) return
-            _enabled.value = prefs(context).getBoolean(KEY_ENABLED, false)
+            _enabled.value = prefs(context).getBoolean(KEY_ENABLED, true)
             loaded = true
         }
     }
