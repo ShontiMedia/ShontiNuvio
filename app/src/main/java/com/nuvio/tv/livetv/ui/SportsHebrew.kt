@@ -19,18 +19,45 @@ internal object SportsHebrew {
 
     fun translate(text: String): String {
         if (text.isBlank() || text.length > 240) return text
+        whole(text)?.let { return it }
+        // Joined parts ("NEXT FOR BAYERN · TODAY", "OK: game info  ·  Hold OK: watch it"): each part on its own.
+        if (text.contains(" · ") || text.contains("  ·  ")) {
+            return SEPARATOR.split(text).let { parts ->
+                val seps = SEPARATOR.findAll(text).map { it.value }.toList()
+                buildString {
+                    parts.forEachIndexed { i, part ->
+                        append(whole(part) ?: part)
+                        if (i < seps.size) append(seps[i])
+                    }
+                }
+            }
+        }
+        return text
+    }
+
+    private val SEPARATOR = Regex("\\s+·\\s+")
+
+    private fun whole(text: String): String? {
+        if (text.isBlank()) return null
         val trimmed = text.trim()
         EXACT[trimmed.uppercase()]?.let { return text.replace(trimmed, it) }
         for ((re, make) in PATTERNS) {
             val m = re.matchEntire(trimmed) ?: continue
             return text.replace(trimmed, make(m))
         }
-        return text
+        return null
     }
 
     private fun sub(s: String): String = EXACT[s.trim().uppercase()] ?: s
 
     private val PATTERNS: List<Pair<Regex, (MatchResult) -> String>> = listOf(
+        Regex("NEXT FOR (.+)", RegexOption.IGNORE_CASE) to { m -> "המשחק הבא של ${m.groupValues[1]}" },
+        Regex("(Today|Tomorrow|Yesterday|Tonight) (\\d.*)", RegexOption.IGNORE_CASE) to { m -> "${sub(m.groupValues[1])} ${m.groupValues[2]}" },
+        Regex("(\\d+)(?:st|nd|rd|th) in (.+)") to { m -> "מקום ${m.groupValues[1]} ב-${m.groupValues[2]}" },
+        Regex("1 games? ahead") to { _ -> "עוד משחק אחד" },
+        Regex("(\\d+) games ahead") to { m -> "עוד ${m.groupValues[1]} משחקים" },
+        Regex("(.+) table") to { m -> "טבלת ${m.groupValues[1]}" },
+        Regex("(.+) standings") to { m -> "דירוג ${m.groupValues[1]}" },
         Regex("FOLLOWING · (\\d+)", RegexOption.IGNORE_CASE) to { m -> "במעקב · ${m.groupValues[1]}" },
         Regex("Follow (.+)") to { m -> "לעקוב אחרי ${m.groupValues[1]}" },
         Regex("Matchday (\\d+)", RegexOption.IGNORE_CASE) to { m -> "מחזור ${m.groupValues[1]}" },
@@ -263,6 +290,10 @@ internal object SportsHebrew {
         "OK on a game to watch it here while you browse. Hold OK for its game stats." to "OK על משחק לצפייה כאן תוך כדי גלישה. לחיצה ארוכה על OK לנתוני המשחק.",
         "Hold OK on a game, or open it and pick a channel" to "לחיצה ארוכה על OK על משחק, או פתחו אותו ובחרו ערוץ",
         "OK: game info  ·  Hold OK: watch it in the window" to "OK: פרטי המשחק  ·  לחיצה ארוכה: צפייה בחלון",
+        "OK: game info" to "OK: פרטי המשחק",
+        "Hold OK: watch it" to "לחיצה ארוכה: צפייה",
+        "Hold OK: watch it in the window" to "לחיצה ארוכה: צפייה בחלון",
+        "◀ ▶ through a row" to "◀ ▶ מעבר בשורה",
         "OK: game info  ·  Hold OK: watch it" to "OK: פרטי המשחק  ·  לחיצה ארוכה: צפייה",
         "OK · Game info" to "OK · פרטי המשחק",
         "OK · Live table" to "OK · טבלה חיה",
