@@ -10,10 +10,11 @@ import kotlinx.coroutines.launch
 
 internal fun PlayerRuntimeController.maybeAutoSwitchInternalPlayerOnStartupError(
     detailedError: String,
-    allowEngineFailover: Boolean
+    allowEngineFailover: Boolean,
+    ignoreSetting: Boolean = false, // Nuvio RS hook: Live TV first-frame failover
 ): Boolean {
     if (!allowEngineFailover) return false
-    if (!autoSwitchInternalPlayerOnErrorEnabled) return false
+    if (!ignoreSetting && !autoSwitchInternalPlayerOnErrorEnabled) return false
     if (startupEngineFailoverTriggered) return false
     if (!isStartupPhaseForEngineFailover()) return false
 
