@@ -282,6 +282,8 @@ class PlayerRuntimeController(
     internal val sourceFallbackTriedKeys = sourcesTriedBeforePlayback?.keys.orEmpty().toMutableSet()
     internal var sourceFallbackJob: Job? = null
     internal var sourceStartupTimeoutJob: Job? = null
+    // Nuvio RS hook: Live TV moves to mpv when ExoPlayer shows no first frame.
+    internal var liveTvEngineFailoverJob: Job? = null
 
     fun getCurrentStreamUrl(): String = currentStreamUrl
     fun getCurrentHeaders(): Map<String, String> = currentHeaders
