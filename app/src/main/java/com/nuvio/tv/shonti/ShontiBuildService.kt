@@ -97,9 +97,9 @@ class ShontiBuildService @Inject constructor(
                             .getOrDefault(false)
                         if (ok || lastStatus == "account") break
                     }
-                    // An account with add-ons of its own: put Shonti's in order there too, once (owner 2026-12-08).
+                    // An account with add-ons of its own: put Shonti's in order there, once (owner 2026-12-08).
                     if (state is AuthState.FullAccount && (lastStatus == "account" || lastStatus?.startsWith("ok:") == true)) {
-                        runCatching { updateAccount(onlyIfOurs = true) }
+                        runCatching { tidyAccountOnce() }
                             .onFailure { setStatus("error:${it.javaClass.simpleName}: ${it.message}") }
                     }
                 }
@@ -136,7 +136,7 @@ class ShontiBuildService @Inject constructor(
                     delay(PROFILE_SWITCH_SETTLE_MS * 4)
                     if (profileManager.activeProfileId.value != id) return@collect
                     if (authManager.authState.first { it !is AuthState.Loading } !is AuthState.FullAccount) return@collect
-                    runCatching { updateAccount(onlyIfOurs = true) }
+                    runCatching { tidyAccountOnce() }
                         .onFailure { setStatus("error:${it.javaClass.simpleName}: ${it.message}") }
                 }
         }
@@ -292,7 +292,8 @@ class ShontiBuildService @Inject constructor(
     /** Switch tracks (null = back to free) and re-apply right away. */
     suspend fun setDebridManifestUrl(url: String?): Boolean {
         debridManifestUrl = url
-        return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
+        // Signed in, linking debrid is an "update Shonti" on the account (owner 2026-12-08).
+        return withContext(Dispatchers.IO) { runCatching { updateAccount() }.getOrDefault(false) }
     }
 
     /**
@@ -323,7 +324,7 @@ class ShontiBuildService @Inject constructor(
 
     suspend fun setSubsToken(token: String?): Boolean {
         subsToken = token
-        return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
+        return withContext(Dispatchers.IO) { runCatching { updateAccount() }.getOrDefault(false) }
     }
 
     /**
@@ -385,12 +386,17 @@ class ShontiBuildService @Inject constructor(
         }
     }
 
-    suspend fun applyIfSignedOut(force: Boolean = false): Boolean = mutex.withLock {
+    /**
+     * [accountAddons]: "update Shonti" in an account that keeps add-ons of its own ([updateAccount]); these are the
+     * account's add-ons of ours that the build replaces. The account is not marked as built, so nothing changes
+     * there again until the next press.
+     */
+    suspend fun applyIfSignedOut(force: Boolean = false, accountAddons: List<String>? = null): Boolean = mutex.withLock {
         val state = authManager.authState.first { it !is AuthState.Loading }
         val account = state as? AuthState.FullAccount
         // A kids profile inside an account that manages its own add-ons: the kids build goes into this profile only.
         val kidsInAccount = account != null && activeIsKids && prefs.getString(KEY_ACCOUNT_USER, null) != account.userId
-        if (state !is AuthState.SignedOut && !kidsInAccount) {
+        if (state !is AuthState.SignedOut && !kidsInAccount && (account == null || accountAddons == null)) {
             if (account == null || !accountTakesBuild(account)) {
                 setStatus("account")
                 return@withLock false
@@ -404,7 +410,7 @@ class ShontiBuildService @Inject constructor(
             return@withLock false
         }
 
-        val previous = readList(scopedKey(KEY_APPLIED))
+        val previous = readList(scopedKey(KEY_APPLIED)) + accountAddons.orEmpty()
         val repos = build.pluginRepos.orEmpty().map { it.url.trim() }.filter { it.startsWith("https://") }
         val signature = "${build.version}|${build.track}|${wanted.joinToString(",")}|${repos.joinToString(",")}"
         addonPreferences.ensureMigrated()
@@ -434,75 +440,86 @@ class ShontiBuildService @Inject constructor(
             .putString(scopedKey(KEY_APPLIED), gson.toJson(wanted))
             .putString(scopedKey(KEY_SIGNATURE), signature)
             .apply()
-        if (account != null && !(if (kidsInAccount) pushProfileToAccount() else pushToAccount(account))) return@withLock false
+        val pushed = when {
+            account == null -> true
+            kidsInAccount || accountAddons != null -> pushProfileToAccount()
+            else -> pushToAccount(account)
+        }
+        if (!pushed) return@withLock false
         setStatus("ok:${build.track}:${wanted.size}")
         true
     }
 
     /**
-     * "Update Shonti" inside an account that keeps add-ons of its own (owner 2026-12-08). Our add-ons in it (anything
-     * from shonti-nuvio.dev, and the old Shonti TV add-on wherever it lives) are replaced with the current build, in
-     * the build's order and ahead of the account's own add-ons, which stay as they were. Nuvio's stock Cinemeta and
-     * OpenSubtitles make way, as in the built-in build. A personal AIOStreams instance from our site (debrid) becomes
-     * the build's debrid source instead of Shonti Free. The folders and plugin repositories are updated too, and all
-     * of it is pushed to the account. From then on the account counts as built here, so every later refresh (and
-     * every start of the app) keeps our add-ons current and never touches the account's own.
-     *
-     * [onlyIfOurs]: the automatic run at sign-in and on opening a profile, which only tidies a profile that already
-     * has some of ours, once per profile. Signed out or in a kids profile, this is the usual refresh.
+     * "Update Shonti" (owner 2026-12-08). Signed out, in a kids profile, or in an account the build was put into, it is
+     * the usual refresh. In an account that keeps add-ons of its own, only on a press (or linking debrid / Gemini on
+     * this TV): our add-ons in it (anything from shonti-nuvio.dev, and the old Shonti TV add-on wherever it lives) are
+     * replaced with the current build, in the build's order and ahead of the account's own add-ons, which stay as they
+     * were. Nuvio's stock Cinemeta and OpenSubtitles make way, as in the built-in build. A personal AIOStreams from our
+     * site is the account's own and stays. The folders and plugin repositories are updated too, and all of it is
+     * pushed to the account.
      */
-    suspend fun updateAccount(onlyIfOurs: Boolean = false): Boolean = withContext(Dispatchers.IO) {
-        val state = authManager.authState.first { it !is AuthState.Loading }
-        val account = state as? AuthState.FullAccount
-        if (account == null || activeIsKids) {
-            if (onlyIfOurs) return@withContext false
+    suspend fun updateAccount(): Boolean = withContext(Dispatchers.IO) {
+        val account = authManager.authState.first { it !is AuthState.Loading } as? AuthState.FullAccount
+        if (account == null || activeIsKids || prefs.getString(KEY_ACCOUNT_USER, null) == account.userId) {
             return@withContext applyIfSignedOut(force = true)
         }
-        // Each profile keeps its own add-ons, so the automatic tidy runs once for each profile of the account.
-        val tidyKey = "${account.userId}:${profileManager.activeProfileId.value}"
-        val tidied = prefs.getStringSet(KEY_TIDIED_ACCOUNTS, emptySet()).orEmpty().toSet()
-        if (onlyIfOurs && tidyKey in tidied) return@withContext false
-        addonPreferences.ensureMigrated()
-        val current = addonPreferences.installedAddonUrls.first().map(::canonical)
-        val names = runCatching { addonRepository.getInstalledAddons().first() }.getOrDefault(emptyList())
-            .associate { canonical(it.baseUrl).lowercase() to it.name }
-        val ours = current.filter { isOurs(it) || isShontiTv(it, names[it.lowercase()]) }
-        if (onlyIfOurs) {
-            prefs.edit().putStringSet(KEY_TIDIED_ACCOUNTS, tidied + tidyKey).apply()
-            if (ours.isEmpty()) return@withContext false
-        }
-
+        val ours = accountShontiAddons()
         val build = fetchBuild() ?: return@withContext false
-        val savedDebrid = debridManifestUrl
-        // The account's own AIOStreams from our site (a debrid instance): not one of the build's instances.
-        val buildInstances = build.addons.mapNotNull { instanceId(it.url) }.toSet()
-        val personal = ours.firstOrNull { url -> instanceId(url)?.let { it !in buildInstances } == true }
-        var replace = ours
-        if (personal != null && savedDebrid == null) {
-            debridManifestUrl = "$personal$MANIFEST"
-            // The site checks the instance: when it does not take it, the account keeps it as one of its own.
-            if (fetchBuild()?.track.equals("free", true)) {
-                debridManifestUrl = null
-                replace = ours - personal
-            }
-        } else if (personal != null && !canonical(savedDebrid!!).equals(personal, true)) {
-            // This TV already has a debrid instance of its own; the account's stays the account's.
-            replace = ours - personal
-        }
+        // The account's own AIOStreams instance (not one of the build's, not this TV's debrid) is theirs to keep.
+        val keep = (build.addons.map { it.url } + listOfNotNull(debridManifestUrl)).mapNotNull(::instanceId).toSet()
+        val replace = ours.filter { url -> instanceId(url)?.let { it in keep } ?: true }
+        runCatching { applyIfSignedOut(force = true, accountAddons = replace) }.getOrDefault(false)
+    }
 
-        val savedApplied = prefs.getString(KEY_APPLIED, null)
-        val savedUser = prefs.getString(KEY_ACCOUNT_USER, null)
-        prefs.edit()
-            .putString(KEY_APPLIED, gson.toJson((readList(KEY_APPLIED) + replace).distinct()))
-            .putString(KEY_ACCOUNT_USER, account.userId)
-            .apply()
-        val ok = runCatching { applyIfSignedOut(force = true) }.getOrDefault(false)
-        if (!ok) {
-            // Nothing was written to the account: it stays as it was, and not counted as built here.
-            prefs.edit().putString(KEY_APPLIED, savedApplied).putString(KEY_ACCOUNT_USER, savedUser).apply()
-            debridManifestUrl = savedDebrid
+    /**
+     * On sign-in and the first time each profile of an account opens (owner 2026-12-08): nothing is installed or
+     * updated. When the profile already has add-ons of ours, they are put first (Data, then our other catalogs, then
+     * our sources) ahead of the account's own, and the old Shonti TV add-on is removed. Once per profile.
+     */
+    private suspend fun tidyAccountOnce(): Boolean = withContext(Dispatchers.IO) {
+        val account = authManager.authState.first { it !is AuthState.Loading } as? AuthState.FullAccount
+            ?: return@withContext false
+        if (activeIsKids) return@withContext false
+        val key = "${account.userId}:${profileManager.activeProfileId.value}"
+        val tidied = prefs.getStringSet(KEY_TIDIED_ACCOUNTS, emptySet()).orEmpty().toSet()
+        if (key in tidied) return@withContext false
+        prefs.edit().putStringSet(KEY_TIDIED_ACCOUNTS, tidied + key).apply()
+        mutex.withLock {
+            addonPreferences.ensureMigrated()
+            val current = addonPreferences.installedAddonUrls.first().map(::canonical)
+            val names = addonNames()
+            val tv = current.filter { isShontiTv(it, names[it.lowercase()]) }
+            val ours = current.filter { isOurs(it) && it !in tv }
+            if (ours.isEmpty() && tv.isEmpty()) return@withLock false
+            val ordered = ours.withIndex().sortedWith(compareBy({ ourRank(it.value) }, { it.index })).map { it.value } +
+                current.filter { it !in ours && it !in tv }
+            if (ordered == current) return@withLock true
+            addonPreferences.setAddonOrder(ordered)
+            val pushed = addonSyncService.pushToRemote()
+            Log.d(TAG, "tidied account profile: ${ours.size} ours first, ${tv.size} Shonti TV removed, push=${pushed.isSuccess}")
+            pushed.isSuccess
         }
-        ok
+    }
+
+    /** The active profile's add-ons of ours, and any Shonti TV add-on. */
+    private suspend fun accountShontiAddons(): List<String> {
+        addonPreferences.ensureMigrated()
+        val names = addonNames()
+        return addonPreferences.installedAddonUrls.first().map(::canonical)
+            .filter { isOurs(it) || isShontiTv(it, names[it.lowercase()]) }
+    }
+
+    private suspend fun addonNames(): Map<String, String> =
+        runCatching { addonRepository.getInstalledAddons().first() }.getOrDefault(emptyList())
+            .associate { canonical(it.baseUrl).lowercase() to it.name }
+
+    /** Our add-ons in the build's order: Data (titles, catalogs) first, then the other catalogs, then the sources. */
+    private fun ourRank(url: String): Int = when {
+        url.contains("/shonti-data", true) -> 0
+        url.contains("/aiostreams/", true) -> 3
+        url.contains("/api/public/", true) -> 1
+        else -> 2
     }
 
     /** Hosted on our site. */

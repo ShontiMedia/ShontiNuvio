@@ -91,24 +91,22 @@ internal fun LazyListScope.shontiDebridSettingsItems(firstFocusRequester: androi
         }
         val scope = rememberCoroutineScope()
         var connected by remember { mutableStateOf(service.debridManifestUrl != null) }
-        var builtIn by remember { mutableStateOf(true) }
         var showQr by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { builtIn = service.isBuiltInBuildActive() }
 
         Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
             NavigationSettingsItem(
                 icon = Icons.Default.QrCode2,
                 title = stringResource(R.string.shonti_debrid_connect_title),
                 subtitle = stringResource(
+                    // Signed in too (owner 2026-12-08): linking puts the debrid track into the account.
                     when {
-                        !builtIn -> R.string.shonti_debrid_account_wins
                         connected -> R.string.shonti_debrid_status_connected
                         else -> R.string.shonti_debrid_status_free
                     }
                 ),
-                onClick = { if (builtIn) showQr = true },
+                onClick = { showQr = true },
             )
-            if (connected && builtIn) {
+            if (connected) {
                 NavigationSettingsItem(
                     icon = Icons.Default.LinkOff,
                     title = stringResource(R.string.shonti_debrid_disconnect_title),
