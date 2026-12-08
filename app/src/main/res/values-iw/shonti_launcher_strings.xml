@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ShontiNuvio: מצב מסך בית (שונטי כמסך הבית של הטלוויזיה). -->
+<resources>
+    <string name="shonti_launcher_service_label">כפתור הבית של שונטי</string>
+    <string name="shonti_launcher_service_description">מאפשר לכפתור הבית בשלט לפתוח את שונטי במקום המסך הרגיל של הטלוויזיה. הוא בודק רק את כפתור הבית ואיזה מסך פתוח, ולעולם לא קורא מה מופיע על המסך. אפשר לכבות אותו כאן, או לכבות את \"שונטי כמסך הבית\" בהגדרות של שונטי.</string>
+
+    <string name="shonti_launcher_section">מסך הבית</string>
+    <string name="shonti_launcher_section_description">שונטי יהיה הדבר הראשון שהטלוויזיה מראה.</string>
+    <string name="shonti_launcher_toggle">שונטי כמסך הבית</string>
+    <string name="shonti_launcher_toggle_off">כבוי. כפתור הבית פותח את המסך הרגיל של הטלוויזיה.</string>
+    <string name="shonti_launcher_toggle_on">דלוק. כפתור הבית בשלט פותח את שונטי. כל שאר האפליקציות נמצאות ב\"אפליקציות\" בתפריט הצד.</string>
+    <string name="shonti_launcher_status_ok">✓ הכול מוכן. לחצו על כפתור הבית בשלט כדי לנסות.</string>
+    <string name="shonti_launcher_steps">עוד צעד אחד, רק פעם אחת:\n\n1. לחצו על הכפתור כאן למטה. ייפתח מסך של הגדרות הטלוויזיה.\n\n2. בחרו \"כפתור הבית של שונטי\".\n\n3. הדליקו אותו ולחצו OK כדי לאשר.\n\n4. לחצו \"חזור\" בשלט. סיימתם.</string>
+    <string name="shonti_launcher_open_accessibility">פתיחת המסך של כפתור הבית</string>
+    <string name="shonti_launcher_open_accessibility_hint">ושם הדליקו את \"כפתור הבית של שונטי\".</string>
+    <string name="shonti_launcher_service_not_running">המתג דלוק, אבל הטלוויזיה עוד לא הפעילה אותו. כבו והדליקו את הטלוויזיה, או כבו והדליקו שוב את המתג.</string>
+    <string name="shonti_launcher_blocked_help">המתג אפור, או שהוא נכבה לבד? יש טלוויזיות שחוסמות את זה לאפליקציות שלא הגיעו מהחנות. בקשו ממי שהתקין לכם את שונטי: הוא יכול להדליק את זה בדקה מהמחשב.</string>
+    <string name="shonti_launcher_choose_home_app">בחירת שונטי כאפליקציית הבית</string>
+    <string name="shonti_launcher_choose_home_app_hint">הטלוויזיה שלכם מאפשרת להחליף את אפליקציית הבית. בחרו בשונטי ברשימה.</string>
+    <string name="shonti_launcher_competing">עוד אפליקציה תופסת את כפתור הבית: %1$s. כבו אותה באותו מסך של הטלוויזיה, אחרת השתיים יריבו עליו.</string>
+    <string name="shonti_launcher_open_accessibility_other">פתיחת המסך הזה</string>
+    <string name="shonti_launcher_apps_row_toggle">שורת \"האפליקציות שלי\" בדף הבית</string>
+    <string name="shonti_launcher_apps_row_toggle_hint">האפליקציות שלכם (יוטיוב, נטפליקס…) בתחתית דף הבית.</string>
+    <string name="shonti_launcher_how_it_works">איך זה עובד: כפתור הבית בשלט מחזיר לשונטי. כל האפליקציות של הטלוויזיה, הגדרות הטלוויזיה וכניסות ה-HDMI נמצאות ב\"אפליקציות\" בתפריט הצד. כדי לחזור למסך הרגיל של הטלוויזיה, כבו את המתג למעלה.</string>
+
+    <string name="shonti_launcher_apps_title">אפליקציות</string>
+    <string name="shonti_launcher_apps_row_title">האפליקציות שלי</string>
+    <string name="shonti_launcher_apps_empty">לא נמצאו אפליקציות.</string>
+    <string name="shonti_launcher_tv_settings">הגדרות הטלוויזיה</string>
+    <string name="shonti_launcher_inputs">כניסות (HDMI)</string>
+    <string name="shonti_launcher_inputs_missing">בטלוויזיה הזו אין מסך כניסות.</string>
+    <string name="shonti_launcher_app_open">פתיחה</string>
+    <string name="shonti_launcher_app_move">הזזה</string>
+    <string name="shonti_launcher_app_hide_from_home">הסתרה משורת הבית</string>
+    <string name="shonti_launcher_app_show_on_home">הצגה בשורת הבית</string>
+    <string name="shonti_launcher_app_info">פרטי האפליקציה (הסרה, עצירה)</string>
+    <string name="shonti_launcher_move_hint">הזיזו את האפליקציה עם ימינה ושמאלה, ואז לחצו OK.</string>
+</resources>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ShontiNuvio launcher mode (ShontiNuvio as the TV's home screen). -->
+<resources>
+    <string name="shonti_launcher_service_label">ShontiNuvio Home button</string>
+    <string name="shonti_launcher_service_description">Lets the remote\'s Home button open ShontiNuvio instead of the TV\'s own home screen. It only looks at the Home button and at which screen is open; it never reads what is on the screen. Turn it off here, or turn off \"ShontiNuvio as the home screen\" in ShontiNuvio\'s settings.</string>
+
+    <string name="shonti_launcher_section">Home screen</string>
+    <string name="shonti_launcher_section_description">Make ShontiNuvio the first thing the TV shows.</string>
+    <string name="shonti_launcher_toggle">ShontiNuvio as the home screen</string>
+    <string name="shonti_launcher_toggle_off">Off. The Home button opens the TV\'s usual screen.</string>
+    <string name="shonti_launcher_toggle_on">On. The Home button on the remote opens ShontiNuvio. All your other apps are under \"Apps\" in the side menu.</string>
+    <string name="shonti_launcher_status_ok">✓ All set. Press Home on the remote to try it.</string>
+    <string name="shonti_launcher_steps">One more step, once only:\n\n1. Press the button below. A TV settings screen opens.\n\n2. Choose \"ShontiNuvio Home button\".\n\n3. Turn it on and press OK to agree.\n\n4. Press Back. You are done.</string>
+    <string name="shonti_launcher_open_accessibility">Open the TV screen for the Home button</string>
+    <string name="shonti_launcher_open_accessibility_hint">Then turn on \"ShontiNuvio Home button\".</string>
+    <string name="shonti_launcher_service_not_running">The switch is on, but the TV has not started it yet. Turn the TV off and on, or turn the switch off and on again.</string>
+    <string name="shonti_launcher_blocked_help">Is the switch grey, or does it turn itself off? Some TVs block this for apps that did not come from the store. Ask whoever installed ShontiNuvio for you: they can turn it on in a minute from a computer.</string>
+    <string name="shonti_launcher_choose_home_app">Choose ShontiNuvio as the Home app</string>
+    <string name="shonti_launcher_choose_home_app_hint">Your TV allows changing the Home app. Pick ShontiNuvio in the list.</string>
+    <string name="shonti_launcher_competing">Another app also takes the Home button: %1$s. Turn it off on the same TV screen, or the two will fight over it.</string>
+    <string name="shonti_launcher_open_accessibility_other">Open that TV screen</string>
+    <string name="shonti_launcher_apps_row_toggle">\"My apps\" row on Home</string>
+    <string name="shonti_launcher_apps_row_toggle_hint">Your apps (YouTube, Netflix…) at the bottom of the Home screen.</string>
+    <string name="shonti_launcher_how_it_works">How it works: Home on the remote takes you back to ShontiNuvio. All the TV\'s apps, the TV settings and HDMI inputs are under \"Apps\" in the side menu. To go back to the TV\'s usual screen, turn off the switch above.</string>
+
+    <string name="shonti_launcher_apps_title">Apps</string>
+    <string name="shonti_launcher_apps_row_title">My apps</string>
+    <string name="shonti_launcher_apps_empty">No apps found.</string>
+    <string name="shonti_launcher_tv_settings">TV settings</string>
+    <string name="shonti_launcher_inputs">Inputs (HDMI)</string>
+    <string name="shonti_launcher_inputs_missing">This TV has no inputs screen.</string>
+    <string name="shonti_launcher_app_open">Open</string>
+    <string name="shonti_launcher_app_move">Move</string>
+    <string name="shonti_launcher_app_hide_from_home">Hide from the Home row</string>
+    <string name="shonti_launcher_app_show_on_home">Show on the Home row</string>
+    <string name="shonti_launcher_app_info">App info (uninstall, force stop)</string>
+    <string name="shonti_launcher_move_hint">Use left and right to move the app, then press OK.</string>
+</resources>
