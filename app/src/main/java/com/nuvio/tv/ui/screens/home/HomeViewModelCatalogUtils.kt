@@ -13,6 +13,33 @@ internal fun HomeViewModel.catalogKey(addonId: String, type: String, catalogId: 
     return catalogRowLegacyKey(addonId, type, catalogId)
 }
 
+/**
+ * ShontiNuvio (owner 2026-12-08): the hero banner shows what is trending now by default. The viewer's own hero
+ * selection (Settings, Display, Home screen; on every layout) wins; with nothing selected the hero uses the installed
+ * "trending" catalogs (TMDB's trending movies and series first) instead of the first Home rows. With no trending
+ * catalog installed the old behavior stays.
+ */
+internal fun HomeViewModel.resolvedHeroCatalogKeys(addons: List<Addon> = addonsCache): List<String> {
+    val selected = currentHeroCatalogKeys
+    if (selected.isNotEmpty()) return selected
+    return trendingHeroCatalogKeys(addons)
+}
+
+private val PREFERRED_TRENDING_IDS = listOf("tmdb.trending_movie", "tmdb.trending_series")
+
+internal fun HomeViewModel.trendingHeroCatalogKeys(addons: List<Addon>): List<String> {
+    val candidates = addons.flatMap { addon ->
+        addon.catalogs
+            .filter { it.id.contains("trending", ignoreCase = true) && !it.isSearchOnlyCatalog() }
+            .filterNot { it.apiType.equals("collection", ignoreCase = true) }
+            .map { catalog -> catalog.id to catalogKey(addonId = addon.id, type = catalog.apiType, catalogId = catalog.id) }
+    }
+    val preferred = candidates.filter { (id, _) -> PREFERRED_TRENDING_IDS.any { it.equals(id, ignoreCase = true) } }
+    return (preferred.ifEmpty { candidates }).map { it.second }.distinct().take(MAX_TRENDING_HERO_CATALOGS)
+}
+
+private const val MAX_TRENDING_HERO_CATALOGS = 2
+
 internal fun HomeViewModel.buildHomeCatalogLoadSignature(addons: List<Addon>): String {
     val addonCatalogSignature = addons
         .flatMap { addon ->
