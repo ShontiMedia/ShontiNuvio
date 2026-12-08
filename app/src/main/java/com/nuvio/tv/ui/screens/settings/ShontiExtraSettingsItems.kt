@@ -132,6 +132,34 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             },
         )
     }
+    item(key = "shonti_home_clock") {
+        // The time in the top corner of Home (idea from Nuvio Cha1m), on by default; applies when Home opens again.
+        val context = LocalContext.current
+        var on by remember { mutableStateOf(com.nuvio.tv.ui.screens.home.ShontiHomeClock.isEnabled(context)) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_home_clock_title),
+            subtitle = stringResource(R.string.shonti_home_clock_description),
+            checked = on,
+            onToggle = {
+                on = !on
+                com.nuvio.tv.ui.screens.home.ShontiHomeClock.setEnabled(context, on)
+            },
+        )
+    }
+    item(key = "shonti_hebrew_first") {
+        // Sources with Hebrew subtitles/dubbing first inside each add-on (idea from Nuvio Cha1m), on by default.
+        val context = LocalContext.current
+        var on by remember { mutableStateOf(com.nuvio.tv.shonti.ShontiHebrewBadge.isHebrewFirst(context)) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_hebrew_first_title),
+            subtitle = stringResource(R.string.shonti_hebrew_first_description),
+            checked = on,
+            onToggle = {
+                on = !on
+                com.nuvio.tv.shonti.ShontiHebrewBadge.setHebrewFirst(context, on)
+            },
+        )
+    }
     item(key = "shonti_encrypted_dns") {
         // Encrypted DNS (Cloudflare DoH), on by default: goes around ISP/router DNS blocks. Off = the system DNS.
         val on by com.nuvio.tv.core.network.ShontiDns.encrypted.collectAsState()

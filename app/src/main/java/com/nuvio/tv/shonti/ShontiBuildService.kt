@@ -117,6 +117,10 @@ class ShontiBuildService @Inject constructor(
                         .onFailure { setStatus("error:${it.javaClass.simpleName}: ${it.message}") }
                 }
         }
+        // Non-Compose code (the Telegram series library) checks this to stay out of kids profiles.
+        scope.launch {
+            profileManager.activeProfileId.collect { id -> ShontiKidsState.active = isKidsProfile(id) }
+        }
         // Kids profiles carry their own build: switching into one (re)applies it on that profile.
         scope.launch {
             profileManager.activeProfileId
@@ -140,6 +144,9 @@ class ShontiBuildService @Inject constructor(
     val activeIsKids: Boolean get() = isKidsProfile(profileManager.activeProfileId.value)
 
     fun activeProfileIdNow(): Int = profileManager.activeProfileId.value
+
+    /** The active profile id as a flow, so screens can react when a kids profile is opened. */
+    val activeProfileIdFlow: kotlinx.coroutines.flow.StateFlow<Int> get() = profileManager.activeProfileId
 
     private fun kidsProfileIds(): Set<String> = prefs.getStringSet(KEY_KIDS_PROFILES, emptySet()).orEmpty().toSet()
 

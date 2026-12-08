@@ -1,5 +1,7 @@
 package com.nuvio.tv.shonti
 
+import android.content.Context
+import com.nuvio.tv.domain.model.AddonStreams
 import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.domain.model.StreamBadge
 
@@ -28,5 +30,25 @@ object ShontiHebrewBadge {
     fun apply(stream: Stream): Stream {
         if (stream.badges.any { it.name == BADGE.name } || !hasHebrew(stream)) return stream
         return stream.copy(badges = listOf(BADGE) + stream.badges)
+    }
+
+    // "Hebrew first" (idea from Nuvio Cha1m, 2026-12-08): inside each add-on's list, releases with Hebrew
+    // subtitles or dubbing move to the top, keeping the add-on's own order otherwise. On by default.
+    private const val PREFS = "shonti_streams"
+    private const val KEY_HEBREW_FIRST = "hebrew_first"
+
+    fun isHebrewFirst(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HEBREW_FIRST, true)
+
+    fun setHebrewFirst(context: Context, on: Boolean) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_HEBREW_FIRST, on).apply()
+    }
+
+    fun hebrewFirst(context: Context, groups: List<AddonStreams>): List<AddonStreams> {
+        if (!isHebrewFirst(context)) return groups
+        return groups.map { group ->
+            val (hebrew, rest) = group.streams.partition(::hasHebrew)
+            if (hebrew.isEmpty() || rest.isEmpty()) group else group.copy(streams = hebrew + rest)
+        }
     }
 }

@@ -474,6 +474,13 @@ fun HomeScreen(
                 )
             }
         }
+
+        // Shonti: the time in the top corner (switch on the Shonti settings page).
+        ShontiHomeClockOverlay(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 20.dp, end = 32.dp),
+        )
     }
 
     val selectedPoster = posterOptionsTarget
