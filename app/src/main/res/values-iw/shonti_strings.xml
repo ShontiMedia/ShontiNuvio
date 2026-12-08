@@ -20,7 +20,8 @@
     <string name="shonti_telegram_password_instruction">הקלידו את סיסמת האימות הדו שלבי של טלגרם</string>
     <string name="shonti_telegram_submit">אישור</string>
     <string name="shonti_telegram_failed">החיבור נכשל: %1$s</string>
-    <string name="shonti_build_title">הבילד של שונטי</string>
+    <string name="shonti_build_title">עדכון שונטי</string>
+    <string name="shonti_build_status_account">החשבון שלכם ב-Nuvio. לחצו כדי לעדכן בו את התוספים והתיקיות של שונטי ולסדר אותם ראשונים</string>
     <string name="shonti_build_status_none">עוד לא נטען. לחצו כדי לטעון עכשיו</string>
     <string name="shonti_build_status_ok">נטען (%1$s תוספים). לחצו כדי לרענן</string>
     <string name="shonti_build_status_error">לא נטען: %1$s. לחצו כדי לנסות שוב</string>

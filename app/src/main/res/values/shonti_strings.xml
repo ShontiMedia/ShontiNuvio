@@ -20,7 +20,8 @@
     <string name="shonti_telegram_password_instruction">Enter your Telegram two-step verification password</string>
     <string name="shonti_telegram_submit">Confirm</string>
     <string name="shonti_telegram_failed">Could not connect: %1$s</string>
-    <string name="shonti_build_title">Shonti build</string>
+    <string name="shonti_build_title">Update Shonti</string>
+    <string name="shonti_build_status_account">Your Nuvio account. Press to update Shonti\'s add-ons and folders in it and put them first</string>
     <string name="shonti_build_status_none">Not loaded yet. Press to load now</string>
     <string name="shonti_build_status_ok">Loaded (%1$s add-ons). Press to refresh</string>
     <string name="shonti_build_status_error">Not loaded: %1$s. Press to try again</string>
