@@ -25,7 +25,8 @@ fun rememberTelegramMenuItem(currentRoute: String?, navController: NavHostContro
     val authState by TelegramRepository.authState.collectAsState()
     // ShontiNuvio: hidden in kids profiles.
     val kids = com.nuvio.tv.shonti.rememberActiveIsKids()
-    val enabled = !kids && TelegramConfig.isConfigured &&
+    val shown = com.nuvio.tv.shonti.rememberMenuTabShown(com.nuvio.tv.shonti.ShontiMenuTabs.TELEGRAM) // per profile
+    val enabled = !kids && shown && TelegramConfig.isConfigured &&
         (authState is TelegramAuthState.Ready || runCatching { TelegramRepository.hasSession() }.getOrDefault(false))
     LaunchedEffect(enabled, currentRoute) {
         if (!enabled && currentRoute == TELEGRAM_HUB_ROUTE) {

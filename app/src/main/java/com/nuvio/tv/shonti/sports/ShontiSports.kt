@@ -54,7 +54,8 @@ fun rememberSportsEnabled(): Boolean {
 /** The side menu's Sports entry while Sports is on; leaves the page when it is turned off. */
 @Composable
 fun rememberSportsMenuItem(currentRoute: String?, navController: NavHostController): DrawerItem? {
-    val enabled = rememberSportsEnabled()
+    // ShontiNuvio: a profile can also hide the tab for itself (ShontiMenuTabs).
+    val enabled = rememberSportsEnabled() && com.nuvio.tv.shonti.rememberMenuTabShown(com.nuvio.tv.shonti.ShontiMenuTabs.SPORTS)
     LaunchedEffect(enabled, currentRoute) {
         if (!enabled && currentRoute == Screen.Sports.route) {
             navController.navigate(Screen.Home.route) {

@@ -137,4 +137,7 @@
     <string name="theme_color_shonti">שונטי</string>
     <string name="shonti_share_profiles_title">חיבורים לכל הפרופילים</string>
     <string name="shonti_share_profiles_description">מפתח הג\'מיני והדבריד שחוברו בטלוויזיה הזו עובדים בכל הפרופילים, בלי לחבר שוב בכל פרופיל. טלגרם כבר מחובר פעם אחת לכל הטלוויזיה.</string>
+    <string name="shonti_menu_tab_sports_title">ספורט בתפריט של הפרופיל הזה</string>
+    <string name="shonti_menu_tab_telegram_title">טלגרם בתפריט של הפרופיל הזה</string>
+    <string name="shonti_menu_tab_description">כיבוי מסתיר את הלשונית מהתפריט הצדדי רק בפרופיל שפתוח עכשיו</string>
 </resources>

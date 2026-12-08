@@ -137,4 +137,7 @@
     <string name="theme_color_shonti">Shonti</string>
     <string name="shonti_share_profiles_title">Connections for all profiles</string>
     <string name="shonti_share_profiles_description">The Gemini key and debrid linked on this TV work in every profile, without linking again in each one. Telegram is already one connection for the whole TV.</string>
+    <string name="shonti_menu_tab_sports_title">Sports in this profile\'s menu</string>
+    <string name="shonti_menu_tab_telegram_title">Telegram in this profile\'s menu</string>
+    <string name="shonti_menu_tab_description">Off hides the tab in the side menu of the profile that is open now only</string>
 </resources>
