@@ -121,4 +121,12 @@
     <string name="shonti_live_subs_quota">Live subtitles: your Gemini key\'s daily quota is used up</string>
     <string name="shonti_live_subs_offline">Live subtitles: no connection to the server, trying again</string>
     <string name="shonti_live_subs_no_audio">Live subtitles: no audio to listen to (passthrough audio cannot be read)</string>
+    <string name="shonti_dns_title">Encrypted DNS</string>
+    <string name="shonti_dns_description">Looks up add-on, debrid and subtitle servers through Cloudflare, so a provider or router that blocks them at its DNS can\'t. Turn off to use your network\'s DNS.</string>
+    <string name="shonti_dns_unreachable">Cloudflare can\'t be reached right now, so your network\'s DNS is used until it can.</string>
+    <string name="shonti_sub_match">Match %1$d%%</string>
+    <string name="shonti_sub_chosen">Subtitle chosen: %1$s</string>
+    <string name="shonti_sub_chosen_ai">Subtitle chosen: 🤖 Shonti AI translation</string>
+    <string name="shonti_sub_builtin">built into the file</string>
+    <string name="shonti_sub_none">No subtitle chosen</string>
 </resources>

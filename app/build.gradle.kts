@@ -515,6 +515,7 @@ dependencies {
     implementation(libs.retrofit.moshi)
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
+    implementation(libs.okhttp.dnsoverhttps) // Shonti: encrypted DNS
     implementation(libs.moshi)
     ksp(libs.moshi.codegen)
 

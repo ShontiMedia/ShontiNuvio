@@ -132,6 +132,19 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             },
         )
     }
+    item(key = "shonti_encrypted_dns") {
+        // Encrypted DNS (Cloudflare DoH), on by default: goes around ISP/router DNS blocks. Off = the system DNS.
+        val on by com.nuvio.tv.core.network.ShontiDns.encrypted.collectAsState()
+        val reachable by com.nuvio.tv.core.network.ShontiDns.reachable.collectAsState()
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_dns_title),
+            subtitle = stringResource(
+                if (on && !reachable) R.string.shonti_dns_unreachable else R.string.shonti_dns_description,
+            ),
+            checked = on,
+            onToggle = { com.nuvio.tv.core.network.ShontiDns.setEncrypted(!on) },
+        )
+    }
     item(key = "shonti_autoplay") {
         val context = LocalContext.current
         val store = remember {

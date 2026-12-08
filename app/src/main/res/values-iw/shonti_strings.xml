@@ -121,4 +121,12 @@
     <string name="shonti_live_subs_quota">כתוביות לייב: נגמרה המכסה היומית של מפתח ה-Gemini שלכם</string>
     <string name="shonti_live_subs_offline">כתוביות לייב: אין חיבור לשרת, מנסה שוב</string>
     <string name="shonti_live_subs_no_audio">כתוביות לייב: לא מגיע אודיו להאזנה (אודיו בפאסת\'רו לא ניתן לקריאה)</string>
+    <string name="shonti_dns_title">DNS מוצפן</string>
+    <string name="shonti_dns_description">התוספים, הדבריד והכתוביות נמצאים דרך Cloudflare, כך שספק או ראוטר שחוסמים אותם (למשל הגנת הסייבר של בזק) לא עוצרים אותם. כבוי = ה-DNS של הרשת שלך.</string>
+    <string name="shonti_dns_unreachable">אין כרגע גישה ל-Cloudflare, אז בינתיים משתמשים ב-DNS של הרשת.</string>
+    <string name="shonti_sub_match">התאמה %1$d%%</string>
+    <string name="shonti_sub_chosen">נבחרה כתובית: %1$s</string>
+    <string name="shonti_sub_chosen_ai">נבחרה כתובית: 🤖 תרגום AI של שונטי</string>
+    <string name="shonti_sub_builtin">מובנית בקובץ</string>
+    <string name="shonti_sub_none">לא נבחרה כתובית</string>
 </resources>
