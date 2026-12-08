@@ -10,9 +10,9 @@
     <string name="shonti_launcher_toggle_off">Off. The Home button opens the TV\'s usual screen.</string>
     <string name="shonti_launcher_toggle_on">On. The Home button on the remote opens ShontiNuvio. All your other apps are under \"Apps\" in the side menu.</string>
     <string name="shonti_launcher_status_ok">✓ All set. Press Home on the remote to try it.</string>
-    <string name="shonti_launcher_steps">One more step, once only:\n\n1. Press the button below. A TV settings screen opens.\n\n2. Choose \"ShontiNuvio Home button\".\n\n3. Turn it on and press OK to agree.\n\n4. Press Back. You are done.</string>
+    <string name="shonti_launcher_steps">One more step, once only:\n\n1. Press the button below. The TV\'s \"Accessibility\" menu opens.\n\n2. Scroll all the way down until you see \"ShontiNuvio Home button\", and choose it.\n\n3. Turn it on and press OK to agree.\n\n4. Press Back. You are done.</string>
     <string name="shonti_launcher_open_accessibility">Open the TV screen for the Home button</string>
-    <string name="shonti_launcher_open_accessibility_hint">Then turn on \"ShontiNuvio Home button\".</string>
+    <string name="shonti_launcher_open_accessibility_hint">In \"Accessibility\", scroll to the bottom and turn on \"ShontiNuvio Home button\".</string>
     <string name="shonti_launcher_service_not_running">The switch is on, but the TV has not started it yet. Turn the TV off and on, or turn the switch off and on again.</string>
     <string name="shonti_launcher_blocked_help">Is the switch grey, or does it turn itself off? Some TVs block this for apps that did not come from the store. Ask whoever installed ShontiNuvio for you: they can turn it on in a minute from a computer.</string>
     <string name="shonti_launcher_choose_home_app">Choose ShontiNuvio as the Home app</string>

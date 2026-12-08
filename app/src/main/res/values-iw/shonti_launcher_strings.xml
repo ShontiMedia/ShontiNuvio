@@ -10,9 +10,9 @@
     <string name="shonti_launcher_toggle_off">כבוי. כפתור הבית פותח את המסך הרגיל של הטלוויזיה.</string>
     <string name="shonti_launcher_toggle_on">דלוק. כפתור הבית בשלט פותח את שונטי. כל שאר האפליקציות נמצאות ב\"אפליקציות\" בתפריט הצד.</string>
     <string name="shonti_launcher_status_ok">✓ הכול מוכן. לחצו על כפתור הבית בשלט כדי לנסות.</string>
-    <string name="shonti_launcher_steps">עוד צעד אחד, רק פעם אחת:\n\n1. לחצו על הכפתור כאן למטה. ייפתח מסך של הגדרות הטלוויזיה.\n\n2. בחרו \"כפתור הבית של שונטי\".\n\n3. הדליקו אותו ולחצו OK כדי לאשר.\n\n4. לחצו \"חזור\" בשלט. סיימתם.</string>
+    <string name="shonti_launcher_steps">עוד צעד אחד, רק פעם אחת:\n\n1. לחצו על הכפתור כאן למטה. ייפתח התפריט \"נגישות\" של הטלוויזיה.\n\n2. גללו עד למטה, עד שתראו \"כפתור הבית של שונטי\", ובחרו בו.\n\n3. הדליקו אותו ולחצו OK כדי לאשר.\n\n4. לחצו \"חזור\" בשלט. סיימתם.</string>
     <string name="shonti_launcher_open_accessibility">פתיחת המסך של כפתור הבית</string>
-    <string name="shonti_launcher_open_accessibility_hint">ושם הדליקו את \"כפתור הבית של שונטי\".</string>
+    <string name="shonti_launcher_open_accessibility_hint">בתפריט \"נגישות\" גללו עד למטה והדליקו את \"כפתור הבית של שונטי\".</string>
     <string name="shonti_launcher_service_not_running">המתג דלוק, אבל הטלוויזיה עוד לא הפעילה אותו. כבו והדליקו את הטלוויזיה, או כבו והדליקו שוב את המתג.</string>
     <string name="shonti_launcher_blocked_help">המתג אפור, או שהוא נכבה לבד? יש טלוויזיות שחוסמות את זה לאפליקציות שלא הגיעו מהחנות. בקשו ממי שהתקין לכם את שונטי: הוא יכול להדליק את זה בדקה מהמחשב.</string>
     <string name="shonti_launcher_choose_home_app">בחירת שונטי כאפליקציית הבית</string>
