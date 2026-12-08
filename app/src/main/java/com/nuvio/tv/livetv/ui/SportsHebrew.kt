@@ -12,13 +12,25 @@ import androidx.compose.ui.platform.LocalConfiguration
 @Composable
 internal fun sportsText(text: String): String {
     val lang = LocalConfiguration.current.locales[0]?.language
-    return if (lang == "iw" || lang == "he") SportsHebrew.translate(text) else text
+    val hebrew = lang == "iw" || lang == "he"
+    return androidx.compose.runtime.remember(text, hebrew) { if (hebrew) SportsHebrew.translate(text) else text }
 }
 
 internal object SportsHebrew {
 
+    /**
+     * Texts already translated: the page redraws the same words over and over (a clock, scores),
+     * and working one out takes up to ~30 pattern checks.
+     */
+    private val done = android.util.LruCache<String, String>(1_500)
+
     fun translate(text: String): String {
         if (text.isBlank() || text.length > 240) return text
+        done.get(text)?.let { return it }
+        return work(text).also { done.put(text, it) }
+    }
+
+    private fun work(text: String): String {
         val trimmed = text.trim()
         EXACT[trimmed.uppercase()]?.let { return text.replace(trimmed, it) }
         // Joined parts ("NEXT FOR BAYERN · TODAY", "OK: game info  ·  Hold OK: watch it"): each part on its own.

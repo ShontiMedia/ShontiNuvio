@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -58,8 +59,17 @@ class InstalledAppsRepository @Inject constructor(
     private val savedOrder = MutableStateFlow(decodeList(prefs.getString(KEY_ORDER, null)))
     private val savedHidden = MutableStateFlow(decodeList(prefs.getString(KEY_HIDDEN, null)).toSet())
 
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * The apps on the TV, looked up once and shared by the Home row and the Apps page (each used to look
+     * them up for itself when Home opened). Kept up to date while either is on screen.
+     */
+    private val installedApps: StateFlow<List<InstalledApp>?> = installed()
+        .stateIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 10_000), null)
+
     /** Every app, in the user's order (apps not placed yet follow A to Z). */
-    val apps: Flow<List<InstalledApp>> = combine(installed(), savedOrder, savedHidden) { list, order, hidden ->
+    val apps: Flow<List<InstalledApp>> = combine(installedApps.filterNotNull(), savedOrder, savedHidden) { list, order, hidden ->
         val rank = order.withIndex().associate { it.value to it.index }
         list.map { it.copy(hidden = it.packageName in hidden) }
             .sortedWith(compareBy<InstalledApp> { rank[it.packageName] ?: Int.MAX_VALUE }.thenBy { it.label.lowercase() })
@@ -182,7 +192,7 @@ class InstalledAppsViewModel @Inject constructor(
     private val repository: InstalledAppsRepository,
 ) : ViewModel() {
     val apps: StateFlow<List<InstalledApp>> = repository.apps
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val homeApps: StateFlow<List<InstalledApp>> = repository.homeApps
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
