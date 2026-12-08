@@ -120,6 +120,16 @@ jobs:
             --stacktrace
           ls -l app/build/outputs/apk/full/debug/
 
+      # ShontiNuvio installer (installer/): the small app that installs ShontiNuvio the way a store does, so that on
+      # Android 13+ the launcher's Home button (accessibility) can be turned on. Same signing key.
+      - name: Build ShontiNuvio installer
+        run: |
+          ./gradlew :installer:assembleRelease --build-cache \
+            --init-script .github/ci/maven-mirror.init.gradle \
+            -Dorg.gradle.internal.repository.max.retries=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+          cp installer/build/outputs/apk/release/installer-release.apk ShontiNuvio-installer.apk
+          ls -l ShontiNuvio-installer.apk
+
       # Owner rule 2026-12-05 (autosync.58 installed but would not open): every build is installed and opened
       # on an emulator before anything is published. If the app crashes or is not running after 45 s, the job
       # fails here and no test/base APK is published (and nothing can be promoted to users).
@@ -140,6 +150,7 @@ jobs:
           script: |
             bash .github/scripts/shonti-smoke-test.sh app/build/outputs/apk/full/debug/app-full-armeabi-v7a-debug.apk com.shontinuvio.app 45 arm32
             bash .github/scripts/shonti-smoke-test.sh app/build/outputs/apk/full/debug/app-full-arm64-v8a-debug.apk com.shontinuvio.app 45 arm64
+            bash .github/scripts/shonti-smoke-test.sh ShontiNuvio-installer.apk com.shontinuvio.installer 8 installer
 
       - name: Upload smoke test log
         if: always()
@@ -188,6 +199,14 @@ jobs:
           name: ShontiNuvio (test build, not checked yet)
           prerelease: true
           files: ShontiNuvio-test.apk
+
+      - name: Upload installer APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShontiNuvio-installer-${{ github.run_number }}
+          path: ShontiNuvio-installer.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload per-ABI APKs
         uses: actions/upload-artifact@v4
