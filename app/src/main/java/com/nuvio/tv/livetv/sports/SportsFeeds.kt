@@ -119,6 +119,9 @@ internal class SportsFeeds {
     /** Every game of the next week with its TV channels by country (TheSportsDB's TV listings, kept by the nuvio-data job). */
     fun tvListingsRaw(): String = get(DATA_URL + "sportsdb/tv.json")
 
+    /** ShontiNuvio: the coming games' Israeli channels from 365Scores, as a TV listings file (see [SportsIsraelTv]). */
+    fun israelTvRaw(now: Long): String = SportsIsraelTv.fetch(now) { get(it) }
+
     /** Team colours from TheSportsDB for every team-sport league in nuvio-data (re-read weekly by its job). */
     fun teamColorsRaw(): String = get(DATA_URL + "colors.json")
 
