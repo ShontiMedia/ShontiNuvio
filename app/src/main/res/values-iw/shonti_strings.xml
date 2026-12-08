@@ -93,7 +93,7 @@
     <string name="shonti_kids_release_hint">פעיל. כיבוי מחזיר אותו לפרופיל רגיל (בפעם הבאה שייפתח)</string>
     <string name="shonti_kids_main_hint">פתחו את הפרופיל שיצרתם לילדים והפעילו שם</string>
     <string name="shonti_kids_profile_named">פרופיל ילדים: %1$s</string>
-    <string name="shonti_kids_signed_in">מחוברים לחשבון Nuvio: החשבון מנהל את התוספים של הפרופיל</string>
+    <string name="shonti_kids_signed_in">מחוברים לחשבון Nuvio: רק הפרופיל הזה יהפוך לפרופיל ילדים (קטלוגים ותיקיות לילדים עד PG, בלי פלאגינים) וזה יישמר בחשבון. שאר הפרופילים נשארים כמו שהם</string>
     <string name="shonti_kids_failed">לא הצלחנו לטעון את בילד הילדים. בדקו חיבור ונסו שוב</string>
     <string name="shonti_support_title">תמיכה בשונטי נוביו</string>
     <string name="shonti_support_description">סרקו בטלפון כדי לתרום. פרויקט של אדם אחד, חינם לכולם. כל תרומה עוזרת להחזיק את השרתים ואת הכתוביות בבינה מלאכותית</string>
