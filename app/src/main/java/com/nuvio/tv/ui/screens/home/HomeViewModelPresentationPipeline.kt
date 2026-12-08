@@ -265,7 +265,9 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
                     // When hero catalog keys change, load any hero catalogs
                     // not yet in catalogsMap (e.g., after startup race or
                     // when user changes hero selection in settings).
-                    if (heroKeysChanged && prefs.heroCatalogKeys.isNotEmpty()) {
+                    // ShontiNuvio: the hero may use the trending catalogs without any selection (and on a layout
+                    // change), so always let the hero pipeline load what it is missing.
+                    if (heroKeysChanged || previousState.homeLayout != prefs.layout || resolvedHeroCatalogKeys().isNotEmpty()) {
                         loadHeroCatalogsPipeline()
                     } else {
                         scheduleUpdateCatalogRows()
