@@ -6,7 +6,7 @@ import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 
 fun MetaPreviewDto.toDomainOrNull(catalogType: String, sourceAddonBaseUrl: String? = null): MetaPreview? {
-    val resolvedId = id?.takeIf { it.isNotBlank() } ?: return null
+    val resolvedId = id?.takeIf { it.isNotBlank() && !isAddonErrorId(it) } ?: return null
     val resolvedName = name?.takeIf { it.isNotBlank() } ?: return null
     val resolvedType = type?.takeIf { it.isNotBlank() } ?: catalogType
     return MetaPreview(
