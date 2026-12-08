@@ -183,7 +183,9 @@ fun InstalledAppCard(
     showLabel: Boolean = true,
     moving: Boolean = false,
 ) {
-    val image by produceState<Bitmap?>(initialValue = null, app.packageName) { value = loadImage(app) }
+    val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, app.packageName) {
+        value = loadImage(app)?.asImageBitmap()
+    }
     val shape = RoundedCornerShape(10.dp)
     Column(modifier = if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()) {
         Card(
@@ -206,7 +208,7 @@ fun InstalledAppCard(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 image?.let {
                     Image(
-                        bitmap = it.asImageBitmap(),
+                        bitmap = it,
                         contentDescription = app.label,
                         contentScale = if (app.isTvApp) ContentScale.Crop else ContentScale.Fit,
                         modifier = if (app.isTvApp) Modifier.fillMaxSize() else Modifier.padding(10.dp).fillMaxSize()
