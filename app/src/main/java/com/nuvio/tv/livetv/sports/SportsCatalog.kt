@@ -664,7 +664,8 @@ object SportsCatalog {
     }
 
     private val MARKS = Regex("\\p{M}+")
-    private val NOT_WORD = Regex("[^a-z0-9]+")
+    // ShontiNuvio: Hebrew letters are kept too (Israeli guides are written in Hebrew).
+    private val NOT_WORD = Regex("[^a-z0-9\\u05D0-\\u05EA]+")
     private val SPACES = Regex(" +")
 
     /**
@@ -706,7 +707,9 @@ object SportsCatalog {
         "magazine", "preview show", "goals", "match of the day", "motd", "uncut", "repeat",
         "this week in", "bottom line", "untold", "vault", "biography",
         // UK guides shorten highlights ("PL: Brighton v Leeds Hlts"); re-runs of a game shown "as live".
-        "hlts", "highlight", "rerun", "re run", "as live"
+        "hlts", "highlight", "rerun", "re run", "as live",
+        // ShontiNuvio: Hebrew guides ("תקציר", "שידור חוזר", "ש.ח").
+        "תקציר", "תקצירים", "תקצירי", "שידור חוזר", "ש ח", "מגזין"
     )
 
     /** Other names guides use for teams (and the start of names that need them). */
@@ -785,6 +788,10 @@ object SportsCatalog {
             loc?.let { weak += it }
         }
         listOfNotNull(full, nick).forEach { k -> ALIASES[k]?.let { strong += it } }
+        // ShontiNuvio: the team's Hebrew names, for guides written in Hebrew.
+        (strong.toList() + listOfNotNull(loc)).forEach { k ->
+            SportsHebrewNames.team(k)?.forEach { he -> norm(he).trim().takeIf { it.isNotEmpty() }?.let { strong += it } }
+        }
         strong.removeAll { it.length < 3 }
         weak.removeAll(strong)
         return strong.toList() to weak.toList()

@@ -1561,7 +1561,8 @@ internal class SportsMatcher(
 
     private fun termsFor(ev: SportsEvent): Terms {
         val league = SportsCatalog.league(ev.leagueId)
-        val leagueWords = league?.guideWords.orEmpty().map { norm(it).trim() }.filter { it.length >= 2 }
+        val leagueWords = (league?.guideWords.orEmpty() + SportsHebrewNames.league(ev.leagueId))
+            .map { norm(it).trim() }.filter { it.length >= 2 }.distinct()
         val away = ev.away
         val home = ev.home
         if (league != null && away != null && home != null) {
@@ -1690,7 +1691,8 @@ internal class SportsMatcher(
 
         private fun isLive(nt: String, nd: String): Boolean =
             nt.startsWith(" live ") || hasWord(nt, "live") || nd.startsWith(" live ") ||
-                hasWord(nd, "live coverage") || hasWord(nd, "live action") || hasWord(nd, "coverage of")
+                hasWord(nd, "live coverage") || hasWord(nd, "live action") || hasWord(nd, "coverage of") ||
+                hasWord(nt, "שידור חי") || hasWord(nt, "חי") || hasWord(nd, "שידור חי")
 
         /** "x at y", "x vs y", "x v y" in a show title (text already through norm). */
         private val MATCHUP = Regex("""\s(?:at|vs|v|versus)\s""")
