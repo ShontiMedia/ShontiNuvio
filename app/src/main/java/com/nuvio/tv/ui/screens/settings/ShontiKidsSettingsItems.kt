@@ -19,8 +19,9 @@ import kotlinx.coroutines.launch
 
 /**
  * ShontiNuvio: kids profiles. Inside a regular (non-main) profile: "make this a kids profile" (kids Data with a PG cap,
- * kids folders, no plugins). Inside a kids profile the switch is locked; it is turned off from the main profile, which
- * the parent protects with a PIN on the profile screen.
+ * kids folders, no plugins). Works signed out and inside a Nuvio account (there only this profile's add-ons change).
+ * Inside a kids profile the switch is locked; it is turned off from the main profile, which the parent protects with
+ * a PIN on the profile screen.
  */
 internal fun LazyListScope.shontiKidsSettingsItems() {
     item(key = "shonti_kids") {
@@ -59,7 +60,7 @@ internal fun LazyListScope.shontiKidsSettingsItems() {
                                 if (mainHasPin) R.string.shonti_kids_release_hint else R.string.shonti_kids_set_pin_hint
                             ),
                             checked = true,
-                            enabled = signedOut,
+                            enabled = true,
                             onToggle = {
                                 service.releaseKidsProfile(profile.id)
                                 refresh++
@@ -70,18 +71,19 @@ internal fun LazyListScope.shontiKidsSettingsItems() {
             }
         } else {
         val subtitle = when {
-            !signedOut -> stringResource(R.string.shonti_kids_signed_in)
             busy -> stringResource(R.string.shonti_debrid_qr_loading)
             result == ShontiBuildService.KidsResult.Failed -> stringResource(R.string.shonti_kids_failed)
-            isKids && !mainHasPin -> stringResource(R.string.shonti_kids_set_pin_hint)
+            // Signed in, profile PINs live on the account; the local-PIN tip only applies signed out.
+            isKids && signedOut && !mainHasPin -> stringResource(R.string.shonti_kids_set_pin_hint)
             isKids -> stringResource(R.string.shonti_kids_locked)
+            !signedOut -> stringResource(R.string.shonti_kids_signed_in)
             else -> stringResource(R.string.shonti_kids_description)
         }
         SettingsToggleRow(
             title = stringResource(R.string.shonti_kids_title),
             subtitle = subtitle,
             checked = isKids,
-            enabled = signedOut && !busy && !isKids,
+            enabled = !busy && !isKids,
             onToggle = {
                 busy = true
                 scope.launch {
