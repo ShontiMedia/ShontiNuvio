@@ -19,7 +19,10 @@ import com.nuvio.tv.ui.navigation.Screen
  */
 @Composable
 fun rememberLiveTvMenuItem(currentRoute: String?, navController: NavHostController): DrawerItem? {
-    val enabled = rememberLiveTvEnabled()
+    // ShontiNuvio: hidden in kids profiles.
+    val liveOn = rememberLiveTvEnabled()
+    val kids = com.nuvio.tv.shonti.rememberActiveIsKids()
+    val enabled = liveOn && !kids
     LaunchedEffect(enabled, currentRoute) {
         if (!enabled && currentRoute == LIVE_TV_ROUTE) {
             navController.navigate(Screen.Home.route) {

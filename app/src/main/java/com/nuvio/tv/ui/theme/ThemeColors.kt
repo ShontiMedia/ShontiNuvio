@@ -27,6 +27,19 @@ data class ThemeColorPalette(
 )
 
 object ThemeColors {
+    /** ShontiNuvio: the purple of shonti-nuvio.dev (#7C3AED, glow #9F6BFF) on a near-black violet base. */
+    val Shonti = ThemeColorPalette(
+        secondary = Color(0xFF7C3AED),
+        secondaryVariant = Color(0xFF6D28D9),
+        accentGradient = listOf(Color(0xFF7C3AED), Color(0xFF9F6BFF)),
+        focusRing = Color(0xFFA78BFA),
+        focusRingGradient = listOf(Color(0xFF9F6BFF), Color(0xFFC4B5FD)),
+        focusBackground = Color(0xFF261A40),
+        background = Color(0xFF0B0A10),
+        backgroundElevated = Color(0xFF16131F),
+        backgroundCard = Color(0xFF1C1728)
+    )
+
     val Crimson = ThemeColorPalette(
         secondary = NuvioPrimitives.red500,
         secondaryVariant = NuvioPrimitives.red600,
@@ -104,6 +117,7 @@ object ThemeColors {
             AppTheme.GRAPHITE -> SupporterThemeColors.Graphite
             AppTheme.CRIMSON -> Crimson
             AppTheme.OCEAN -> Ocean
+            AppTheme.SHONTI -> Shonti
             AppTheme.VIOLET -> Violet
             AppTheme.EMERALD -> Emerald
             AppTheme.AMBER -> Amber

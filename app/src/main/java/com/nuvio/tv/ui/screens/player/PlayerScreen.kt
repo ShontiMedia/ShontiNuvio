@@ -2241,6 +2241,15 @@ fun PlayerScreen(
         val shontiLiveTvNow = remember(uiState.currentStreamUrl) { liveTvPlayer.isActive() }
         ShontiLiveSubsHost(active = shontiLiveTvNow, channelName = uiState.title)
 
+        // Shonti: a few seconds into each episode, which subtitle was chosen.
+        ShontiSubtitleChosenNotice(
+            uiState = uiState,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 40.dp, end = 48.dp)
+                .zIndex(2.2f),
+        )
+
         ShontiSleepTimerHost(
             isPlaying = uiState.isPlaying,
             timeline = viewModel.playbackTimeline,
@@ -3686,7 +3695,8 @@ private fun SeekOverlay(
     preview: @Composable () -> Unit = {},
     progressOverlay: @Composable BoxScope.() -> Unit = {},
     chapters: List<PlayerChapter> = emptyList(),
-    showChapterTitle: Boolean = true
+    showChapterTitle: Boolean = true,
+    seekJumpMs: Long? = null
 ) {
     Column(
         modifier = Modifier
@@ -3715,6 +3725,15 @@ private fun SeekOverlay(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // ShontiNuvio: while a D-pad scrub is pending, show how far it jumps (EasyVOD-style) next to the landing time.
+                if (seekJumpMs != null && kotlin.math.abs(seekJumpMs) >= 1_000L) {
+                    Text(
+                        text = (if (seekJumpMs > 0) "+" else "\u2212") + formatTime(kotlin.math.abs(seekJumpMs)),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                }
                 Text(
                     text = "${formatTime(currentPosition)} / ${formatTime(duration)}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -3732,8 +3751,13 @@ private fun SeekOverlayHost(
     showChapterTitle: Boolean
 ) {
     val playbackTimeline by viewModel.playbackTimeline.collectAsState()
+    val seekUiState by viewModel.uiState.collectAsState()
+    val pendingTarget = seekUiState.pendingPreviewSeekPosition
+    val scrubOrigin = seekUiState.previewSeekOriginMs
+    val seekJumpMs = if (pendingTarget != null && scrubOrigin != null) pendingTarget - scrubOrigin else null
 
     SeekOverlay(
+        seekJumpMs = seekJumpMs,
         currentPosition = playbackTimeline.currentPosition,
         duration = playbackTimeline.duration,
         bufferedPosition = playbackTimeline.bufferedPosition,

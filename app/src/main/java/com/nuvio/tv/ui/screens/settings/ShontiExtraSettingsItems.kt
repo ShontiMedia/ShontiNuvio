@@ -116,6 +116,31 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             )
         }
     }
+    item(key = "shonti_share_all_profiles") {
+        // One switch so the Gemini key and debrid linked on this TV work in every profile (owner 2026-12-08), off by default.
+        val context = LocalContext.current
+        val service = remember {
+            EntryPointAccessors.fromApplication(context.applicationContext, ShontiBuildEntryPoint::class.java).shontiBuildService()
+        }
+        val scope = rememberCoroutineScope()
+        var on by remember { mutableStateOf(service.shareAllProfiles) }
+        var busy by remember { mutableStateOf(false) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_share_profiles_title),
+            subtitle = stringResource(if (busy) R.string.shonti_debrid_qr_loading else R.string.shonti_share_profiles_description),
+            checked = on,
+            enabled = !busy,
+            onToggle = {
+                val next = !on
+                on = next
+                busy = true
+                scope.launch {
+                    service.setShareAllProfiles(next)
+                    busy = false
+                }
+            },
+        )
+    }
     item(key = "shonti_live_subs") {
         // Live TV AI subtitles (owner 2026-12-04): off by default, only with the viewer's own Gemini key.
         val context = LocalContext.current
@@ -130,6 +155,47 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
                 on = !on
                 com.nuvio.tv.ui.screens.player.ShontiLiveSubs.setEnabled(context, on)
             },
+        )
+    }
+    item(key = "shonti_home_clock") {
+        // The time in the top corner of Home (idea from Nuvio Cha1m), on by default; applies when Home opens again.
+        val context = LocalContext.current
+        var on by remember { mutableStateOf(com.nuvio.tv.ui.screens.home.ShontiHomeClock.isEnabled(context)) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_home_clock_title),
+            subtitle = stringResource(R.string.shonti_home_clock_description),
+            checked = on,
+            onToggle = {
+                on = !on
+                com.nuvio.tv.ui.screens.home.ShontiHomeClock.setEnabled(context, on)
+            },
+        )
+    }
+    item(key = "shonti_hebrew_first") {
+        // Sources with Hebrew subtitles/dubbing first inside each add-on (idea from Nuvio Cha1m), on by default.
+        val context = LocalContext.current
+        var on by remember { mutableStateOf(com.nuvio.tv.shonti.ShontiHebrewBadge.isHebrewFirst(context)) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_hebrew_first_title),
+            subtitle = stringResource(R.string.shonti_hebrew_first_description),
+            checked = on,
+            onToggle = {
+                on = !on
+                com.nuvio.tv.shonti.ShontiHebrewBadge.setHebrewFirst(context, on)
+            },
+        )
+    }
+    item(key = "shonti_encrypted_dns") {
+        // Encrypted DNS (Cloudflare DoH), on by default: goes around ISP/router DNS blocks. Off = the system DNS.
+        val on by com.nuvio.tv.core.network.ShontiDns.encrypted.collectAsState()
+        val reachable by com.nuvio.tv.core.network.ShontiDns.reachable.collectAsState()
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_dns_title),
+            subtitle = stringResource(
+                if (on && !reachable) R.string.shonti_dns_unreachable else R.string.shonti_dns_description,
+            ),
+            checked = on,
+            onToggle = { com.nuvio.tv.core.network.ShontiDns.setEncrypted(!on) },
         )
     }
     item(key = "shonti_autoplay") {

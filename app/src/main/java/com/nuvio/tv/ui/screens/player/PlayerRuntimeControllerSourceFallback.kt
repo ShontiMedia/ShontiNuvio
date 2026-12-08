@@ -22,6 +22,7 @@ private const val SOURCE_FALLBACK_POLL_INTERVAL_MS = 500L
  * starts the fallback.
  */
 internal fun PlayerRuntimeController.scheduleSourceStartupTimeout() {
+    scheduleLiveTvEngineFailover()
     sourceStartupTimeoutJob?.cancel()
     val url = currentStreamUrl
     sourceStartupTimeoutJob = scope.launch {
@@ -219,3 +220,29 @@ internal fun Stream.sourceFallbackKey(): String =
     getEffectiveInfoHash()?.lowercase()?.let { hash -> "torrent:$addonName:$hash:${getEffectiveFileIdx() ?: -1}" }
         ?: getStreamUrl()?.let { url -> "url:$url" }
         ?: "meta:$addonName:${name.orEmpty()}:${description.orEmpty()}"
+
+private const val LIVE_TV_FIRST_FRAME_TIMEOUT_MS = 10_000L
+
+/**
+ * Live TV: some IPTV providers cut their HLS/TS segments mid-packet, so ExoPlayer drops each
+ * segment's first PES packet (logcat "PesReader: Unexpected start code prefix") and never shows a
+ * first frame. Nothing fails, so the channel sits on "Starting" forever, while mpv (and iPhone's
+ * player) play it. A Live TV channel that shows no first frame within 10 s on ExoPlayer moves to
+ * mpv once, whatever the "switch player on error" setting says.
+ */
+private fun PlayerRuntimeController.scheduleLiveTvEngineFailover() {
+    liveTvEngineFailoverJob?.cancel()
+    val url = currentStreamUrl
+    if (!com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry.isLiveTv(url)) return
+    liveTvEngineFailoverJob = scope.launch {
+        delay(LIVE_TV_FIRST_FRAME_TIMEOUT_MS)
+        if (hasRenderedFirstFrame || currentStreamUrl != url || isInBackground) return@launch
+        if (isUsingMpvEngine() || _uiState.value.error != null) return@launch
+        Log.w(PlayerRuntimeController.TAG, "Live TV channel showed no first frame in 10s on ExoPlayer, switching to mpv")
+        maybeAutoSwitchInternalPlayerOnStartupError(
+            detailedError = "Live TV: no first frame in ${LIVE_TV_FIRST_FRAME_TIMEOUT_MS / 1000}s",
+            allowEngineFailover = true,
+            ignoreSetting = true,
+        )
+    }
+}
