@@ -20,13 +20,13 @@ object LiveTvExoTuning {
     const val MAX_BUFFER_MS = 30_000
     const val BUFFER_FOR_PLAYBACK_MS = 1_000
     const val BUFFER_AFTER_REBUFFER_MS = 2_500
-    const val TARGET_BUFFER_BYTES = 32 * 1024 * 1024
     const val BACK_BUFFER_MS = 5_000
 
     fun loadControl(): DefaultLoadControl = DefaultLoadControl.Builder()
         .setBufferDurationsMs(MIN_BUFFER_MS, MAX_BUFFER_MS, BUFFER_FOR_PLAYBACK_MS, BUFFER_AFTER_REBUFFER_MS)
-        .setTargetBufferBytes(TARGET_BUFFER_BYTES)
-        .setPrioritizeTimeOverSizeThresholds(false)
+        // Time decides. With ARVIO's fixed 32 MB byte target a channel stayed black in ExoPlayer
+        // on the living-room TV (build 126); this checks whether the byte target was the cause.
+        .setPrioritizeTimeOverSizeThresholds(true)
         .setBackBuffer(BACK_BUFFER_MS, true)
         .build()
 
