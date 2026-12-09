@@ -1108,6 +1108,10 @@ internal fun PlayerRuntimeController.initializePlayer(
                 buildDefaultPlayer()
             }
             _loadControl = loadControl
+            // ShontiNuvio: a Live TV channel logs its player events, to see why one stays black.
+            if (com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry.isLiveTv(url)) {
+                _exoPlayer?.addAnalyticsListener(androidx.media3.exoplayer.util.EventLogger("ShontiLiveExo"))
+            }
             activePlayerUsesLibass = useLibass
             libassPipelineSwitchInFlight = false
 
