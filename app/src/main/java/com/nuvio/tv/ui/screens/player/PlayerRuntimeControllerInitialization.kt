@@ -3143,6 +3143,8 @@ private fun PlayerView.videoBoundsFraction(aspectRatio: Float): RectF? {
 /** ShontiNuvio: a Live TV channel opens in mpv while that Live TV setting is on (the default). */
 private fun PlayerRuntimeController.liveTvMpvEngineFor(url: String): InternalPlayerEngine? {
     if (!com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry.isLiveTv(url)) return null
+    // Live AI subtitles listen to the channel through ExoPlayer, so they keep a channel in ExoPlayer.
+    if (ShontiLiveSubs.isEnabled(context) && ShontiLiveSubs.token(context) != null) return null
     com.nuvio.tv.reshaped.livetv.LiveTvPreferences.ensureLoaded(context)
     return if (com.nuvio.tv.reshaped.livetv.LiveTvPreferences.useMpv.value) InternalPlayerEngine.MVP_PLAYER else null
 }

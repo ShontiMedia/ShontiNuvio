@@ -17,6 +17,9 @@ internal interface PlaybackPcmListener {
 
     /** [mono] is only valid during the call. */
     fun onPlaybackPcm(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long)
+
+    /** Every buffer handed to the output, decoded or passthrough: where playback is on the media timeline. */
+    fun onPlaybackPosition(mediaTimeUs: Long) {}
 }
 
 /**
@@ -53,6 +56,10 @@ internal class PlaybackAudioTap(
     }
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        try {
+            listener.onPlaybackPosition(presentationTimeUs - outputStreamOffsetUs)
+        } catch (_: Throwable) {
+        }
         val format = pcmFormat
         // Retry the same partially consumed buffer only once. Different decoded buffers can
         // legitimately share a timestamp (e.g. laced Opus), including a reused codec buffer.
