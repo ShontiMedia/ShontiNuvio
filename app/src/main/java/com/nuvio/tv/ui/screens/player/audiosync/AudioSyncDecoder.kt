@@ -29,8 +29,8 @@ import java.util.concurrent.atomic.AtomicLong
  * queues are bounded; if analysis falls behind, input is dropped and the gap is left unknown.
  */
 internal class AudioSyncDecoder(
-    private val analyzer: SpeechAnalyzer,
-    private val liveAnalyzer: SpeechAnalyzer,
+    private val analyzer: SpeechAnalyzer?,
+    private val liveAnalyzer: SpeechAnalyzer?,
     /**
      * Whether a vendor decoder that allows several instances may be used. Off for extra decoders
      * next to the look-ahead one, which keep to platform software decoders and FFmpeg.
@@ -38,6 +38,8 @@ internal class AudioSyncDecoder(
     private val allowVendorDecoders: Boolean = true,
     /** Called once per audio format that has no usable decoder. */
     private val onUnsupportedFormat: (mimeType: String) -> Unit = {},
+    /** Also receives every decoded block as mono PCM on the media timeline (ShontiLiveSubs). */
+    private val onPcm: ((mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) -> Unit)? = null,
 ) {
     private sealed interface Item {
         class Sample(val format: Format, val timeUs: Long, val data: ByteArray) : Item
@@ -86,9 +88,9 @@ internal class AudioSyncDecoder(
         return "decoder=$decoderName worker=$workerState input=${encodedSamples.get()}" +
             " decoded=${decodedUs.get() / 1_000}ms playback=${playbackUs.get() / 1_000}ms" +
             " droppedInput=${droppedSamples.get()} droppedPlayback=${droppedPlaybackBuffers.get()} queue=${bytes}B" +
-            " captureStarts=${analyzer.starts} playbackStarts=${liveAnalyzer.starts}" +
+            " captureStarts=${analyzer?.starts} playbackStarts=${liveAnalyzer?.starts}" +
             " captureRepeatedPts=${pcmClock.repeatedTimestamps}" +
-            " captureReset=[${analyzer.lastStartReason}] playbackReset=[${liveAnalyzer.lastStartReason}]" +
+            " captureReset=[${analyzer?.lastStartReason}] playbackReset=[${liveAnalyzer?.lastStartReason}]" +
             " decodedPcm=[$lastDecodedPcm] playbackPcm=[$lastPlaybackPcm]" +
             " lastPcm=$age mediaMs=${mediaMs ?: "-"} lastError=${lastError ?: "-"}"
     }
@@ -215,14 +217,14 @@ internal class AudioSyncDecoder(
                 when (item) {
                     is Item.Discontinuity -> {
                         flushCodec()
-                        analyzer.reset()
+                        analyzer?.reset()
                     }
                     is Item.Sample -> decode(item)
                     is Item.Pcm -> {
                         lastPlaybackPcm = "${item.samples.size}frames@${item.sampleRate}Hz timeUs=${item.timeUs}"
                         playbackUs.addAndGet(item.samples.size * 1_000_000L / item.sampleRate.coerceAtLeast(1))
                         recordPcm(item.timeUs)
-                        liveAnalyzer.accept(item.samples, item.samples.size, item.sampleRate, item.timeUs)
+                        liveAnalyzer?.accept(item.samples, item.samples.size, item.sampleRate, item.timeUs)
                     }
                 }
                 stayInBackground()
@@ -267,7 +269,7 @@ internal class AudioSyncDecoder(
             lastError = error.javaClass.simpleName
             SyncLog.w("decode failed for ${sample.format.sampleMimeType}: ${error.message}")
             releaseCodec()
-            analyzer.reset()
+            analyzer?.reset()
         }
     }
 
@@ -289,7 +291,7 @@ internal class AudioSyncDecoder(
             lastError = error.javaClass.simpleName
             SyncLog.w("ffmpeg decode failed for ${sample.format.sampleMimeType}: ${error.message}")
             releaseCodec()
-            analyzer.reset()
+            analyzer?.reset()
         }
     }
 
@@ -353,14 +355,15 @@ internal class AudioSyncDecoder(
         recordPcm(mediaTimeUs)
         if (mono.size < frames) mono = FloatArray(frames)
         PcmDownmix.toMono(buffer, buffer.position(), frames, channels, outputFloat, centerIndex, mono)
-        analyzer.accept(mono, frames, rate, mediaTimeUs)
+        analyzer?.accept(mono, frames, rate, mediaTimeUs)
+        onPcm?.invoke(mono, frames, rate, mediaTimeUs)
     }
 
     /** Opens a decoder for [format] unless the current one already fits. False when none is usable. */
     private fun prepareDecoder(format: Format): Boolean {
         if ((codec != null || ffmpeg != null) && codecFormat.isSameStream(format)) return true
         releaseCodec()
-        analyzer.reset()
+        analyzer?.reset()
         val mime = format.sampleMimeType ?: return false
         if (mime in unsupportedMimes) return false
         outputChannels = format.channelCount

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.screens.player.audiosync.AudioSyncDecoder
 import com.nuvio.tv.ui.screens.player.audiosync.PlaybackPcmListener
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -138,7 +139,22 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
     override fun wantsPlaybackPcm(mediaTimeUs: Long, durationUs: Long): Boolean = session != null
 
     override fun onPlaybackPcm(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
-        session?.feed(mono, frames, sampleRate, mediaTimeUs)
+        session?.feedPlayback(mono, frames, sampleRate, mediaTimeUs)
+    }
+
+    override fun onPlaybackPosition(mediaTimeUs: Long) {
+        session?.onPlaybackPosition(mediaTimeUs)
+    }
+
+    // The channel's compressed audio, copied at the extractor as it downloads (AudioSyncTaps).
+    fun wantsSamples(format: androidx.media3.common.Format): Boolean = session?.wantsSamples(format) == true
+
+    fun onSample(format: androidx.media3.common.Format, timeUs: Long, data: ByteArray, offset: Int, size: Int) {
+        session?.onSample(format, timeUs, data, offset, size)
+    }
+
+    fun onDiscontinuity() {
+        session?.onDiscontinuity()
     }
 
     private fun addCues(batch: List<Cue>) {
@@ -176,14 +192,80 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
         private var speechWindows = 0
         private var expectedTimeUs = Long.MIN_VALUE
         private var chunkStartedAtMs = 0L
-        private var lastPcmAtMs = SystemClock.elapsedRealtime()
+        @Volatile private var lastPcmAtMs = SystemClock.elapsedRealtime()
+
+        // Look-ahead: the channel's own audio is decoded here as it downloads, so it is heard ahead of
+        // playback (subtitles can be timed to the speech) and also when the TV sends the sound to the
+        // receiver still encoded (passthrough), where the player has no PCM to hand over.
+        private val decoder = AudioSyncDecoder(
+            analyzer = null,
+            liveAnalyzer = null,
+            onUnsupportedFormat = { aheadUnsupported = true },
+        ) { mono, frames, rate, timeUs ->
+            aheadAtMs = SystemClock.elapsedRealtime()
+            feed(mono, frames, rate, timeUs)
+        }
+        @Volatile private var aheadUnsupported = false
+        @Volatile private var aheadAtMs = 0L
+        @Volatile private var aheadTrack: String? = null
+        @Volatile private var aheadTrackSeenAtMs = 0L
+        @Volatile private var playbackUs = Long.MIN_VALUE
+        @Volatile private var playbackAtMs = 0L
+        private var chunkStartUs = Long.MIN_VALUE
 
         fun close() {
             closed = true
             worker.shutdownNow()
+            decoder.release()
         }
 
-        fun feed(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
+        /** One audio track only (a channel can carry several languages); a zap moves to the new channel's track. */
+        fun wantsSamples(format: androidx.media3.common.Format): Boolean {
+            if (closed || aheadUnsupported) return false
+            if (!androidx.media3.common.MimeTypes.isAudio(format.sampleMimeType)) return false
+            val id = format.id ?: format.sampleMimeType ?: return false
+            val now = SystemClock.elapsedRealtime()
+            val locked = aheadTrack
+            if (locked == null || (locked != id && now - aheadTrackSeenAtMs > 2_000L)) {
+                if (locked != null) decoder.discontinuity()
+                aheadTrack = id
+            } else if (locked != id) {
+                return false
+            }
+            aheadTrackSeenAtMs = now
+            return true
+        }
+
+        fun onSample(format: androidx.media3.common.Format, timeUs: Long, data: ByteArray, offset: Int, size: Int) {
+            if (wantsSamples(format)) decoder.offer(format, timeUs, data, offset, size)
+        }
+
+        fun onDiscontinuity() {
+            decoder.discontinuity()
+        }
+
+        fun onPlaybackPosition(mediaTimeUs: Long) {
+            playbackUs = mediaTimeUs
+            playbackAtMs = SystemClock.elapsedRealtime()
+        }
+
+        /** The player's own PCM, used only while the look-ahead copy is not arriving. */
+        fun feedPlayback(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
+            if (SystemClock.elapsedRealtime() - aheadAtMs < 3_000L) return
+            feed(mono, frames, sampleRate, mediaTimeUs)
+        }
+
+        /** How long until playback reaches [mediaUs] (0 when it already has or is unknown). */
+        private fun leadMs(mediaUs: Long): Long {
+            val pos = playbackUs
+            val now = SystemClock.elapsedRealtime()
+            if (mediaUs == Long.MIN_VALUE || pos == Long.MIN_VALUE || now - playbackAtMs > 2_000L) return 0L
+            val playingUs = pos + (now - playbackAtMs) * 1_000L
+            return ((mediaUs - playingUs) / 1_000L).coerceIn(0L, 60_000L)
+        }
+
+        @Synchronized
+        private fun feed(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
             if (closed || frames <= 0 || sampleRate <= 0) return
             lastPcmAtMs = SystemClock.elapsedRealtime()
             // A zap or a seek: start the chunk again rather than glue two programmes together.
@@ -200,6 +282,7 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
                     val v = (sum / count).coerceIn(-1f, 1f)
                     sum = 0f
                     count = 0
+                    if (length == 0) chunkStartUs = mediaTimeUs + i * 1_000_000L / sampleRate
                     if (length < buffer.size) buffer[length++] = (v * 32_767f).toInt().toShort()
                     windowSq += v * v
                     if (++windowLen == WINDOW) endWindow()
@@ -234,6 +317,7 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
             val samples = length
             val hadSpeech = speechWindows >= MIN_SPEECH_WINDOWS
             val pcm = if (hadSpeech) buffer.copyOf(samples) else null
+            val startUs = chunkStartUs
             length = 0
             quietRun = 0
             speechWindows = 0
@@ -246,7 +330,7 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
             try {
                 worker.execute {
                     try {
-                        send(pcm)
+                        send(pcm, startUs)
                     } finally {
                         inFlight.decrementAndGet()
                     }
@@ -256,7 +340,7 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
             }
         }
 
-        private fun send(pcm: ShortArray) {
+        private fun send(pcm: ShortArray, startUs: Long) {
             if (closed) return
             val seconds = pcm.size.toDouble() / RATE
             val prev = synchronized(recent) { recent.toList() }
@@ -291,7 +375,8 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
                     val arrived = SystemClock.elapsedRealtime()
                     // Keep the pacing of the speech: each line is shown as far after the reply as it was after the
                     // start of the chunk, so the delay stays even (about the chunk length plus the reply time).
-                    val base = maxOf(arrived, sentAt)
+                    // Look-ahead audio has not played yet: wait until playback reaches the chunk.
+                    val base = maxOf(arrived, sentAt) + leadMs(startUs)
                     val batch = (0 until arr.length()).mapNotNull { i ->
                         val o = arr.optJSONObject(i) ?: return@mapNotNull null
                         val text = o.optString("t").trim()

@@ -1447,11 +1447,11 @@ internal class AudioSubtitleSyncController(
         }
         analyzer.chunkListener = SpeechSegmenter(engine::offerSegment)
         liveAnalyzer.chunkListener = SpeechSegmenter(engine::offerSegment)
-        return AudioSyncDecoder(analyzer, liveAnalyzer) { mime ->
+        return AudioSyncDecoder(analyzer, liveAnalyzer, onUnsupportedFormat = { mime ->
             SyncLog.i("look-ahead capture unavailable for $mime; syncing from playback audio instead")
             liveOnly = true
             if (session != null) notify(AudioSyncStatus.LiveOnly(mime))
-        }.also { decoder = it }
+        }).also { decoder = it }
     }
 
     private fun scheduleAlignment() {

@@ -700,15 +700,22 @@ internal object AudioSyncTaps {
     fun wrapExtractors(factory: ExtractorsFactory, sourceKey: String): ExtractorsFactory =
         AudioSyncExtractorsFactory(factory, object : AudioSampleSink {
             private fun current() = active?.takeIf { it.currentSourceKey == sourceKey }
+            // Shonti live TV subtitles hear the channel here too, ahead of playback and also when
+            // the audio goes to the receiver still encoded (passthrough), where no PCM is played.
+            private val liveTv = com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry.isLiveTv(sourceKey)
 
-            override fun wantsSamples(format: Format): Boolean = current()?.wantsSamples(format) == true
+            override fun wantsSamples(format: Format): Boolean =
+                current()?.wantsSamples(format) == true ||
+                    (liveTv && com.nuvio.tv.ui.screens.player.ShontiLiveSubs.wantsSamples(format))
 
             override fun onSample(format: Format, timeUs: Long, data: ByteArray, offset: Int, size: Int) {
-                current()?.onSample(format, timeUs, data, offset, size)
+                current()?.takeIf { it.wantsSamples(format) }?.onSample(format, timeUs, data, offset, size)
+                if (liveTv) com.nuvio.tv.ui.screens.player.ShontiLiveSubs.onSample(format, timeUs, data, offset, size)
             }
 
             override fun onDiscontinuity() {
                 current()?.onDiscontinuity()
+                if (liveTv) com.nuvio.tv.ui.screens.player.ShontiLiveSubs.onDiscontinuity()
             }
         })
 
@@ -725,6 +732,10 @@ internal object AudioSyncTaps {
             }
             // Shonti live TV subtitles: the same decoded audio, read only (ShontiLiveSubs).
             com.nuvio.tv.ui.screens.player.ShontiLiveSubs.onPlaybackPcm(mono, frames, sampleRate, mediaTimeUs)
+        }
+
+        override fun onPlaybackPosition(mediaTimeUs: Long) {
+            com.nuvio.tv.ui.screens.player.ShontiLiveSubs.onPlaybackPosition(mediaTimeUs)
         }
     })
 }
