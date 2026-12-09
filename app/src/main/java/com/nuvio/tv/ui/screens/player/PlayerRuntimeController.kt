@@ -708,6 +708,7 @@ class PlayerRuntimeController(
     internal var mpvStartupStallTicks: Int = 0
     internal var mpvStartupAbsoluteTicks: Int = 0
     internal var mpvLastDemuxerCacheSec: Double = 0.0
+    internal var liveStallState = LiveStallPolicy.State()
     internal var mpvActivePlaylistEntryId: Long? = null
     internal var mpvLastFileError: String? = null
     internal var mpvErrorRecoveryArmed: Boolean = false

@@ -396,6 +396,7 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                             }
                         }
                     maybeRunMpvStartupWatchdog(view)
+                    maybeRestartStalledLiveMpv(view)
                     if (playerDuration > lastKnownDuration) {
                         lastKnownDuration = playerDuration
                     }
