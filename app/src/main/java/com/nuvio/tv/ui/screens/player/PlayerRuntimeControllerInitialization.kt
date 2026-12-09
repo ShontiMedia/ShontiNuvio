@@ -535,7 +535,13 @@ internal fun PlayerRuntimeController.initializePlayer(
             }
             currentParallelChunkOverheadMb = parallelOverheadMb
 
-            val loadControl = if (playerSettings.nuvioPerformanceModeEnabled) {
+            val loadControl = if (com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry.isLiveTv(url)) {
+                // ShontiNuvio: a live channel gets ARVIO's short live buffer, never the movie one.
+                effectiveBackBufferDurationMs = com.nuvio.tv.reshaped.livetv.LiveTvExoTuning.BACK_BUFFER_MS
+                currentBitrateAwareLoadControl = null
+                Log.i(PlayerRuntimeController.TAG, "BUFFER_GATE: engine=exo-live host=${url.safeHost()}")
+                com.nuvio.tv.reshaped.livetv.LiveTvExoTuning.loadControl()
+            } else if (playerSettings.nuvioPerformanceModeEnabled) {
                 effectiveBackBufferDurationMs = NuvioExoPlayerPerformanceHelper.backBufferMs
                 currentBitrateAwareLoadControl = null
                 Log.i(
