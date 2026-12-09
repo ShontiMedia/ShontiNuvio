@@ -498,7 +498,13 @@ internal class SportsMatcher(
         // ---- 3. The network ESPN lists, with a sports show on at the time.
         val networkEvents = teamEvents.filter { it.broadcasts.isNotEmpty() && it.startMs > input.now - 5 * HOUR && it.startMs <= input.networksUntil }
         val candidates = HashMap<String, List<LiveChannel>>()
-        networkEvents.flatMap { it.broadcasts }.map { networkKey(it) }.distinct().forEach { n ->
+        // ShontiNuvio: the usual Israeli channel of a competition, for its games 365Scores has no channel for yet.
+        val usualIsraeli = usualIsraeliNetworks(events)
+        val usualFor = teamEvents.filter { ev ->
+            ev.id !in noStart && ev.startMs > input.now - 5 * HOUR && ev.startMs <= input.networksUntil &&
+                ev.leagueId in usualIsraeli && ev.broadcasts.none { networkKey(it) in ISRAELI }
+        }
+        (networkEvents.flatMap { it.broadcasts }.map { networkKey(it) } + usualFor.mapNotNull { usualIsraeli[it.leagueId] }).distinct().forEach { n ->
             val mapped = NETWORKS[n]
             // A network not on the hand-built list is usually a regional sports network (ESPN's
             // broadcasts say "Bally Sports Detroit", "FanDuel Sports Network - Detroit", "NESN",
@@ -575,6 +581,17 @@ internal class SportsMatcher(
                         .forEach { add(ev.id, it.channel.key, it.score, it.how, it.program); byNetwork++ }
                 }
             }
+        }
+
+        // ShontiNuvio: no channel listed for this game, but 365Scores lists the same Israeli channel for most of the
+        // competition's other games this week: offer it, below anything listed for the game itself.
+        for (ev in usualFor) {
+            checkpoint()
+            val n = usualIsraeli[ev.leagueId] ?: continue
+            val label = n.split(" ").joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }.replace(" Plus", "+")
+            capMatches(candidates[n].orEmpty().map { ChannelMatch(it, ISRAELI_USUAL_SCORE, "Usually on $label (365Scores)", null, null, false) },
+                input.channelSort, 4) { quality(it.channel).height }
+                .forEach { add(ev.id, it.channel.key, it.score, it.how, null); byNetwork++ }
         }
 
         // ---- 4. Your own fixes: this game, then every game of a team.
@@ -1612,6 +1629,28 @@ internal class SportsMatcher(
         const val NATIONAL_GUIDE_SCORE = 62
         /** ShontiNuvio: an Israeli channel 365Scores lists for the game, on a channel without a guide. */
         const val ISRAELI_LISTED_SCORE = 70
+        /** ShontiNuvio: the Israeli channel most of a competition's other games are on (see [usualIsraeliNetworks]). */
+        const val ISRAELI_USUAL_SCORE = 50
+
+        /**
+         * ShontiNuvio: for each competition, the Israeli channel 365Scores lists for most of its games (at least two
+         * games, and more than half of those with an Israeli channel). Learned from the coming week's games, so it
+         * follows the broadcast rights as they change instead of a hand-kept table.
+         */
+        internal fun usualIsraeliNetworks(events: List<SportsEvent>): Map<String, String> {
+            val counts = HashMap<String, HashMap<String, Int>>()
+            for (ev in events) {
+                val nets = ev.broadcasts.map { networkKey(it) }.filter { it in ISRAELI }.distinct()
+                for (n in nets) counts.getOrPut(ev.leagueId) { HashMap() }.merge(n, 1, Int::plus)
+            }
+            val out = HashMap<String, String>()
+            for ((league, byNet) in counts) {
+                val games = events.count { ev -> ev.leagueId == league && ev.broadcasts.any { networkKey(it) in ISRAELI } }
+                val (best, n) = byNet.maxByOrNull { it.value } ?: continue
+                if (n >= 2 && n * 2 > games) out[league] = best
+            }
+            return out
+        }
         const val REGIONAL_GUIDE_SCORE = 52
 
         /** What the guide gave each half-hour of games, and the guide-only sports by day (see [match], [guideEventsDays]). */

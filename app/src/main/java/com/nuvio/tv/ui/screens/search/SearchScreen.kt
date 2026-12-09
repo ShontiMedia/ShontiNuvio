@@ -1207,6 +1207,7 @@ private fun SearchInputField(
     var isDiscoverButtonFocused by remember { mutableStateOf(false) }
     var isVoiceButtonFocused by remember { mutableStateOf(false) }
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val fieldFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
     Row(
         modifier = modifier
@@ -1361,6 +1362,39 @@ private fun SearchInputField(
                                 onSubmit()
                             }
                             return@onPreviewKeyEvent true
+                        }
+
+                        // ShontiNuvio: the text field kept Up (and Left/Right on an empty query) for its cursor, so
+                        // the remote could not leave it after typing. Up now goes to the menu above.
+                        KeyEvent.KEYCODE_DPAD_UP -> {
+                            if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                                keyboardController?.hide()
+                                fieldFocusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)
+                            }
+                            return@onPreviewKeyEvent true
+                        }
+
+                        KeyEvent.KEYCODE_DPAD_LEFT,
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            if (query.isEmpty() && keyEvent.nativeKeyEvent.keyCode != RtlKeyUtils.getClearHistoryDpadKey(isRtl)) {
+                                if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                                    val direction = if (keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                                        androidx.compose.ui.focus.FocusDirection.Left
+                                    } else {
+                                        androidx.compose.ui.focus.FocusDirection.Right
+                                    }
+                                    fieldFocusManager.moveFocus(direction)
+                                }
+                                return@onPreviewKeyEvent true
+                            }
+                            val clearHistoryKey = RtlKeyUtils.getClearHistoryDpadKey(isRtl)
+                            if (keyEvent.nativeKeyEvent.keyCode == clearHistoryKey && clearHistoryFocusRequester != null) {
+                                if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                                    keyboardController?.hide()
+                                    runCatching { clearHistoryFocusRequester.requestFocus() }
+                                }
+                                return@onPreviewKeyEvent true
+                            }
                         }
 
                         KeyEvent.KEYCODE_DPAD_DOWN -> {
