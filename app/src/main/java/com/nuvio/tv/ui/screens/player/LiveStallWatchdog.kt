@@ -8,7 +8,7 @@ import kotlinx.coroutines.launch
 /**
  * A Live TV channel that already played and then waits for data that never comes.
  *
- * The mpv startup watchdog stops once the first frame is shown, so a channel whose source
+ * The startup watchdogs stop once the first frame is shown, so a channel whose source
  * dropped mid-play used to spin forever. After [STALL_MS] of "paused for cache" with no
  * growth in the demuxer cache, the channel is reopened at the live edge, at most once per
  * [MIN_RESTART_GAP_MS].
@@ -34,15 +34,32 @@ internal object LiveStallPolicy {
     }
 }
 
-internal fun PlayerRuntimeController.maybeRestartStalledLiveMpv(view: NuvioMpvSurfaceView) {
-    val eligible = hasRenderedFirstFrame &&
+private fun PlayerRuntimeController.liveStallEligible(): Boolean =
+    hasRenderedFirstFrame &&
         !isReleasingPlayer &&
         !isInBackground &&
         !userPausedManually &&
         _uiState.value.error == null &&
         LiveTvPlaybackRegistry.isLiveTv(currentStreamUrl)
-    val stalled = eligible && view.isPausedForCacheNow()
-    val cacheSec = if (eligible) view.demuxerCacheDurationSec() else 0.0
+
+internal fun PlayerRuntimeController.maybeRestartStalledLiveMpv(view: NuvioMpvSurfaceView) {
+    val eligible = liveStallEligible()
+    stepLiveStall(
+        stalled = eligible && view.isPausedForCacheNow(),
+        cacheSec = if (eligible) view.demuxerCacheDurationSec() else 0.0,
+    )
+}
+
+/** ExoPlayer: buffering while asked to play, and the buffered position no longer moves. */
+internal fun PlayerRuntimeController.maybeRestartStalledLiveExo(player: androidx.media3.exoplayer.ExoPlayer) {
+    val eligible = liveStallEligible()
+    stepLiveStall(
+        stalled = eligible && player.playWhenReady && player.playbackState == androidx.media3.common.Player.STATE_BUFFERING,
+        cacheSec = if (eligible) player.bufferedPosition / 1000.0 else 0.0,
+    )
+}
+
+private fun PlayerRuntimeController.stepLiveStall(stalled: Boolean, cacheSec: Double) {
     val (next, restart) = LiveStallPolicy.step(liveStallState, stalled, cacheSec, SystemClock.elapsedRealtime())
     liveStallState = next
     if (!restart) return

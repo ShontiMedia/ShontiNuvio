@@ -231,6 +231,9 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
             cacheKey?.takeIf { it.isNotBlank() }?.let(mediaItemBuilder::setCustomCacheKey)
         }
         mediaMetadata?.let(mediaItemBuilder::setMediaMetadata)
+        if (com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry.isLiveTv(url)) {
+            mediaItemBuilder.setLiveConfiguration(com.nuvio.tv.reshaped.livetv.LiveTvExoTuning.liveConfiguration())
+        }
 
         if (subtitleConfigurations.isNotEmpty()) {
             mediaItemBuilder.setSubtitleConfigurations(subtitleConfigurations)
