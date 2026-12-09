@@ -56,7 +56,7 @@ internal suspend fun PlayerRuntimeController.matchDisplayToLiveTrack(fps: Float,
     val settings = playerSettingsDataStore.playerSettings.first()
     val target = FrameRateUtils.refineFrameRateForDisplay(
         activity = activity,
-        detectedFps = fps,
+        detectedFps = liveDisplayFrameRate(fps),
         prefer23976Near24 = raw in 23.95f..23.999f,
     )
     FrameRateUtils.matchFrameRateAndWait(
@@ -67,6 +67,14 @@ internal suspend fun PlayerRuntimeController.matchDisplayToLiveTrack(fps: Float,
         resolutionMatchingEnabled = settings.resolutionMatchingEnabled,
     )
 }
+
+/**
+ * Broadcast channels at 25 or 30 frames are almost always interlaced (50i, 60i): the decoder
+ * outputs one picture per field, 50 or 60 a second. Matching the display to 25 Hz would halve
+ * the motion and make the menus over the video crawl, so those rates are doubled.
+ */
+internal fun liveDisplayFrameRate(fps: Float): Float =
+    if (fps in 24.5f..25.5f || fps in 29.5f..30.5f) fps * 2f else fps
 
 /**
  * Plain MPEG-TS channels (and HLS without a FRAME-RATE tag) carry no frame rate in their track
