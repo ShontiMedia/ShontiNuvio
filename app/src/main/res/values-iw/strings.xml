@@ -3639,4 +3639,26 @@
     <string name="live_tv_menu_use_mpv">ניגון ערוצים ב-mpv</string>
     <string name="live_tv_menu_use_mpv_on">פועל: ערוצים נפתחים בנגן mpv, שמנגן גם שידורי IPTV ש-ExoPlayer נתקע עליהם. סרטים וסדרות נשארים עם הנגן שבחרת.</string>
     <string name="live_tv_menu_use_mpv_off">כבוי: ערוצים משתמשים בנגן שנבחר בהגדרות ההפעלה</string>
+    <!-- Subtitle sync panel (upstream b30a033ba) -->
+    <string name="autosync_status_disabled">כבוי</string>
+    <string name="subtitle_sync_panel_title">סנכרון כתוביות</string>
+    <string name="subtitle_sync_force_audio">סנכרן לפי הסאונד</string>
+    <string name="subtitle_sync_force_audio_desc">להתעלם מהכתוביות שבקובץ ולהתאים את הכתובית הזאת לדיבור</string>
+    <string name="subtitle_sync_use_embedded">סנכרן לפי הכתוביות שבקובץ</string>
+    <string name="subtitle_sync_use_embedded_desc">לחזור לתזמון שהותאם לכתוביות שבתוך הווידאו</string>
+    <string name="subtitle_sync_disable">כבה סנכרון אוטומטי</string>
+    <string name="subtitle_sync_disable_desc">להציג את הכתובית הזאת בתזמון המקורי שלה</string>
+    <string name="subtitle_sync_enable">הפעל סנכרון אוטומטי</string>
+    <string name="subtitle_sync_enable_desc">לסנכרן שוב את הכתובית הזאת</string>
+    <string name="subtitle_sync_stat_source">סונכרן לפי</string>
+    <string name="subtitle_sync_source_embedded">הכתוביות שבקובץ</string>
+    <string name="subtitle_sync_source_audio">הסאונד</string>
+    <string name="subtitle_sync_stat_offset">הזזה נוכחית</string>
+    <string name="subtitle_sync_stat_offset_kept">הזזה שנמדדה (לא הוחלה)</string>
+    <string name="subtitle_sync_stat_speed">תיקון מהירות</string>
+    <string name="subtitle_sync_stat_segments">קטעים עם הזזה שונה</string>
+    <string name="subtitle_sync_stat_coverage">שורות שהותאמו</string>
+    <string name="subtitle_sync_stat_user_delay">ההשהיה שלך</string>
+    <string name="player_subtitles_turned_on">כתוביות מופעלות</string>
+    <string name="player_subtitles_turned_off">כתוביות כבויות</string>
 </resources>

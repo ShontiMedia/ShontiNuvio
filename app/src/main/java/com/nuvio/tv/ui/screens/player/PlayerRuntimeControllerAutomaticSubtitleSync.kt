@@ -35,6 +35,7 @@ import com.nuvio.tv.ui.screens.player.audiosync.AudioSyncSettings
 import com.nuvio.tv.ui.screens.player.audiosync.AudioSyncTaps
 import com.nuvio.tv.ui.screens.player.seekpreview.local.LocalPreviewSources
 import com.nuvio.tv.ui.screens.player.autosync.searchAfterSelectedFailed
+import com.nuvio.tv.ui.screens.player.autosync.toAutoSyncDetails
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -141,6 +142,13 @@ internal fun PlayerRuntimeController.maybeRunAutomaticSubtitleSync(
     ) {
         return
     }
+    val override = autoSyncOverrides[selectedSubtitle.url]
+    if (override == AutoSyncOverride.DISABLED) {
+        cancelAutomaticSubtitleSync()
+        AutoSyncSyncedSubtitle.mark(selectedSubtitle.url, AutoSyncState.DISABLED)
+        return
+    }
+    val forceAudio = override == AutoSyncOverride.AUDIO
     if (
         candidateScope == AutoSyncCandidateScope.STARTUP_SEARCH &&
         !AutoSyncPreferences.claimStartupRun(hashCode(), currentStreamUrl)
@@ -148,7 +156,7 @@ internal fun PlayerRuntimeController.maybeRunAutomaticSubtitleSync(
         return
     }
     if (isUsingMpvEngine()) {
-        runMpvAutomaticSubtitleSync(selectedSubtitle, candidateScope)
+        runMpvAutomaticSubtitleSync(selectedSubtitle, candidateScope, forceAudio)
         return
     }
 
@@ -262,11 +270,13 @@ internal fun PlayerRuntimeController.maybeRunAutomaticSubtitleSync(
                 // as on the phone, instead of waiting up to a minute for a delay-only sample.
                 sparseLiveReferenceAllowed = !audioSyncTakesOver,
             )
-            var searchResult = search(
-                withAlternatives = candidateScope == AutoSyncCandidateScope.STARTUP_SEARCH,
-            )
+            var searchResult = if (forceAudio) {
+                null
+            } else {
+                search(withAlternatives = candidateScope == AutoSyncCandidateScope.STARTUP_SEARCH)
+            }
             if (
-                searchResult == null && stillRelevant() &&
+                searchResult == null && !forceAudio && stillRelevant() &&
                 candidateScope.searchAfterSelectedFailed(analysisOutcome)
             ) {
                 Log.d(
@@ -282,6 +292,7 @@ internal fun PlayerRuntimeController.maybeRunAutomaticSubtitleSync(
             val secondarySeed =
                 if (
                     searchResult == null &&
+                    !forceAudio &&
                     candidateScope == AutoSyncCandidateScope.STARTUP_SEARCH &&
                     (
                         analysisOutcome == null ||
@@ -449,6 +460,9 @@ internal fun PlayerRuntimeController.maybeRunAutomaticSubtitleSync(
                 }
             }
             if (!resolved.reused) resetSubtitleDelayForAutoSync()
+            AutoSyncSyncedSubtitle.publish(
+                resolved.timeline.toAutoSyncDetails(chosenSubtitle.url, applied = withinToleranceMs == null),
+            )
             AutoSyncSyncedSubtitle.mark(chosenSubtitle.url, if (withinToleranceMs != null) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED)
 
             val timeline = resolved.timeline
@@ -520,6 +534,7 @@ private suspend fun PlayerRuntimeController.streamHasTextTracks(): Boolean? =
 private fun PlayerRuntimeController.runMpvAutomaticSubtitleSync(
     selectedSubtitle: Subtitle,
     candidateScope: AutoSyncCandidateScope,
+    forceAudio: Boolean,
 ) {
     stopAutomaticSubtitleSync()
     showAutoSyncToast(AutoSyncBubbleKind.Working, context.getString(R.string.autosync_toast_analyzing))
@@ -571,11 +586,13 @@ private fun PlayerRuntimeController.runMpvAutomaticSubtitleSync(
                 onAnalysisOutcome = { outcome -> analysisOutcome = outcome },
                 allowLiveReference = false,
             )
-            var resolved = search(
-                withAlternatives = candidateScope == AutoSyncCandidateScope.STARTUP_SEARCH,
-            )
+            var resolved = if (forceAudio) {
+                null
+            } else {
+                search(withAlternatives = candidateScope == AutoSyncCandidateScope.STARTUP_SEARCH)
+            }
             if (
-                resolved == null && streamUnchanged() &&
+                resolved == null && !forceAudio && streamUnchanged() &&
                 _uiState.value.selectedAddonSubtitle?.url == selectedUrl &&
                 candidateScope.searchAfterSelectedFailed(analysisOutcome)
             ) {
@@ -649,6 +666,9 @@ private fun PlayerRuntimeController.runMpvAutomaticSubtitleSync(
             }
             if (!withinTolerance) updateMpvAvailableTracks()
             if (!resolved.reused) resetSubtitleDelayForAutoSync()
+            AutoSyncSyncedSubtitle.publish(
+                resolved.timeline.toAutoSyncDetails(chosenSubtitle.url, applied = !withinTolerance),
+            )
             AutoSyncSyncedSubtitle.mark(chosenSubtitle.url, if (withinTolerance) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED)
             showAutoSyncToast(
                 AutoSyncBubbleKind.Success,
@@ -682,7 +702,7 @@ private fun PlayerRuntimeController.runMpvAutomaticSubtitleSync(
     }.also { job -> job.invokeOnCompletion { AutoSyncSyncedSubtitle.end(statusRun) } }
 }
 
-private fun PlayerRuntimeController.isLibassAddonSubtitle(subtitle: Subtitle): Boolean =
+internal fun PlayerRuntimeController.isLibassAddonSubtitle(subtitle: Subtitle): Boolean =
     PlayerSubtitleUtils.mimeTypeFromUrl(subtitle.url) == MimeTypes.TEXT_SSA &&
         _exoPlayer?.getAssHandlerCompat() != null
 
@@ -826,6 +846,9 @@ private fun PlayerRuntimeController.runLibassAutomaticSubtitleSync(
                 }
             }
             if (!resolved.reused) resetSubtitleDelayForAutoSync()
+            AutoSyncSyncedSubtitle.publish(
+                resolved.timeline.toAutoSyncDetails(chosenSubtitle.url, applied = !withinTolerance),
+            )
             AutoSyncSyncedSubtitle.mark(chosenSubtitle.url, if (withinTolerance) AutoSyncState.NOT_NEEDED else AutoSyncState.SYNCED)
             showAutoSyncToast(AutoSyncBubbleKind.Success, context.getString(R.string.autosync_toast_synced))
             Log.d(
