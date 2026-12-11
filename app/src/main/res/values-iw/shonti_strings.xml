@@ -93,9 +93,11 @@
     <string name="shonti_kids_release_hint">פעיל. כיבוי מחזיר אותו לפרופיל רגיל (בפעם הבאה שייפתח)</string>
     <string name="shonti_kids_main_hint">פתחו את הפרופיל שיצרתם לילדים והפעילו שם</string>
     <string name="shonti_kids_profile_named">פרופיל ילדים: %1$s</string>
-    <string name="shonti_kids_young_title">לגילאי 0-7 בלבד: %1$s</string>
-    <string name="shonti_kids_young_on">פעיל: רק תוכן שמתאים לכל גיל, גם לילדים קטנים. ייכנס לתוקף בפעם הבאה שהפרופיל ייפתח</string>
-    <string name="shonti_kids_young_off">כבוי: תוכן לגילאי 8-12. הפעלה תשאיר רק תוכן לגילאי 0-7</string>
+    <string name="shonti_kids_age_title">גיל: %1$s</string>
+    <string name="shonti_kids_age_hint">איזה תוכן יוצג בפרופיל הילדים הזה. ייכנס לתוקף בפעם הבאה שהפרופיל ייפתח</string>
+    <string name="shonti_kids_age_7">עד גיל 7</string>
+    <string name="shonti_kids_age_12">מתאים לגילאי 8-12</string>
+    <string name="shonti_kids_age_all">כל תכני הילדים</string>
     <string name="shonti_kids_signed_in">מחוברים לחשבון Nuvio: רק הפרופיל הזה יהפוך לפרופיל ילדים (קטלוגים ותיקיות לילדים עד גיל 12, בלי פלאגינים) וזה יישמר בחשבון. שאר הפרופילים נשארים כמו שהם</string>
     <string name="shonti_kids_failed">לא הצלחנו לטעון את בילד הילדים. בדקו חיבור ונסו שוב</string>
     <string name="shonti_support_title">תמיכה בשונטי נוביו</string>

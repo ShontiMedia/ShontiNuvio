@@ -155,24 +155,35 @@ class ShontiBuildService @Inject constructor(
     /** Kids profiles turned back into regular ones from the main profile; cleaned up the next time they open. */
     private fun kidsReleaseIds(): Set<String> = prefs.getStringSet(KEY_KIDS_RELEASE, emptySet()).orEmpty().toSet()
 
-    /** Kids profiles set to "young kids": their catalogs are capped at G instead of PG. */
-    private fun youngKidsIds(): Set<String> = prefs.getStringSet(KEY_KIDS_YOUNG, emptySet()).orEmpty().toSet()
-
-    fun isYoungKids(profileId: Int): Boolean = profileId.toString() in youngKidsIds()
-
-    /**
-     * From the main profile: caps a kids profile at G (young kids) or back at PG. The kids build is applied again
-     * the next time that profile opens, since its Data add-on address (and so the build signature) changes.
-     */
-    fun setYoungKids(profileId: Int, young: Boolean) {
-        val id = profileId.toString()
-        prefs.edit().putStringSet(KEY_KIDS_YOUNG, if (young) youngKidsIds() + id else youngKidsIds() - id).apply()
+    /** How old a kids profile's content may be. [cap] is the contentrating the kids Data add-on is asked for. */
+    enum class KidsAge(val key: String, val cap: String?) {
+        UpTo7("7", "G"),
+        UpTo12("12", "PG"),
+        /** Everything the kids build carries, with no cap of our own (the kids Data config keeps its own). */
+        All("all", null),
     }
 
-    /** The kids build caps its Data add-on with contentrating=PG; a young-kids profile asks for G instead. */
+    fun kidsAge(profileId: Int): KidsAge {
+        val key = prefs.getString("${KEY_KIDS_AGE}$profileId", null)
+        return KidsAge.values().firstOrNull { it.key == key } ?: KidsAge.UpTo12
+    }
+
+    /**
+     * From the main profile: the age level of a kids profile. The kids build is applied again the next time that
+     * profile opens, since its Data add-on address (and so the build signature) changes.
+     */
+    fun setKidsAge(profileId: Int, age: KidsAge) {
+        prefs.edit().putString("${KEY_KIDS_AGE}$profileId", age.key).apply()
+    }
+
+    /** The kids build caps its Data add-on with contentrating=PG; the profile's age level replaces that cap. */
     private fun withKidsAge(url: String): String {
-        if (!activeIsKids || !isYoungKids(profileManager.activeProfileId.value)) return url
-        return url.replace(KIDS_PG_CAP, "$1G")
+        if (!activeIsKids) return url
+        return when (val cap = kidsAge(profileManager.activeProfileId.value).cap) {
+            "PG" -> url
+            null -> url.replace(KIDS_CAP_PARAM, "$1").replace("?&", "?").trimEnd('?', '&')
+            else -> url.replace(KIDS_PG_CAP, "$1$cap")
+        }
     }
 
     /** The kids profiles, for the main profile's list (id to name). */
@@ -675,8 +686,9 @@ class ShontiBuildService @Inject constructor(
         const val SIGN_IN_SETTLE_MS = 12_000L
         const val KEY_KIDS_PROFILES = "kids_profile_ids"
         const val KEY_KIDS_RELEASE = "kids_profile_release_ids"
-        const val KEY_KIDS_YOUNG = "kids_profile_young_ids"
+        const val KEY_KIDS_AGE = "kids_profile_age_"
         private val KIDS_PG_CAP = Regex("([?&]contentrating=)PG(?=&|$)", RegexOption.IGNORE_CASE)
+        private val KIDS_CAP_PARAM = Regex("([?&])contentrating=[^&]*&?", RegexOption.IGNORE_CASE)
         const val KEY_LOCAL_PIN_PREFIX = "local_pin_"
         const val PROFILE_SWITCH_SETTLE_MS = 1_500L
         const val SIGN_OUT_SETTLE_MS = 4_000L
