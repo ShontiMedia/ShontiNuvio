@@ -155,6 +155,26 @@ class ShontiBuildService @Inject constructor(
     /** Kids profiles turned back into regular ones from the main profile; cleaned up the next time they open. */
     private fun kidsReleaseIds(): Set<String> = prefs.getStringSet(KEY_KIDS_RELEASE, emptySet()).orEmpty().toSet()
 
+    /** Kids profiles set to "young kids": their catalogs are capped at G instead of PG. */
+    private fun youngKidsIds(): Set<String> = prefs.getStringSet(KEY_KIDS_YOUNG, emptySet()).orEmpty().toSet()
+
+    fun isYoungKids(profileId: Int): Boolean = profileId.toString() in youngKidsIds()
+
+    /**
+     * From the main profile: caps a kids profile at G (young kids) or back at PG. The kids build is applied again
+     * the next time that profile opens, since its Data add-on address (and so the build signature) changes.
+     */
+    fun setYoungKids(profileId: Int, young: Boolean) {
+        val id = profileId.toString()
+        prefs.edit().putStringSet(KEY_KIDS_YOUNG, if (young) youngKidsIds() + id else youngKidsIds() - id).apply()
+    }
+
+    /** The kids build caps its Data add-on with contentrating=PG; a young-kids profile asks for G instead. */
+    private fun withKidsAge(url: String): String {
+        if (!activeIsKids || !isYoungKids(profileManager.activeProfileId.value)) return url
+        return url.replace(KIDS_PG_CAP, "$1G")
+    }
+
     /** The kids profiles, for the main profile's list (id to name). */
     fun kidsProfiles(): List<com.nuvio.tv.domain.model.UserProfile> =
         profileManager.profiles.value.filter { isKidsProfile(it.id) }
@@ -380,7 +400,7 @@ class ShontiBuildService @Inject constructor(
         }
 
         val build = fetchBuild() ?: return@withLock false
-        val wanted = build.addons.map { canonical(it.url) }.filter { it.isNotBlank() }
+        val wanted = build.addons.map { canonical(withKidsAge(it.url)) }.filter { it.isNotBlank() }
         if (wanted.isEmpty()) {
             setStatus("error:empty build")
             return@withLock false
@@ -655,6 +675,8 @@ class ShontiBuildService @Inject constructor(
         const val SIGN_IN_SETTLE_MS = 12_000L
         const val KEY_KIDS_PROFILES = "kids_profile_ids"
         const val KEY_KIDS_RELEASE = "kids_profile_release_ids"
+        const val KEY_KIDS_YOUNG = "kids_profile_young_ids"
+        private val KIDS_PG_CAP = Regex("([?&]contentrating=)PG(?=&|$)", RegexOption.IGNORE_CASE)
         const val KEY_LOCAL_PIN_PREFIX = "local_pin_"
         const val PROFILE_SWITCH_SETTLE_MS = 1_500L
         const val SIGN_OUT_SETTLE_MS = 4_000L
