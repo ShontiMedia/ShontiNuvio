@@ -112,10 +112,11 @@ object ShontiStorage {
 
     fun formatBytes(bytes: Long): String {
         val mb = bytes / (1024.0 * 1024.0)
-        return when {
+        // Left-to-right isolate: in Hebrew text "8.3 MB" otherwise shows as "MB 8.3".
+        return "\u2066" + when {
             mb >= 1024 -> String.format(java.util.Locale.US, "%.2f GB", mb / 1024.0)
             mb >= 10 -> String.format(java.util.Locale.US, "%.0f MB", mb)
             else -> String.format(java.util.Locale.US, "%.1f MB", mb)
-        }
+        } + "\u2069"
     }
 }
