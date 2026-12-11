@@ -155,6 +155,34 @@ class ShontiBuildService @Inject constructor(
     /** Kids profiles turned back into regular ones from the main profile; cleaned up the next time they open. */
     private fun kidsReleaseIds(): Set<String> = prefs.getStringSet(KEY_KIDS_RELEASE, emptySet()).orEmpty().toSet()
 
+    /** How old a kids profile's content may be. [cap] is the contentrating the kids Data add-on is asked for. */
+    enum class KidsAge(val key: String, val cap: String?) {
+        UpTo7("7", "G"),
+        UpTo12("12", "PG"),
+        /** Everything the kids Data add-on offers: its widest cap (it treats a missing cap as PG). */
+        All("all", "PG-13"),
+    }
+
+    fun kidsAge(profileId: Int): KidsAge {
+        val key = prefs.getString("${KEY_KIDS_AGE}$profileId", null)
+        return KidsAge.values().firstOrNull { it.key == key } ?: KidsAge.UpTo12
+    }
+
+    /**
+     * From the main profile: the age level of a kids profile. The kids build is applied again the next time that
+     * profile opens, since its Data add-on address (and so the build signature) changes.
+     */
+    fun setKidsAge(profileId: Int, age: KidsAge) {
+        prefs.edit().putString("${KEY_KIDS_AGE}$profileId", age.key).apply()
+    }
+
+    /** The kids build caps its Data add-on with contentrating=PG; the profile's age level replaces that cap. */
+    private fun withKidsAge(url: String): String {
+        if (!activeIsKids) return url
+        val cap = kidsAge(profileManager.activeProfileId.value).cap
+        return if (cap == "PG") url else url.replace(KIDS_PG_CAP, "$1$cap")
+    }
+
     /** The kids profiles, for the main profile's list (id to name). */
     fun kidsProfiles(): List<com.nuvio.tv.domain.model.UserProfile> =
         profileManager.profiles.value.filter { isKidsProfile(it.id) }
@@ -380,7 +408,7 @@ class ShontiBuildService @Inject constructor(
         }
 
         val build = fetchBuild() ?: return@withLock false
-        val wanted = build.addons.map { canonical(it.url) }.filter { it.isNotBlank() }
+        val wanted = build.addons.map { canonical(withKidsAge(it.url)) }.filter { it.isNotBlank() }
         if (wanted.isEmpty()) {
             setStatus("error:empty build")
             return@withLock false
@@ -655,6 +683,8 @@ class ShontiBuildService @Inject constructor(
         const val SIGN_IN_SETTLE_MS = 12_000L
         const val KEY_KIDS_PROFILES = "kids_profile_ids"
         const val KEY_KIDS_RELEASE = "kids_profile_release_ids"
+        const val KEY_KIDS_AGE = "kids_profile_age_"
+        private val KIDS_PG_CAP = Regex("([?&]contentrating=)PG(?=&|$)", RegexOption.IGNORE_CASE)
         const val KEY_LOCAL_PIN_PREFIX = "local_pin_"
         const val PROFILE_SWITCH_SETTLE_MS = 1_500L
         const val SIGN_OUT_SETTLE_MS = 4_000L

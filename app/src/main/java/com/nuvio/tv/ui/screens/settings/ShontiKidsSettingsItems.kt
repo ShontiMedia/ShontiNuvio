@@ -66,6 +66,32 @@ internal fun LazyListScope.shontiKidsSettingsItems() {
                                 refresh++
                             },
                         )
+                        val age = remember(refresh) { service.kidsAge(profile.id) }
+                        var picking by remember { mutableStateOf(false) }
+                        val ageLabels = mapOf(
+                            ShontiBuildService.KidsAge.UpTo7 to stringResource(R.string.shonti_kids_age_7),
+                            ShontiBuildService.KidsAge.UpTo12 to stringResource(R.string.shonti_kids_age_12),
+                            ShontiBuildService.KidsAge.All to stringResource(R.string.shonti_kids_age_all),
+                        )
+                        SettingsActionRow(
+                            title = stringResource(R.string.shonti_kids_age_title, profile.name),
+                            subtitle = stringResource(R.string.shonti_kids_age_hint),
+                            value = ageLabels[age],
+                            onClick = { picking = true },
+                        )
+                        if (picking) {
+                            SettingsSingleChoiceDialog(
+                                title = stringResource(R.string.shonti_kids_age_title, profile.name),
+                                options = ageLabels.map { (value, label) -> SettingsPickerOption(value, label) },
+                                selectedValue = age,
+                                onOptionSelected = {
+                                    service.setKidsAge(profile.id, it)
+                                    picking = false
+                                    refresh++
+                                },
+                                onDismiss = { picking = false },
+                            )
+                        }
                     }
                 }
             }
