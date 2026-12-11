@@ -140,4 +140,21 @@
     <string name="shonti_menu_tab_sports_title">Sports in this profile\'s menu</string>
     <string name="shonti_menu_tab_telegram_title">Telegram in this profile\'s menu</string>
     <string name="shonti_menu_tab_description">Off hides the tab from the menu, only in the profile that is open now</string>
+    <string name="shonti_device_status_title">Device status</string>
+    <string name="shonti_device_status_description">Memory, processor and storage, updated every second</string>
+    <string name="shonti_device_status_ram">TV memory (RAM)</string>
+    <string name="shonti_device_status_ram_value">%1$s free of %2$s</string>
+    <string name="shonti_device_status_ram_low">Low memory: Android is closing apps in the background</string>
+    <string name="shonti_device_status_app_ram">ShontiNuvio memory</string>
+    <string name="shonti_device_status_app_cpu">ShontiNuvio processor</string>
+    <string name="shonti_device_status_app_cpu_value">%1$s%% (%2$d cores)</string>
+    <string name="shonti_device_status_storage">Free storage</string>
+    <string name="shonti_device_status_storage_value">%1$s free of %2$s</string>
+    <string name="shonti_device_status_download">ShontiNuvio download speed</string>
+    <string name="shonti_device_status_measuring">Measuring…</string>
+    <string name="shonti_device_status_note">Android does not let apps see other apps\' processor use.</string>
+    <string name="shonti_memory_free_title">Free ShontiNuvio memory</string>
+    <string name="shonti_memory_free_description">Empties images and data ShontiNuvio keeps in memory. Profiles and settings stay.</string>
+    <string name="shonti_memory_free_done">Freed %1$s. ShontiNuvio now uses %2$s.</string>
+    <string name="shonti_memory_free_nothing">Nothing to free. ShontiNuvio uses %1$s.</string>
 </resources>
