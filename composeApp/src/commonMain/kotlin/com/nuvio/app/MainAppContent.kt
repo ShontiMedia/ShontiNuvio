@@ -325,6 +325,7 @@ internal fun MainAppContent(
         val trackingListsUpdateFailedMessage = stringResource(Res.string.tracking_lists_update_failed)
         remember { AddonRepository.initialize() }
         remember { com.nuvio.app.shonti.ShontiBuildService.start() }
+        remember { com.nuvio.app.shonti.ShontiInstallPing.onAppStart() } // anonymous daily ping, unique-install count
         val librarySourceMode by remember {
             LibraryRepository.ensureLoaded()
             LibraryRepository.uiState
