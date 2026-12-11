@@ -3144,11 +3144,11 @@ private fun PlayerView.videoBoundsFraction(aspectRatio: Float): RectF? {
     )
 }
 
-/** ShontiNuvio: the engine a Live TV channel opens in: mpv while that Live TV setting is on (the default), ExoPlayer while live AI subtitles are on. */
+/** ShontiNuvio: the engine a Live TV channel opens in: mpv while that Live TV setting is on (the default). */
 private fun PlayerRuntimeController.liveTvMpvEngineFor(url: String): InternalPlayerEngine? {
     if (!com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry.isLiveTv(url)) return null
-    // Live AI subtitles listen to the channel through ExoPlayer, so they keep a channel in ExoPlayer.
-    if (ShontiLiveSubs.isEnabled(context) && ShontiLiveSubs.token(context) != null) return InternalPlayerEngine.EXOPLAYER
+    // Not yet: on the test TV, HLS channels forced into ExoPlayer for live AI subtitles showed no picture and fell
+    // back to mpv after 10 s, so the user's Live TV engine choice stays in charge.
     com.nuvio.tv.reshaped.livetv.LiveTvPreferences.ensureLoaded(context)
     return if (com.nuvio.tv.reshaped.livetv.LiveTvPreferences.useMpv.value) InternalPlayerEngine.MVP_PLAYER else null
 }
