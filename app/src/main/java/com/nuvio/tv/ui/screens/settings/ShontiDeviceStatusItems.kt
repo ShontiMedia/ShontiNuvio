@@ -155,6 +155,7 @@ private fun StatusLine(label: String, value: String) {
 
 private fun formatSpeed(bytesPerSec: Long): String {
     val mbit = bytesPerSec * 8.0 / 1_000_000.0
-    return if (mbit >= 10) String.format(java.util.Locale.US, "%.0f Mbps", mbit)
+    val text = if (mbit >= 10) String.format(java.util.Locale.US, "%.0f Mbps", mbit)
     else String.format(java.util.Locale.US, "%.1f Mbps", mbit)
+    return "\u2066$text\u2069"
 }
