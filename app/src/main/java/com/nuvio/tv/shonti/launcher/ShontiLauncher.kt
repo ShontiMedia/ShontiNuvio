@@ -168,9 +168,31 @@ object ShontiLauncher {
         context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.isSuccess
 
+    /**
+     * Android removes an app's accessibility service from the enabled list whenever the app is force-stopped
+     * (Settings > Force stop, `am force-stop`, `am start -S`), so launcher mode silently stops taking the Home
+     * button. When launcher mode is on and the app holds WRITE_SECURE_SETTINGS (granted once by adb), switch our
+     * service back on, keeping every other enabled service. Returns true when it was re-enabled.
+     */
+    fun repairService(context: Context): Boolean = runCatching {
+        if (!isEnabled(context) || isDefaultHome(context) || isServiceEnabled(context)) return@runCatching false
+        if (context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) {
+            return@runCatching false
+        }
+        val ours = ComponentName(context, ShontiLauncherService::class.java)
+        val services = (enabledServices(context) + ours).distinct().joinToString(":") { it.flattenToString() }
+        val resolver = context.contentResolver
+        Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, services)
+        Settings.Secure.putInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+        android.util.Log.i("ShontiLauncher", "Home button service was off (app force-stopped?); switched it back on")
+        true
+    }.getOrDefault(false)
+
     /** The adb command that turns the Home button service on (for a helper with a computer). */
     fun adbEnableCommand(context: Context): String {
         val service = ComponentName(context, ShontiLauncherService::class.java).flattenToShortString()
-        return "adb shell settings put secure enabled_accessibility_services $service"
+        // The grant lets ShontiNuvio switch the service back on by itself after a force-stop (see repairService).
+        return "adb shell settings put secure enabled_accessibility_services $service && " +
+            "adb shell pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS"
     }
 }
