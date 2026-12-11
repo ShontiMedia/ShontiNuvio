@@ -213,6 +213,7 @@ class ShontiBuildService @Inject constructor(
             prefs.edit()
                 .remove(kidsKey)
                 .remove("${KEY_SIGNATURE}_kids$id")
+                .remove("${KEY_COLLECTION_IDS}_kids$id")
                 .putStringSet(KEY_KIDS_RELEASE, kidsReleaseIds() - id.toString())
                 .apply()
         }
@@ -393,7 +394,13 @@ class ShontiBuildService @Inject constructor(
         // A sign-out wipes the profile's add-ons and collections after we may have written them, so
         // the stored signature alone is not proof: the add-ons must still be installed.
         val stillInstalled = wanted.all { url -> current.any { it.equals(url, true) } }
-        if (!force && stillInstalled && prefs.getString(scopedKey(KEY_SIGNATURE), null) == signature) {
+        // A kids profile shows only the kids build's folders. Ones that came from elsewhere (the account's grown-up
+        // folders, or folders the profile had before it became a kids profile) mean the build must be applied again.
+        val strayKidsFolders = activeIsKids && run {
+            val ours = prefs.getStringSet(scopedKey(KEY_COLLECTION_IDS), null).orEmpty()
+            collectionsDataStore.getCurrentCollections().any { it.id !in ours }
+        }
+        if (!force && stillInstalled && !strayKidsFolders && prefs.getString(scopedKey(KEY_SIGNATURE), null) == signature) {
             // First time into this account: the build may already be local (guest use), push it up once.
             val fresh = account != null && !kidsInAccount && prefs.getString(KEY_ACCOUNT_USER, null) != account.userId
             if (fresh && !pushToAccount(account!!)) return@withLock false
@@ -504,16 +511,18 @@ class ShontiBuildService @Inject constructor(
         // Collections our previous build wrote and this one no longer has (e.g. the live folders once Shonti-TV left) go away.
         val importedIds = imported.map { it.id }.toSet()
         // Builds before this list was kept shipped the live folders: treat them as ours once.
-        val previous = prefs.getStringSet(KEY_COLLECTION_IDS, null) ?: LEGACY_LIVE_COLLECTION_IDS
+        val previous = prefs.getStringSet(scopedKey(KEY_COLLECTION_IDS), null) ?: LEGACY_LIVE_COLLECTION_IDS
         val dropped = previous - importedIds
-        val current = collectionsDataStore.getCurrentCollections().filterNot { it.id in dropped }.toMutableList()
+        // A kids profile keeps the kids build's folders only: nothing else in it is filtered by age.
+        val current = if (activeIsKids) mutableListOf()
+            else collectionsDataStore.getCurrentCollections().filterNot { it.id in dropped }.toMutableList()
         for (collection in imported) {
             val index = current.indexOfFirst { it.id == collection.id }
             val ordered = withSavedFolderOrder(collection)
             if (index >= 0) current[index] = ordered else current.add(ordered)
         }
         collectionsDataStore.setCollections(current)
-        prefs.edit().putStringSet(KEY_COLLECTION_IDS, importedIds).apply()
+        prefs.edit().putStringSet(scopedKey(KEY_COLLECTION_IDS), importedIds).apply()
     }
 
     /** Long-press on a Home folder: move it within its row. The order survives later build refreshes. */
