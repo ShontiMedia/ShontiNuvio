@@ -160,8 +160,8 @@ class ShontiBuildService @Inject constructor(
         UpTo7("7", "G"),
         UpTo12("12", "PG"),
         Teens("13", "PG-13"),
-        /** Everything the kids build carries, with no cap of our own (the kids Data config keeps its own). */
-        All("all", null),
+        /** Everything the kids Data add-on offers: its widest cap (it treats a missing cap as PG). */
+        All("all", "PG-13"),
     }
 
     fun kidsAge(profileId: Int): KidsAge {
@@ -180,11 +180,8 @@ class ShontiBuildService @Inject constructor(
     /** The kids build caps its Data add-on with contentrating=PG; the profile's age level replaces that cap. */
     private fun withKidsAge(url: String): String {
         if (!activeIsKids) return url
-        return when (val cap = kidsAge(profileManager.activeProfileId.value).cap) {
-            "PG" -> url
-            null -> url.replace(KIDS_CAP_PARAM, "$1").replace("?&", "?").trimEnd('?', '&')
-            else -> url.replace(KIDS_PG_CAP, "$1$cap")
-        }
+        val cap = kidsAge(profileManager.activeProfileId.value).cap
+        return if (cap == "PG") url else url.replace(KIDS_PG_CAP, "$1$cap")
     }
 
     /** The kids profiles, for the main profile's list (id to name). */
@@ -689,7 +686,6 @@ class ShontiBuildService @Inject constructor(
         const val KEY_KIDS_RELEASE = "kids_profile_release_ids"
         const val KEY_KIDS_AGE = "kids_profile_age_"
         private val KIDS_PG_CAP = Regex("([?&]contentrating=)PG(?=&|$)", RegexOption.IGNORE_CASE)
-        private val KIDS_CAP_PARAM = Regex("([?&])contentrating=[^&]*&?", RegexOption.IGNORE_CASE)
         const val KEY_LOCAL_PIN_PREFIX = "local_pin_"
         const val PROFILE_SWITCH_SETTLE_MS = 1_500L
         const val SIGN_OUT_SETTLE_MS = 4_000L
