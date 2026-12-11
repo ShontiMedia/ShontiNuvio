@@ -93,9 +93,9 @@
     <string name="shonti_kids_release_hint">On. Turn off to make it a regular profile again (applies the next time it opens)</string>
     <string name="shonti_kids_main_hint">Open the profile you made for the kids and turn it on there</string>
     <string name="shonti_kids_profile_named">Kids profile: %1$s</string>
-    <string name="shonti_kids_young_title">Young kids only: %1$s</string>
-    <string name="shonti_kids_young_on">On: catalogs and folders rated G only (all ages). Applies the next time the profile opens</string>
-    <string name="shonti_kids_young_off">Off: up to PG. Turn on to show only G-rated content (all ages), for younger kids</string>
+    <string name="shonti_kids_young_title">G only: %1$s</string>
+    <string name="shonti_kids_young_on">On: G-rated catalogs and folders only. Applies the next time the profile opens</string>
+    <string name="shonti_kids_young_off">Off: up to PG. Turn on for G-rated content only</string>
     <string name="shonti_kids_signed_in">Signed in to a Nuvio account: turns only this profile into a kids profile (kids catalogs and folders up to PG, no plugins) and saves it to the account. The other profiles stay as they are</string>
     <string name="shonti_kids_failed">Could not load the kids build. Check the connection and try again</string>
     <string name="shonti_support_title">Support ShontiNuvio</string>
