@@ -140,4 +140,21 @@
     <string name="shonti_menu_tab_sports_title">ספורט בתפריט של הפרופיל הזה</string>
     <string name="shonti_menu_tab_telegram_title">טלגרם בתפריט של הפרופיל הזה</string>
     <string name="shonti_menu_tab_description">כיבוי מסתיר את הלשונית מהתפריט, רק בפרופיל שפתוח עכשיו</string>
+    <string name="shonti_device_status_title">מצב המכשיר</string>
+    <string name="shonti_device_status_description">זיכרון, מעבד ואחסון, מתעדכן כל שנייה</string>
+    <string name="shonti_device_status_ram">זיכרון הטלוויזיה (RAM)</string>
+    <string name="shonti_device_status_ram_value">%1$s פנוי מתוך %2$s</string>
+    <string name="shonti_device_status_ram_low">זיכרון נמוך: אנדרואיד סוגר אפליקציות ברקע</string>
+    <string name="shonti_device_status_app_ram">הזיכרון של שונטי</string>
+    <string name="shonti_device_status_app_cpu">המעבד של שונטי</string>
+    <string name="shonti_device_status_app_cpu_value">%1$s%% (%2$d ליבות)</string>
+    <string name="shonti_device_status_storage">אחסון פנוי</string>
+    <string name="shonti_device_status_storage_value">%1$s פנוי מתוך %2$s</string>
+    <string name="shonti_device_status_download">מהירות ההורדה של שונטי</string>
+    <string name="shonti_device_status_measuring">מודד…</string>
+    <string name="shonti_device_status_note">אנדרואיד לא מאפשר לאפליקציות לראות כמה מעבד אפליקציות אחרות צורכות.</string>
+    <string name="shonti_memory_free_title">ניקוי הזיכרון של שונטי</string>
+    <string name="shonti_memory_free_description">מרוקן תמונות ונתונים ששונטי שומרת בזיכרון. הפרופילים וההגדרות נשארים.</string>
+    <string name="shonti_memory_free_done">שוחררו %1$s. שונטי משתמשת עכשיו ב-%2$s.</string>
+    <string name="shonti_memory_free_nothing">אין מה לשחרר. שונטי משתמשת ב-%1$s.</string>
 </resources>
