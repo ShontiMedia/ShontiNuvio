@@ -71,7 +71,6 @@ internal fun LazyListScope.shontiKidsSettingsItems() {
                         val ageLabels = mapOf(
                             ShontiBuildService.KidsAge.UpTo7 to stringResource(R.string.shonti_kids_age_7),
                             ShontiBuildService.KidsAge.UpTo12 to stringResource(R.string.shonti_kids_age_12),
-                            ShontiBuildService.KidsAge.Teens to stringResource(R.string.shonti_kids_age_13),
                             ShontiBuildService.KidsAge.All to stringResource(R.string.shonti_kids_age_all),
                         )
                         SettingsActionRow(

@@ -159,7 +159,6 @@ class ShontiBuildService @Inject constructor(
     enum class KidsAge(val key: String, val cap: String?) {
         UpTo7("7", "G"),
         UpTo12("12", "PG"),
-        Teens("13", "PG-13"),
         /** Everything the kids Data add-on offers: its widest cap (it treats a missing cap as PG). */
         All("all", "PG-13"),
     }
