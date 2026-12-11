@@ -23,6 +23,9 @@ import androidx.tv.material3.Text
  * ShontiNuvio: the live line while our Hebrew subtitle is being prepared ("הכתוביות בעברית בתרגום: 62%"), fed by the
  * status watcher in ShontiEmbeddedSubsTranslation.kt. Hidden when there is nothing to wait for.
  */
+/** How long a subtitle status message stays on screen. */
+private const val STATUS_LINE_VISIBLE_MS = 4_000L
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 internal fun ShontiSubtitleStatusLine(modifier: Modifier = Modifier) {
@@ -31,7 +34,23 @@ internal fun ShontiSubtitleStatusLine(modifier: Modifier = Modifier) {
     val line = preparing ?: status
     val last = remember { arrayOf("") }
     line?.let { last[0] = it }
-    AnimatedVisibility(visible = line != null, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
+    // Shown for a few seconds only, when the message itself changes ("בתור" to "בתרגום", a rating thank-you...):
+    // a new percentage alone does not bring it back, so it does not sit over the picture for the whole translation.
+    val kind = line?.replace(Regex("[0-9]+"), "#")
+    var shownKind by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var visible by remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(kind) {
+        if (kind == null) {
+            visible = false
+            shownKind = null
+        } else if (kind != shownKind) {
+            shownKind = kind
+            visible = true
+            kotlinx.coroutines.delay(STATUS_LINE_VISIBLE_MS)
+            visible = false
+        }
+    }
+    AnimatedVisibility(visible = visible && line != null, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
         Text(
             text = "💬 " + last[0],
             color = Color.White,
