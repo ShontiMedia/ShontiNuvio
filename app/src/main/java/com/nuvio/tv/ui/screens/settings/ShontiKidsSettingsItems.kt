@@ -66,6 +66,19 @@ internal fun LazyListScope.shontiKidsSettingsItems() {
                                 refresh++
                             },
                         )
+                        val young = remember(refresh) { service.isYoungKids(profile.id) }
+                        SettingsToggleRow(
+                            title = stringResource(R.string.shonti_kids_young_title, profile.name),
+                            subtitle = stringResource(
+                                if (young) R.string.shonti_kids_young_on else R.string.shonti_kids_young_off
+                            ),
+                            checked = young,
+                            enabled = true,
+                            onToggle = {
+                                service.setYoungKids(profile.id, !young)
+                                refresh++
+                            },
+                        )
                     }
                 }
             }
