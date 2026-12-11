@@ -176,11 +176,17 @@ class ShontiBuildService @Inject constructor(
         prefs.edit().putString("${KEY_KIDS_AGE}$profileId", age.key).apply()
     }
 
-    /** The kids build caps its Data add-on with contentrating=PG; the profile's age level replaces that cap. */
+    /** The kids build caps its Data add-on with contentrating=PG; the profile's age level replaces that cap (and sets it on "tonight (kids)"). */
     private fun withKidsAge(url: String): String {
         if (!activeIsKids) return url
         val cap = kidsAge(profileManager.activeProfileId.value).cap
-        return if (cap == "PG") url else url.replace(KIDS_PG_CAP, "$1$cap")
+        if (cap == "PG") return url
+        if (KIDS_PG_CAP.containsMatchIn(url)) return url.replace(KIDS_PG_CAP, "$1$cap")
+        // "Tonight (kids)" carries no cap in its address and defaults to PG on the server: add ours.
+        if (url.contains("/tonight/kids/", ignoreCase = true) && !url.contains("contentrating=", ignoreCase = true)) {
+            return url + (if ('?' in url) "&" else "?") + "contentrating=" + cap
+        }
+        return url
     }
 
     /** The kids profiles, for the main profile's list (id to name). */
