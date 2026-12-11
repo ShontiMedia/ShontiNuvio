@@ -1192,6 +1192,8 @@ class SearchViewModel @Inject constructor(
         val allSearchTargets = addons.flatMap { addon ->
             addon.catalogs
                 .filter { catalog -> catalog.isSearchable() }
+                // Kids profiles: YouTube video and channel search ("channel" catalogs) has no age rating to filter by.
+                .filterNot { catalog -> com.nuvio.tv.shonti.ShontiKidsState.active && catalog.apiType.equals("channel", true) }
                 .map { catalog -> addon to catalog }
         }
 
