@@ -427,12 +427,18 @@ class ShontiBuildService @Inject constructor(
         }
         // First run: the stock defaults make way for ours. Later: only what we wrote before is replaced.
         val ours = STOCK_DEFAULTS + previous
+        // In an account, the Shonti TV add-on always stays (owner 2026-12-11): the same account may be used on devices with
+        // only the site build and no app of ours, and there it is the user's IPTV. Signed out, nothing else sees the list.
+        val names = if (account != null && !kidsInAccount) addonNames() else emptyMap()
+        fun keepsTv(url: String) = account != null && !kidsInAccount && isShontiTv(url, names[url.lowercase()])
         // The first time a profile of an account becomes a kids profile, the account's grown-up add-ons it held go.
         val kept = if (kidsInAccount && previous.isEmpty()) emptyList()
-            else current.filter { url -> ours.none { it.equals(url, true) } && wanted.none { it.equals(url, true) } }
+            else current.filter { url ->
+                keepsTv(url) || (ours.none { it.equals(url, true) } && wanted.none { it.equals(url, true) })
+            }
         addonPreferences.setAddonOrder(wanted + kept)
 
-        applyCollections(build.collectionsUrl)
+        applyCollections(build.collectionsUrl, keepLive = account != null && !kidsInAccount)
         applyPluginRepos(repos)
         hideFolderCatalogsFromHome(wanted)
 
@@ -453,10 +459,11 @@ class ShontiBuildService @Inject constructor(
     /**
      * "Update Shonti" (owner 2026-12-08). Signed out, in a kids profile, or in an account the build was put into, it is
      * the usual refresh. In an account that keeps add-ons of its own, only on a press (or linking debrid / Gemini on
-     * this TV): our add-ons in it (anything from shonti-nuvio.dev, and the old Shonti TV add-on wherever it lives) are
-     * replaced with the current build, in the build's order and ahead of the account's own add-ons, which stay as they
-     * were. Nuvio's stock Cinemeta and OpenSubtitles make way, as in the built-in build. A personal AIOStreams from our
-     * site is the account's own and stays. The folders and plugin repositories are updated too, and all of it is
+     * this TV): our add-ons in it (anything from shonti-nuvio.dev) are replaced with the current build, in the build's
+     * order and ahead of the account's own add-ons, which stay as they were. The Shonti TV add-on and its live folders
+     * stay in any account (owner 2026-12-11: users with only the site build keep their IPTV). Nuvio's stock Cinemeta
+     * and OpenSubtitles make way, as in the built-in build. A personal AIOStreams from our site is the account's own
+     * and stays. The folders and plugin repositories are updated too, and all of it is
      * pushed to the account.
      */
     suspend fun updateAccount(): Boolean = withContext(Dispatchers.IO) {
@@ -475,7 +482,8 @@ class ShontiBuildService @Inject constructor(
     /**
      * On sign-in and the first time each profile of an account opens (owner 2026-12-08): nothing is installed or
      * updated. When the profile already has add-ons of ours, they are put first (Data, then our other catalogs, then
-     * our sources) ahead of the account's own, and the old Shonti TV add-on is removed. Once per profile.
+     * our sources) ahead of the account's own. A Shonti TV add-on stays, right after ours (owner 2026-12-11: users of
+     * the site build without our app keep their IPTV on their other devices). Once per profile.
      */
     private suspend fun tidyAccountOnce(): Boolean = withContext(Dispatchers.IO) {
         val account = authManager.authState.first { it !is AuthState.Loading } as? AuthState.FullAccount
@@ -491,23 +499,26 @@ class ShontiBuildService @Inject constructor(
             val names = addonNames()
             val tv = current.filter { isShontiTv(it, names[it.lowercase()]) }
             val ours = current.filter { isOurs(it) && it !in tv }
-            if (ours.isEmpty() && tv.isEmpty()) return@withLock false
+            if (ours.isEmpty()) return@withLock false
             val ordered = ours.withIndex().sortedWith(compareBy({ ourRank(it.value) }, { it.index })).map { it.value } +
-                current.filter { it !in ours && it !in tv }
+                tv + current.filter { it !in ours && it !in tv }
             if (ordered == current) return@withLock true
             addonPreferences.setAddonOrder(ordered)
             val pushed = addonSyncService.pushToRemote()
-            Log.d(TAG, "tidied account profile: ${ours.size} ours first, ${tv.size} Shonti TV removed, push=${pushed.isSuccess}")
+            Log.d(TAG, "tidied account profile: ${ours.size} ours first, ${tv.size} Shonti TV kept, push=${pushed.isSuccess}")
             pushed.isSuccess
         }
     }
 
-    /** The active profile's add-ons of ours, and any Shonti TV add-on. */
+    /**
+     * The active profile's add-ons of ours that an update replaces. Never the Shonti TV add-on (owner 2026-12-11): the
+     * account may be used with only the site build elsewhere, where it is the user's IPTV.
+     */
     private suspend fun accountShontiAddons(): List<String> {
         addonPreferences.ensureMigrated()
         val names = addonNames()
         return addonPreferences.installedAddonUrls.first().map(::canonical)
-            .filter { isOurs(it) || isShontiTv(it, names[it.lowercase()]) }
+            .filter { isOurs(it) && !isShontiTv(it, names[it.lowercase()]) }
     }
 
     private suspend fun addonNames(): Map<String, String> =
@@ -612,7 +623,11 @@ class ShontiBuildService @Inject constructor(
         prefs.edit().putString(KEY_PLUGIN_REPOS, gson.toJson(wanted)).apply()
     }
 
-    private suspend fun applyCollections(url: String?) {
+    /**
+     * [keepLive]: in an account, the live folders (Shonti TV's, from the site install) are never dropped (owner
+     * 2026-12-11), since devices with only the site build and no app of ours still use them for IPTV.
+     */
+    private suspend fun applyCollections(url: String?, keepLive: Boolean = false) {
         if (url.isNullOrBlank()) return
         val json = httpGet(url) ?: return
         val imported = collectionsDataStore.importFromJson(json)
@@ -621,7 +636,7 @@ class ShontiBuildService @Inject constructor(
         val importedIds = imported.map { it.id }.toSet()
         // Builds before this list was kept shipped the live folders: treat them as ours once.
         val previous = prefs.getStringSet(KEY_COLLECTION_IDS, null) ?: LEGACY_LIVE_COLLECTION_IDS
-        val dropped = previous - importedIds
+        val dropped = (previous - importedIds).filterNot { keepLive && isLiveCollection(it) }.toSet()
         val current = collectionsDataStore.getCurrentCollections().filterNot { it.id in dropped }.toMutableList()
         for (collection in imported) {
             val index = current.indexOfFirst { it.id == collection.id }
@@ -631,6 +646,8 @@ class ShontiBuildService @Inject constructor(
         collectionsDataStore.setCollections(current)
         prefs.edit().putStringSet(KEY_COLLECTION_IDS, importedIds).apply()
     }
+
+    private fun isLiveCollection(id: String): Boolean = id.startsWith("tv.") || id in LEGACY_LIVE_COLLECTION_IDS
 
     /** Long-press on a Home folder: move it within its row. The order survives later build refreshes. */
     suspend fun moveFolder(collectionId: String, folderId: String, delta: Int): Boolean {
