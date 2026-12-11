@@ -28,6 +28,7 @@ object LauncherHooks {
 
     /** MainActivity.onResume: Home pressed while we are already in front comes straight here. */
     fun onResume(activity: Activity) {
+        ShontiLauncher.repairService(activity)
         HomeForegroundDelivery.attach(activity) { homeRequests.tryEmit(Unit) }
     }
 
