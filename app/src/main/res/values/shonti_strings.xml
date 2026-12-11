@@ -95,9 +95,9 @@
     <string name="shonti_kids_profile_named">Kids profile: %1$s</string>
     <string name="shonti_kids_age_title">Age: %1$s</string>
     <string name="shonti_kids_age_hint">Which content this kids profile shows. Applies the next time it opens</string>
-    <string name="shonti_kids_age_7">G</string>
-    <string name="shonti_kids_age_12">PG</string>
-    <string name="shonti_kids_age_all">PG-13 (all kids content)</string>
+    <string name="shonti_kids_age_7">G: General Audiences</string>
+    <string name="shonti_kids_age_12">PG: Parental Guidance Suggested</string>
+    <string name="shonti_kids_age_all">PG-13: Parents Strongly Cautioned</string>
     <string name="shonti_kids_signed_in">Signed in to a Nuvio account: turns only this profile into a kids profile (kids catalogs and folders up to PG, no plugins) and saves it to the account. The other profiles stay as they are</string>
     <string name="shonti_kids_failed">Could not load the kids build. Check the connection and try again</string>
     <string name="shonti_support_title">Support ShontiNuvio</string>
