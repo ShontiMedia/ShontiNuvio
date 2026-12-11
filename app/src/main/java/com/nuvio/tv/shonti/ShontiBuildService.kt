@@ -174,6 +174,34 @@ class ShontiBuildService @Inject constructor(
     /** Kids profiles turned back into regular ones from the main profile; cleaned up the next time they open. */
     private fun kidsReleaseIds(): Set<String> = prefs.getStringSet(KEY_KIDS_RELEASE, emptySet()).orEmpty().toSet()
 
+    /** How old a kids profile's content may be. [cap] is the contentrating the kids Data add-on is asked for. */
+    enum class KidsAge(val key: String, val cap: String?) {
+        UpTo7("7", "G"),
+        UpTo12("12", "PG"),
+        /** Everything the kids Data add-on offers: its widest cap (it treats a missing cap as PG). */
+        All("all", "PG-13"),
+    }
+
+    fun kidsAge(profileId: Int): KidsAge {
+        val key = prefs.getString("${KEY_KIDS_AGE}$profileId", null)
+        return KidsAge.values().firstOrNull { it.key == key } ?: KidsAge.UpTo12
+    }
+
+    /**
+     * From the main profile: the age level of a kids profile. The kids build is applied again the next time that
+     * profile opens, since its Data add-on address (and so the build signature) changes.
+     */
+    fun setKidsAge(profileId: Int, age: KidsAge) {
+        prefs.edit().putString("${KEY_KIDS_AGE}$profileId", age.key).apply()
+    }
+
+    /** The kids build caps its Data add-on with contentrating=PG; the profile's age level replaces that cap. */
+    private fun withKidsAge(url: String): String {
+        if (!activeIsKids) return url
+        val cap = kidsAge(profileManager.activeProfileId.value).cap
+        return if (cap == "PG") url else url.replace(KIDS_PG_CAP, "$1$cap")
+    }
+
     /** The kids profiles, for the main profile's list (id to name). */
     fun kidsProfiles(): List<com.nuvio.tv.domain.model.UserProfile> =
         profileManager.profiles.value.filter { isKidsProfile(it.id) }
@@ -232,6 +260,7 @@ class ShontiBuildService @Inject constructor(
             prefs.edit()
                 .remove(kidsKey)
                 .remove("${KEY_SIGNATURE}_kids$id")
+                .remove("${KEY_COLLECTION_IDS}_kids$id")
                 .putStringSet(KEY_KIDS_RELEASE, kidsReleaseIds() - id.toString())
                 .apply()
         }
@@ -404,7 +433,7 @@ class ShontiBuildService @Inject constructor(
         }
 
         val build = fetchBuild() ?: return@withLock false
-        val wanted = build.addons.map { canonical(it.url) }.filter { it.isNotBlank() }
+        val wanted = build.addons.map { canonical(withKidsAge(it.url)) }.filter { it.isNotBlank() }
         if (wanted.isEmpty()) {
             setStatus("error:empty build")
             return@withLock false
@@ -418,7 +447,13 @@ class ShontiBuildService @Inject constructor(
         // A sign-out wipes the profile's add-ons and collections after we may have written them, so
         // the stored signature alone is not proof: the add-ons must still be installed.
         val stillInstalled = wanted.all { url -> current.any { it.equals(url, true) } }
-        if (!force && stillInstalled && prefs.getString(scopedKey(KEY_SIGNATURE), null) == signature) {
+        // A kids profile shows only the kids build's folders. Ones that came from elsewhere (the account's grown-up
+        // folders, or folders the profile had before it became a kids profile) mean the build must be applied again.
+        val strayKidsFolders = activeIsKids && run {
+            val ours = prefs.getStringSet(scopedKey(KEY_COLLECTION_IDS), null).orEmpty()
+            collectionsDataStore.getCurrentCollections().any { it.id !in ours }
+        }
+        if (!force && stillInstalled && !strayKidsFolders && prefs.getString(scopedKey(KEY_SIGNATURE), null) == signature) {
             // First time into this account: the build may already be local (guest use), push it up once.
             val fresh = account != null && !kidsInAccount && prefs.getString(KEY_ACCOUNT_USER, null) != account.userId
             if (fresh && !pushToAccount(account!!)) return@withLock false
@@ -635,16 +670,18 @@ class ShontiBuildService @Inject constructor(
         // Collections our previous build wrote and this one no longer has (e.g. the live folders once Shonti-TV left) go away.
         val importedIds = imported.map { it.id }.toSet()
         // Builds before this list was kept shipped the live folders: treat them as ours once.
-        val previous = prefs.getStringSet(KEY_COLLECTION_IDS, null) ?: LEGACY_LIVE_COLLECTION_IDS
+        val previous = prefs.getStringSet(scopedKey(KEY_COLLECTION_IDS), null) ?: LEGACY_LIVE_COLLECTION_IDS
         val dropped = (previous - importedIds).filterNot { keepLive && isLiveCollection(it) }.toSet()
-        val current = collectionsDataStore.getCurrentCollections().filterNot { it.id in dropped }.toMutableList()
+        // A kids profile keeps the kids build's folders only: nothing else in it is filtered by age.
+        val current = if (activeIsKids) mutableListOf()
+            else collectionsDataStore.getCurrentCollections().filterNot { it.id in dropped }.toMutableList()
         for (collection in imported) {
             val index = current.indexOfFirst { it.id == collection.id }
             val ordered = withSavedFolderOrder(collection)
             if (index >= 0) current[index] = ordered else current.add(ordered)
         }
         collectionsDataStore.setCollections(current)
-        prefs.edit().putStringSet(KEY_COLLECTION_IDS, importedIds).apply()
+        prefs.edit().putStringSet(scopedKey(KEY_COLLECTION_IDS), importedIds).apply()
     }
 
     private fun isLiveCollection(id: String): Boolean = id.startsWith("tv.") || id in LEGACY_LIVE_COLLECTION_IDS
@@ -783,6 +820,8 @@ class ShontiBuildService @Inject constructor(
         const val SIGN_IN_SETTLE_MS = 12_000L
         const val KEY_KIDS_PROFILES = "kids_profile_ids"
         const val KEY_KIDS_RELEASE = "kids_profile_release_ids"
+        const val KEY_KIDS_AGE = "kids_profile_age_"
+        private val KIDS_PG_CAP = Regex("([?&]contentrating=)PG(?=&|$)", RegexOption.IGNORE_CASE)
         const val KEY_LOCAL_PIN_PREFIX = "local_pin_"
         const val PROFILE_SWITCH_SETTLE_MS = 1_500L
         const val SIGN_OUT_SETTLE_MS = 4_000L
