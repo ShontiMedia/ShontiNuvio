@@ -30,6 +30,8 @@ internal fun PlayerRuntimeController.scheduleSourceStartupTimeout() {
         delay(timeoutSeconds * 1_000L)
         if (hasRenderedFirstFrame || currentStreamUrl != url) return@launch
         if (_uiState.value.error != null || isInBackground) return@launch
+        // Shonti: a source picked by hand may simply be slow; it falls back only on a real error.
+        if (url != autoSelectedSourceUrl) return@launch
         // The last source allowed keeps loading, as it would without the fallback.
         if (sourceFallbackAttempts >= streamAutoPlayFallbackMaxSources) return@launch
         val message = context.getString(R.string.player_error_source_startup_timeout, timeoutSeconds)
@@ -50,6 +52,7 @@ internal fun PlayerRuntimeController.restartSourceFallback(
 ) {
     sourceFallbackJob?.cancel()
     sourceFallbackExhaustedUrl = null
+    manualPickedSourceUrl = null
     autoSelectedSourceUrl = playbackUrl.takeIf { url ->
         autoSelection != null && url.isNotBlank() && !url.startsWith("torrent://")
     }
@@ -87,7 +90,7 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(
     if (!streamAutoPlayFallbackActive || autoSwitchInternalPlayerOnErrorEnabled) return false
     if (hasRenderedFirstFrame) return false
     val failedUrl = currentStreamUrl
-    if (failedUrl.isBlank() || failedUrl != autoSelectedSourceUrl) return false
+    if (failedUrl.isBlank() || (failedUrl != autoSelectedSourceUrl && failedUrl != manualPickedSourceUrl)) return false
     if (sourceFallbackJob?.isActive == true) return true
     if (sourceFallbackAttempts >= streamAutoPlayFallbackMaxSources) {
         // The last source tried was saved for reuse when it started playing, but it failed.
@@ -106,6 +109,7 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(
 
     sourceFallbackJob = scope.launch {
         showRecoveryOverlay()
+        _uiState.update { it.copy(loadingMessage = context.getString(R.string.shonti_next_source_switching)) }
         // Joins the shared source search, so results the stream screen already found are reused.
         loadSourceStreams(forceRefresh = false)
         val settings = playerSettingsDataStore.playerSettings.first()
@@ -201,18 +205,28 @@ internal fun nextSourceFallbackCandidate(
             (failedInfoHash != null && stream.addonName == failedAddonName &&
                 stream.getEffectiveInfoHash().equals(failedInfoHash, ignoreCase = true))
     }
-    return StreamAutoPlaySelector.selectAutoPlayStream(
-        streams = untried,
-        mode = settings.streamAutoPlayMode,
-        regexPattern = settings.streamAutoPlayRegex,
-        source = settings.streamAutoPlaySource,
-        installedAddonNames = installedAddonNames,
-        selectedAddons = settings.streamAutoPlaySelectedAddons,
-        selectedPlugins = settings.streamAutoPlaySelectedPlugins,
-        rankedRegexPatterns = settings.streamAutoPlayRankedRegex,
-        rankedRegexCheckCancelled = rankedRegexCheckCancelled,
-        bingeKeepsFilters = true
-    )
+    // Shonti: cached debrid first, Telegram last. A source picked by hand (manual mode) falls back
+    // in list order, the same way "first source" does.
+    val manual = settings.streamAutoPlayMode == com.nuvio.tv.data.local.StreamAutoPlayMode.MANUAL
+    val mode = if (manual) com.nuvio.tv.data.local.StreamAutoPlayMode.FIRST_STREAM else settings.streamAutoPlayMode
+    for (tier in com.nuvio.tv.shonti.ShontiSourceTiers.split(untried)) {
+        if (tier.isEmpty()) continue
+        val picked = StreamAutoPlaySelector.selectAutoPlayStream(
+            streams = tier,
+            mode = mode,
+            regexPattern = settings.streamAutoPlayRegex,
+            // Hand-picked sources were not limited by the auto-play scope, so their fallback is not.
+            source = if (manual) com.nuvio.tv.data.local.StreamAutoPlaySource.ALL_SOURCES else settings.streamAutoPlaySource,
+            installedAddonNames = installedAddonNames,
+            selectedAddons = if (manual) emptySet() else settings.streamAutoPlaySelectedAddons,
+            selectedPlugins = if (manual) emptySet() else settings.streamAutoPlaySelectedPlugins,
+            rankedRegexPatterns = if (manual) emptyList() else settings.streamAutoPlayRankedRegex,
+            rankedRegexCheckCancelled = rankedRegexCheckCancelled,
+            bingeKeepsFilters = true
+        )
+        if (picked != null) return picked
+    }
+    return null
 }
 
 /** Identifies a source across fresh, prepared and resolved copies of the same stream. */

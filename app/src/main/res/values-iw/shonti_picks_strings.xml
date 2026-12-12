@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shonti_next_source_switching">המקור לא עלה. עובר למקור הבא…</string>
+    <string name="shonti_next_source_not_available">לא זמין ב-%1$s. עובר למקור הבא…</string>
+    <string name="shonti_catalog_he_title">תרגום כל הקטלוגים לעברית</string>
+    <string name="shonti_catalog_he_description">שורות מתוספים אחרים (Cinemeta, שירותי סטרימינג, רשימות, אנימה) מוצגות עם השם והתקציר בעברית מ-TMDB, כשיש. השורות שלנו כבר בעברית.</string>
+    <string name="shonti_send_log_title">שליחת לוג לתמיכה</string>
+    <string name="shonti_send_log_description">שולח את הלוג האחרון של האפליקציה (בלי כתובות, מפתחות ומיילים) ומציג קוד. מסרו את הקוד בקבוצת התמיכה.</string>
+    <string name="shonti_send_log_sending">שולח…</string>
+    <string name="shonti_send_log_code">הקוד: %1$s</string>
+    <string name="shonti_send_log_failed">השליחה נכשלה, נסו שוב</string>
+</resources>

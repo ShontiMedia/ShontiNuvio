@@ -378,7 +378,7 @@ data class PlayerSettings(
     val postPlayMovieThresholdPercent: Int = DEFAULT_POST_PLAY_MOVIE_THRESHOLD_PERCENT,
     val streamAutoPlayNextEpisodeEnabled: Boolean = false,
     val streamAutoPlayNextEpisodeFallbackEnabled: Boolean = true,
-    val streamAutoPlayFallbackOnFailure: Boolean = false,
+    val streamAutoPlayFallbackOnFailure: Boolean = true, // Shonti: on by default
     val streamAutoPlayFallbackMaxSources: Int = DEFAULT_SOURCE_FALLBACK_MAX_SOURCES,
     val streamAutoPlayFallbackStartupTimeoutSeconds: Int = DEFAULT_SOURCE_STARTUP_TIMEOUT_SECONDS,
     val streamAutoPlayPreferBingeGroupForNextEpisode: Boolean = true,
@@ -420,12 +420,12 @@ data class PlayerSettings(
         get() = decoderPriority == 2
 
     /**
-     * Falling back to the next matching source applies only while auto source selection picks the
-     * stream and the internal player plays it.
+     * Falling back to the next matching source applies while the internal player plays the stream.
+     * Shonti: it also covers a source the user picked by hand (manual mode), which then falls back
+     * in list order, cached debrid first and Telegram last.
      */
     val streamAutoPlayFallbackActive: Boolean
         get() = streamAutoPlayFallbackOnFailure &&
-            streamAutoPlayMode != StreamAutoPlayMode.MANUAL &&
             playerPreference != PlayerPreference.EXTERNAL
 
     /** FFmpeg downmix only runs when the app decoder is preferred. */
@@ -1163,7 +1163,7 @@ class PlayerSettingsDataStore @Inject constructor(
                 ),
                 streamAutoPlayNextEpisodeEnabled = prefs[streamAutoPlayNextEpisodeEnabledKey] ?: false,
                 streamAutoPlayNextEpisodeFallbackEnabled = prefs[streamAutoPlayNextEpisodeFallbackEnabledKey] ?: true,
-                streamAutoPlayFallbackOnFailure = prefs[streamAutoPlayFallbackOnFailureKey] ?: false,
+                streamAutoPlayFallbackOnFailure = prefs[streamAutoPlayFallbackOnFailureKey] ?: true,
                 streamAutoPlayFallbackMaxSources = prefs[streamAutoPlayFallbackMaxSourcesKey]
                     ?.coerceIn(
                         PlayerSettings.MIN_SOURCE_FALLBACK_MAX_SOURCES,

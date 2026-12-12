@@ -501,7 +501,8 @@ fun StreamScreen(
                             focusedStreamIndex = currentIndex
                         }
                         scope.coroutineLaunch {
-                            val playbackInfo = viewModel.resolveStreamForPlayback(stream)
+                            // Shonti: a picked debrid source that is not available moves on to the next one.
+                            val playbackInfo = viewModel.resolveAutoPlayStreamForPlayback(stream)
                             if (playbackInfo != null) {
                                 viewModel.persistBingeGroupForStream(stream)
                                 pendingRestoreOnResume = true

@@ -1481,6 +1481,14 @@ class StreamScreenViewModel @Inject constructor(
                         rankedRegexCheckCancelled = checkpoint
                     )
                 }?.also { next ->
+                    val service = failed.debridCacheStatus?.providerName ?: failed.addonName
+                    updateUiStateIfChanged {
+                        it.copy(
+                            showDirectAutoPlayOverlay = true,
+                            directAutoPlayMessage = context.getString(R.string.shonti_next_source_not_available, service),
+                            playbackErrorMessage = null
+                        )
+                    }
                     Log.i(
                         TAG,
                         "Auto-selected source from ${failed.addonName} could not be resolved, " +

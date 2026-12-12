@@ -275,6 +275,16 @@ class PlayerRuntimeController(
     }
     internal var sourceFallbackExhaustedUrl: String? = null
 
+    /**
+     * Shonti: a movie or episode source the user picked by hand. When it fails before the first
+     * frame, the next source is tried (cached debrid first, Telegram last) if falling back is on.
+     */
+    internal var manualPickedSourceUrl: String? = currentStreamUrl.takeIf {
+        !navigationArgs.autoPlayNav && it.isNotBlank() && !it.startsWith("torrent://") &&
+            navigationArgs.contentType in setOf("movie", "series") &&
+            !com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry.isLiveTv(it)
+    }
+
     /** The sources the stream screen tried before this one, so the fallback goes on from them. */
     private val sourcesTriedBeforePlayback = SourceFallbackHandoff.take(initialStreamUrl, currentStreamUrl)
         ?.takeIf { autoSelectedSourceUrl != null }
