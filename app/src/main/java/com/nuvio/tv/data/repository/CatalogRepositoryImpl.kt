@@ -81,6 +81,8 @@ class CatalogRepositoryImpl @Inject constructor(
                     .withCustomPosterUrls(
                         com.nuvio.tv.core.poster.patternForScreen(posterPattern, posterScreen, enabledScreens)
                     )
+                    // Shonti: Hebrew titles and overviews from TMDB for other add-ons' rows.
+                    .let { list -> com.nuvio.tv.shonti.ShontiCatalogTranslator.translate(context, list, addonBaseUrl) }
                 Log.d(
                     TAG,
                     "Catalog fetch success addonId=$addonId type=$type catalogId=$catalogId items=${items.size}"

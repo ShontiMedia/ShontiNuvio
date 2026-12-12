@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shonti_next_source_switching">This source did not start. Trying the next one…</string>
+    <string name="shonti_next_source_not_available">Not available on %1$s. Trying the next source…</string>
+    <string name="shonti_catalog_he_title">Translate all catalogs to Hebrew</string>
+    <string name="shonti_catalog_he_description">Rows from other add-ons (Cinemeta, streaming services, lists, anime) show the Hebrew title and overview from TMDB when it has them. Our own rows are already in Hebrew.</string>
+    <string name="shonti_send_log_title">Send log to support</string>
+    <string name="shonti_send_log_description">Sends this app\'s recent log (without addresses, keys or e-mails) and shows a code. Give the code in the support group.</string>
+    <string name="shonti_send_log_sending">Sending…</string>
+    <string name="shonti_send_log_code">Code: %1$s</string>
+    <string name="shonti_send_log_failed">Sending failed, try again</string>
+</resources>

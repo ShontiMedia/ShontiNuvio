@@ -55,11 +55,13 @@ class SourceFallbackTest {
     }
 
     @Test
-    fun fallbackAppliesOnlyWithAutoSelectionAndTheInternalPlayer() {
+    fun fallbackAppliesWithTheInternalPlayer() {
         val enabled = PlayerSettings(streamAutoPlayFallbackOnFailure = true, streamAutoPlayMode = StreamAutoPlayMode.FIRST_STREAM)
 
         assertTrue(enabled.streamAutoPlayFallbackActive)
-        assertFalse(enabled.copy(streamAutoPlayMode = StreamAutoPlayMode.MANUAL).streamAutoPlayFallbackActive)
+        // Shonti: a source picked by hand falls back too.
+        assertTrue(enabled.copy(streamAutoPlayMode = StreamAutoPlayMode.MANUAL).streamAutoPlayFallbackActive)
+        assertTrue(PlayerSettings().streamAutoPlayFallbackActive)
         assertFalse(enabled.copy(playerPreference = PlayerPreference.EXTERNAL).streamAutoPlayFallbackActive)
         assertFalse(enabled.copy(streamAutoPlayFallbackOnFailure = false).streamAutoPlayFallbackActive)
     }
@@ -99,6 +101,29 @@ class SourceFallbackTest {
         )
         assertEquals(candidates[2], next(candidates, settings = ranked))
         assertEquals(candidates[1], next(candidates, settings = ranked, triedKeys = setOf(candidates[2].sourceFallbackKey())))
+    }
+
+    @Test
+    fun cachedDebridComesFirstAndTelegramLast() {
+        val telegram = stream(name = "Telegram", url = "http://127.0.0.1:8090/tg/1.mkv").copy(addonName = "Telegram")
+        val free = stream(name = "🔹 1080p • ", url = "https://example.com/free.mkv")
+        val uncached = stream(name = "🔹 1080p • RD • ⏳ ממתין", url = "https://example.com/rd-wait.mkv")
+        val cached = stream(name = "💎 4K • RD • 🏆 מאוחסן", url = "https://example.com/rd.mkv")
+        val list = listOf(telegram, free, uncached, cached)
+
+        assertEquals(cached, next(list))
+        assertEquals(free, next(list, triedKeys = setOf(cached.sourceFallbackKey())))
+        assertEquals(
+            telegram,
+            next(list, triedKeys = setOf(cached, free, uncached).map { it.sourceFallbackKey() }.toSet())
+        )
+    }
+
+    @Test
+    fun manualPickFallsBackInListOrder() {
+        val manual = settings.copy(streamAutoPlayMode = StreamAutoPlayMode.MANUAL)
+
+        assertEquals(candidates[1], next(candidates, settings = manual, triedKeys = setOf(candidates[0].sourceFallbackKey())))
     }
 
     private fun next(
