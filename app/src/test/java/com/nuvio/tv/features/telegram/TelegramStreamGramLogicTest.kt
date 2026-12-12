@@ -62,5 +62,9 @@ class TelegramStreamGramLogicTest {
         assertEquals(0, TelegramSearchMatcher.channelEpisodeScore("פרק 15.mp4", "", 1, 5, 0))
         assertEquals(0, TelegramSearchMatcher.channelEpisodeScore("S02E05.mkv", "", 1, 5, 0))
         assertEquals(0, TelegramSearchMatcher.channelEpisodeScore("פרק 5.mp4", "", 1, 5, 2))
+        assertEquals(65, TelegramSearchMatcher.channelEpisodeScore("Show - 05 1080p.mkv", "", 1, 5, 0))
+        assertEquals(75, TelegramSearchMatcher.channelEpisodeScore("Show 1x05.mkv", "", 1, 5, 0))
+        assertEquals(65, TelegramSearchMatcher.channelEpisodeScore("Default_Name.mp4", "הבריחה\nפרק 5 - הסוף\nתקציר: בפרק 7 בעונה הבאה", 1, 5, 0))
+        assertEquals(0, TelegramSearchMatcher.channelEpisodeScore("Show 2023 1080p.mkv", "", 1, 5, 0))
     }
 }

@@ -241,7 +241,7 @@ object TelegramSearchMatcher {
      * "פרק 5". Returns the season in the channel's name (0 when none), or null when the chat is not about this show.
      */
     fun seriesChannelSeason(channelTitle: String, titles: List<String?>): Int? {
-        val name = normalize(channelTitle).replace(Regex("""[^\p{L}\p{N} ]"""), " ").replace(MULTI_SPACE, " ").trim()
+        val name = normalize(channelTitle).map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").replace(MULTI_SPACE, " ").trim()
         val padded = " $name "
         for (raw in titles) {
             val t = raw?.let { normalize(it) }?.takeIf { it.isNotBlank() } ?: continue
@@ -261,11 +261,44 @@ object TelegramSearchMatcher {
      */
     fun channelEpisodeScore(fileName: String, caption: String, season: Int, episode: Int, channelSeason: Int): Int {
         if (channelSeason > 0 && channelSeason != season) return 0
-        val parsed = com.nuvio.tv.features.telegram.series.TelegramEpisodeParser.parse(fileName, captionHeading(caption))
-        if (parsed.episode != episode) return 0
-        val postSeason = parsed.season ?: channelSeason.takeIf { it > 0 } ?: if (season == 1) 1 else return 0
+        val (parsedSeason, parsedEpisode) = postEpisode(fileName, captionHeading(caption))
+        if (parsedEpisode != episode) return 0
+        val postSeason = parsedSeason ?: channelSeason.takeIf { it > 0 } ?: if (season == 1) 1 else return 0
         if (postSeason != season) return 0
-        return if (parsed.season != null) 75 else 65
+        return if (parsedSeason != null) 75 else 65
+    }
+
+    // No lookbehind in these patterns: the phone app shares this file with iOS.
+    private val CROSS = Regex("""(^|[^\dx])(\d{1,2})x(\d{2,3})([^\dp]|$)""", RegexOption.IGNORE_CASE)
+    private val EN_EPISODE = Regex("""(^|[^a-z])(?:episode|ep|e)[\s._\-:#]{0,3}(\d{1,4})([^\dp]|$)""", RegexOption.IGNORE_CASE)
+    private val SEASON_WORD = Regex("""(?:עונה|season)[\s._\-:]{0,3}(\d{1,2})""", RegexOption.IGNORE_CASE)
+    private val PART_WORD = Regex("""(?:חלק|part|pt)[\s._\-:#]{0,3}\d{1,2}""", RegexOption.IGNORE_CASE)
+    private val NUMBER_NOISE = Regex(
+        """(?:19|20)\d{2}|\d{3,4}p|[xh]\.?26[45]|\d+(?:\.\d+)?\s?(?:gb|mb)|\d{3,4}x\d{3,4}|5\.1|7\.1|2\.0|aac\d?""",
+        RegexOption.IGNORE_CASE
+    )
+    private val LONE_NUMBER = Regex("""(?:^|[^\d.])(\d{1,3})(?=[^\d.]|$)""")
+
+    /** Season and episode a post names: "S01E05", "ע1 פ5", "1x05", "פרק 5", "Episode 5", or the one plain number in "Show - 07". */
+    internal fun postEpisode(fileName: String, heading: String): Pair<Int?, Int?> {
+        val name = fileName.replace(SIZE_SUFFIX, "")
+        val sources = listOf(name, heading).filter { it.isNotBlank() }
+        for (text in sources) {
+            extractSeasonEpisode(text)?.let { return it.first to it.second }
+            CROSS.find(text)?.let { m ->
+                val s = m.groupValues[2].toInt()
+                if (s in 1..40) return s to m.groupValues[3].toInt()
+            }
+        }
+        val season = sources.firstNotNullOfOrNull { SEASON_WORD.find(it)?.groupValues?.get(1)?.toIntOrNull() }
+        val episode = sources.firstNotNullOfOrNull { text ->
+            val clean = text.replace(PART_WORD, " ")
+            extractEpisodeOnly(clean) ?: EN_EPISODE.find(clean)?.groupValues?.get(2)?.toIntOrNull()
+        } ?: run {
+            val rest = name.replace(NUMBER_NOISE, " ").replace(PART_WORD, " ").replace(SEASON_WORD, " ")
+            LONE_NUMBER.findAll(rest).map { it.groupValues[1].toInt() }.filter { it in 1..999 }.toList().singleOrNull()
+        }
+        return season to episode
     }
 
     /** True when other title words sit between the show name and its season/episode tag. */
