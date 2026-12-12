@@ -1,6 +1,7 @@
 package com.nuvio.tv.shonti
 
 import android.content.Context
+import android.os.Build
 import com.nuvio.tv.BuildConfig
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -20,9 +21,17 @@ object ShontiInstallPing {
     private const val PING_URL = "https://shonti-nuvio.dev/api/public/app/ping"
 
     fun onAppStart(context: Context) {
+        if (isEmulator()) return // the CI start-up smoke test opens every build on a fresh emulator: not a viewer
         val app = context.applicationContext
         Thread({ runCatching { pingIfDue(app) } }, "shonti-install-ping").apply { isDaemon = true }.start()
     }
+
+    private fun isEmulator(): Boolean =
+        Build.HARDWARE in setOf("goldfish", "ranchu") ||
+            Build.FINGERPRINT.startsWith("generic") ||
+            Build.FINGERPRINT.contains("emulator") ||
+            Build.PRODUCT.startsWith("sdk_") ||
+            Build.PRODUCT.contains("emulator")
 
     private fun pingIfDue(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
