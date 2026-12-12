@@ -78,6 +78,8 @@ jobs:
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           MDBLIST_CLIENT_ID: ${{ secrets.MDBLIST_CLIENT_ID || 'QgBv1FPMz70b9k10Lj3o1hmlzcLh4zm7hvMh7Wmz' }}
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
         run: |
           # One fixed key (the same secret the TV app uses), so in-app updates always install.
           if [ -n "$SHONTI_KEYSTORE_B64" ]; then
@@ -113,8 +115,15 @@ jobs:
             else
               echo "::warning::MDBLIST_CLIENT_ID secret missing: MDBList sync disabled" >&2
             fi
+            # Trakt sign-in (Settings > Trakt): API app from trakt.tv/oauth/applications, redirect nuvio://auth/trakt.
+            if [ -n "$TRAKT_CLIENT_ID" ] && [ -n "$TRAKT_CLIENT_SECRET" ]; then
+              echo "TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID"
+              echo "TRAKT_CLIENT_SECRET=$TRAKT_CLIENT_SECRET"
+            else
+              echo "::warning::TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET secrets missing: Trakt sign-in disabled" >&2
+            fi
           } > local.properties
-          grep -v -E 'TELEGRAM_API_HASH|PASSWORD|TMDB_API_KEY' local.properties
+          grep -v -E 'TELEGRAM_API_HASH|PASSWORD|TMDB_API_KEY|TRAKT_CLIENT_SECRET' local.properties
 
       # Phones are ARM: x86/x86_64 (emulators, Chromebooks) are no longer built (-PshontiAbis below).
       - name: Cache Rust build
@@ -260,6 +269,8 @@ jobs:
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           MDBLIST_CLIENT_ID: ${{ secrets.MDBLIST_CLIENT_ID || 'QgBv1FPMz70b9k10Lj3o1hmlzcLh4zm7hvMh7Wmz' }}
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
         run: |
           xcodebuild -version
           sed -i '' -E "s/^([[:space:]]*CURRENT_PROJECT_VERSION[[:space:]]*=).*/\1${{ needs.version.outputs.code }}/" iosApp/Configuration/Version.xcconfig
@@ -284,6 +295,13 @@ jobs:
               echo "MDBLIST_CLIENT_ID=$MDBLIST_CLIENT_ID"
             else
               echo "::warning::MDBLIST_CLIENT_ID secret missing: MDBList sync disabled" >&2
+            fi
+            # Trakt sign-in (Settings > Trakt): API app from trakt.tv/oauth/applications, redirect nuvio://auth/trakt.
+            if [ -n "$TRAKT_CLIENT_ID" ] && [ -n "$TRAKT_CLIENT_SECRET" ]; then
+              echo "TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID"
+              echo "TRAKT_CLIENT_SECRET=$TRAKT_CLIENT_SECRET"
+            else
+              echo "::warning::TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET secrets missing: Trakt sign-in disabled" >&2
             fi
           } > local.properties
           gradle_user_home="${GRADLE_USER_HOME:-${HOME}/.gradle}"
