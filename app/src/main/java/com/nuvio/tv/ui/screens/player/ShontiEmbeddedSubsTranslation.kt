@@ -413,6 +413,8 @@ internal fun PlayerRuntimeController.maybeTranslateEmbeddedSubtitles(subtitles: 
             runQuickMode(title, lang, result.cues, streamUrl, mode)
             // The status watcher shows the progress and loads the result when it is ready.
         } catch (e: CancellationException) {
+            // The viewer left before it was finished: the next play starts it again.
+            ShontiEmbeddedSubs.attempted.remove(title.key)
             throw e
         } catch (e: Exception) {
             Log.w(ShontiEmbeddedSubs.TAG, "${title.key}: failed", e)
