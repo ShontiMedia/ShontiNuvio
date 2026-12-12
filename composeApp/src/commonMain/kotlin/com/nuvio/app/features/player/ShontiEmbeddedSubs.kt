@@ -23,6 +23,8 @@ import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.player.embeddedsubs.EmbeddedTrackPicker
 import com.nuvio.app.features.player.embeddedsubs.MatroskaTextTrackReader
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.coroutines.coroutineContext
@@ -170,13 +172,23 @@ internal object ShontiEmbeddedSubs {
         if (r.status !in 200..299) null else Json.parseToJsonElement(r.body).jsonObject
     }.getOrNull()
 
+    private fun titleQuery(title: Title): String = buildString {
+        append("?imdb=").append(title.imdbId).append("&kind=").append(title.kind)
+        if (title.season != null) append("&season=").append(title.season).append("&episode=").append(title.episode)
+    }
+
+    /**
+     * Asked as soon as playback starts, with `reserve=1`: the server then holds the waiting translation ~2.5 minutes for
+     * the video's own track (exact sync to the playing file) instead of starting it from a library file (owner 2026-12-12).
+     */
     suspend fun wanted(title: Title): Boolean? {
-        val q = buildString {
-            append("?imdb=").append(title.imdbId).append("&kind=").append(title.kind)
-            if (title.season != null) append("&season=").append(title.season).append("&episode=").append(title.episode)
-        }
-        val json = getJson(BASE + q) ?: return null
+        val json = getJson(BASE + titleQuery(title) + "&reserve=1") ?: return null
         return json["wanted"]?.jsonPrimitive?.booleanOrNull ?: false
+    }
+
+    /** No track will come after all (not an MKV, no text track, timeout): the server stops holding the translation. */
+    suspend fun release(title: Title) {
+        getJson(BASE + titleQuery(title) + "&release=1")
     }
 
     /** Which subtitles track our Hebrew track comes from: free (existing only) or not, and the viewer's own-key token. */
@@ -315,21 +327,30 @@ private suspend fun PlayerScreenRuntime.translateEmbeddedSubtitlesIfNeeded(mode:
     if (!ShontiEmbeddedSubs.attempted.add(title.key)) return
     val headers = activeSourceHeaders
     val filename = activeSubtitleExtras?.filename
+    // Send the track only when the server has no source for the title; read it either way for instant mode.
+    // Asked right away (before the start delay), so the server holds the waiting translation for this track.
+    var wanted = false
     try {
+        wanted = ShontiEmbeddedSubs.wanted(title) == true
         delay(ShontiEmbeddedSubs.START_DELAY_MS)
         // Nothing to do when the Hebrew is already in the library.
         val before = ShontiEmbeddedSubs.status(title)
         if (before == null) {
             ShontiEmbeddedSubs.attempted.remove(title.key) // try again on the next play
+            if (wanted) ShontiEmbeddedSubs.release(title)
             return
         }
         if (before.ready) return
-        // Send the track only when the server has no source for the title; read it either way for instant mode.
-        val wanted = ShontiEmbeddedSubs.wanted(title) == true
         val reader = MatroskaTextTrackReader(source = ShontiEmbeddedSubs.rangeSource(streamUrl, headers))
         val outcome = withTimeoutOrNull(ShontiEmbeddedSubs.READ_TIMEOUT_MS) { reader.read(EmbeddedTrackPicker::pick) }
-        val result = (outcome as? MatroskaTextTrackReader.Outcome.Ok)?.result ?: return
-        val lang = EmbeddedTrackPicker.serverLanguage(result.track) ?: return
+        val result = (outcome as? MatroskaTextTrackReader.Outcome.Ok)?.result ?: run {
+            if (wanted) ShontiEmbeddedSubs.release(title)
+            return
+        }
+        val lang = EmbeddedTrackPicker.serverLanguage(result.track) ?: run {
+            if (wanted) ShontiEmbeddedSubs.release(title)
+            return
+        }
         if (wanted) {
             val status = ShontiEmbeddedSubs.send(title, lang, filename, MatroskaTextTrackReader.toSrt(result.cues), mode)
             if (status == "queued") {
@@ -346,9 +367,12 @@ private suspend fun PlayerScreenRuntime.translateEmbeddedSubtitlesIfNeeded(mode:
         // The stream changed or the player closed: try again next time.
         ShontiEmbeddedSubs.quickCues.value = emptyList()
         ShontiEmbeddedSubs.attempted.remove(title.key)
+        // The hold must not keep the translation waiting once nobody reads the track.
+        if (wanted) withContext(NonCancellable) { ShontiEmbeddedSubs.release(title) }
         throw e
     } catch (_: Exception) {
         ShontiEmbeddedSubs.quickCues.value = emptyList()
+        if (wanted) ShontiEmbeddedSubs.release(title)
     }
 }
 
