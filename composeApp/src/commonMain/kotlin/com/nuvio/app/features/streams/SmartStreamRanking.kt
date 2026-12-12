@@ -337,7 +337,7 @@ internal object SmartStreamRanking {
                 val info = infoOf(stream)
                 SmartRankedStream(stream, info, score(info, device, target, runtime), index)
             }
-            ShontiReleaseCard.pinFirst(sorted(ranked, settings.sortMode).map { it.stream })
+            ShontiReleaseCard.pinFirst(ShontiYoutubeLast.pinLast(sorted(ranked, settings.sortMode).map { it.stream }))
         }
 
         return SmartStreamsResult(

@@ -361,9 +361,12 @@ data class StreamsUiState(
     val overlayMessage: String? = null,
     val smartAutoPlaySearch: SmartAutoPlaySearch? = null,
 ) {
+    // Shonti: YouTube (from Shonti Data, first add-on) always last, see ShontiYoutubeLast.
     val filteredGroups: List<AddonStreamGroup>
-        get() = if (selectedFilter == null) groups
-                else groups.filter { it.addonId == selectedFilter }
+        get() = ShontiYoutubeLast.pinLastGroups(
+            if (selectedFilter == null) groups
+            else groups.filter { it.addonId == selectedFilter }
+        )
 
     val allStreams: List<StreamItem>
         get() = filteredGroups.flatMap { it.streams }
