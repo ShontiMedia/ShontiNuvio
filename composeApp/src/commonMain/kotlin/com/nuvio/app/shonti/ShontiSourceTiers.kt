@@ -10,7 +10,9 @@ import com.nuvio.app.features.streams.StreamItem
  * Tier 0: cached debrid (built-in debrid that is cached, or an add-on row our AIOStreams formatter
  * marks "🏆 מאוחסן" / ⚡ / a debrid short name such as "RD •").
  * Tier 1: everything else that is not Telegram (free sources, uncached debrid "⏳ ממתין").
- * Tier 2: Telegram (the in-app Telegram source, StreamGram and other Telegram add-ons).
+ * Tier 2: Telegram (the in-app Telegram source, StreamGram, Stremiogram and other Telegram add-ons).
+ *
+ * Owner rule (2026-12-12) for the "Best match" sort and "Play best for this device": see [bestMatchTier].
  */
 object ShontiSourceTiers {
     private val debridMarker = Regex(
@@ -31,12 +33,29 @@ object ShontiSourceTiers {
         return tiers
     }
 
+    /**
+     * "Best match" order (owner rule 2026-12-12): 0 cached debrid, 1 our in-app Telegram,
+     * 2 any other Telegram add-on (Stremiogram, StreamGram, ...), 3 free (and uncached debrid "⏳").
+     */
+    fun bestMatchTier(stream: StreamItem): Int = when {
+        isInAppTelegram(stream) -> 1
+        isTelegram(stream) -> 2
+        isCachedDebrid(stream) -> 0
+        else -> 3
+    }
+
+    fun isInAppTelegram(stream: StreamItem): Boolean =
+        stream.addonId == com.nuvio.app.features.telegram.TelegramStreams.SOURCE_ID
+
     fun isTelegram(stream: StreamItem): Boolean {
         val addon = stream.addonName
-        if (addon.contains("telegram", ignoreCase = true) || addon.contains("streamgram", ignoreCase = true)) return true
+        if (telegramNames.containsMatchIn(addon)) return true
         val name = stream.name.orEmpty()
-        return name.equals("Telegram", ignoreCase = true) || name.contains("StreamGram", ignoreCase = true)
+        return name.equals("Telegram", ignoreCase = true) || telegramNames.containsMatchIn(name)
     }
+
+    /** "Stremiogram" is spelled without "telegram"/"streamgram", so it needs its own name. */
+    private val telegramNames = Regex("(?i)telegram|streamgram|stremiogram|stremio-?gram")
 
     fun isCachedDebrid(stream: StreamItem): Boolean {
         stream.debridCacheStatus?.let { status ->
