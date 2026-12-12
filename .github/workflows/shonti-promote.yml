@@ -64,9 +64,11 @@ jobs:
           ver="$base-autosync.${{ steps.run.outputs.number }}"
           echo "SHONTI_TAG=v$ver" >> "$GITHUB_ENV"
           # Same names shonti-build.yml used before: ReshapedApkAssets picks -arm64/-arm32 by device, else -any.
-          cp dl/app-full-universal-debug.apk ShontiNuvio-universal.apk
-          cp dl/app-full-arm64-v8a-debug.apk "NuvioRS-ShontiNuvio-$ver-arm64.apk"
-          cp dl/app-full-armeabi-v7a-debug.apk "NuvioRS-ShontiNuvio-$ver-arm32.apk"
+          # Builds since 2026-12-12 are fullRelease (app-full-*-release.apk); older runs are fullDebug.
+          v=release; [ -f dl/app-full-universal-release.apk ] || v=debug
+          cp dl/app-full-universal-$v.apk ShontiNuvio-universal.apk
+          cp dl/app-full-arm64-v8a-$v.apk "NuvioRS-ShontiNuvio-$ver-arm64.apk"
+          cp dl/app-full-armeabi-v7a-$v.apk "NuvioRS-ShontiNuvio-$ver-arm32.apk"
           cp ShontiNuvio-universal.apk "NuvioRS-ShontiNuvio-$ver-any.apk"
           ls -l *.apk
 

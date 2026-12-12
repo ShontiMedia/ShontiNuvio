@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.TdApi
 import java.net.ServerSocket
@@ -28,6 +30,13 @@ object TelegramStreamingProxy {
     private const val DOWNLOAD_TIMEOUT_MS = 30_000L
     private const val DOWNLOAD_PRIORITY = 32
     private const val POLL_INTERVAL_MS = 100L
+    /**
+     * ShontiNuvio: most disk one streamed video may hold. TDLib keeps every part it downloaded until the file
+     * is deleted, so a long movie with seeks could fill a TV with little storage. Past this size the parts
+     * already played are dropped and the download goes on from where the viewer is now.
+     */
+    private const val DISK_CAP_BYTES = 100L * 1024 * 1024
+    private val trimLock = Mutex()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var port: Int = 0
@@ -145,6 +154,7 @@ object TelegramStreamingProxy {
         offset: Long,
         limit: Int
     ): ByteArray? {
+        trimIfOverCap(fileId, offset, limit)
         withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) {
             TelegramClient.sendRequest(TdApi.DownloadFile().also { req ->
                 req.fileId = fileId
@@ -174,6 +184,28 @@ object TelegramStreamingProxy {
             TdApi.ReadFilePart(fileId, offset, limit.toLong())
         ) as? TdApi.Data
         return data?.data?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * ShontiNuvio: keeps one streamed video under [DISK_CAP_BYTES]. When TDLib holds more than that and the
+     * bytes at [offset] are not on disk yet, the local copy is deleted (the file id stays valid) so the next
+     * download starts fresh from the viewer's position. Data that is already there is never thrown away
+     * right before it is read.
+     */
+    private suspend fun trimIfOverCap(fileId: Int, offset: Long, limit: Int) {
+        trimLock.withLock {
+            val file = runCatching { TelegramClient.sendRequest(TdApi.GetFile(fileId)) as? TdApi.File }.getOrNull()
+                ?: return
+            val local = file.local ?: return
+            if (local.downloadedSize <= DISK_CAP_BYTES) return
+            val partReady = runCatching {
+                (TelegramClient.sendRequest(TdApi.GetFileDownloadedPrefixSize(fileId, offset)) as? TdApi.FileDownloadedPrefixSize)
+                    ?.size ?: 0L
+            }.getOrDefault(0L)
+            if (partReady >= limit) return
+            Log.d(TAG, "Trimming streamed file $fileId: ${local.downloadedSize / (1024 * 1024)} MB on disk, reading at $offset")
+            deleteFile(fileId)
+        }
     }
 
     private suspend fun getFileInfo(fileId: Int): Pair<String?, Long>? {

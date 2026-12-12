@@ -19,3 +19,13 @@
 # Settings hand-over from the old com.nuviodebug.com install (Nuvio RS migration) reads data by name.
 -keep class com.nuvio.tv.reshaped.** { *; }
 -keep class com.nuvio.tv.ui.reshaped.** { *; }
+
+# Release build (2026-12-12): autosync.58, the first R8 build, installed but did not open on a Hisense TV,
+# while emulators opened it. Until a device run proves narrower rules safe, keep every class and member of
+# the app itself (names, fields, constructors): Gson/JSON models, reflection, JNI callbacks and the settings
+# hand-over then behave exactly as in the unshrunk build. Libraries (Compose, AndroidX, ...) are still shrunk.
+-keep class com.nuvio.tv.** { *; }
+-keep interface com.nuvio.tv.** { *; }
+-keep enum com.nuvio.tv.** { *; }
+-keep class com.nuvio.engine.** { *; }
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*

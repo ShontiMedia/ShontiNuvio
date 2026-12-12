@@ -1,5 +1,7 @@
 <!-- One "• " item per line, with an empty line between items (older app versions show the notes as Markdown and join lines otherwise). No ◀ ▶ arrows: they flip in Hebrew text. -->
 מה חדש ב-ShontiNuvio
+• 💾 סרטוני טלגרם תופסים פחות מקום: סרט שרואים מטלגרם שומר במכשיר רק כ-100MB בכל רגע, והחלקים שכבר נצפו נמחקים תוך כדי. גם סרט ארוך עם הרבה דילוגים לא ימלא את הזיכרון של הטלוויזיה.
+
 • 🎬 סינון חכם לפי המכשיר, תיקון: בטלוויזיה בלי מצב 4K (מסך Full HD), מקורות 4K כמו REMUX ענק יורדים עכשיו לסוף הרשימה עם תגית "כבד למכשיר".
 
 • 🖼️ מסך בחירת התצוגה בפתיחה הראשונה: השמות מודרני, רשת וקלאסי נראים במלואם גם במסך 1080p.
