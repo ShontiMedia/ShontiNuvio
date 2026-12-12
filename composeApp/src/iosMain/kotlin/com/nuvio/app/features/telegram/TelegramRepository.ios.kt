@@ -112,27 +112,71 @@ object TelegramRepository {
             }) ?: continue
             val messages = found["messages"] as? kotlinx.serialization.json.JsonArray ?: continue
             for (element in messages) {
-                val msg = element as? JsonObject ?: continue
-                val content = msg.obj("content") ?: continue
-                val caption = content.obj("caption")?.str("text").orEmpty()
-                val item = when (content.type) {
-                    "messageDocument" -> {
-                        val doc = content.obj("document") ?: continue
-                        val mime = doc.str("mime_type").orEmpty()
-                        if (!mime.startsWith("video/") && mime != "application/x-matroska") continue
-                        val file = doc.obj("document") ?: continue
-                        video(msg, doc.str("file_name").orEmpty(), file, 0, mime, caption)
-                    }
-                    "messageVideo" -> {
-                        val v = content.obj("video") ?: continue
-                        val file = v.obj("video") ?: continue
-                        video(msg, v.str("file_name").orEmpty(), file, v.str("duration")?.toIntOrNull() ?: 0,
-                            v.str("mime_type").orEmpty(), caption)
-                    }
-                    else -> null
-                } ?: continue
+                val item = parseVideo(element as? JsonObject ?: continue) ?: continue
                 if (seen.add(item.fileName to item.fileSize)) results.add(item)
             }
+        }
+        return results
+    }
+
+    private fun parseVideo(msg: JsonObject): TelegramVideoMessage? {
+        val content = msg.obj("content") ?: return null
+        val caption = content.obj("caption")?.str("text").orEmpty()
+        return when (content.type) {
+            "messageDocument" -> {
+                val doc = content.obj("document") ?: return null
+                val mime = doc.str("mime_type").orEmpty()
+                if (!mime.startsWith("video/") && mime != "application/x-matroska") return null
+                val file = doc.obj("document") ?: return null
+                video(msg, doc.str("file_name").orEmpty(), file, 0, mime, caption)
+            }
+            "messageVideo" -> {
+                val v = content.obj("video") ?: return null
+                val file = v.obj("video") ?: return null
+                video(msg, v.str("file_name").orEmpty(), file, v.str("duration")?.toIntOrNull() ?: 0,
+                    v.str("mime_type").orEmpty(), caption)
+            }
+            else -> null
+        }
+    }
+
+    /** Chats and channels the user is in (and public ones) whose name contains [query]: id to title. */
+    suspend fun findChatsByTitle(query: String, limit: Int = 20): List<Pair<Long, String>> {
+        if (!isAuthenticated()) return emptyList()
+        val ids = LinkedHashSet<Long>()
+        for (type in listOf("searchChats", "searchChatsOnServer")) {
+            val chats = TelegramClient.sendRequest(buildJsonObject {
+                put("@type", type)
+                put("query", query)
+                put("limit", limit)
+            }) ?: continue
+            (chats["chat_ids"] as? kotlinx.serialization.json.JsonArray)?.forEach { id -> id.asLong()?.let { ids.add(it) } }
+        }
+        return ids.mapNotNull { id ->
+            val chat = TelegramClient.sendRequest(buildJsonObject {
+                put("@type", "getChat")
+                put("chat_id", id)
+            }) ?: return@mapNotNull null
+            if (chat.type != "chat") null else chat.str("title")?.let { id to it }
+        }
+    }
+
+    /** Video posts inside one chat that match [query] (videos and video files). */
+    suspend fun searchChatVideos(chatId: Long, query: String, limit: Int = 50): List<TelegramVideoMessage> {
+        if (!isAuthenticated()) return emptyList()
+        val results = mutableListOf<TelegramVideoMessage>()
+        for (filter in listOf("searchMessagesFilterVideo", "searchMessagesFilterDocument")) {
+            val found = TelegramClient.sendRequest(buildJsonObject {
+                put("@type", "searchChatMessages")
+                put("chat_id", chatId)
+                put("query", query)
+                put("from_message_id", 0)
+                put("offset", 0)
+                put("limit", limit)
+                put("filter", buildJsonObject { put("@type", filter) })
+            }) ?: continue
+            val messages = found["messages"] as? kotlinx.serialization.json.JsonArray ?: continue
+            messages.forEach { element -> (element as? JsonObject)?.let(::parseVideo)?.let(results::add) }
         }
         return results
     }

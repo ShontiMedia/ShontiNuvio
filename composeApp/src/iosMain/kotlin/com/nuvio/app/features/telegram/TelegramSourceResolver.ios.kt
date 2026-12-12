@@ -84,7 +84,7 @@ internal actual object TelegramSourceResolver {
             }
         }
 
-        return allMessages
+        val scored = allMessages
             // trailers, promos and clips: a movie under 40 minutes, an episode under 8
             .filter { msg -> msg.duration <= 0 || msg.duration >= if (season == null) 40 * 60 else 8 * 60 }
             .mapNotNull { msg ->
@@ -100,6 +100,20 @@ internal actual object TelegramSourceResolver {
                 )
                 if (score < SCORE_THRESHOLD) null else msg to score
             }
+            .ifEmpty {
+                // Nothing names the show: look inside channels named for it, whose posts often say only "פרק 5".
+                if (season != null && episode != null) {
+                    TelegramChannelFallback.search(
+                        title, localizedTitle, season, episode,
+                        findChats = { TelegramRepository.findChatsByTitle(it) },
+                        searchChat = { chatId, query, limit -> TelegramRepository.searchChatVideos(chatId, query, limit) },
+                    )
+                } else {
+                    emptyList()
+                }
+            }
+
+        return scored
             // Hebrew-dubbed files first (the 15-file cap never drops them), then Hebrew releases,
             // then best match, then quality (4K..480p, CAM/SCR low), then the bigger file.
             .sortedWith(

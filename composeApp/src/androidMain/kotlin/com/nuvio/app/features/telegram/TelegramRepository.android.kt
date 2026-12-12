@@ -151,5 +151,73 @@ object TelegramRepository {
         return results
     }
 
+    private fun toVideoMessage(msg: TdApi.Message): TelegramVideoMessage? = when (val content = msg.content) {
+        is TdApi.MessageDocument -> {
+            val mime = content.document.mimeType
+            if (!mime.startsWith("video/") && mime != "application/x-matroska") null
+            else TelegramVideoMessage(
+                messageId = msg.id,
+                chatId = msg.chatId,
+                fileName = content.document.fileName,
+                fileId = content.document.document.id,
+                fileSize = content.document.document.size,
+                duration = 0,
+                mimeType = mime,
+                caption = content.caption.text,
+                remoteId = content.document.document.remote?.id.orEmpty(),
+            )
+        }
+        is TdApi.MessageVideo -> TelegramVideoMessage(
+            messageId = msg.id,
+            chatId = msg.chatId,
+            fileName = content.video.fileName,
+            fileId = content.video.video.id,
+            fileSize = content.video.video.size,
+            duration = content.video.duration,
+            mimeType = content.video.mimeType,
+            caption = content.caption.text,
+            remoteId = content.video.video.remote?.id.orEmpty(),
+        )
+        else -> null
+    }
+
+    /** Chats and channels the user is in (and public ones) whose name contains [query]: id to title. */
+    suspend fun findChatsByTitle(query: String, limit: Int = 20): List<Pair<Long, String>> {
+        if (!isAuthenticated()) return emptyList()
+        val ids = LinkedHashSet<Long>()
+        for (request in listOf(TdApi.SearchChats(query, limit), TdApi.SearchChatsOnServer(query, limit))) {
+            val chats = tryRequest(request) as? TdApi.Chats ?: continue
+            chats.chatIds.forEach { ids.add(it) }
+        }
+        return ids.mapNotNull { id -> (tryRequest(TdApi.GetChat(id)) as? TdApi.Chat)?.let { id to it.title } }
+    }
+
+    /** Video posts inside one chat that match [query] (videos and video files). */
+    suspend fun searchChatVideos(chatId: Long, query: String, limit: Int = 50): List<TelegramVideoMessage> {
+        if (!isAuthenticated()) return emptyList()
+        val results = mutableListOf<TelegramVideoMessage>()
+        for (filter in listOf(TdApi.SearchMessagesFilterVideo(), TdApi.SearchMessagesFilterDocument())) {
+            val found = tryRequest(TdApi.SearchChatMessages().also { req ->
+                req.chatId = chatId
+                req.query = query
+                req.fromMessageId = 0
+                req.offset = 0
+                req.limit = limit
+                req.filter = filter
+            }) as? TdApi.FoundChatMessages ?: continue
+            found.messages.mapNotNullTo(results) { toVideoMessage(it) }
+        }
+        return results
+    }
+
+    private suspend fun tryRequest(function: TdApi.Function<out TdApi.Object>): TdApi.Object? =
+        try {
+            TelegramClient.sendRequest(function)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+
     fun getStreamUrl(fileId: Int, remoteId: String = ""): String = TelegramStreamingProxy.getUrl(fileId, remoteId)
 }

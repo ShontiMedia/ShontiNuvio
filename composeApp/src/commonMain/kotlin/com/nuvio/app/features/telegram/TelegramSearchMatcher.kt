@@ -13,6 +13,9 @@ object TelegramSearchMatcher {
     private val YEAR_PATTERN = Regex("""\b(19|20)\d{2}\b""")
     private val NOISE = Regex("""[._\-\[\]()'",!?:]""")
     private val MULTI_SPACE = Regex("""\s+""")
+    private val NIQQUD = Regex("[\u0591-\u05C7]")
+    /** "Grey's" = "Greys", "ג'יין" = "גיין", "צה״ל" = "צהל": release names drop these marks. */
+    private val APOSTROPHES = Regex("['’‘`׳״]")
     private val SIZE_SUFFIX = Regex("""\.(mkv|mp4|avi|mov|wmv|m4v|ts|m2ts)$""", RegexOption.IGNORE_CASE)
     private val HEBREW_RANGE = 0x0590..0x05FF
     private val GAP_OK = Regex("""(19|20)\d{2}|\d{3,4}p|עונה|season|ה?סדרה|series|\d{1,2}""", RegexOption.IGNORE_CASE)
@@ -115,6 +118,7 @@ object TelegramSearchMatcher {
         season: Int?,
         episode: Int?
     ): Int {
+        val caption = captionHeading(caption)
         val combined = "$fileName $caption"
         val normalizedCombined = normalize(combined)
         val normalizedTitle = normalize(title)
@@ -123,7 +127,9 @@ object TelegramSearchMatcher {
 
         // Whole words only: "Up" must not match "update", "It" must not match "italy".
         val padded = " $normalizedCombined "
-        fun hasWords(t: String?) = !t.isNullOrBlank() && padded.contains(" $t ")
+        // Movies also match with a part number inserted: "Mission Impossible 7 Dead Reckoning".
+        fun hasWords(t: String?) = !t.isNullOrBlank() &&
+            (padded.contains(" $t ") || (season == null && matchesWithInsertedPart(padded, t)))
         val engMatch = hasWords(normalizedEnglish)
         val locMatch = hasWords(normalizedLocalized)
         val appMatch = hasWords(normalizedTitle)
@@ -135,7 +141,7 @@ object TelegramSearchMatcher {
         val matchedTitles = listOfNotNull(
             normalizedEnglish?.takeIf { engMatch }, normalizedLocalized?.takeIf { locMatch }, normalizedTitle.takeIf { appMatch }
         ).distinct()
-        val rawSpaced = combined.replace('_', ' ').replace('.', ' ').lowercase()
+        val rawSpaced = combined.replace(NIQQUD, "").replace(APOSTROPHES, "").replace('_', ' ').replace('.', ' ').lowercase()
         val standsAlone = matchedTitles.any { t ->
             val partOfLonger = Regex(":\\s*" + Regex.escape(t) + "(\\s|$)").containsMatchIn(rawSpaced)
             val wordsBetween = season != null && extraWordsBeforeEpisode(padded, t)
@@ -193,6 +199,105 @@ object TelegramSearchMatcher {
         }
 
         return score.coerceIn(0, 100)
+    }
+
+    /** "mission impossible 7 dead reckoning" for "mission impossible dead reckoning": one 1-99 number between two title words, nothing dropped. */
+    internal fun matchesWithInsertedPart(padded: String, title: String): Boolean {
+        val words = title.split(' ').filter { it.isNotBlank() }
+        for (split in 2..words.size - 2) {
+            if (words[split - 1].none { it.isLetter() } || words[split].none { it.isLetter() }) continue
+            val before = words.subList(0, split).joinToString(" ") { Regex.escape(it) }
+            val after = words.subList(split, words.size).joinToString(" ") { Regex.escape(it) }
+            if (Regex(" $before [1-9][0-9]? $after ").containsMatchIn(padded)) return true
+        }
+        return false
+    }
+
+    /**
+     * The caption's heading only: its first two lines, plus the line with the episode tag and the one above it.
+     * A plot summary below the heading can name other shows or episodes and must not decide the match.
+     */
+    fun captionHeading(caption: String): String {
+        val lines = caption.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.size <= 2) return lines.joinToString("\n")
+        val marker = lines.indexOfFirst { line ->
+            EPISODE_PATTERN.containsMatchIn(line) || EPISODE_PATTERN.containsMatchIn(normalize(line)) || EPISODE_ONLY_PATTERN.containsMatchIn(line)
+        }
+        val keep = if (marker > 1) listOf(0, 1, marker - 1, marker).distinct() else listOf(0, 1)
+        return keep.joinToString("\n") { lines[it] }
+    }
+
+    private val CHANNEL_EXTRA_WORD = Regex(
+        """(?:ה?עונ(?:ה|ות)|season|seasons|s\d{1,2}|\d{1,4}|(?:19|20)\d{2}|\d{3,4}p|hd|fhd|uhd|4k|ו?כל|ה?פרקים|פרקים|ה?סדרה|series|tv|full|episodes|""" +
+            """מתורגם|מתורגמ(?:ת|ים|ות)|תרגום|כתוביות|מדובב(?:ת|ים|ות)?|דיבוב|עברית|ב?עברית|hebsub|hebdub|hebrew|ערוץ|ה?רשמי|official|ישיר|לצפייה|צפייה|ישירה|""" +
+            """ו?סרטים|ו?סדרות|online|ב?איכות|גבוהה)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val CHANNEL_SEASON = Regex("""(?:^| )(?:עונה|season|s) ?(\d{1,2})(?: |$)""")
+
+    /**
+     * A channel or group named for the show ("הבריחה", "הבריחה עונה 2 מתורגם", "Shogun HD"), whose posts may say only
+     * "פרק 5". Returns the season in the channel's name (0 when none), or null when the chat is not about this show.
+     */
+    fun seriesChannelSeason(channelTitle: String, titles: List<String?>): Int? {
+        val name = normalize(channelTitle).map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").replace(MULTI_SPACE, " ").trim()
+        val padded = " $name "
+        for (raw in titles) {
+            val t = raw?.let { normalize(it) }?.takeIf { it.isNotBlank() } ?: continue
+            val at = padded.indexOf(" $t ")
+            if (at < 0) continue
+            val rest = (padded.substring(0, at) + " " + padded.substring(at + t.length + 2)).trim()
+            if (rest.split(' ').any { it.isNotBlank() && !CHANNEL_EXTRA_WORD.matches(it) }) continue
+            return CHANNEL_SEASON.find(" $rest ")?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        }
+        return null
+    }
+
+    /**
+     * Score for a post inside a channel named for the show: the channel supplies the title, the post must name the
+     * episode ("S01E05", "ע1 פ5", "פרק 5", "Show - 05"). A bare episode number counts only for season 1 or the
+     * season the channel is named for. 0 = not this episode.
+     */
+    fun channelEpisodeScore(fileName: String, caption: String, season: Int, episode: Int, channelSeason: Int): Int {
+        if (channelSeason > 0 && channelSeason != season) return 0
+        val (parsedSeason, parsedEpisode) = postEpisode(fileName, captionHeading(caption))
+        if (parsedEpisode != episode) return 0
+        val postSeason = parsedSeason ?: channelSeason.takeIf { it > 0 } ?: if (season == 1) 1 else return 0
+        if (postSeason != season) return 0
+        return if (parsedSeason != null) 75 else 65
+    }
+
+    // No lookbehind in these patterns: the phone app shares this file with iOS.
+    private val CROSS = Regex("""(^|[^\dx])(\d{1,2})x(\d{2,3})([^\dp]|$)""", RegexOption.IGNORE_CASE)
+    private val EN_EPISODE = Regex("""(^|[^a-z])(?:episode|ep|e)[\s._\-:#]{0,3}(\d{1,4})([^\dp]|$)""", RegexOption.IGNORE_CASE)
+    private val SEASON_WORD = Regex("""(?:עונה|season)[\s._\-:]{0,3}(\d{1,2})""", RegexOption.IGNORE_CASE)
+    private val PART_WORD = Regex("""(?:חלק|part|pt)[\s._\-:#]{0,3}\d{1,2}""", RegexOption.IGNORE_CASE)
+    private val NUMBER_NOISE = Regex(
+        """(?:19|20)\d{2}|\d{3,4}p|[xh]\.?26[45]|\d+(?:\.\d+)?\s?(?:gb|mb)|\d{3,4}x\d{3,4}|5\.1|7\.1|2\.0|aac\d?""",
+        RegexOption.IGNORE_CASE
+    )
+    private val LONE_NUMBER = Regex("""(?:^|[^\d.])(\d{1,3})(?=[^\d.]|$)""")
+
+    /** Season and episode a post names: "S01E05", "ע1 פ5", "1x05", "פרק 5", "Episode 5", or the one plain number in "Show - 07". */
+    internal fun postEpisode(fileName: String, heading: String): Pair<Int?, Int?> {
+        val name = fileName.replace(SIZE_SUFFIX, "")
+        val sources = listOf(name, heading).filter { it.isNotBlank() }
+        for (text in sources) {
+            extractSeasonEpisode(text)?.let { return it.first to it.second }
+            CROSS.find(text)?.let { m ->
+                val s = m.groupValues[2].toInt()
+                if (s in 1..40) return s to m.groupValues[3].toInt()
+            }
+        }
+        val season = sources.firstNotNullOfOrNull { SEASON_WORD.find(it)?.groupValues?.get(1)?.toIntOrNull() }
+        val episode = sources.firstNotNullOfOrNull { text ->
+            val clean = text.replace(PART_WORD, " ")
+            extractEpisodeOnly(clean) ?: EN_EPISODE.find(clean)?.groupValues?.get(2)?.toIntOrNull()
+        } ?: run {
+            val rest = name.replace(NUMBER_NOISE, " ").replace(PART_WORD, " ").replace(SEASON_WORD, " ")
+            LONE_NUMBER.findAll(rest).map { it.groupValues[1].toInt() }.filter { it in 1..999 }.toList().singleOrNull()
+        }
+        return season to episode
     }
 
     /** True when other title words sit between the show name and its season/episode tag. */
@@ -305,6 +410,8 @@ object TelegramSearchMatcher {
 
     private fun normalize(text: String): String =
         foldAccents(text).replace(SIZE_SUFFIX, "")
+            .replace(NIQQUD, "")
+            .replace(APOSTROPHES, "")
             .replace(NOISE, " ")
             .replace(MULTI_SPACE, " ")
             .trim()
