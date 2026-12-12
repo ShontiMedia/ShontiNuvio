@@ -6,19 +6,6 @@ import kotlinx.coroutines.flow.StateFlow
 import org.drinkless.tdlib.TdApi
 import java.io.File
 
-data class TelegramVideoMessage(
-    val messageId: Long,
-    val chatId: Long,
-    val fileName: String,
-    val fileId: Int,
-    val fileSize: Long,
-    val duration: Int,
-    val mimeType: String,
-    val caption: String,
-    /** The file's lasting remote id (file ids change between launches). */
-    val remoteId: String = "",
-)
-
 object TelegramRepository {
     private val log = Logger.withTag("TelegramRepository")
     private var appContext: Context? = null

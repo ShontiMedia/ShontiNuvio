@@ -11,19 +11,6 @@ import platform.Foundation.NSFileSize
 import platform.Foundation.NSHomeDirectory
 import platform.Foundation.NSNumber
 
-data class TelegramVideoMessage(
-    val messageId: Long,
-    val chatId: Long,
-    val fileName: String,
-    val fileId: Int,
-    val fileSize: Long,
-    val duration: Int,
-    val mimeType: String,
-    val caption: String,
-    /** The file's lasting remote id (file ids change between launches). */
-    val remoteId: String = "",
-)
-
 /** iOS twin of the Android TelegramRepository: session kept under Library/Application Support. */
 @OptIn(ExperimentalForeignApi::class)
 object TelegramRepository {
