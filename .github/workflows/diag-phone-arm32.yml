@@ -1,0 +1,39 @@
+name: Diag phone arm32 start-up (shonti.23 vs emulator translator)
+
+on:
+  push:
+    branches: ['claude/project-thread-ge6fac']
+    paths: ['.github/workflows/diag-phone-arm32.yml']
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download released phone APKs (shonti.23, before this batch)
+        run: |
+          base=https://github.com/ShontiMedia/ShontiNuvio/releases/download/mobile-v1.1.0-beta.4.shonti.23
+          curl -L --fail --retry 3 -o old-arm32.apk "$base/ShontiNuvio-Mobile-armeabi-v7a.apk"
+          curl -L --fail --retry 3 -o old-arm64.apk "$base/ShontiNuvio-Mobile-arm64-v8a.apk"
+          ls -lh *.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Start-up test on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
+          script: |
+            bash .github/scripts/shonti-smoke-test.sh old-arm64.apk com.shonti.nuvio.mobile 45 old-arm64 || echo "RESULT old-arm64 FAILED"
+            bash .github/scripts/shonti-smoke-test.sh old-arm32.apk com.shonti.nuvio.mobile 45 old-arm32 || echo "RESULT old-arm32 FAILED"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diag-phone-arm32
+          path: smoke-*
+          retention-days: 7
