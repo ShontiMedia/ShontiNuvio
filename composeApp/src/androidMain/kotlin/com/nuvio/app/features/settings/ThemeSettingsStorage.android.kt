@@ -49,7 +49,7 @@ actual object ThemeSettingsStorage {
 
     fun initialize(context: Context) {
         preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
-        applySelectedAppLanguage(loadSelectedAppLanguage() ?: AppLanguage.DEVICE.code)
+        applySelectedAppLanguage(loadSelectedAppLanguage() ?: AppLanguage.HEBREW.code)
     }
 
     actual fun loadSelectedTheme(): String? =
@@ -198,13 +198,16 @@ actual object ThemeSettingsStorage {
     }
 
     actual fun applySelectedAppLanguage(languageCode: String) {
-        if (languageCode.equals("device", ignoreCase = true)) {
-            AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
+        // ShontiNuvio: setApplicationLocales recreates the activity, so only call it when the language really changes.
+        // Start-up (initialize) and the repository once applied different defaults (device vs Hebrew), and a fresh
+        // install without a saved language recreated the main screen every half second (shonti.28 on the streamer).
+        val target = if (languageCode.equals("device", ignoreCase = true)) {
+            LocaleListCompat.getEmptyLocaleList()
         } else {
-            AppCompatDelegate.setApplicationLocales(
-                LocaleListCompat.forLanguageTags(languageCode),
-            )
+            LocaleListCompat.forLanguageTags(languageCode)
         }
+        if (AppCompatDelegate.getApplicationLocales().toLanguageTags() == target.toLanguageTags()) return
+        AppCompatDelegate.setApplicationLocales(target)
     }
 
     actual fun loadNavBarStyle(): String? =
@@ -273,6 +276,6 @@ actual object ThemeSettingsStorage {
         payload.decodeSyncBoolean(liquidGlassNativeTabBarEnabledKey)?.let(::saveLiquidGlassNativeTabBarEnabled)
         payload.decodeSyncString(NAV_BAR_STYLE_KEY)?.let { saveRawString(NAV_BAR_STYLE_KEY, it) }
         payload.decodeSyncString(NAV_BAR_POSITION_KEY)?.let { saveRawString(NAV_BAR_POSITION_KEY, it) }
-        applySelectedAppLanguage(loadSelectedAppLanguage() ?: AppLanguage.DEVICE.code)
+        applySelectedAppLanguage(loadSelectedAppLanguage() ?: AppLanguage.HEBREW.code)
     }
 }

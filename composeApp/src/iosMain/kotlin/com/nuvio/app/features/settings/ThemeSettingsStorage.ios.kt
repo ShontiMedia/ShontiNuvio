@@ -289,6 +289,6 @@ actual object ThemeSettingsStorage {
         payload.decodeSyncBoolean(liquidGlassNativeTabBarEnabledKey)?.let(::saveLiquidGlassNativeTabBarEnabled)
         payload.decodeSyncString(navBarStyleKey)?.let { saveRawString(navBarStyleKey, it) }
         payload.decodeSyncString(navBarPositionKey)?.let { saveRawString(navBarPositionKey, it) }
-        applySelectedAppLanguage(loadSelectedAppLanguage() ?: AppLanguage.DEVICE.code)
+        applySelectedAppLanguage(loadSelectedAppLanguage() ?: AppLanguage.HEBREW.code)
     }
 }
