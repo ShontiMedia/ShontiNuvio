@@ -2337,27 +2337,33 @@ private fun MetaDetailsContent(
         listState.animateScrollToItem(commentsItemIndex)
     }
 
+    // Shonti: on the first open after app start the page is slow, default focus lands on another hero button
+    // ("watched") and that used to flip initialHeroFocusRequested and stop the Play retries. Keep putting focus
+    // on Play for ~3 s unless the user presses a D-pad key or a restore takes over.
+    var heroInitialFocusDone by rememberSaveable(meta.id) { mutableStateOf(false) }
     LaunchedEffect(
         pendingRestoreType,
         pendingRestoreEpisodeId,
-        initialHeroFocusRequested,
         isTrailerPlaying,
         detailReturnEpisodeFocusRequest?.season,
         detailReturnEpisodeFocusRequest?.episode
     ) {
         if (
-            !initialHeroFocusRequested &&
+            !heroInitialFocusDone &&
             pendingRestoreType == null &&
             pendingRestoreEpisodeId == null &&
             detailReturnEpisodeFocusRequest?.season == null &&
             detailReturnEpisodeFocusRequest?.episode == null &&
             !isTrailerPlaying
         ) {
-            repeat(3) {
-                if (initialHeroFocusRequested) return@repeat
+            val dpadAtStart = lastDetailDpadKey
+            for (attempt in 0 until 36) {
+                if (lastDetailDpadKey != dpadAtStart) break
                 heroPlayButtonFocusRequester.requestFocusAfterFrames()
                 delay(80)
             }
+            heroInitialFocusDone = true
+            initialHeroFocusRequested = true
         }
     }
 
