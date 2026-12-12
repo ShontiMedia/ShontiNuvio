@@ -19,6 +19,7 @@ internal actual fun NuvioAsyncImage(
     contentScale: ContentScale,
     animateIfPossible: Boolean,
     fallbackImageUrl: String?,
+    onError: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val fallback = fallbackImageUrl?.takeIf { it.isNotBlank() && it != imageUrl }
@@ -37,6 +38,8 @@ internal actual fun NuvioAsyncImage(
         contentDescription = contentDescription,
         modifier = modifier,
         contentScale = contentScale,
-        onError = { if (fallback != null) useFallback = true },
+        onError = {
+            if (fallback != null && !useFallback) useFallback = true else onError?.invoke()
+        },
     )
 }

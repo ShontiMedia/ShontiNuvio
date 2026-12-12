@@ -19,6 +19,7 @@ internal actual fun NuvioAsyncImage(
     contentScale: ContentScale,
     animateIfPossible: Boolean,
     fallbackImageUrl: String?,
+    onError: (() -> Unit)?,
 ) {
     if (!animateIfPossible || !imageUrl.looksAnimated()) {
         StaticImageWithFallback(
@@ -27,6 +28,7 @@ internal actual fun NuvioAsyncImage(
             contentDescription = contentDescription,
             modifier = modifier,
             contentScale = contentScale,
+            onError = onError,
         )
         return
     }
@@ -48,6 +50,7 @@ internal actual fun NuvioAsyncImage(
                 contentDescription = contentDescription,
                 modifier = Modifier.matchParentSize(),
                 contentScale = contentScale,
+                onError = onError,
             )
 
             state.bitmap != null -> Image(
@@ -67,6 +70,7 @@ private fun StaticImageWithFallback(
     contentDescription: String,
     modifier: Modifier,
     contentScale: ContentScale,
+    onError: (() -> Unit)? = null,
 ) {
     val fallback = fallbackImageUrl?.takeIf { it.isNotBlank() && it != imageUrl }
     var useFallback by remember(imageUrl, fallback) { mutableStateOf(false) }
@@ -75,7 +79,9 @@ private fun StaticImageWithFallback(
         contentDescription = contentDescription,
         modifier = modifier,
         contentScale = contentScale,
-        onError = { if (fallback != null) useFallback = true },
+        onError = {
+            if (fallback != null && !useFallback) useFallback = true else onError?.invoke()
+        },
     )
 }
 

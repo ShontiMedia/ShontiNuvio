@@ -12,4 +12,6 @@ internal expect fun NuvioAsyncImage(
     contentScale: ContentScale = ContentScale.Crop,
     animateIfPossible: Boolean = false,
     fallbackImageUrl: String? = null,
+    /** Called when the image (and its fallback, if any) could not be loaded. */
+    onError: (() -> Unit)? = null,
 )

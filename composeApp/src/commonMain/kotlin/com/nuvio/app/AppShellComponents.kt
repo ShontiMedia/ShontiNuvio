@@ -613,9 +613,12 @@ internal fun AppLoadingProfileAvatar(
     val avatarItem = remember(profile.avatarId, avatars) {
         profile.avatarId?.let { id -> avatars.find { it.id == id } }
     }
-    val avatarImageUrl = remember(profile.avatarUrl, avatarItem) {
+    val resolvedAvatarUrl = remember(profile.avatarUrl, avatarItem) {
         profileAvatarImageUrl(profile, avatarItem)
     }
+    // Shonti: a picture link that does not load shows the profile's letter instead of an empty circle.
+    var avatarLoadFailed by remember(resolvedAvatarUrl) { mutableStateOf(false) }
+    val avatarImageUrl = resolvedAvatarUrl.takeUnless { avatarLoadFailed }
     val backgroundColor = avatarItem?.bgColor?.let(::parseHexColor) ?: avatarColor
 
     Box(
@@ -633,6 +636,7 @@ internal fun AppLoadingProfileAvatar(
                 // Keep an animated avatar (GIF) playing through the loading transition instead of
                 // freezing on its first frame.
                 animateIfPossible = true,
+                onError = { avatarLoadFailed = true },
             )
             profile.name.isNotBlank() -> Text(
                 text = profile.name.take(1).uppercase(),

@@ -433,9 +433,13 @@ private fun ProfileAvatarCard(
     val avatarItem = remember(profile.avatarId, avatars) {
         profile.avatarId?.let { id -> avatars.find { it.id == id } }
     }
-    val avatarImageUrl = remember(profile.avatarUrl, avatarItem) {
+    val resolvedAvatarUrl = remember(profile.avatarUrl, avatarItem) {
         profileAvatarImageUrl(profile, avatarItem)
     }
+    // Shonti: a picture link that does not load (dead or blocked host) shows the profile's letter
+    // instead of an empty circle.
+    var avatarLoadFailed by remember(resolvedAvatarUrl) { mutableStateOf(false) }
+    val avatarImageUrl = resolvedAvatarUrl.takeUnless { avatarLoadFailed }
 
     val animAlpha = remember { Animatable(0f) }
     val animScale = remember { Animatable(0.85f) }
@@ -530,6 +534,7 @@ private fun ProfileAvatarCard(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                         animateIfPossible = true,
+                        onError = { avatarLoadFailed = true },
                     )
                 } else if (profile.name.isNotBlank()) {
                     Text(

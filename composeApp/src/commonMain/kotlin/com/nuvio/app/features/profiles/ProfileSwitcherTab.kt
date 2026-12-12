@@ -672,9 +672,12 @@ private fun PopupProfileBubble(
     val avatarItem = remember(profile.avatarId, avatars) {
         profile.avatarId?.let { id -> avatars.find { it.id == id } }
     }
-    val avatarImageUrl = remember(profile.avatarUrl, avatarItem) {
+    val resolvedAvatarUrl = remember(profile.avatarUrl, avatarItem) {
         profileAvatarImageUrl(profile, avatarItem)
     }
+    // Shonti: a picture link that does not load shows the profile's letter instead of an empty circle.
+    var avatarLoadFailed by remember(resolvedAvatarUrl) { mutableStateOf(false) }
+    val avatarImageUrl = resolvedAvatarUrl.takeUnless { avatarLoadFailed }
 
     // Per-item entrance animation
     val itemAlpha = remember { Animatable(0f) }
@@ -765,6 +768,7 @@ private fun PopupProfileBubble(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                         animateIfPossible = true,
+                        onError = { avatarLoadFailed = true },
                     )
                 } else if (profile.name.isNotBlank()) {
                     Text(
@@ -855,9 +859,12 @@ fun ActiveProfileMiniAvatar(
     val avatarItem = remember(profile.avatarId, avatars) {
         profile.avatarId?.let { id -> avatars.find { it.id == id } }
     }
-    val avatarImageUrl = remember(profile.avatarUrl, avatarItem) {
+    val resolvedAvatarUrl = remember(profile.avatarUrl, avatarItem) {
         profileAvatarImageUrl(profile, avatarItem)
     }
+    // Shonti: a picture link that does not load shows the profile's letter instead of an empty circle.
+    var avatarLoadFailed by remember(resolvedAvatarUrl) { mutableStateOf(false) }
+    val avatarImageUrl = resolvedAvatarUrl.takeUnless { avatarLoadFailed }
 
     val borderColor = if (selected) {
         tokens.colors.borderSelected
@@ -886,6 +893,7 @@ fun ActiveProfileMiniAvatar(
                 modifier = Modifier.size(size.dp).clip(tokens.shapes.avatar),
                 contentScale = ContentScale.Crop,
                 animateIfPossible = true,
+                onError = { avatarLoadFailed = true },
             )
         } else if (profile.name.isNotBlank()) {
             Text(
