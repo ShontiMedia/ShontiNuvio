@@ -281,6 +281,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // ShontiNuvio CI ships fullRelease since 2026-12-12 (was fullDebug with R8 off): no renaming, and every
+            // class of the app itself is kept, see proguard-shonti.pro. Libraries are still shrunk and optimized.
+            if (shontiLite) proguardFile("proguard-shonti.pro")
             signingConfig = if (useDebugReleaseSigning) {
                 signingConfigs.getByName("debug")
             } else {
