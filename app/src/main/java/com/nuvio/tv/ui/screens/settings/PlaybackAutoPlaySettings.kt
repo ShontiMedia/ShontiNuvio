@@ -115,7 +115,8 @@ internal fun PlaybackStreamSelectionSection(
         )
     }
 
-    if (settings.streamAutoPlayMode != StreamAutoPlayMode.MANUAL) {
+    // Shonti: falling back to the next source also covers a source the user picked by hand.
+    run {
         // Excludes the engine switch on error: both react to the same failure. Only the switch
         // that is off is locked, so both stay reachable if both ended up on.
         val blockedByEngineSwitch = settings.autoSwitchInternalPlayerOnError && !settings.streamAutoPlayFallbackOnFailure
@@ -161,7 +162,9 @@ internal fun PlaybackStreamSelectionSection(
                 onValueChange = { seconds -> onUpdate { setStreamAutoPlayFallbackStartupTimeoutSeconds(seconds) } }
             )
         }
+    }
 
+    if (settings.streamAutoPlayMode != StreamAutoPlayMode.MANUAL) {
         SettingsActionRow(
             title = stringResource(R.string.autoplay_scope),
             subtitle = null,
