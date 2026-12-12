@@ -1,5 +1,7 @@
 <!-- One "• " item per line, with an empty line between items (older app versions show the notes as Markdown and join lines otherwise). No ◀ ▶ arrows: they flip in Hebrew text. -->
 מה חדש ב-ShontiNuvio
+• ⚡ האפליקציה קלה ומהירה יותר: נבנית עכשיו כגרסת release מכווצת. הקובץ קטן בכ-15MB, הקוד בתוכה ירד מ-137MB ל-57MB, והיא נפתחת ותופסת פחות זיכרון בסטרימרים חלשים.
+
 • 🥇 סדר המקורות: קודם מקורות דבריד, אחריהם טלגרם שלנו, אחריו תוספי טלגרם אחרים (כמו Stremiogram), ובסוף המקורות החינמיים.
 
 • 🎞️ חיבור ל-Trakt עובד: בהגדרות, מעקב, Trakt מציג קוד חיבור במקום ההודעה "Missing TRAKT_CLIENT_ID". מתחברים פעם אחת, והיסטוריית הצפייה, הרשימות וההמשך צפייה מסתנכרנים.
