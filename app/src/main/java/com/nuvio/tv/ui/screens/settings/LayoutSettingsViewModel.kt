@@ -56,6 +56,7 @@ data class LayoutSettingsUiState(
     val discoverLocation: DiscoverLocation = DiscoverLocation.IN_SEARCH,
     val lastNonOffDiscoverLocation: DiscoverLocation = DiscoverLocation.IN_SEARCH,
     val posterLabelsEnabled: Boolean = true,
+    val modernPosterLabelsEnabled: Boolean = false,
     val catalogAddonNameEnabled: Boolean = true,
     val catalogTypeSuffixEnabled: Boolean = true,
     val classicFocusGradientEnabled: Boolean = false,
@@ -90,6 +91,9 @@ data class LayoutSettingsUiState(
     val showFullReleaseDate: Boolean = true,
     val nextUpFromFurthestEpisode: Boolean = true,
     val showUnairedNextUp: Boolean = true,
+    val showPremieresInCw: Boolean = true,
+    val showLibraryBadge: Boolean = true,
+    val hideCalendar: Boolean = false,
     val continueWatchingEnabled: Boolean = true,
     val continueWatchingSortMode: ContinueWatchingSortMode = ContinueWatchingSortMode.DEFAULT,
     val continueWatchingClickAction: ContinueWatchingClickAction = ContinueWatchingClickAction.STREAM,
@@ -118,6 +122,7 @@ sealed class LayoutSettingsEvent {
     data class SetHeroSectionEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetDiscoverLocation(val location: DiscoverLocation) : LayoutSettingsEvent()
     data class SetPosterLabelsEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetModernPosterLabelsEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetCatalogAddonNameEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetCatalogTypeSuffixEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetClassicFocusGradientEnabled(val enabled: Boolean) : LayoutSettingsEvent()
@@ -159,6 +164,9 @@ sealed class LayoutSettingsEvent {
     data class SetShowFullReleaseDate(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetNextUpFromFurthestEpisode(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetShowUnairedNextUp(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetShowPremieresInCw(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetShowLibraryBadge(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetHideCalendar(val hidden: Boolean) : LayoutSettingsEvent()
     data class SetContinueWatchingEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetContinueWatchingSortMode(val mode: ContinueWatchingSortMode) : LayoutSettingsEvent()
     data class SetContinueWatchingClickAction(val action: ContinueWatchingClickAction) : LayoutSettingsEvent()
@@ -268,6 +276,11 @@ class LayoutSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             layoutPreferenceDataStore.posterLabelsEnabled.distinctUntilChanged().collectLatest { enabled ->
                 updateUiStateIfChanged { it.copy(posterLabelsEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.modernPosterLabelsEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(modernPosterLabelsEnabled = enabled) }
             }
         }
         viewModelScope.launch {
@@ -420,6 +433,21 @@ class LayoutSettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            layoutPreferenceDataStore.showPremieresInCw.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(showPremieresInCw = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.showLibraryBadge.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(showLibraryBadge = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.hideCalendar.distinctUntilChanged().collectLatest { hidden ->
+                updateUiStateIfChanged { it.copy(hideCalendar = hidden) }
+            }
+        }
+        viewModelScope.launch {
             layoutPreferenceDataStore.continueWatchingEnabled
                 .distinctUntilChanged()
                 .collect { enabled ->
@@ -490,6 +518,7 @@ class LayoutSettingsViewModel @Inject constructor(
             is LayoutSettingsEvent.SetHeroSectionEnabled -> setHeroSectionEnabled(event.enabled)
             is LayoutSettingsEvent.SetDiscoverLocation -> setDiscoverLocation(event.location)
             is LayoutSettingsEvent.SetPosterLabelsEnabled -> setPosterLabelsEnabled(event.enabled)
+            is LayoutSettingsEvent.SetModernPosterLabelsEnabled -> setModernPosterLabelsEnabled(event.enabled)
             is LayoutSettingsEvent.SetCatalogAddonNameEnabled -> setCatalogAddonNameEnabled(event.enabled)
             is LayoutSettingsEvent.SetCatalogTypeSuffixEnabled -> setCatalogTypeSuffixEnabled(event.enabled)
             is LayoutSettingsEvent.SetClassicFocusGradientEnabled -> setClassicFocusGradientEnabled(event.enabled)
@@ -528,6 +557,9 @@ class LayoutSettingsViewModel @Inject constructor(
             is LayoutSettingsEvent.SetShowFullReleaseDate -> setShowFullReleaseDate(event.enabled)
             is LayoutSettingsEvent.SetNextUpFromFurthestEpisode -> setNextUpFromFurthestEpisode(event.enabled)
             is LayoutSettingsEvent.SetShowUnairedNextUp -> setShowUnairedNextUp(event.enabled)
+            is LayoutSettingsEvent.SetShowPremieresInCw -> setShowPremieresInCw(event.enabled)
+            is LayoutSettingsEvent.SetShowLibraryBadge -> setShowLibraryBadge(event.enabled)
+            is LayoutSettingsEvent.SetHideCalendar -> setHideCalendar(event.hidden)
             is LayoutSettingsEvent.SetContinueWatchingEnabled -> setContinueWatchingEnabled(event.enabled)
             is LayoutSettingsEvent.SetContinueWatchingSortMode -> setContinueWatchingSortMode(event.mode)
             is LayoutSettingsEvent.SetContinueWatchingClickAction -> setContinueWatchingClickAction(event.action)
@@ -682,6 +714,13 @@ class LayoutSettingsViewModel @Inject constructor(
         if (_uiState.value.posterLabelsEnabled == enabled) return
         viewModelScope.launch {
             layoutPreferenceDataStore.setPosterLabelsEnabled(enabled)
+        }
+    }
+
+    private fun setModernPosterLabelsEnabled(enabled: Boolean) {
+        if (_uiState.value.modernPosterLabelsEnabled == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setModernPosterLabelsEnabled(enabled)
         }
     }
 
@@ -937,6 +976,27 @@ class LayoutSettingsViewModel @Inject constructor(
         if (_uiState.value.showUnairedNextUp == enabled) return
         viewModelScope.launch {
             layoutPreferenceDataStore.setShowUnairedNextUp(enabled)
+        }
+    }
+
+    private fun setShowPremieresInCw(enabled: Boolean) {
+        if (_uiState.value.showPremieresInCw == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setShowPremieresInCw(enabled)
+        }
+    }
+
+    private fun setShowLibraryBadge(enabled: Boolean) {
+        if (_uiState.value.showLibraryBadge == enabled) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setShowLibraryBadge(enabled)
+        }
+    }
+
+    private fun setHideCalendar(hidden: Boolean) {
+        if (_uiState.value.hideCalendar == hidden) return
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setHideCalendar(hidden)
         }
     }
 

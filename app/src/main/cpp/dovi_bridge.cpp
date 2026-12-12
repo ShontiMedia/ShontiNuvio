@@ -1,7 +1,5 @@
-#include "dovi_process_result.h"
 #include <jni.h>
 #include <android/log.h>
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -17,9 +15,6 @@
 #endif
 
 #if DOVI_REAL_LINKED
-// The bundled libdovi header supplies DoviRpuDataHeader and
-// dovi_rpu_get_header/dovi_rpu_free_header for the EL-type accessor, and
-// keeps the declarations in step with the linked library.
 #include <libdovi/rpu_parser.h>
 
 static inline bool dovi_has_error(const DoviRpuOpaque* rpu, std::string* out_error) {
@@ -41,35 +36,154 @@ static inline bool dovi_has_error(const DoviRpuOpaque* rpu, std::string* out_err
     return true;
 }
 
-static inline DoviRpuOpaque* dovi_parse_any_rpu(const std::vector<uint8_t>& payload, std::string* out_error) {
-    if (payload.empty()) {
+static inline bool dovi_is_unspec62_header(const uint8_t* data, size_t len) {
+    return len >= 2U && (((data[0] >> 1) & 0x3F) == 62);
+}
+
+static inline DoviRpuOpaque* dovi_parse_nal_bytes(
+    const uint8_t* data,
+    size_t len,
+    std::string* out_error
+) {
+    if (data == nullptr || len == 0U) {
         if (out_error != nullptr) {
             *out_error = "empty-input";
         }
         return nullptr;
     }
 
+    const bool has_unspec62_header = dovi_is_unspec62_header(data, len);
     std::string parse_error;
-    DoviRpuOpaque* parsed = dovi_parse_unspec62_nalu(payload.data(), payload.size());
-    if (parsed != nullptr && !dovi_has_error(parsed, &parse_error)) {
-        return parsed;
-    }
-    if (parsed != nullptr) {
-        dovi_rpu_free(parsed);
-    }
+    std::string* err_ptr = (out_error != nullptr) ? &parse_error : nullptr;
 
-    parsed = dovi_parse_rpu(payload.data(), payload.size());
-    if (parsed != nullptr && !dovi_has_error(parsed, &parse_error)) {
-        return parsed;
-    }
-    if (parsed != nullptr) {
-        dovi_rpu_free(parsed);
+    if (!has_unspec62_header) {
+        DoviRpuOpaque* parsed = dovi_parse_rpu(data, len);
+        if (parsed != nullptr && !dovi_has_error(parsed, err_ptr)) {
+            return parsed;
+        }
+        if (parsed != nullptr) {
+            dovi_rpu_free(parsed);
+        }
+
+        parsed = dovi_parse_unspec62_nalu(data, len);
+        if (parsed != nullptr && !dovi_has_error(parsed, err_ptr)) {
+            return parsed;
+        }
+        if (parsed != nullptr) {
+            dovi_rpu_free(parsed);
+        }
+    } else {
+        // If an UNSPEC 62 NAL carries a non-zero nuh_layer_id (common on dual-layer DV7),
+        // normalize a temporary copy's 2-byte HEVC NAL header to layer 0 so libdovi's
+        // unspec62 parser accepts it without mutating the caller's buffer.
+        const uint8_t* parse_ptr = data;
+        thread_local std::vector<uint8_t> normalized_input;
+        if ((data[0] & 0x01U) != 0U || (data[1] & 0xF8U) != 0U) {
+            normalized_input.assign(data, data + len);
+            normalized_input[0] &= 0xFE;
+            normalized_input[1] &= 0x07;
+            parse_ptr = normalized_input.data();
+        }
+
+        DoviRpuOpaque* parsed = dovi_parse_unspec62_nalu(parse_ptr, len);
+        if (parsed != nullptr && !dovi_has_error(parsed, err_ptr)) {
+            return parsed;
+        }
+        if (parsed != nullptr) {
+            dovi_rpu_free(parsed);
+        }
+
+        parsed = dovi_parse_rpu(data, len);
+        if (parsed != nullptr && !dovi_has_error(parsed, err_ptr)) {
+            return parsed;
+        }
+        if (parsed != nullptr) {
+            dovi_rpu_free(parsed);
+        }
     }
 
     if (out_error != nullptr) {
         *out_error = parse_error.empty() ? "failed-parse-rpu" : parse_error;
     }
     return nullptr;
+}
+
+static inline bool dovi_has_nonzero_l5(const DoviRpuOpaque* rpu) {
+    const DoviVdrDmData* dm = dovi_rpu_get_vdr_dm_data(rpu);
+    if (dm == nullptr) {
+        return false;
+    }
+    const DoviExtMetadataBlockLevel5* l5 = dm->dm_data.level5;
+    const bool nonzero = (l5 != nullptr) && (
+        l5->active_area_left_offset != 0U ||
+        l5->active_area_right_offset != 0U ||
+        l5->active_area_top_offset != 0U ||
+        l5->active_area_bottom_offset != 0U
+    );
+    dovi_rpu_free_vdr_dm_data(dm);
+    return nonzero;
+}
+
+// Zero non-zero Dolby Vision Level 5 (active area / letterbox) offsets.
+// When L5 offsets extend past the actual matte or remain non-zero on cropped streams,
+// TV Dolby Vision pipelines exclude the top/bottom edge of the active picture from
+// dynamic tone mapping, producing a translucent darker horizontal band at the border.
+static inline bool dovi_zero_l5_if_needed(DoviRpuOpaque* rpu) {
+    if (!dovi_has_nonzero_l5(rpu)) {
+        return false;
+    }
+    return dovi_rpu_set_active_area_offsets(rpu, 0U, 0U, 0U, 0U) == 0;
+}
+
+static inline DoviRpuOpaque* dovi_parse_any_rpu(const std::vector<uint8_t>& payload, std::string* out_error) {
+    return dovi_parse_nal_bytes(payload.data(), payload.size(), out_error);
+}
+
+static inline jint dovi_inspect_rpu_bytes(const uint8_t* data, size_t len) {
+    DoviRpuOpaque* rpu = dovi_parse_nal_bytes(data, len, nullptr);
+    if (rpu == nullptr) {
+        return -1;
+    }
+
+    int guessedProfile = 0;
+    int elTypeCode = 0; // 0 = none, 1 = MEL, 2 = FEL
+    const DoviRpuDataHeader* header = dovi_rpu_get_header(rpu);
+    if (header != nullptr) {
+        guessedProfile = static_cast<int>(header->guessed_profile);
+        if (header->el_type != nullptr) {
+            if (std::strcmp(header->el_type, "MEL") == 0) {
+                elTypeCode = 1;
+            } else if (std::strcmp(header->el_type, "FEL") == 0) {
+                elTypeCode = 2;
+            }
+        }
+        dovi_rpu_free_header(header);
+    }
+
+    int cmVersionCode = 0; // 0 = unknown, 1 = CMv2.9, 2 = CMv4.0
+    const DoviVdrDmData* dm = dovi_rpu_get_vdr_dm_data(rpu);
+    if (dm != nullptr) {
+        const bool isCmv40 = (dm->dm_data.level254 != nullptr) ||
+            (dm->dm_data.level3 != nullptr) ||
+            (dm->dm_data.level8.len > 0U) ||
+            (dm->dm_data.level9 != nullptr) ||
+            (dm->dm_data.level10.len > 0U) ||
+            (dm->dm_data.level11 != nullptr);
+        cmVersionCode = isCmv40 ? 2 : 1;
+        dovi_rpu_free_vdr_dm_data(dm);
+    }
+
+    dovi_rpu_free(rpu);
+
+    if (guessedProfile <= 0) {
+        return -1;
+    }
+
+    return static_cast<jint>(
+        (guessedProfile & 0xFF) |
+        ((elTypeCode & 0x0F) << 8) |
+        ((cmVersionCode & 0x0F) << 12)
+    );
 }
 
 static inline uint8_t map_conversion_mode(jint mode) {
@@ -80,36 +194,10 @@ static inline uint8_t map_conversion_mode(jint mode) {
         case 3:
         case 4:
             return static_cast<uint8_t>(mode);
-        case 5: {
-            // Kotlin mode 5 = "preserve DV mapping". The bundled libdovi
-            // 3.3.2 C API has no reachable To81MappingPreserved variant:
-            // From<u8> maps 4 -> To84 (static 8.4) and >= 5 -> Lossless,
-            // despite the header doc claiming "4 = 8.1 preserving mapping".
-            // Mapping 5 to 4 would give static 8.4 output, so fall back to
-            // standard 8.1 (mode 2, mapping NOT preserved) until libdovi
-            // exposes preserve-mapping through the C API.
-            static bool warned = false;
-            if (!warned) {
-                warned = true;
-                LOGW("DV7_NATIVE: preserve-mapping unsupported by bundled libdovi C API; using standard 8.1 (mode 2)");
-            }
-            return 2U;
-        }
+        case 5:
+            return 4U;
         default:
             return 2U;
-    }
-}
-
-// Counts RPUs dropped because per-frame conversion failed on
-// the MP4/TS sample path, with a throttled log (first drop + every 100th).
-// Process-wide by design: it is diagnostics-only and monotonically counts;
-// worst-case cross-stream interleave slightly skews the throttle cadence.
-static std::atomic<uint64_t> g_rpuDropCount{0};
-static inline void noteRpuDropOnFailure() {
-    const uint64_t n = g_rpuDropCount.fetch_add(1, std::memory_order_relaxed) + 1;
-    if (n == 1 || n % 100 == 0) {
-        LOGW("DV7_NATIVE: RPU conversion failed; dropping RPU (dropped=%llu)",
-             static_cast<unsigned long long>(n));
     }
 }
 #endif
@@ -142,7 +230,8 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeConvertDv7RpuToDv81(
     JNIEnv* env,
     jclass /* clazz */,
     jbyteArray payload,
-    jint mode
+    jint mode,
+    jboolean zeroLevel5
 ) {
 #if DOVI_REAL_LINKED
     if (payload == nullptr) return nullptr;
@@ -170,6 +259,9 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeConvertDv7RpuToDv81(
         );
         dovi_rpu_free(rpu);
         return nullptr;
+    }
+    if (zeroLevel5) {
+        dovi_zero_l5_if_needed(rpu);
     }
 
     const DoviData* out_data = dovi_write_unspec62_nalu(rpu);
@@ -222,7 +314,8 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeConvertDv7RpuToDv81NonAllocating(
     jint offset,
     jint len,
     jbyteArray outBuffer,
-    jint mode
+    jint mode,
+    jboolean zeroLevel5
 ) {
 #if DOVI_REAL_LINKED
     if (sample == nullptr || outBuffer == nullptr || len <= 0 || offset < 0) return 0;
@@ -250,35 +343,18 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeConvertDv7RpuToDv81NonAllocating(
         env->ReleasePrimitiveArrayCritical(sample, dataPtr, JNI_ABORT);
     }
 
-    // 2. Parse. Remember which parser succeeded so steady-state streams skip the wasted
-    //    first attempt on every frame.
-    static int preferredParser = 0; // 0 unknown, 1 unspec62, 2 raw rpu
-    DoviRpuOpaque* rpu = nullptr;
-    if (preferredParser != 2) {
-        rpu = dovi_parse_unspec62_nalu(input.data(), input.size());
-        if (rpu != nullptr && !dovi_has_error(rpu, nullptr)) {
-            preferredParser = 1;
-        } else if (rpu != nullptr) {
-            dovi_rpu_free(rpu);
-            rpu = nullptr;
-        }
-    }
-    if (rpu == nullptr) {
-        rpu = dovi_parse_rpu(input.data(), input.size());
-        if (rpu != nullptr && !dovi_has_error(rpu, nullptr)) {
-            preferredParser = 2;
-        } else if (rpu != nullptr) {
-            dovi_rpu_free(rpu);
-            rpu = nullptr;
-        }
-    }
+    // 2. Parse RPU (normalizes non-zero nuh_layer_id on a scratch copy if present)
+    DoviRpuOpaque* rpu = dovi_parse_nal_bytes(input.data(), input.size(), nullptr);
     if (rpu == nullptr) return 0;
 
-    // 3. Convert RPU
+    // 3. Convert RPU and optionally clear non-zero L5 active area offsets
     const uint8_t conversion_mode = map_conversion_mode(mode);
     if (dovi_convert_rpu_with_mode(rpu, conversion_mode) < 0) {
         dovi_rpu_free(rpu);
         return 0;
+    }
+    if (zeroLevel5) {
+        dovi_zero_l5_if_needed(rpu);
     }
 
     // 4. Write converted RPU
@@ -321,6 +397,87 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeConvertDv7RpuToDv81NonAllocating(
     (void)len;
     (void)outBuffer;
     (void)mode;
+    (void)zeroLevel5;
+    return 0;
+#endif
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_nuvio_tv_core_player_DoviBridge_nativeZeroDoviLevel5NonAllocating(
+    JNIEnv* env,
+    jclass /* clazz */,
+    jbyteArray sample,
+    jint offset,
+    jint len,
+    jbyteArray outBuffer
+) {
+#if DOVI_REAL_LINKED
+    if (sample == nullptr || outBuffer == nullptr || len <= 0 || offset < 0) return 0;
+
+    thread_local std::vector<uint8_t> input;
+    input.resize(static_cast<size_t>(len));
+    {
+        void* dataPtr = env->GetPrimitiveArrayCritical(sample, nullptr);
+        if (dataPtr == nullptr) return 0;
+        const jsize sampleLen = env->GetArrayLength(sample);
+        if (static_cast<jsize>(offset) + static_cast<jsize>(len) > sampleLen) {
+            env->ReleasePrimitiveArrayCritical(sample, dataPtr, JNI_ABORT);
+            return 0;
+        }
+        std::memcpy(
+            input.data(),
+            reinterpret_cast<const uint8_t*>(dataPtr) + offset,
+            static_cast<size_t>(len)
+        );
+        env->ReleasePrimitiveArrayCritical(sample, dataPtr, JNI_ABORT);
+    }
+
+    const bool hasOriginalHeader = dovi_is_unspec62_header(input.data(), input.size());
+    const uint8_t origHdr0 = hasOriginalHeader ? input[0] : 0U;
+    const uint8_t origHdr1 = hasOriginalHeader ? input[1] : 0U;
+
+    DoviRpuOpaque* rpu = dovi_parse_nal_bytes(input.data(), input.size(), nullptr);
+    if (rpu == nullptr) return 0;
+
+    // Leave RPUs with absent or already-zero L5 untouched.
+    if (!dovi_zero_l5_if_needed(rpu)) {
+        dovi_rpu_free(rpu);
+        return 0;
+    }
+
+    const DoviData* out_data = dovi_write_unspec62_nalu(rpu);
+    if (out_data == nullptr || out_data->data == nullptr || out_data->len == 0U) {
+        if (out_data != nullptr) dovi_data_free(out_data);
+        dovi_rpu_free(rpu);
+        return 0;
+    }
+
+    const jsize maxOutLen = env->GetArrayLength(outBuffer);
+    const jsize outLen = static_cast<jsize>(out_data->len);
+    if (outLen > maxOutLen) {
+        dovi_data_free(out_data);
+        dovi_rpu_free(rpu);
+        return -outLen;
+    }
+
+    env->SetByteArrayRegion(outBuffer, 0, outLen, reinterpret_cast<const jbyte*>(out_data->data));
+    if (hasOriginalHeader && outLen >= 2) {
+        jbyte hdr[2] = {
+            static_cast<jbyte>(origHdr0),
+            static_cast<jbyte>(origHdr1)
+        };
+        env->SetByteArrayRegion(outBuffer, 0, 2, hdr);
+    }
+
+    dovi_data_free(out_data);
+    dovi_rpu_free(rpu);
+    return outLen;
+#else
+    (void)env;
+    (void)sample;
+    (void)offset;
+    (void)len;
+    (void)outBuffer;
     return 0;
 #endif
 }
@@ -472,216 +629,12 @@ static int startCodeLength(const uint8_t* data, int offset, int limit) {
     return 3;
 }
 
-extern "C" JNIEXPORT jint JNICALL
-Java_com_nuvio_tv_core_player_DoviBridge_nativeDetectRpuElType(
-        JNIEnv* env,
-        jclass /* clazz */,
-        jbyteArray sample,
-        jint offset,
-        jint length) {
-    // FEL/MEL detection.
-    // Returns: 2 = FEL, 1 = MEL, 0 = parsed but no EL type (not profile 7),
-    //          -1 = parse failure, -2 = stub build / bad args.
-#if DOVI_REAL_LINKED
-    if (sample == nullptr || offset < 0 || length <= 0) return -2;
-    const jsize arrLen = env->GetArrayLength(sample);
-    if (offset > arrLen - length) return -2;
-    std::vector<uint8_t> input(static_cast<size_t>(length));
-    env->GetByteArrayRegion(sample, offset, length, reinterpret_cast<jbyte*>(input.data()));
-    std::string parse_error;
-    DoviRpuOpaque* rpu = dovi_parse_any_rpu(input, &parse_error);
-    if (rpu == nullptr) return -1;
-    jint result = 0;
-    const DoviRpuDataHeader* header = dovi_rpu_get_header(rpu);
-    if (header != nullptr) {
-        if (header->el_type != nullptr) {
-            if (std::strcmp(header->el_type, "FEL") == 0) {
-                result = 2;
-            } else if (std::strcmp(header->el_type, "MEL") == 0) {
-                result = 1;
-            }
-        }
-        dovi_rpu_free_header(header);
-    }
-    dovi_rpu_free(rpu);
-    return result;
-#else
-    (void) env; (void) sample; (void) offset; (void) length;
-    return -2;
-#endif
+static inline jlong packProcessResult(jint written, uint16_t rpuCalls, uint16_t rpuSuccesses) {
+    const uint64_t w = static_cast<uint32_t>(written);
+    const uint64_t c = static_cast<uint64_t>(rpuCalls) << 32;
+    const uint64_t s = static_cast<uint64_t>(rpuSuccesses) << 48;
+    return static_cast<jlong>(w | c | s);
 }
-
-extern "C" JNIEXPORT jintArray JNICALL
-Java_com_nuvio_tv_core_player_DoviBridge_nativeGetRpuStaticMetadata(
-        JNIEnv* env,
-        jclass /* clazz */,
-        jbyteArray sample,
-        jint offset,
-        jint length) {
-    // RPU-informed diagnostics: reads the DV RPU's static HDR mastering
-    // metadata via the bundled libdovi 3.3.2 readers and returns
-    //   int[6] = { source_min_pq, source_max_pq,
-    //              L6 min_display_mastering_luminance, L6 max_display_mastering_luminance,
-    //              L6 max_content_light_level (MaxCLL), L6 max_frame_average_light_level (MaxFALL) }
-    // Any field absent from the RPU is -1 (L6 is a nullable block; source_*_pq are
-    // always present when vdr_dm_data exists). Returns null when the RPU carries no
-    // DM metadata, on parse failure, or in a stub build. Intended to run once per
-    // stream on the first RPU, mirroring nativeDetectRpuElType.
-#if DOVI_REAL_LINKED
-    if (sample == nullptr || offset < 0 || length <= 0) return nullptr;
-    const jsize arrLen = env->GetArrayLength(sample);
-    if (offset > arrLen - length) return nullptr;
-
-    std::vector<uint8_t> input(static_cast<size_t>(length));
-    env->GetByteArrayRegion(sample, offset, length, reinterpret_cast<jbyte*>(input.data()));
-
-    std::string parse_error;
-    DoviRpuOpaque* rpu = dovi_parse_any_rpu(input, &parse_error);
-    if (rpu == nullptr) return nullptr;
-
-    const DoviVdrDmData* dm = dovi_rpu_get_vdr_dm_data(rpu);
-    if (dm == nullptr) {
-        dovi_rpu_free(rpu);
-        return nullptr;
-    }
-
-    jint values[6];
-    values[0] = static_cast<jint>(dm->source_min_pq);
-    values[1] = static_cast<jint>(dm->source_max_pq);
-    const DoviExtMetadataBlockLevel6* l6 = dm->dm_data.level6;
-    if (l6 != nullptr) {
-        values[2] = static_cast<jint>(l6->min_display_mastering_luminance);
-        values[3] = static_cast<jint>(l6->max_display_mastering_luminance);
-        values[4] = static_cast<jint>(l6->max_content_light_level);
-        values[5] = static_cast<jint>(l6->max_frame_average_light_level);
-    } else {
-        values[2] = -1;
-        values[3] = -1;
-        values[4] = -1;
-        values[5] = -1;
-    }
-
-    dovi_rpu_free_vdr_dm_data(dm);
-    dovi_rpu_free(rpu);
-
-    jintArray out = env->NewIntArray(6);
-    if (out == nullptr) return nullptr;
-    env->SetIntArrayRegion(out, 0, 6, values);
-    return out;
-#else
-    (void) env; (void) sample; (void) offset; (void) length;
-    return nullptr;
-#endif
-}
-
-extern "C" JNIEXPORT jintArray JNICALL
-Java_com_nuvio_tv_core_player_DoviBridge_nativeGetRpuDmInfo(
-        JNIEnv* env,
-        jclass /* clazz */,
-        jbyteArray sample,
-        jint offset,
-        jint length) try {
-    // Per-frame RPU display-management summary for the stats HUD, read-only, via the bundled libdovi 3.3.2
-    // readers. int[26] (-1 = absent):
-    //   [0] CM version (40 = L254 present, 29 = DM data without L254), [1] levels bitmask (bit n = level n
-    //   for 1..11, bit 12 = L254, bit 13 = L255), [2..4] L1 min/max/avg PQ, [5..8] L5 left/right/top/bottom
-    //   offsets, [9..10] source min/max PQ, [11..14] L6 max/min mastering luminance, MaxCLL, MaxFALL,
-    //   [15] guessed profile, [16] EL type (2 FEL, 1 MEL, 0 none), [17..19] BL/EL/VDR bit depth,
-    //   [20] EL spatial resampling (1 = EL at half resolution), [21..23] L2/L8/L10 block counts,
-    //   [24] L254 dm_version_index, [25] scene_refresh_flag.
-    // Header fields are filled even when the RPU carries no DM data ([0] = -1 then).
-#if DOVI_REAL_LINKED
-    if (sample == nullptr || offset < 0 || length <= 0 || length > 65536) return nullptr;
-    const jsize arrLen = env->GetArrayLength(sample);
-    if (offset > arrLen - length) return nullptr;
-
-    std::vector<uint8_t> input(static_cast<size_t>(length));
-    env->GetByteArrayRegion(sample, offset, length, reinterpret_cast<jbyte*>(input.data()));
-    if (env->ExceptionCheck()) return nullptr;
-
-    std::string parse_error;
-    DoviRpuOpaque* rpu = dovi_parse_any_rpu(input, &parse_error);
-    if (rpu == nullptr) return nullptr;
-
-    constexpr int kCount = 26;
-    jint v[kCount];
-    for (int i = 0; i < kCount; i++) v[i] = -1;
-
-    const DoviRpuDataHeader* header = dovi_rpu_get_header(rpu);
-    if (header != nullptr) {
-        v[15] = static_cast<jint>(header->guessed_profile);
-        v[16] = 0;
-        if (header->el_type != nullptr) {
-            if (std::strcmp(header->el_type, "FEL") == 0) v[16] = 2;
-            else if (std::strcmp(header->el_type, "MEL") == 0) v[16] = 1;
-        }
-        // Bit depths and EL resampling are only coded with sequence info and rpu_format & 0x700 == 0 (libdovi
-        // leaves them 0 otherwise, which would read as "8-bit, full resolution").
-        if (header->vdr_seq_info_present_flag && (header->rpu_format & 0x700) == 0) {
-            v[17] = static_cast<jint>(header->bl_bit_depth_minus8 + 8);
-            v[18] = static_cast<jint>(header->el_bit_depth_minus8 + 8);
-            v[19] = static_cast<jint>(header->vdr_bit_depth_minus8 + 8);
-            v[20] = header->el_spatial_resampling_filter_flag ? 1 : 0;
-        }
-        dovi_rpu_free_header(header);
-    }
-
-    const DoviVdrDmData* dm = dovi_rpu_get_vdr_dm_data(rpu);
-    if (dm != nullptr) {
-        const DoviDmData& d = dm->dm_data;
-        jint levels = 0;
-        if (d.level1 != nullptr) levels |= 1 << 1;
-        if (d.level2.len > 0) levels |= 1 << 2;
-        if (d.level3 != nullptr) levels |= 1 << 3;
-        if (d.level4 != nullptr) levels |= 1 << 4;
-        if (d.level5 != nullptr) levels |= 1 << 5;
-        if (d.level6 != nullptr) levels |= 1 << 6;
-        if (d.level8.len > 0) levels |= 1 << 8;
-        if (d.level9 != nullptr) levels |= 1 << 9;
-        if (d.level10.len > 0) levels |= 1 << 10;
-        if (d.level11 != nullptr) levels |= 1 << 11;
-        if (d.level254 != nullptr) levels |= 1 << 12;
-        if (d.level255 != nullptr) levels |= 1 << 13;
-        v[0] = d.level254 != nullptr ? 40 : 29;
-        v[1] = levels;
-        if (d.level1 != nullptr) {
-            v[2] = static_cast<jint>(d.level1->min_pq);
-            v[3] = static_cast<jint>(d.level1->max_pq);
-            v[4] = static_cast<jint>(d.level1->avg_pq);
-        }
-        if (d.level5 != nullptr) {
-            v[5] = static_cast<jint>(d.level5->active_area_left_offset);
-            v[6] = static_cast<jint>(d.level5->active_area_right_offset);
-            v[7] = static_cast<jint>(d.level5->active_area_top_offset);
-            v[8] = static_cast<jint>(d.level5->active_area_bottom_offset);
-        }
-        v[9] = static_cast<jint>(dm->source_min_pq);
-        v[10] = static_cast<jint>(dm->source_max_pq);
-        if (d.level6 != nullptr) {
-            v[11] = static_cast<jint>(d.level6->max_display_mastering_luminance);
-            v[12] = static_cast<jint>(d.level6->min_display_mastering_luminance);
-            v[13] = static_cast<jint>(d.level6->max_content_light_level);
-            v[14] = static_cast<jint>(d.level6->max_frame_average_light_level);
-        }
-        v[21] = static_cast<jint>(d.level2.len);
-        v[22] = static_cast<jint>(d.level8.len);
-        v[23] = static_cast<jint>(d.level10.len);
-        if (d.level254 != nullptr) v[24] = static_cast<jint>(d.level254->dm_version_index);
-        v[25] = static_cast<jint>(dm->scene_refresh_flag);
-        dovi_rpu_free_vdr_dm_data(dm);
-    }
-    dovi_rpu_free(rpu);
-
-    jintArray out = env->NewIntArray(kCount);
-    if (out == nullptr) return nullptr;
-    env->SetIntArrayRegion(out, 0, kCount, v);
-    return out;
-#else
-    (void) env; (void) sample; (void) offset; (void) length;
-    return nullptr;
-#endif
-} catch (...) { return nullptr; }
-
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
@@ -696,7 +649,8 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
     jint doviMode,
     jint doviProfile,
     jboolean stripDoviRpu,
-    jboolean stripHdr10Plus
+    jboolean stripHdr10Plus,
+    jboolean zeroDoviLevel5
 ) {
     if (sample == nullptr || outBuffer == nullptr || sampleLen <= 0) return 0LL;
 
@@ -739,27 +693,24 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
             bool processed = false;
             std::vector<uint8_t> processedNal;
 
-            if (convertDovi || stripDoviRpu) {
+            if (convertDovi || stripDoviRpu || zeroDoviLevel5) {
                 bool isRpu = (nalType == 62);
-                bool isEl = (layerId > 0) || (nalType == 63); // unspec63 = single-track EL carriage at layer 0
+                // Type 63 = P7 EL on single-track remuxes (layer 0).
+                // Only drop EL when converting to DV8.1 or stripping DV — never during L5-only sanitization.
+                bool isEl = (convertDovi || stripDoviRpu) && ((layerId > 0) || (nalType == 63));
                 if (isRpu) {
                     if (stripDoviRpu) {
                         shouldDrop = true;
                     } else if (convertDovi) {
                         if (rpuCalls < 0xFFFFU) ++rpuCalls;
 #if DOVI_REAL_LINKED
-                        DoviRpuOpaque* rpu = dovi_parse_unspec62_nalu(sampleBuffer.data() + nalStart, nalSize);
-                        if (rpu == nullptr || dovi_has_error(rpu, nullptr)) {
-                            if (rpu != nullptr) dovi_rpu_free(rpu);
-                            rpu = dovi_parse_rpu(sampleBuffer.data() + nalStart, nalSize);
-                            if (rpu != nullptr && dovi_has_error(rpu, nullptr)) {
-                                dovi_rpu_free(rpu);
-                                rpu = nullptr;
-                            }
-                        }
+                        DoviRpuOpaque* rpu = dovi_parse_nal_bytes(sampleBuffer.data() + nalStart, nalSize, nullptr);
                         if (rpu != nullptr) {
                             uint8_t conversion_mode = map_conversion_mode(doviMode);
                             if (dovi_convert_rpu_with_mode(rpu, conversion_mode) >= 0) {
+                                if (zeroDoviLevel5) {
+                                    dovi_zero_l5_if_needed(rpu);
+                                }
                                 const DoviData* out_data = dovi_write_unspec62_nalu(rpu);
                                 if (out_data != nullptr && out_data->data != nullptr && out_data->len > 0U) {
                                     processed = true;
@@ -777,16 +728,6 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
                         }
 #endif
                         if (!processed) {
-#if DOVI_REAL_LINKED
-                            // Conversion failed: drop the RPU
-                            // rather than forwarding the raw P7 RPU under 8.1
-                            // signalling (mixed streams, frame after frame).
-                            // The base layer continues as HDR10.
-                            shouldDrop = true;
-                            noteRpuDropOnFailure();
-#else
-                            // Stub build (no libdovi linked): conversion is
-                            // never truly active; keep raw passthrough.
                             processed = true;
                             processedNal.resize(nalSize);
                             std::memcpy(processedNal.data(), sampleBuffer.data() + nalStart, nalSize);
@@ -794,8 +735,27 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
                                 processedNal[0] &= 0xFE;
                                 processedNal[1] &= 0x07;
                             }
-#endif
                         }
+                    } else if (zeroDoviLevel5) {
+#if DOVI_REAL_LINKED
+                        DoviRpuOpaque* rpu = dovi_parse_nal_bytes(sampleBuffer.data() + nalStart, nalSize, nullptr);
+                        if (rpu != nullptr) {
+                            if (dovi_zero_l5_if_needed(rpu)) {
+                                const DoviData* out_data = dovi_write_unspec62_nalu(rpu);
+                                if (out_data != nullptr && out_data->data != nullptr && out_data->len > 0U) {
+                                    processed = true;
+                                    processedNal.resize(out_data->len);
+                                    std::memcpy(processedNal.data(), out_data->data, out_data->len);
+                                    if (nalSize >= 2 && processedNal.size() >= 2) {
+                                        processedNal[0] = sampleBuffer[nalStart];
+                                        processedNal[1] = sampleBuffer[nalStart + 1];
+                                    }
+                                    dovi_data_free(out_data);
+                                }
+                            }
+                            dovi_rpu_free(rpu);
+                        }
+#endif
                     }
                 } else if (isEl) {
                     shouldDrop = true;
@@ -862,27 +822,24 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
                 bool processed = false;
                 std::vector<uint8_t> processedNal;
 
-                if (convertDovi || stripDoviRpu) {
+                if (convertDovi || stripDoviRpu || zeroDoviLevel5) {
                     bool isRpu = (nalType == 62);
-                    bool isEl = (layerId > 0) || (nalType == 63); // unspec63 = single-track EL carriage at layer 0
+                    // Type 63 = P7 EL on single-track remuxes (layer 0).
+                    // Only drop EL when converting to DV8.1 or stripping DV — never during L5-only sanitization.
+                    bool isEl = (convertDovi || stripDoviRpu) && ((layerId > 0) || (nalType == 63));
                     if (isRpu) {
                         if (stripDoviRpu) {
                             shouldDrop = true;
                         } else if (convertDovi) {
                             if (rpuCalls < 0xFFFFU) ++rpuCalls;
 #if DOVI_REAL_LINKED
-                            DoviRpuOpaque* rpu = dovi_parse_unspec62_nalu(sampleBuffer.data() + nalBegin, nalSize);
-                            if (rpu == nullptr || dovi_has_error(rpu, nullptr)) {
-                                if (rpu != nullptr) dovi_rpu_free(rpu);
-                                rpu = dovi_parse_rpu(sampleBuffer.data() + nalBegin, nalSize);
-                                if (rpu != nullptr && dovi_has_error(rpu, nullptr)) {
-                                    dovi_rpu_free(rpu);
-                                    rpu = nullptr;
-                                }
-                            }
+                            DoviRpuOpaque* rpu = dovi_parse_nal_bytes(sampleBuffer.data() + nalBegin, nalSize, nullptr);
                             if (rpu != nullptr) {
                                 uint8_t conversion_mode = map_conversion_mode(doviMode);
                                 if (dovi_convert_rpu_with_mode(rpu, conversion_mode) >= 0) {
+                                    if (zeroDoviLevel5) {
+                                        dovi_zero_l5_if_needed(rpu);
+                                    }
                                     const DoviData* out_data = dovi_write_unspec62_nalu(rpu);
                                     if (out_data != nullptr && out_data->data != nullptr && out_data->len > 0U) {
                                         processed = true;
@@ -900,13 +857,6 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
                             }
 #endif
                             if (!processed) {
-#if DOVI_REAL_LINKED
-                                // Drop, don't forward raw P7
-                                // under 8.1 signalling (see length-delimited
-                                // loop above).
-                                shouldDrop = true;
-                                noteRpuDropOnFailure();
-#else
                                 processed = true;
                                 processedNal.resize(nalSize);
                                 std::memcpy(processedNal.data(), sampleBuffer.data() + nalBegin, nalSize);
@@ -914,8 +864,27 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
                                     processedNal[0] &= 0xFE;
                                     processedNal[1] &= 0x07;
                                 }
-#endif
                             }
+                        } else if (zeroDoviLevel5) {
+#if DOVI_REAL_LINKED
+                            DoviRpuOpaque* rpu = dovi_parse_nal_bytes(sampleBuffer.data() + nalBegin, nalSize, nullptr);
+                            if (rpu != nullptr) {
+                                if (dovi_zero_l5_if_needed(rpu)) {
+                                    const DoviData* out_data = dovi_write_unspec62_nalu(rpu);
+                                    if (out_data != nullptr && out_data->data != nullptr && out_data->len > 0U) {
+                                        processed = true;
+                                        processedNal.resize(out_data->len);
+                                        std::memcpy(processedNal.data(), out_data->data, out_data->len);
+                                        if (nalSize >= 2 && processedNal.size() >= 2) {
+                                            processedNal[0] = sampleBuffer[nalBegin];
+                                            processedNal[1] = sampleBuffer[nalBegin + 1];
+                                        }
+                                        dovi_data_free(out_data);
+                                    }
+                                }
+                                dovi_rpu_free(rpu);
+                            }
+#endif
                         }
                     } else if (isEl) {
                         shouldDrop = true;
@@ -960,5 +929,105 @@ Java_com_nuvio_tv_core_player_DoviBridge_nativeProcessVideoSample(
 
     env->SetByteArrayRegion(outBuffer, 0, outLen, reinterpret_cast<const jbyte*>(outputBuffer.data()));
     return packProcessResult(outLen, rpuCalls, rpuSuccesses);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_nuvio_tv_core_player_DoviBridge_nativeInspectRpu(
+    JNIEnv* env,
+    jclass /* clazz */,
+    jbyteArray sample,
+    jint offset,
+    jint len
+) {
+#if DOVI_REAL_LINKED
+    if (sample == nullptr || offset < 0 || len <= 0) return -1;
+    const jsize sampleLen = env->GetArrayLength(sample);
+    if (offset > sampleLen || len > sampleLen - offset) return -1;
+
+    std::vector<uint8_t> input(static_cast<size_t>(len));
+    env->GetByteArrayRegion(sample, offset, len, reinterpret_cast<jbyte*>(input.data()));
+    return dovi_inspect_rpu_bytes(input.data(), input.size());
+#else
+    return -1;
+#endif
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_nuvio_tv_core_player_DoviBridge_nativeInspectRpuInVideoSample(
+    JNIEnv* env,
+    jclass /* clazz */,
+    jbyteArray sample,
+    jint sampleLen,
+    jint nalFormat, // 0 for Annex-B, 1 for Length-Delimited
+    jint nalLengthFieldLength
+) {
+#if DOVI_REAL_LINKED
+    if (sample == nullptr || sampleLen <= 0) return -1;
+    const jsize arrayLen = env->GetArrayLength(sample);
+    if (sampleLen > arrayLen) return -1;
+
+    std::vector<uint8_t> sampleBuffer(static_cast<size_t>(sampleLen));
+    env->GetByteArrayRegion(sample, 0, sampleLen, reinterpret_cast<jbyte*>(sampleBuffer.data()));
+
+    bool scanAnnexB = (nalFormat != 1);
+    if (!scanAnnexB) {
+        if (nalLengthFieldLength < 1 || nalLengthFieldLength > 4) {
+            return -1;
+        }
+        int pos = 0;
+        bool framingValid = true;
+        while (pos + nalLengthFieldLength <= sampleLen) {
+            int nalSize = 0;
+            for (int i = 0; i < nalLengthFieldLength; ++i) {
+                nalSize = (nalSize << 8) | (sampleBuffer[pos + i] & 0xFF);
+            }
+            int nalStart = pos + nalLengthFieldLength;
+            if (nalSize <= 0 || nalSize > sampleLen - nalStart) {
+                framingValid = false;
+                break;
+            }
+            int nalType = (sampleBuffer[nalStart] >> 1) & 0x3F;
+            if (nalType == 62) {
+                jint inspected = dovi_inspect_rpu_bytes(sampleBuffer.data() + nalStart, static_cast<size_t>(nalSize));
+                if (inspected >= 0) {
+                    return inspected;
+                }
+            }
+            pos = nalStart + nalSize;
+        }
+        if (framingValid && pos == sampleLen) {
+            return -1;
+        }
+        // Only fall back to Annex-B if length-delimited framing did not cleanly parse
+        // the sample (e.g. a caller passed Annex-B bytes with nalFormat == 1).
+        scanAnnexB = true;
+    }
+
+    if (scanAnnexB) {
+        int scan = 0;
+        while (scan < sampleLen) {
+            int startCode = findStartCode(sampleBuffer.data(), scan, sampleLen);
+            if (startCode < 0) break;
+            int scLen = startCodeLength(sampleBuffer.data(), startCode, sampleLen);
+            int nalBegin = startCode + scLen;
+            int nextStartCode = findStartCode(sampleBuffer.data(), nalBegin + 2, sampleLen);
+            int nalEnd = (nextStartCode < 0) ? sampleLen : nextStartCode;
+            if (nalBegin < nalEnd) {
+                int nalSize = nalEnd - nalBegin;
+                int nalType = (sampleBuffer[nalBegin] >> 1) & 0x3F;
+                if (nalType == 62) {
+                    jint inspected = dovi_inspect_rpu_bytes(sampleBuffer.data() + nalBegin, static_cast<size_t>(nalSize));
+                    if (inspected >= 0) {
+                        return inspected;
+                    }
+                }
+            }
+            scan = nalEnd;
+        }
+    }
+    return -1;
+#else
+    return -1;
+#endif
 }
 
