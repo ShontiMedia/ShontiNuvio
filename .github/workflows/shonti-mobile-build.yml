@@ -191,7 +191,10 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
           script: |
             bash .github/scripts/shonti-smoke-test.sh out/ShontiNuvio-Mobile-arm64-v8a.apk com.shonti.nuvio.mobile 45 phone-arm64
-            bash .github/scripts/shonti-smoke-test.sh out/ShontiNuvio-Mobile-armeabi-v7a.apk com.shonti.nuvio.mobile 45 phone-arm32
+            # arm32 (owner decision 2026-12-12): reported, not blocking. The emulator's ARM translator (libndk_translation)
+            # crashes on start for the released shonti.23 arm32 APK too (diag run 48998250938), while arm64 opens.
+            # The 32-bit APK is checked on the real armeabi-v7a test streamer instead.
+            bash .github/scripts/shonti-smoke-test.sh out/ShontiNuvio-Mobile-armeabi-v7a.apk com.shonti.nuvio.mobile 45 phone-arm32 || echo "::warning::arm32 smoke test failed under the emulator's ARM translator (known for shonti.23 too); check on a real 32-bit device"
 
       - name: Upload smoke test log
         if: always()
