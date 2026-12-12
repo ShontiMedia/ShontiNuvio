@@ -348,19 +348,20 @@ fun LiveTvScreen(
     val openCategories: (FocusRequester) -> Unit = { target ->
         categoriesOpen = true
         scope.launch {
+            // requestFocus() reports a target that is not on screen by returning false, not by throwing.
             repeat(3) {
                 withFrameNanos { }
-                if (runCatching { target.requestFocus() }.isSuccess) return@launch
+                if (runCatching { target.requestFocus() }.getOrDefault(false)) return@launch
             }
             // The selected category is out of view: brought into view first.
             val index = if (target === categoryFocus) viewModel.categoryKeys.indexOf(filterKey) else 0
             if (index >= 0) categoryList.scrollToItem((index - 3).coerceAtLeast(0))
             repeat(5) {
                 withFrameNanos { }
-                if (runCatching { target.requestFocus() }.isSuccess) return@launch
+                if (runCatching { target.requestFocus() }.getOrDefault(false)) return@launch
             }
             // Still nowhere to land (the category is gone): the settings button, at the top.
-            if (target !== settingsFocus && runCatching { settingsFocus.requestFocus() }.isSuccess) return@launch
+            if (target !== settingsFocus && runCatching { settingsFocus.requestFocus() }.getOrDefault(false)) return@launch
             // Never leave the panel open with the focus still in the guide.
             categoriesOpen = false
         }

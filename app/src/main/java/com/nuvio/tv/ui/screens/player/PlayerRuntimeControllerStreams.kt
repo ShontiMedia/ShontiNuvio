@@ -267,7 +267,9 @@ internal fun PlayerRuntimeController.loadSourceStreams(forceRefresh: Boolean) {
                         }
                     }
                     val addonOrderedStreams = StreamAutoPlaySelector.orderAddonStreams(result.data, installedAddonOrder, preferredServerNames)
-                    val addonStreams = connectionFit?.applyToGroups(addonOrderedStreams) ?: addonOrderedStreams
+                    val addonStreams = com.nuvio.tv.shonti.device.ShontiDeviceFilter.apply(
+                        context, connectionFit?.applyToGroups(addonOrderedStreams) ?: addonOrderedStreams,
+                    ) // Shonti: sources this device can't play
                     val allStreams = addonStreams.flatMap { it.streams }
                     val availableAddons = addonStreams.map { it.addonName }
                     _uiState.update {
@@ -1438,7 +1440,9 @@ internal fun PlayerRuntimeController.loadStreamsForEpisode(
         ).collect { result ->
             when (result) {
                 is NetworkResult.Success -> {
-                    val addonStreams = StreamAutoPlaySelector.orderAddonStreams(result.data, installedAddonOrder, preferredServerNames)
+                    val addonStreams = com.nuvio.tv.shonti.device.ShontiDeviceFilter.apply(
+                        context, StreamAutoPlaySelector.orderAddonStreams(result.data, installedAddonOrder, preferredServerNames),
+                    ) // Shonti: sources this device can't play
                     val allStreams = addonStreams.flatMap { it.streams }
                     val availableAddons = addonStreams.map { it.addonName }
                     val currentFilter = _uiState.value.episodeSelectedAddonFilter
