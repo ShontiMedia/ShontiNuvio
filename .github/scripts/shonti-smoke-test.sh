@@ -9,7 +9,14 @@ adb wait-for-device
 adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
 adb logcat -c
 echo "Installing $APK"
-if ! adb install -r -g "$APK"; then echo "::error::install failed"; exit 1; fi
+# A stuck install once hung the job for 15+ minutes; give it 5 minutes and one retry.
+ok=0
+for try in 1 2; do
+  if timeout 300 adb install -r -g "$APK"; then ok=1; break; fi
+  echo "Install attempt $try failed or timed out, restarting adb"
+  adb kill-server; adb start-server; adb wait-for-device
+done
+if [ "$ok" != 1 ]; then echo "::error::install failed"; exit 1; fi
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
 sleep "$WAIT"
 adb logcat -d > smoke-$TAG-logcat.txt
