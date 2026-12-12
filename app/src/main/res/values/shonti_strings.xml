@@ -178,7 +178,7 @@
     <string name="shonti_device_support_unknown">לא ידוע</string>
     <string name="shonti_device_support_hw">חומרה</string>
     <string name="shonti_device_support_sw">תוכנה בלבד</string>
-    <string name="shonti_device_support_upto">עד %1$s · %2$d fps</string>
+    <string name="shonti_device_support_upto">עד %1$s · %2$s</string>
     <string name="shonti_device_support_dv_converted">מומר באפליקציה</string>
     <string name="shonti_device_support_as_hdr10">מוצג כ-HDR10</string>
     <string name="shonti_device_support_dv_p5">פרופיל 5</string>
