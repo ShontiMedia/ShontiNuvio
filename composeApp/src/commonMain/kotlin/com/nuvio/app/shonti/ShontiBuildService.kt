@@ -169,7 +169,62 @@ object ShontiBuildService {
         return reapply()
     }
 
-    suspend fun reapply(): Boolean = runCatching { applyIfGuest(force = true) }.getOrDefault(false)
+    /**
+     * Guest or a built account: apply the build again. An account with add-ons of its own (owner 2026-12-12, like the
+     * TV's "update Shonti" from 2026-12-08): the Shonti page settings still work there; only the account's add-ons
+     * that are ours are replaced by the build with the new settings, everything else in the account stays.
+     */
+    suspend fun reapply(): Boolean = runCatching {
+        if (isBuiltInBuildActive()) applyIfGuest(force = true) else updateAccount()
+    }.getOrElse {
+        setStatus("error:${it::class.simpleName}: ${it.message}")
+        false
+    }
+
+    private suspend fun updateAccount(): Boolean = mutex.withLock {
+        if (AuthRepository.state.value !is AuthState.Authenticated) return@withLock false
+        val build = fetchBuild() ?: return@withLock false
+        val wanted = build.addons.mapNotNull { AddonRepository.shontiNormalize(it.url) }.distinct()
+        if (wanted.isEmpty()) {
+            setStatus("error:empty build")
+            return@withLock false
+        }
+        AddonRepository.initialize()
+        val addons = AddonRepository.uiState.value.addons
+        // The account's own AIOStreams instance (not one of the build's, not this phone's debrid) is theirs to keep,
+        // and so is the Shonti TV add-on (users of the site build keep their IPTV, owner 2026-12-11).
+        val keepIds = (wanted + listOfNotNull(debridManifestUrl)).mapNotNull(::instanceId).toSet()
+        val replace = addons.filter { a ->
+            val url = a.manifestUrl
+            isOurs(url) && !isShontiTv(url, a.manifest?.name ?: a.userSetName) &&
+                (instanceId(url)?.let { it in keepIds } ?: true)
+        }.map { it.manifestUrl }.toSet() + readList(KEY_APPLIED)
+        val kept = addons.map { it.manifestUrl }.filter { it !in replace && it !in wanted }
+        AddonRepository.shontiSetAddons(wanted + kept)
+        runCatching { applyCollections(build.collectionsUrl) }.onFailure { log.w(it) { "collections" } }
+        runCatching { hideFolderCatalogsFromHome(wanted) }.onFailure { log.w(it) { "home rows" } }
+        // Remember what we wrote so the next change replaces it, but the account is not marked as built.
+        ShontiStorage.putString(KEY_APPLIED, json.encodeToString(stringList, wanted))
+        AddonRepository.shontiPushNow()
+        setStatus("account")
+        true
+    }
+
+    /** Hosted on our site. */
+    private fun isOurs(url: String): Boolean {
+        val host = url.substringAfter("://", "").substringBefore('/').substringBefore(':').lowercase()
+        return host == SITE_HOST || host.endsWith(".$SITE_HOST")
+    }
+
+    /** The Shonti TV add-on (live channels), which stays in an account. */
+    private fun isShontiTv(url: String, name: String?): Boolean =
+        (url.contains("/shonti-tv", true) && !url.contains("/shonti-tv/sports", true)) ||
+            (name != null && SHONTI_TV_NAME.containsMatchIn(name))
+
+    /** The instance id in an AIOStreams address (".../stremio/<uuid>/..."), or null for anything else. */
+    private fun instanceId(url: String): String? =
+        if (!url.contains("/aiostreams/", true)) null
+        else AIOSTREAMS_INSTANCE.find(url)?.groupValues?.get(1)?.lowercase()
 
     // ---- pairing (debrid key / Gemini key entered on our site page) ----
 
@@ -404,4 +459,7 @@ object ShontiBuildService {
     private const val KEY_ACCOUNT_USER = "built_account_user_id"
     private const val WIPE_DEBOUNCE_MS = 4_000L
     private val RETRY_DELAYS_MS = listOf(0L, 5_000L, 15_000L, 45_000L)
+    private const val SITE_HOST = "shonti-nuvio.dev"
+    private val SHONTI_TV_NAME = Regex("(?i)shonti[ _-]*(live[ _-]*)?tv")
+    private val AIOSTREAMS_INSTANCE = Regex("(?i)/stremio/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
 }

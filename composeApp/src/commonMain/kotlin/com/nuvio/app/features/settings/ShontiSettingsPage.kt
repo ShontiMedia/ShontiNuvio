@@ -136,7 +136,7 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                         title = "חיבור דבריד",
                         description = "בלי דבריד האפליקציה עובדת במסלול החינמי. יש לכם Real-Debrid, TorBox, AllDebrid או Premiumize? נפתח דף באתר, מדביקים שם את מפתח ה-API וחוזרים לכאן.",
                         icon = Icons.Rounded.Star,
-                        enabled = builtIn && !busy && pairing == null,
+                        enabled = !busy && pairing == null,
                         isTablet = isTablet,
                         onClick = { startPairing(PairKind.Debrid) },
                     )
@@ -193,7 +193,7 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                         title = "מפתח Gemini משלכם",
                         description = "במסלול החינמי בלי מפתח מקבלים רק כתוביות שכבר קיימות. עם מפתח Google Gemini חינמי משלכם האפליקציה מתרגמת גם פרקים חדשים, כולל תרגום מהיר, על המפתח שלכם בלבד. בדבריד: התרגומים לא מחכים לתור המשותף. נפתח דף באתר להדבקת המפתח.",
                         icon = Icons.Rounded.Key,
-                        enabled = builtIn && !busy && pairing == null,
+                        enabled = !busy && pairing == null,
                         isTablet = isTablet,
                         onClick = { startPairing(PairKind.Gemini) },
                     )
@@ -246,7 +246,7 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                     title = "שמות ותקצירים בעברית",
                     description = "כבוי = באנגלית",
                     checked = lang == "he",
-                    enabled = builtIn && !busy,
+                    enabled = !busy,
                     isTablet = isTablet,
                     onCheckedChange = { he ->
                         lang = if (he) "he" else "en"
@@ -269,7 +269,7 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                 SettingsSwitchRow(
                     title = "קטלוגי אנימה",
                     checked = anime,
-                    enabled = builtIn && !busy,
+                    enabled = !busy,
                     isTablet = isTablet,
                     onCheckedChange = { on ->
                         anime = on
@@ -312,7 +312,8 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
 }
 
 private fun statusText(status: String?, builtIn: Boolean, debrid: Boolean): String = when {
-    !builtIn -> "מחוברים לחשבון Nuvio: התוספים והתיקיות מגיעים מהחשבון שלכם."
+    !builtIn && status?.startsWith("error:") == true -> "מחוברים לחשבון Nuvio. העדכון לא הצליח (${status.removePrefix("error:")}). נסו שוב."
+    !builtIn -> "מחוברים לחשבון Nuvio: התוספים שלכם נשארים. שינוי הגדרה כאן מעדכן רק את תוספי שונטי בחשבון."
     status == null -> "טוען את הבילד…"
     status.startsWith("ok:") -> {
         val count = status.substringAfterLast(':')
