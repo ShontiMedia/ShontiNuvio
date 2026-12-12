@@ -625,7 +625,10 @@ class StreamScreenViewModel @Inject constructor(
                         connectionFitCaptured = true
                     }
                 }
-                val addonOrderedStreams = StreamAutoPlaySelector.orderAddonStreams(addonStreamGroups, sourceOrder, preferredServerNames)
+                // Shonti (owner rule 2026-12-12): debrid, our Telegram, other Telegram add-ons, then free.
+                val addonOrderedStreams = com.nuvio.tv.shonti.ShontiSourceTiers.orderGroups(
+                    StreamAutoPlaySelector.orderAddonStreams(addonStreamGroups, sourceOrder, preferredServerNames)
+                )
                 val orderedAddonStreams = com.nuvio.tv.shonti.ShontiYoutubeLast.pinLast(com.nuvio.tv.shonti.ShontiReleaseCard.pinFirst(
                     com.nuvio.tv.shonti.device.ShontiDeviceFilter.apply(
                         context,
