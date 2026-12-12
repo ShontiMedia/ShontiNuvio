@@ -1,5 +1,7 @@
 <!-- One "• " item per line, with an empty line between items (older app versions show the notes as Markdown and join lines otherwise). No ◀ ▶ arrows: they flip in Hebrew text. -->
 מה חדש ב-ShontiNuvio
+• 🥇 סדר המקורות: קודם מקורות דבריד, אחריהם טלגרם שלנו, אחריו תוספי טלגרם אחרים (כמו Stremiogram), ובסוף המקורות החינמיים.
+
 • 🎞️ חיבור ל-Trakt עובד: בהגדרות, מעקב, Trakt מציג קוד חיבור במקום ההודעה "Missing TRAKT_CLIENT_ID". מתחברים פעם אחת, והיסטוריית הצפייה, הרשימות וההמשך צפייה מסתנכרנים.
 
 • 💾 סרטוני טלגרם תופסים פחות מקום: סרט שרואים מטלגרם שומר במכשיר רק כ-100MB בכל רגע, והחלקים שכבר נצפו נמחקים תוך כדי. גם סרט ארוך עם הרבה דילוגים לא ימלא את הזיכרון של הטלוויזיה. כשהמכשיר כמעט מלא, רק כ-32MB.
