@@ -14,6 +14,7 @@ internal object TelegramSourceResolver {
     private const val SEARCH_TIMEOUT_MS = 20_000L
     private const val MAX_RESULTS = 100
     private const val MAX_STREAMS = 15
+    private const val MAX_FALLBACK_CHANNELS = 4
 
     fun isEnabled(): Boolean = TelegramRepository.isAuthenticated()
 
@@ -69,7 +70,7 @@ internal object TelegramSourceResolver {
             }
         }
 
-        return allMessages
+        val scored = allMessages
             // trailers, promos and clips: a movie under 40 minutes, an episode under 8
             .filter { msg -> msg.duration <= 0 || msg.duration >= if (season == null) 40 * 60 else 8 * 60 }
             .mapNotNull { msg ->
@@ -85,6 +86,13 @@ internal object TelegramSourceResolver {
                 )
                 if (score < SCORE_THRESHOLD) null else msg to score
             }
+            .ifEmpty {
+                // Nothing names the show: look inside channels named for it, whose posts often say only "פרק 5".
+                if (season != null && episode != null) seriesChannelFallback(title, localizedTitle, season, episode, mutableSetOf())
+                else emptyList()
+            }
+
+        return scored
             // Hebrew-dubbed files first (the 15-file cap never drops them), then Hebrew releases,
             // then best match, then quality (4K..480p, CAM/SCR low), then the bigger file.
             .sortedWith(
@@ -127,6 +135,51 @@ internal object TelegramSourceResolver {
                     quality = quality
                 )
             }
+    }
+
+    private suspend fun seriesChannelFallback(
+        title: String,
+        localizedTitle: String?,
+        season: Int,
+        episode: Int,
+        seen: MutableSet<Pair<String, Long>>
+    ): List<Pair<TelegramVideoMessage, Int>> {
+        val titles = listOf(localizedTitle, title).filterNotNull().filter { it.isNotBlank() }.distinct()
+        val channels = LinkedHashMap<Long, Int>()
+        for (name in titles) {
+            for ((chatId, chatTitle) in TelegramRepository.findChatsByTitle(name)) {
+                val channelSeason = TelegramSearchMatcher.seriesChannelSeason(chatTitle, titles) ?: continue
+                channels.putIfAbsent(chatId, channelSeason)
+                if (channels.size >= MAX_FALLBACK_CHANNELS) break
+            }
+        }
+        if (channels.isEmpty()) return emptyList()
+        val s2 = season.toString().padStart(2, '0')
+        val e2 = episode.toString().padStart(2, '0')
+        val queries = listOf("S${s2}E$e2", "ע$season פ$episode", "עונה $season פרק $episode", "פרק $episode", "E$e2", "")
+        val found = mutableListOf<Pair<TelegramVideoMessage, Int>>()
+        coroutineScope {
+            channels.map { (chatId, channelSeason) ->
+                async {
+                    val hits = mutableListOf<Pair<TelegramVideoMessage, Int>>()
+                    for (query in queries) {
+                        val messages = TelegramRepository.searchChatVideos(chatId, query, if (query.isEmpty()) 100 else 50)
+                        messages
+                            .filter { it.duration <= 0 || it.duration >= 8 * 60 }
+                            .forEach { msg ->
+                                val score = TelegramSearchMatcher.channelEpisodeScore(msg.fileName, msg.caption, season, episode, channelSeason)
+                                if (score >= SCORE_THRESHOLD) hits.add(msg to score)
+                            }
+                        if (hits.isNotEmpty()) break
+                    }
+                    hits
+                }
+            }.awaitAll().flatten().forEach { hit ->
+                if (seen.add(hit.first.fileName to hit.first.fileSize)) found.add(hit)
+            }
+        }
+        Log.d(TAG, "Series channel fallback: ${channels.size} channels, ${found.size} files")
+        return found
     }
 
     private fun formatBytes(bytes: Long): String = when {
