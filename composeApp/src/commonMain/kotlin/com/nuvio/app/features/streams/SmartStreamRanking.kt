@@ -1,5 +1,6 @@
 package com.nuvio.app.features.streams
 
+import com.nuvio.app.shonti.ShontiSourceTiers
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlin.math.log2
@@ -200,9 +201,16 @@ internal object SmartStreamRanking {
         return true
     }
 
+    /** Source tier first (see [ShontiSourceTiers.bestMatchTier]), then the device score, then add-on order. */
+    private val bestMatchOrder: Comparator<SmartRankedStream> =
+        compareBy<SmartRankedStream> { it.info.isLowQuality } // CAM / screener rows stay at the bottom
+            .thenBy { ShontiSourceTiers.bestMatchTier(it.stream) }
+            .thenByDescending { it.score }
+            .thenBy { it.index }
+
     private fun sorted(ranked: List<SmartRankedStream>, mode: SmartSortMode): List<SmartRankedStream> = when (mode) {
-        SmartSortMode.BEST_MATCH, SmartSortMode.ADDON_ORDER ->
-            ranked.sortedWith(compareByDescending<SmartRankedStream> { it.score }.thenBy { it.index })
+        // Shonti (owner rule 2026-12-12): Best match = debrid, our Telegram, other Telegram add-ons, free.
+        SmartSortMode.BEST_MATCH, SmartSortMode.ADDON_ORDER -> ranked.sortedWith(bestMatchOrder)
         SmartSortMode.HIGHEST_QUALITY -> ranked.sortedWith(
             compareByDescending<SmartRankedStream> { it.info.resolution?.lines ?: 0 }
                 .thenByDescending { it.info.hdr?.rank ?: 0 }
@@ -289,7 +297,7 @@ internal object SmartStreamRanking {
                 SmartRankedStream(stream, info, score(info, device, target, runtime) + bingeBonus, index)
             }
             .filter { matches(it.info, settings.filters.copy(hideLowQuality = true)) }
-            .sortedWith(compareByDescending<SmartRankedStream> { it.score }.thenBy { it.index })
+            .sortedWith(bestMatchOrder)
             .let { all -> all.filter { it.info.instant != SmartInstant.NO }.ifEmpty { all } }
         val best = ranked.firstOrNull()
         val goodEnough = best != null &&
@@ -317,7 +325,7 @@ internal object SmartStreamRanking {
                 SmartRankedStream(stream, info, score(info, device, target, runtime), index)
             }
         val decent = candidates.filterNot { it.info.isLowQuality }.ifEmpty { candidates }
-        val top = decent.maxWithOrNull(compareBy<SmartRankedStream> { it.score }.thenByDescending { it.index })
+        val top = decent.minWithOrNull(bestMatchOrder)
         val best = top?.let { SmartPick(it.stream, it.info, reasons(it.info, device, target)) }
 
         val filters = settings.filters
