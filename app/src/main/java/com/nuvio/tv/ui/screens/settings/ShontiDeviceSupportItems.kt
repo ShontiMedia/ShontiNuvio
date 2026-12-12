@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -109,7 +108,7 @@ private fun DeviceSupportDialog(onDismiss: () -> Unit) {
         } else {
             val sections = buildSections(c, tests)
             LazyColumn(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false), // never pushes the buttons off a 1080p screen
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 sections.forEach { (header, rows) ->
@@ -132,7 +131,7 @@ private fun DeviceSupportDialog(onDismiss: () -> Unit) {
             Button(
                 onClick = {
                     if (testing != null) return@Button
-                    testing = 0 to ShontiFormatTest.CLIPS.size
+                    testing = 0 to ShontiFormatTest.CLIPS.map { it.second }.distinct().size
                     scope.launch {
                         runCatching { ShontiFormatTest.runAll(context) { done, total -> testing = done to total } }
                         testing = null
@@ -248,10 +247,11 @@ private fun buildSections(c: ShontiDeviceCaps.Caps, tests: Map<String, ShontiFor
             Level.SOFTWARE -> sw to Pill.WARN
             Level.NONE -> no to Pill.BAD
         }
+        // Latin "4K · 60 fps" isolated as LTR so it doesn't scramble inside the Hebrew line.
         val limit = if (codec.level == Level.NONE || codec.maxHeight <= 0) null else stringResource(
             R.string.shonti_device_support_upto,
-            if (codec.uhd) "4K" else "${codec.maxHeight}p",
-            codec.maxFps,
+            "\u2066" + (if (codec.uhd) "4K" else "${codec.maxHeight}p") + "\u2069",
+            "\u2066${codec.maxFps} fps\u2069",
         )
         val note = listOfNotNull(stringResource(noteRes), limit).joinToString(" · ")
         return SupportRow(name, note, label, pill, tests[key])
