@@ -321,8 +321,10 @@ internal object SmartStreamRanking {
         val best = top?.let { SmartPick(it.stream, it.info, reasons(it.info, device, target)) }
 
         val filters = settings.filters
+        // Shonti (owner rule 2026-12-12): the "מתי יגיע לרשת?" card is never filtered out and is always first.
         val filteredGroups = listState.groups.map { group ->
-            group.copy(streams = group.streams.filter { matches(infoOf(it), filters) })
+            val kept = group.streams.filter { ShontiReleaseCard.isReleaseCard(it) || matches(infoOf(it), filters) }
+            group.copy(streams = ShontiReleaseCard.pinFirst(kept))
         }
         val filteredState = listState.copy(groups = filteredGroups)
         val total = listState.filteredGroups.sumOf { it.streams.size }
@@ -335,7 +337,7 @@ internal object SmartStreamRanking {
                 val info = infoOf(stream)
                 SmartRankedStream(stream, info, score(info, device, target, runtime), index)
             }
-            sorted(ranked, settings.sortMode).map { it.stream }
+            ShontiReleaseCard.pinFirst(sorted(ranked, settings.sortMode).map { it.stream })
         }
 
         return SmartStreamsResult(
