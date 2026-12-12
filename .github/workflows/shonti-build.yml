@@ -66,9 +66,11 @@ jobs:
           # MDBLIST_CLIENT_ID). Without it the MDBList row says "not available in this build".
           if [ -n "$MDBLIST_CLIENT_ID" ]; then printf 'MDBLIST_CLIENT_ID=%s\n' "$MDBLIST_CLIENT_ID" >> local.properties; echo "MDBList client id: set"; else echo "::warning::MDBLIST_CLIENT_ID secret missing: MDBList sync disabled"; fi
           # Trakt sign-in (Settings > tracking): Trakt API app from trakt.tv/oauth/applications (repo secrets
-          # TRAKT_CLIENT_ID + TRAKT_CLIENT_SECRET). Without them the Trakt row shows
+          # TRAKT_CLIENT_ID, optional TRAKT_CLIENT_SECRET). Without the id the Trakt row shows
           # "Missing TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET in local.properties". The secret is never printed.
-          if [ -n "$TRAKT_CLIENT_ID" ] && [ -n "$TRAKT_CLIENT_SECRET" ]; then printf 'TRAKT_CLIENT_ID=%s\nTRAKT_CLIENT_SECRET=%s\n' "$TRAKT_CLIENT_ID" "$TRAKT_CLIENT_SECRET" >> local.properties; echo "Trakt client: set"; else echo "::warning::TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET secrets missing: Trakt sign-in disabled"; fi
+          # Trakt apps made since 2026-10 have no secret (PKCE): the Client ID alone is enough.
+          if [ -n "$TRAKT_CLIENT_ID" ]; then printf 'TRAKT_CLIENT_ID=%s\n' "$TRAKT_CLIENT_ID" >> local.properties; echo "Trakt client: set"; else echo "::warning::TRAKT_CLIENT_ID secret missing: Trakt sign-in disabled"; fi
+          if [ -n "$TRAKT_CLIENT_SECRET" ]; then printf 'TRAKT_CLIENT_SECRET=%s\n' "$TRAKT_CLIENT_SECRET" >> local.properties; fi
           echo "---- local.dev.properties ----"; cat local.dev.properties
 
       - name: Prepare CI signing config
