@@ -78,6 +78,45 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             },
         )
     }
+    item(key = "shonti_catalog_he") {
+        val context = LocalContext.current
+        var on by remember { mutableStateOf(com.nuvio.tv.shonti.ShontiCatalogTranslator.isEnabled(context)) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_catalog_he_title),
+            subtitle = stringResource(R.string.shonti_catalog_he_description),
+            checked = on,
+            onToggle = {
+                on = !on
+                com.nuvio.tv.shonti.ShontiCatalogTranslator.setEnabled(context, on)
+            },
+        )
+    }
+    item(key = "shonti_send_log") {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var busy by remember { mutableStateOf(false) }
+        var value by remember { mutableStateOf<String?>(null) }
+        val sending = stringResource(R.string.shonti_send_log_sending)
+        SettingsActionRow(
+            title = stringResource(R.string.shonti_send_log_title),
+            subtitle = stringResource(R.string.shonti_send_log_description),
+            value = value,
+            enabled = !busy,
+            onClick = {
+                busy = true
+                value = sending
+                scope.launch {
+                    value = when (val r = com.nuvio.tv.shonti.ShontiSendLog.send(context)) {
+                        is com.nuvio.tv.shonti.ShontiSendLog.Result.Sent ->
+                            context.getString(R.string.shonti_send_log_code, r.code)
+                        is com.nuvio.tv.shonti.ShontiSendLog.Result.Failed ->
+                            context.getString(R.string.shonti_send_log_failed)
+                    }
+                    busy = false
+                }
+            },
+        )
+    }
     item(key = "shonti_gemini") {
         val context = LocalContext.current
         val service = remember {
