@@ -36,7 +36,14 @@ object TelegramStreamingProxy {
      * already played are dropped and the download goes on from where the viewer is now.
      */
     private const val DISK_CAP_BYTES = 100L * 1024 * 1024
+    /** ShontiNuvio: smaller cap when the device is nearly full (idea from ARVIO). */
+    private const val LOW_STORAGE_DISK_CAP_BYTES = 32L * 1024 * 1024
+    private const val LOW_STORAGE_THRESHOLD_BYTES = 500L * 1024 * 1024
+    /** Guards trims and reads: a trim never deletes bytes while another range request reads them. */
     private val trimLock = Mutex()
+
+    internal fun diskCapBytes(freeSpace: Long): Long =
+        if (freeSpace < LOW_STORAGE_THRESHOLD_BYTES) LOW_STORAGE_DISK_CAP_BYTES else DISK_CAP_BYTES
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var port: Int = 0
@@ -154,40 +161,53 @@ object TelegramStreamingProxy {
         offset: Long,
         limit: Int
     ): ByteArray? {
-        trimIfOverCap(fileId, offset, limit)
-        withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) {
-            TelegramClient.sendRequest(TdApi.DownloadFile().also { req ->
-                req.fileId = fileId
-                req.priority = DOWNLOAD_PRIORITY
-                req.offset = offset
-                req.limit = PREFETCH_SIZE
-                req.synchronous = false
-            })
-        }
-
-        val ready = withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) {
-            var attempts = 0
-            while (attempts < 300) {
-                val file = TelegramClient.sendRequest(TdApi.GetFile(fileId)) as? TdApi.File
-                val local = file?.local
-                if (local != null && (local.isDownloadingCompleted || local.downloadedPrefixSize >= limit)) {
-                    return@withTimeoutOrNull true
-                }
-                delay(POLL_INTERVAL_MS)
-                attempts++
+        // ShontiNuvio: a parallel range request (the player reads the index at the end of MKV/MP4 files) can trim
+        // the file between our poll and our read. Then the read comes back empty or fails: download once more.
+        repeat(2) { attempt ->
+            trimIfOverCap(fileId, offset, limit)
+            withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) {
+                TelegramClient.sendRequest(TdApi.DownloadFile().also { req ->
+                    req.fileId = fileId
+                    req.priority = DOWNLOAD_PRIORITY
+                    req.offset = offset
+                    req.limit = PREFETCH_SIZE
+                    req.synchronous = false
+                })
             }
-            false
-        }
-        if (ready != true) return null
 
-        val data = TelegramClient.sendRequest(
-            TdApi.ReadFilePart(fileId, offset, limit.toLong())
-        ) as? TdApi.Data
-        return data?.data?.takeIf { it.isNotEmpty() }
+            val ready = withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) {
+                var attempts = 0
+                while (attempts < 300) {
+                    val file = TelegramClient.sendRequest(TdApi.GetFile(fileId)) as? TdApi.File
+                    val local = file?.local
+                    if (local != null && (local.isDownloadingCompleted || local.downloadedPrefixSize >= limit)) {
+                        return@withTimeoutOrNull true
+                    }
+                    delay(POLL_INTERVAL_MS)
+                    attempts++
+                }
+                false
+            }
+            if (ready != true) return null
+
+            val data = try {
+                trimLock.withLock {
+                    TelegramClient.sendRequest(TdApi.ReadFilePart(fileId, offset, limit.toLong())) as? TdApi.Data
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (attempt == 1) return null
+                Log.d(TAG, "Read of $fileId@$offset failed (${e.message}), downloading again")
+                null
+            }
+            data?.data?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        return null
     }
 
     /**
-     * ShontiNuvio: keeps one streamed video under [DISK_CAP_BYTES]. When TDLib holds more than that and the
+     * ShontiNuvio: keeps one streamed video under [DISK_CAP_BYTES] (32 MB when the device is nearly full). When TDLib holds more than that and the
      * bytes at [offset] are not on disk yet, the local copy is deleted (the file id stays valid) so the next
      * download starts fresh from the viewer's position. Data that is already there is never thrown away
      * right before it is read.
@@ -197,7 +217,10 @@ object TelegramStreamingProxy {
             val file = runCatching { TelegramClient.sendRequest(TdApi.GetFile(fileId)) as? TdApi.File }.getOrNull()
                 ?: return
             val local = file.local ?: return
-            if (local.downloadedSize <= DISK_CAP_BYTES) return
+            val freeSpace = local.path.takeIf { it.isNotEmpty() }
+                ?.let { runCatching { java.io.File(it).parentFile?.usableSpace }.getOrNull() }
+                ?: Long.MAX_VALUE
+            if (local.downloadedSize <= diskCapBytes(freeSpace)) return
             val partReady = runCatching {
                 (TelegramClient.sendRequest(TdApi.GetFileDownloadedPrefixSize(fileId, offset)) as? TdApi.FileDownloadedPrefixSize)
                     ?.size ?: 0L
