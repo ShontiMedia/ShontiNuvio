@@ -1421,7 +1421,10 @@ private fun MetaDetailsContent(
             episodesForSeason = episodesForSeason
         )
     }
-    val isPlayEnabled = playbackAvailability.canStream(meta.apiType, heroVideo?.id ?: meta.id, meta.id, heroVideo)
+    // Shonti: until the installed add-ons are read, keep Play enabled. Otherwise the first frames have no Play
+    // focus target and the opening focus lands on another hero button (seen as "watched" on TV, build 196).
+    val isPlayEnabled = !playbackAvailability.isLoaded ||
+        playbackAvailability.canStream(meta.apiType, heroVideo?.id ?: meta.id, meta.id, heroVideo)
     val canPlayEpisode = remember(playbackAvailability, meta.apiType, meta.id) {
         { video: Video -> playbackAvailability.canStream(meta.apiType, video.id, meta.id, video) }
     }
