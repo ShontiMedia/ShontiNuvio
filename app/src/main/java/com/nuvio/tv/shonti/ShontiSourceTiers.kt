@@ -1,5 +1,6 @@
 package com.nuvio.tv.shonti
 
+import com.nuvio.tv.domain.model.AddonStreams
 import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.domain.model.StreamDebridCacheState
 
@@ -10,7 +11,9 @@ import com.nuvio.tv.domain.model.StreamDebridCacheState
  * Tier 0: cached debrid (built-in debrid that is cached, or an add-on row our AIOStreams formatter
  * marks "🏆 מאוחסן" / ⚡ / a debrid short name such as "RD •").
  * Tier 1: everything else that is not Telegram (free sources, uncached debrid "⏳ ממתין").
- * Tier 2: Telegram (our in-app Telegram source, StreamGram and other Telegram add-ons).
+ * Tier 2: Telegram (our in-app Telegram source, StreamGram, Stremiogram and other Telegram add-ons).
+ *
+ * Owner rule (2026-12-12) for the order of the sources list: see [bestMatchTier] / [orderGroups].
  */
 object ShontiSourceTiers {
     private val debridMarker = Regex(
@@ -31,12 +34,44 @@ object ShontiSourceTiers {
         return tiers
     }
 
+    /**
+     * Sources list order, same as the phone's "Best match" (owner rule 2026-12-12):
+     * 0 cached debrid, 1 our in-app Telegram, 2 any other Telegram add-on (Stremiogram, StreamGram, ...),
+     * 3 free (and uncached debrid "⏳").
+     */
+    fun bestMatchTier(stream: Stream): Int = when {
+        isInAppTelegram(stream) -> 1
+        isTelegram(stream) -> 2
+        isCachedDebrid(stream) -> 0
+        else -> 3
+    }
+
+    /**
+     * Add-on groups ordered by their best stream's [bestMatchTier]; groups in the same tier keep their order.
+     * The "מתי יגיע לרשת?" card and YouTube are pinned afterwards by their own rules, so they don't count here.
+     */
+    fun orderGroups(groups: List<AddonStreams>): List<AddonStreams> =
+        groups.withIndex()
+            .sortedWith(compareBy<IndexedValue<AddonStreams>> { groupTier(it.value) }.thenBy { it.index })
+            .map { it.value }
+
+    private fun groupTier(group: AddonStreams): Int =
+        group.streams
+            .filterNot { ShontiReleaseCard.isReleaseCard(it) }
+            .minOfOrNull { bestMatchTier(it) } ?: 3
+
+    fun isInAppTelegram(stream: Stream): Boolean =
+        stream.addonName.equals(com.nuvio.tv.features.telegram.TelegramStreams.SOURCE_NAME, ignoreCase = true)
+
     fun isTelegram(stream: Stream): Boolean {
         val addon = stream.addonName
-        if (addon.contains("telegram", ignoreCase = true) || addon.contains("streamgram", ignoreCase = true)) return true
+        if (telegramNames.containsMatchIn(addon)) return true
         val name = stream.name.orEmpty()
-        return name.equals("Telegram", ignoreCase = true) || name.contains("StreamGram", ignoreCase = true)
+        return name.equals("Telegram", ignoreCase = true) || telegramNames.containsMatchIn(name)
     }
+
+    /** "Stremiogram" is spelled without "telegram"/"streamgram", so it needs its own name. */
+    private val telegramNames = Regex("(?i)telegram|streamgram|stremiogram|stremio-?gram")
 
     fun isCachedDebrid(stream: Stream): Boolean {
         stream.debridCacheStatus?.let { status ->
