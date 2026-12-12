@@ -116,11 +116,14 @@ jobs:
               echo "::warning::MDBLIST_CLIENT_ID secret missing: MDBList sync disabled" >&2
             fi
             # Trakt sign-in (Settings > Trakt): API app from trakt.tv/oauth/applications, redirect nuvio://auth/trakt.
-            if [ -n "$TRAKT_CLIENT_ID" ] && [ -n "$TRAKT_CLIENT_SECRET" ]; then
+            # Apps made since 2026-10 have no secret (PKCE): the Client ID alone is enough.
+            if [ -n "$TRAKT_CLIENT_ID" ]; then
               echo "TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID"
-              echo "TRAKT_CLIENT_SECRET=$TRAKT_CLIENT_SECRET"
             else
-              echo "::warning::TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET secrets missing: Trakt sign-in disabled" >&2
+              echo "::warning::TRAKT_CLIENT_ID secret missing: Trakt sign-in disabled" >&2
+            fi
+            if [ -n "$TRAKT_CLIENT_SECRET" ]; then
+              echo "TRAKT_CLIENT_SECRET=$TRAKT_CLIENT_SECRET"
             fi
           } > local.properties
           grep -v -E 'TELEGRAM_API_HASH|PASSWORD|TMDB_API_KEY|TRAKT_CLIENT_SECRET' local.properties
@@ -297,11 +300,14 @@ jobs:
               echo "::warning::MDBLIST_CLIENT_ID secret missing: MDBList sync disabled" >&2
             fi
             # Trakt sign-in (Settings > Trakt): API app from trakt.tv/oauth/applications, redirect nuvio://auth/trakt.
-            if [ -n "$TRAKT_CLIENT_ID" ] && [ -n "$TRAKT_CLIENT_SECRET" ]; then
+            # Apps made since 2026-10 have no secret (PKCE): the Client ID alone is enough.
+            if [ -n "$TRAKT_CLIENT_ID" ]; then
               echo "TRAKT_CLIENT_ID=$TRAKT_CLIENT_ID"
-              echo "TRAKT_CLIENT_SECRET=$TRAKT_CLIENT_SECRET"
             else
-              echo "::warning::TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET secrets missing: Trakt sign-in disabled" >&2
+              echo "::warning::TRAKT_CLIENT_ID secret missing: Trakt sign-in disabled" >&2
+            fi
+            if [ -n "$TRAKT_CLIENT_SECRET" ]; then
+              echo "TRAKT_CLIENT_SECRET=$TRAKT_CLIENT_SECRET"
             fi
           } > local.properties
           gradle_user_home="${GRADLE_USER_HOME:-${HOME}/.gradle}"

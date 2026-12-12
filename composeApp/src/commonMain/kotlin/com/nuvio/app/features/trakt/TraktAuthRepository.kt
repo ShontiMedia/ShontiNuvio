@@ -5,6 +5,9 @@ import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.addons.httpPostJsonWithHeaders
 import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.simkl.SimklPkceCrypto
+import com.nuvio.app.features.simkl.base64UrlWithoutPadding
+import com.nuvio.app.features.simkl.generateSimklPkceMaterial
 import com.nuvio.app.features.tracking.TrackingAuthProvider
 import com.nuvio.app.features.tracking.TrackingCapability
 import com.nuvio.app.features.tracking.TrackingProviderDescriptor
@@ -54,6 +57,8 @@ object TraktAuthRepository : TrackingAuthProvider {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
+        // A missing client secret / PKCE field is left out of the request instead of sent as null.
+        explicitNulls = false
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val refreshMutex = Mutex()
@@ -131,8 +136,17 @@ object TraktAuthRepository : TrackingAuthProvider {
         return _uiState.value
     }
 
+    // Trakt API apps made since 2026-10 get only a Client ID and sign in with PKCE; an older app's
+    // secret is still sent when the build has one.
     fun hasRequiredCredentials(): Boolean =
-        TraktConfig.CLIENT_ID.isNotBlank() && TraktConfig.CLIENT_SECRET.isNotBlank()
+        TraktConfig.CLIENT_ID.isNotBlank()
+
+    private fun clientSecretOrNull(): String? = TraktConfig.CLIENT_SECRET.takeIf { it.isNotBlank() }
+
+    private fun newCodeVerifier(): String = generateSimklPkceMaterial().verifier
+
+    private fun codeChallengeFor(verifier: String): String =
+        SimklPkceCrypto.sha256(verifier.encodeToByteArray()).base64UrlWithoutPadding()
 
     internal fun selectedAuthenticationMethod(profileId: Int = ProfileRepository.activeProfileId): TraktAuthenticationMethod {
         ensureLoaded(profileId)
@@ -174,6 +188,7 @@ object TraktAuthRepository : TrackingAuthProvider {
                 authState = authState.copy(
                     pendingAuthorizationState = oauthState,
                     pendingAuthorizationStartedAtMillis = TraktPlatformClock.nowEpochMs(),
+                    pendingCodeVerifier = newCodeVerifier(),
                 )
                 persist(profileId)
                 publish(
@@ -301,9 +316,12 @@ object TraktAuthRepository : TrackingAuthProvider {
     }
 
     private suspend fun startDeviceAuthorization(profileId: Int = currentProfileId) {
+        val codeVerifier = newCodeVerifier()
         val requestBody = json.encodeToString(
             TraktDeviceCodeRequest(
                 clientId = TraktConfig.CLIENT_ID,
+                codeChallenge = codeChallengeFor(codeVerifier),
+                codeChallengeMethod = "S256",
             ),
         )
 
@@ -336,6 +354,7 @@ object TraktAuthRepository : TrackingAuthProvider {
         authState = authState.copy(
             pendingAuthorizationState = buildPendingDeviceAuthorizationState(parsed.deviceCode, parsed.userCode),
             pendingAuthorizationStartedAtMillis = TraktPlatformClock.nowEpochMs(),
+            pendingCodeVerifier = codeVerifier,
         )
         persist(profileId)
         publish(
@@ -392,7 +411,8 @@ object TraktAuthRepository : TrackingAuthProvider {
             TraktDeviceTokenRequest(
                 code = deviceCode,
                 clientId = TraktConfig.CLIENT_ID,
-                clientSecret = TraktConfig.CLIENT_SECRET,
+                clientSecret = clientSecretOrNull(),
+                codeVerifier = authState.pendingCodeVerifier,
             ),
         )
 
@@ -492,8 +512,9 @@ object TraktAuthRepository : TrackingAuthProvider {
             TraktAuthorizationCodeRequest(
                 code = code,
                 clientId = TraktConfig.CLIENT_ID,
-                clientSecret = TraktConfig.CLIENT_SECRET,
+                clientSecret = clientSecretOrNull(),
                 redirectUri = TraktConfig.REDIRECT_URI,
+                codeVerifier = authState.pendingCodeVerifier,
             ),
         )
 
@@ -553,7 +574,7 @@ object TraktAuthRepository : TrackingAuthProvider {
                 TraktRevokeRequest(
                     token = token,
                     clientId = TraktConfig.CLIENT_ID,
-                    clientSecret = TraktConfig.CLIENT_SECRET,
+                    clientSecret = clientSecretOrNull(),
                 ),
             )
             runCatching {
@@ -590,7 +611,7 @@ object TraktAuthRepository : TrackingAuthProvider {
             TraktRefreshTokenRequest(
                 refreshToken = refreshToken,
                 clientId = TraktConfig.CLIENT_ID,
-                clientSecret = TraktConfig.CLIENT_SECRET,
+                clientSecret = clientSecretOrNull(),
                 redirectUri = TraktConfig.REDIRECT_URI,
             ),
         )
@@ -685,6 +706,7 @@ object TraktAuthRepository : TrackingAuthProvider {
         authState = authState.copy(
             pendingAuthorizationState = null,
             pendingAuthorizationStartedAtMillis = null,
+            pendingCodeVerifier = null,
         )
     }
 
@@ -790,7 +812,10 @@ object TraktAuthRepository : TrackingAuthProvider {
         val encodedClientId = TraktConfig.CLIENT_ID.encodeURLParameter()
         val encodedRedirectUri = TraktConfig.REDIRECT_URI.encodeURLParameter()
         val encodedState = state.encodeURLParameter()
-        return "$AUTHORIZE_URL?response_type=$responseType&client_id=$encodedClientId&redirect_uri=$encodedRedirectUri&state=$encodedState"
+        val pkce = authState.pendingCodeVerifier
+            ?.let { "&code_challenge=${codeChallengeFor(it)}&code_challenge_method=S256" }
+            .orEmpty()
+        return "$AUTHORIZE_URL?response_type=$responseType&client_id=$encodedClientId&redirect_uri=$encodedRedirectUri&state=$encodedState$pkce"
     }
 
     private fun generateOauthState(): String {
@@ -845,6 +870,8 @@ internal enum class TraktAuthenticationMethod(
 @Serializable
 private data class TraktDeviceCodeRequest(
     @SerialName("client_id") val clientId: String,
+    @SerialName("code_challenge") val codeChallenge: String? = null,
+    @SerialName("code_challenge_method") val codeChallengeMethod: String? = null,
 )
 
 @Serializable
@@ -860,23 +887,25 @@ private data class TraktDeviceCodeResponse(
 private data class TraktDeviceTokenRequest(
     @SerialName("code") val code: String,
     @SerialName("client_id") val clientId: String,
-    @SerialName("client_secret") val clientSecret: String,
+    @SerialName("client_secret") val clientSecret: String? = null,
+    @SerialName("code_verifier") val codeVerifier: String? = null,
 )
 
 @Serializable
 private data class TraktAuthorizationCodeRequest(
     @SerialName("code") val code: String,
     @SerialName("client_id") val clientId: String,
-    @SerialName("client_secret") val clientSecret: String,
+    @SerialName("client_secret") val clientSecret: String? = null,
     @SerialName("redirect_uri") val redirectUri: String,
     @SerialName("grant_type") val grantType: String = "authorization_code",
+    @SerialName("code_verifier") val codeVerifier: String? = null,
 )
 
 @Serializable
 private data class TraktRefreshTokenRequest(
     @SerialName("refresh_token") val refreshToken: String,
     @SerialName("client_id") val clientId: String,
-    @SerialName("client_secret") val clientSecret: String,
+    @SerialName("client_secret") val clientSecret: String? = null,
     @SerialName("redirect_uri") val redirectUri: String,
     @SerialName("grant_type") val grantType: String = "refresh_token",
 )
@@ -885,7 +914,7 @@ private data class TraktRefreshTokenRequest(
 private data class TraktRevokeRequest(
     @SerialName("token") val token: String,
     @SerialName("client_id") val clientId: String,
-    @SerialName("client_secret") val clientSecret: String,
+    @SerialName("client_secret") val clientSecret: String? = null,
 )
 
 @Serializable
