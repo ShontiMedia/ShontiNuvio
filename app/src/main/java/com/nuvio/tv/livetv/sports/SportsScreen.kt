@@ -704,7 +704,7 @@ private fun VideoSlot(modifier: Modifier, onBounds: (Rect?) -> Unit) {
 }
 
 @Composable
-private fun VideoLayer(
+private fun androidx.compose.foundation.layout.BoxScope.VideoLayer(
     slot: Rect?, root: Rect?, player: androidx.media3.common.Player?, subtitleAppearance: LiveSubtitleAppearance,
     playing: Boolean, backdrop: String,
     onAttached: () -> Unit, onHidden: (Boolean) -> Unit
@@ -730,6 +730,8 @@ private fun VideoLayer(
         Modifier
             // Absolute: the slot's place on screen is measured left to right, and a plain offset is
             // mirrored when the page runs right to left (Hebrew), which put the video on the wrong side.
+            // The start point must be the left edge too: by default the Box puts it at the right in Hebrew.
+            .align(androidx.compose.ui.AbsoluteAlignment.TopLeft)
             .absoluteOffset { IntOffset((slot!!.left - root!!.left).toInt(), (slot.top - root.top).toInt()) }
             .size(slot!!.width.toDp(), slot.height.toDp())
     } else Modifier.size(1.dp)

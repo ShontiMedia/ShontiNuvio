@@ -42,6 +42,9 @@ import java.util.zip.Inflater
  */
 internal object ShontiEmbeddedSubs {
     const val TAG = "ShontiEmbeddedSubs"
+    private const val RANGE_ATTEMPTS = 5
+    private const val RANGE_RETRY_MS = 1_000L
+    private const val RANGE_RETRY_MAX_MS = 15_000L
     private const val BASE = "https://shonti-nuvio.dev/api/public/hebsubs/embedded"
     /** Lets the stream start first: reading the index competes with the video for bandwidth. */
     const val START_DELAY_MS = 10_000L
@@ -186,23 +189,52 @@ internal object ShontiEmbeddedSubs {
         return if (type.equals("movie", true)) Title(imdb, "movie", null, null) else null
     }
 
-    fun rangeSource(url: String, headers: Map<String, String>) = MatroskaTextTrackReader.RangeSource { start, length ->
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val request = Request.Builder().url(url).apply {
-                    headers.forEach { (k, v) -> if (!k.equals("Range", true)) header(k, v) }
-                    header("Range", "bytes=$start-${start + length - 1}")
-                }.build()
-                http.newCall(request).execute().use { response ->
-                    when (response.code) {
-                        206 -> response.body?.bytes()
-                        // A server without ranges: only the very start of the file is usable.
-                        200 -> if (start == 0L) response.body?.byteStream()?.use { s -> readUpTo(s, length) } else null
-                        416 -> ByteArray(0)
-                        else -> null
+    fun rangeSource(url: String, headers: Map<String, String>): MatroskaTextTrackReader.RangeSource {
+        // Hundreds of small reads next to the player's own: hosts refuse some of them (too many requests) or drop
+        // the connection. A refused read is tried again, and every read of this file waits out the same pause.
+        val pauseUntil = java.util.concurrent.atomic.AtomicLong(0L)
+        val failures = java.util.concurrent.atomic.AtomicInteger(0)
+        return MatroskaTextTrackReader.RangeSource { start, length ->
+            withContext(Dispatchers.IO) {
+                var result: ByteArray? = null
+                for (attempt in 0 until RANGE_ATTEMPTS) {
+                    (pauseUntil.get() - android.os.SystemClock.elapsedRealtime()).takeIf { it > 0 }?.let { delay(it) }
+                    var retry = false
+                    var problem: String? = null
+                    var retryAfterMs: Long? = null
+                    try {
+                        val request = Request.Builder().url(url).apply {
+                            headers.forEach { (k, v) -> if (!k.equals("Range", true)) header(k, v) }
+                            header("Range", "bytes=$start-${start + length - 1}")
+                        }.build()
+                        http.newCall(request).execute().use { response ->
+                            when (val code = response.code) {
+                                206 -> result = response.body?.bytes()
+                                // A server without ranges: only the very start of the file is usable.
+                                200 -> if (start == 0L) result = response.body?.byteStream()?.use { s -> readUpTo(s, length) }
+                                416 -> result = ByteArray(0)
+                                else -> {
+                                    problem = "HTTP $code"
+                                    retry = code == 408 || code == 429 || code >= 500
+                                    retryAfterMs = response.header("Retry-After")?.trim()?.toLongOrNull()?.times(1_000)
+                                }
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        problem = e.javaClass.simpleName
+                        retry = e is java.io.IOException
                     }
+                    // The reason only, never the address (it can hold a key). A few lines are enough.
+                    problem?.let { if (failures.incrementAndGet() <= 5) Log.i(TAG, "range read: $it (attempt ${attempt + 1})") }
+                    if (result != null || !retry) break
+                    val pause = (retryAfterMs ?: (RANGE_RETRY_MS shl attempt)).coerceIn(RANGE_RETRY_MS, RANGE_RETRY_MAX_MS)
+                    val until = android.os.SystemClock.elapsedRealtime() + pause
+                    pauseUntil.updateAndGet { maxOf(it, until) }
                 }
-            }.getOrNull()
+                result
+            }
         }
     }
 
@@ -345,6 +377,8 @@ internal fun PlayerRuntimeController.maybeTranslateEmbeddedSubtitles(subtitles: 
                 is MatroskaTextTrackReader.Outcome.Ok -> outcome.result
                 is MatroskaTextTrackReader.Outcome.Skipped -> {
                     Log.i(ShontiEmbeddedSubs.TAG, "${title.key}: no track read (${outcome.reason})")
+                    // A network failure, not a file without a usable track: try again on the next play.
+                    if (outcome.reason.endsWith("read-failed")) ShontiEmbeddedSubs.attempted.remove(title.key)
                     return@launch
                 }
                 null -> {
