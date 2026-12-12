@@ -16,10 +16,14 @@ adb logcat -d > smoke-$TAG-logcat.txt
 pid=$(adb shell pidof "$PKG" | tr -d '\r')
 crash=$(grep -n -A40 "FATAL EXCEPTION" smoke-$TAG-logcat.txt | grep -B2 -A40 "Process: $PKG" | head -80)
 native=$(grep -n -A20 ">>> $PKG <<<" smoke-$TAG-logcat.txt | head -40)
-if [ -n "$crash" ] || [ -n "$native" ] || [ -z "$pid" ]; then
+# Caught errors that mean the shrinker broke a call (build 185: Live TV caught NoSuchMethodError and hung).
+apppid=$(adb shell pidof "$PKG" | tr -d '\r')
+linkerr=$(grep -E "NoSuchMethodError|NoSuchFieldError|NoClassDefFoundError|AbstractMethodError|IncompatibleClassChangeError|VerifyError" smoke-$TAG-logcat.txt | grep -E "\( *${apppid:-NOPID}\)|[ ]${apppid:-NOPID}[ ]" | head -20)
+if [ -n "$crash" ] || [ -n "$native" ] || [ -n "$linkerr" ] || [ -z "$pid" ]; then
   echo "::error::App did not stay open (pid='${pid}'). Release blocked."
   [ -n "$crash" ] && echo "$crash"
   [ -n "$native" ] && echo "$native"
+  [ -n "$linkerr" ] && echo "$linkerr"
   grep -E "AndroidRuntime|ActivityManager.*$PKG|DEBUG  " smoke-$TAG-logcat.txt | tail -60
   exit 1
 fi
