@@ -52,6 +52,9 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
     var debrid by remember { mutableStateOf(ShontiBuildService.debridManifestUrl) }
     var subs by remember { mutableStateOf(ShontiBuildService.subsToken) }
     var lang by remember { mutableStateOf(ShontiBuildService.metaLanguage) }
+    var catalogHe by remember { mutableStateOf(com.nuvio.app.shonti.ShontiCatalogTranslator.enabled) }
+    var logStatus by remember { mutableStateOf<String?>(null) }
+    val logScope = rememberCoroutineScope()
     var anime by remember { mutableStateOf(ShontiBuildService.animeEnabled) }
     var busy by remember { mutableStateOf(false) }
     var pairKind by remember { mutableStateOf<PairKind?>(null) }
@@ -252,6 +255,18 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
+                    title = "תרגום כל הקטלוגים לעברית",
+                    description = "שורות מתוספים אחרים (Cinemeta, שירותי סטרימינג, רשימות, אנימה) עם שם ותקציר בעברית מ-TMDB, כשיש",
+                    checked = catalogHe,
+                    enabled = lang == "he",
+                    isTablet = isTablet,
+                    onCheckedChange = { on ->
+                        catalogHe = on
+                        com.nuvio.app.shonti.ShontiCatalogTranslator.enabled = on
+                    },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
                     title = "קטלוגי אנימה",
                     checked = anime,
                     enabled = builtIn && !busy,
@@ -266,6 +281,24 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
 
         SettingsSection(title = "תמיכה", isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
+                SettingsNavigationRow(
+                    title = "שליחת לוג לתמיכה",
+                    description = logStatus ?: "שולח את הלוג האחרון של האפליקציה (בלי כתובות, מפתחות ומיילים) ומציג קוד. מסרו את הקוד בקבוצת התמיכה",
+                    icon = Icons.Rounded.Send,
+                    isTablet = isTablet,
+                    onClick = {
+                        if (logStatus != "שולח…") {
+                            logStatus = "שולח…"
+                            logScope.launch {
+                                logStatus = when (val r = com.nuvio.app.shonti.ShontiSendLog.send()) {
+                                    is com.nuvio.app.shonti.ShontiSendLog.Result.Sent -> "הקוד: ${r.code} · מסרו אותו בקבוצת התמיכה"
+                                    else -> "השליחה נכשלה, נסו שוב"
+                                }
+                            }
+                        }
+                    },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
                 SettingsNavigationRow(
                     title = "תמיכה בשונטי נוביו",
                     description = "לחצו כדי לתרום. פרויקט של אדם אחד, חינם לכולם. כל תרומה עוזרת להחזיק את השרתים ואת הכתוביות בבינה מלאכותית",

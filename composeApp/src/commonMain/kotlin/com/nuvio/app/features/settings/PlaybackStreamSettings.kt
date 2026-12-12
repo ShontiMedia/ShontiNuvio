@@ -137,7 +137,8 @@ internal fun PlaybackStreamSettings(
                         onClick = { showAutoPlayRegexDialog = true },
                     )
                 }
-                if (smartAutoPlay || settings.streamAutoPlayMode != StreamAutoPlayMode.MANUAL) {
+                // Shonti: falling back to the next source also covers a source the user picked by hand.
+                run {
                     // Excludes the engine switch on error (Android only): both react to the same failure.
                     // Only the switch that is off is locked, so both stay reachable if both ended up on.
                     val blockedByEngineSwitch = !isIos && settings.autoSwitchPlaybackEngineOnError &&

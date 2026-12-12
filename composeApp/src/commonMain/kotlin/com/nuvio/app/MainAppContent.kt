@@ -326,6 +326,7 @@ internal fun MainAppContent(
         remember { AddonRepository.initialize() }
         remember { com.nuvio.app.shonti.ShontiBuildService.start() }
         remember { com.nuvio.app.shonti.ShontiInstallPing.onAppStart() } // anonymous daily ping, unique-install count
+        remember { com.nuvio.app.shonti.ShontiSendLog.install() } // keeps the latest log lines for "send log to support"
         val librarySourceMode by remember {
             LibraryRepository.ensureLoaded()
             LibraryRepository.uiState

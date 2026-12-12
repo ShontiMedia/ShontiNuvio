@@ -103,16 +103,19 @@ class PlayerSourceFallbackTest {
     }
 
     @Test
-    fun sourcePickedByTheUserNeverFallsBack() {
-        assertFalse(runtime(autoSelected = false).tryFallbackToNextSourceAfterError("failed"))
+    fun sourcePickedByTheUserFallsBack() {
+        assertTrue(runtime(autoSelected = false).tryFallbackToNextSourceAfterError("failed"))
     }
 
     @Test
-    fun engineSwitchOnErrorExcludesTheFallback() {
+    fun engineSwitchOnErrorGoesFirstThenTheFallback() {
         val runtime = runtime()
         runtime.playerSettingsUiState = runtime.playerSettingsUiState.copy(autoSwitchPlaybackEngineOnError = true)
 
         assertFalse(runtime.tryFallbackToNextSourceAfterError("failed"))
+        // Once the other engine was tried for this source, the next source is.
+        runtime.engineFailoverSourceIdentity = runtime.activePlaybackIdentity
+        assertTrue(runtime.tryFallbackToNextSourceAfterError("failed"))
     }
 
     @Test
@@ -124,11 +127,12 @@ class PlayerSourceFallbackTest {
     }
 
     @Test
-    fun manualSourceSelectionModeNeverFallsBack() {
+    fun manualSourceSelectionModeFallsBackToo() {
+        // Shonti (owner 2026-12-12): a source that does not start moves on to the next one in manual mode too.
         val runtime = runtime()
         runtime.playerSettingsUiState = runtime.playerSettingsUiState.copy(streamAutoPlayMode = StreamAutoPlayMode.MANUAL)
 
-        assertFalse(runtime.tryFallbackToNextSourceAfterError("failed"))
+        assertTrue(runtime.tryFallbackToNextSourceAfterError("failed"))
     }
 
     @Test
@@ -157,6 +161,23 @@ class PlayerSourceFallbackTest {
         assertNull(runtime.autoSelectedSourceUrl)
         assertEquals(0, runtime.sourceFallbackAttempts)
         assertFalse(runtime.tryFallbackToNextSourceAfterError("failed"))
+    }
+
+    @Test
+    fun cachedDebridComesFirstAndTelegramLast() {
+        val telegram = StreamItem(name = "Telegram", url = "http://127.0.0.1:8090/tg/1.mkv", addonName = "Telegram", addonId = "telegram")
+        val free = StreamItem(name = "🔹 1080p • ", url = "https://example.com/free.mkv", addonName = "Test", addonId = "test")
+        val uncached = StreamItem(name = "🔹 1080p • RD • ⏳ ממתין", url = "https://example.com/rd-wait.mkv", addonName = "Test", addonId = "test")
+        val cached = StreamItem(name = "💎 4K • RD • 🏆 מאוחסן", url = "https://example.com/rd.mkv", addonName = "Test", addonId = "test")
+        val list = listOf(telegram, free, uncached, cached)
+        val manual = settings().copy(streamAutoPlayMode = StreamAutoPlayMode.MANUAL)
+
+        assertEquals(cached, nextSourceFallbackCandidate(list, manual, emptySet()))
+        assertEquals(free, nextSourceFallbackCandidate(list, manual, setOfNotNull(cached.playerSourceIdentityKey())))
+        assertEquals(
+            telegram,
+            nextSourceFallbackCandidate(list, manual, listOf(cached, free, uncached).mapNotNull { it.playerSourceIdentityKey() }.toSet()),
+        )
     }
 
     private fun settings() = PlayerSettingsUiState(

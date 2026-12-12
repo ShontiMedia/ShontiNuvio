@@ -99,7 +99,8 @@ suspend fun fetchCatalogPage(
         null
     }
     return CatalogPage(
-        items = parsed.items,
+        // Shonti: Hebrew titles and overviews from TMDB for other add-ons' rows.
+        items = com.nuvio.app.shonti.ShontiCatalogTranslator.translate(parsed.items, manifestUrl),
         rawItemCount = parsed.rawItemCount,
         nextSkip = nextSkip,
     )

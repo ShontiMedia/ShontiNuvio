@@ -12,6 +12,9 @@ import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
 import com.nuvio.app.features.streams.StreamAutoPlaySelector
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.streams.StreamAutoPlayMode
+import com.nuvio.app.features.streams.StreamAutoPlaySource
+import com.nuvio.app.shonti.ShontiSourceTiers
 import com.nuvio.app.features.usenet.UsenetPlayback
 import com.nuvio.app.isIos
 import kotlinx.coroutines.CancellationException
@@ -121,10 +124,14 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
     if (sourceFallbackJob?.isActive == true) return true
     val settings = playerSettingsUiState
     if (!settings.streamAutoPlayFallbackActive) return false
-    if (!isIos && settings.autoSwitchPlaybackEngineOnError) return false
+    // Shonti: with "switch engine on error" on (Android default), the other engine is tried first
+    // for this source and the next source only after that.
+    if (!isIos && settings.autoSwitchPlaybackEngineOnError && !engineFailoverDisarmed &&
+        engineFailoverSourceIdentity != activePlaybackIdentity
+    ) return false
     if (initialLoadCompleted) return false
     val failedUrl = activeSourceUrl
-    if (failedUrl.isBlank() || failedUrl != autoSelectedSourceUrl) return false
+    if (failedUrl.isBlank() || (failedUrl != autoSelectedSourceUrl && failedUrl != manualPickedSourceUrl)) return false
     if (sourceFallbackAttempts >= settings.streamAutoPlayFallbackMaxSources) return false
     val videoId = activeVideoId ?: return false
 
@@ -134,6 +141,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
     val season = activeSeasonNumber
     val episode = activeEpisodeNumber
     errorMessage = null
+    NuvioToastController.show("המקור לא עלה. עובר למקור הבא…")
 
     sourceFallbackJob = scope.launch {
         try {
@@ -223,25 +231,35 @@ internal fun nextSourceFallbackCandidate(
             (failedInfoHash != null && stream.addonId == failedAddonId &&
                 stream.p2pInfoHash.equals(failedInfoHash, ignoreCase = true))
     }
+    // Shonti: cached debrid first, Telegram last. A source picked by hand (manual mode) falls back
+    // in list order, the same way "first source" does.
     val smartSettings = SmartStreamSettingsRepository.state.value
-    if (smartSettings.autoPlay) {
-        return SmartStreamRanking.rankForAutoPlay(
-            streams = untried,
-            settings = smartSettings,
-            device = currentSmartDeviceProfile(),
-            debridEnabled = debridEnabled,
-            isEpisode = isEpisode,
-        ).ranked.firstOrNull()?.stream
+    val manual = !smartSettings.autoPlay && settings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL
+    for (tier in ShontiSourceTiers.split(untried)) {
+        if (tier.isEmpty()) continue
+        val picked = if (smartSettings.autoPlay) {
+            SmartStreamRanking.rankForAutoPlay(
+                streams = tier,
+                settings = smartSettings,
+                device = currentSmartDeviceProfile(),
+                debridEnabled = debridEnabled,
+                isEpisode = isEpisode,
+            ).ranked.firstOrNull()?.stream
+        } else {
+            StreamAutoPlaySelector.evaluateAutoPlayStream(
+                streams = tier,
+                mode = if (manual) StreamAutoPlayMode.FIRST_STREAM else settings.streamAutoPlayMode,
+                regexPattern = settings.streamAutoPlayRegex,
+                // Hand-picked sources were not limited by the auto-play scope, so their fallback is not.
+                source = if (manual) StreamAutoPlaySource.ALL_SOURCES else settings.streamAutoPlaySource,
+                installedAddonNames = installedAddonNames,
+                selectedAddons = if (manual) emptySet() else settings.streamAutoPlaySelectedAddons,
+                selectedPlugins = if (manual) emptySet() else settings.streamAutoPlaySelectedPlugins,
+                debridEnabled = debridEnabled,
+                activeResolverProviderId = activeResolverProviderId,
+            ).readyStreams.firstOrNull()
+        }
+        if (picked != null) return picked
     }
-    return StreamAutoPlaySelector.evaluateAutoPlayStream(
-        streams = untried,
-        mode = settings.streamAutoPlayMode,
-        regexPattern = settings.streamAutoPlayRegex,
-        source = settings.streamAutoPlaySource,
-        installedAddonNames = installedAddonNames,
-        selectedAddons = settings.streamAutoPlaySelectedAddons,
-        selectedPlugins = settings.streamAutoPlaySelectedPlugins,
-        debridEnabled = debridEnabled,
-        activeResolverProviderId = activeResolverProviderId,
-    ).readyStreams.firstOrNull()
+    return null
 }

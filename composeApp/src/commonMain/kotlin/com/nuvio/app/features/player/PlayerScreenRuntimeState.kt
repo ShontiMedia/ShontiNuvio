@@ -272,6 +272,15 @@ internal class PlayerScreenRuntime(
     var linkCacheSourceUrl: String? = args.sourceUrl.takeIf { args.sourceFromLinkCache && it.isNotBlank() }
     /** URL picked by auto source selection; only this source falls back to the next match on failure. */
     var autoSelectedSourceUrl: String? = args.sourceUrl.takeIf { args.sourceAutoSelected && it.isNotBlank() }
+
+    /**
+     * Shonti: a movie or episode source the user picked by hand. When it fails before playback
+     * starts, the next source is tried (cached debrid first, Telegram last) if falling back is on.
+     */
+    var manualPickedSourceUrl: String? = args.sourceUrl.takeIf {
+        !args.sourceAutoSelected && it.isNotBlank() && args.contentType != "live" &&
+            args.parentMetaType in setOf("movie", "series")
+    }
     var sourceFallbackAttempts = 0
     val sourceFallbackTriedKeys = mutableSetOf<String>()
     var sourceFallbackJob: Job? = null
