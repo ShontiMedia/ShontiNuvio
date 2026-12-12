@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -95,7 +96,7 @@ fun LayoutSelectionScreen(
                 color = NuvioTheme.colors.TextSecondary
             )
 
-            Spacer(modifier = Modifier.height(40.dp))
+            Spacer(modifier = Modifier.height(NuvioTheme.spacing.xl))
 
             // Layout cards
             Row(
@@ -202,10 +203,13 @@ private fun LayoutOptionCard(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Animated preview
+                // Shonti: the preview gives up height first, so the name and description always fit (on 1080p
+                // the fixed 200dp preview pushed "מודרני / רשת / קלאסי" below the card).
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(200.dp)
+                        .weight(1f, fill = false)
+                        .heightIn(max = 200.dp)
                 ) {
                     when (layout) {
                         HomeLayout.CLASSIC -> ClassicLayoutPreview(
