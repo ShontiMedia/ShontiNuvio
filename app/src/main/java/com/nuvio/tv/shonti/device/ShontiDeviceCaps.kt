@@ -57,6 +57,8 @@ object ShontiDeviceCaps {
         val atmos: Audio,
         val dts: Audio,
         val truehd: Audio,
+        /** Tallest mode the connected screen offers (1080 on a Full HD TV); 0 when unknown. */
+        val displayMaxHeight: Int = 0,
     ) {
         val displayHdr: Boolean get() = displayDv || displayHdr10 || displayHdr10Plus
     }
@@ -112,8 +114,15 @@ object ShontiDeviceCaps {
             },
             dts = audio("dts", "audio/vnd.dts", C.ENCODING_DTS),
             truehd = audio("truehd", "audio/true-hd", C.ENCODING_DOLBY_TRUEHD),
+            displayMaxHeight = displayMaxHeight(context),
         )
     }
+
+    private fun displayMaxHeight(context: Context): Int = runCatching {
+        val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+            ?: return@runCatching 0
+        display.supportedModes.maxOfOrNull { minOf(it.physicalWidth, it.physicalHeight) } ?: 0
+    }.getOrDefault(0)
 
     private fun displayHdrTypes(context: Context): Set<Int>? = runCatching {
         val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)

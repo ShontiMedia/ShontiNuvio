@@ -15,7 +15,8 @@ import com.nuvio.tv.shonti.device.ShontiDeviceCaps.Level
  *  - HIDE: this device can't play it at all: no decoder for the codec, no decoder that takes 4K for a 4K
  *    release, or Dolby Vision profile 5 (DV without an HDR10 layer) without a profile 5 decoder, which
  *    plays with green/purple colours.
- *  - LOWER: plays, but badly: only a software decoder for 4K / 10-bit / AV1, HDR on a screen without HDR,
+ *  - LOWER: plays, but badly: only a software decoder for 4K / 10-bit / AV1, 4K on a screen without a 4K mode,
+ *    HDR on a screen without HDR,
  *    or an audio format the device can neither pass through nor decode. Moved to the end of its add-on's
  *    list with a "כבד למכשיר" badge.
  *
@@ -97,6 +98,10 @@ object ShontiDeviceFilter {
 
         // Dolby Vision profile 5 has no HDR10 layer: without a profile 5 decoder the colours come out wrong.
         if (info.dvOnly && !caps.dvP5) return Verdict.HIDE
+
+        // 4K on a screen that has no 4K mode (Full HD TV): the box downloads 4x the data and scales it down.
+        // Lowered with the badge (not hidden: some players still prefer the better source).
+        if (info.uhd && caps.displayMaxHeight in 1 until 2000) lower()
 
         // HDR on a screen that reports no HDR: washed-out or tone-mapped picture.
         if (info.anyHdr && caps.hdrKnown && !caps.displayHdr && !(info.hlg && caps.displayHlg)) lower()

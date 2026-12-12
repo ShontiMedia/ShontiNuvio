@@ -24,14 +24,21 @@ class ShontiDeviceFilterTest {
         av1: VideoCodec = VideoCodec(Level.NONE),
         hdr: Boolean = true,
         truehd: Audio = Audio.DECODED,
+        screenHeight: Int = 2160,
     ) = ShontiDeviceCaps.Caps(
         hdrKnown = true, displayDv = false, displayHdr10 = hdr, displayHdr10Plus = false, displayHlg = false,
         dvP5 = dvP5, dvP7 = false, dvP8 = false,
         avc = hw4k, hevc = hw4k, hevc10 = hevc10, av1 = av1,
         aac = Audio.DECODED, ac3 = Audio.DECODED, eac3 = Audio.DECODED, atmos = Audio.NONE, dts = Audio.DECODED, truehd = truehd,
+        displayMaxHeight = screenHeight,
     )
 
     private fun v(c: ShontiDeviceCaps.Caps, name: String) = ShontiDeviceFilter.verdict(c, ShontiDeviceFilter.parse(stream(name)))
+
+    @Test fun uhdOnFullHdScreenLowered() =
+        assertEquals(Verdict.LOWER, v(caps(screenHeight = 1080), "Movie.2160p.UHD.BluRay.REMUX.HDR10.HEVC.TrueHD"))
+
+    @Test fun uhdOnUnknownScreenOk() = assertEquals(Verdict.OK, v(caps(screenHeight = 0), "Movie.2160p.WEB-DL.HDR10.HEVC"))
 
     @Test fun plain1080pAlwaysOk() = assertEquals(Verdict.OK, v(caps(), "Movie 2023 1080p WEB-DL x264 AAC"))
 
