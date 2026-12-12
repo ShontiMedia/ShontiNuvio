@@ -266,18 +266,32 @@ internal object ShontiEmbeddedSubs {
         }
     }.getOrNull()
 
-    /** Does the server want this title's track? Null when it could not be asked. */
+    private fun titleQuery(title: Title): String = buildString {
+        append("?imdb=").append(title.imdbId).append("&kind=").append(title.kind)
+        if (title.season != null) append("&season=").append(title.season).append("&episode=").append(title.episode)
+    }
+
+    /**
+     * Does the server want this title's track? Null when it could not be asked. Asked as soon as playback starts with
+     * `reserve=1`: the server then holds the waiting translation ~2.5 minutes for this track, which matches the playing
+     * file exactly, instead of starting it from a library file (owner 2026-12-12: embedded first).
+     */
     suspend fun wanted(title: Title): Boolean? = withContext(Dispatchers.IO) {
         runCatching {
-            val q = buildString {
-                append("?imdb=").append(title.imdbId).append("&kind=").append(title.kind)
-                if (title.season != null) append("&season=").append(title.season).append("&episode=").append(title.episode)
-            }
-            http.newCall(Request.Builder().url(BASE + q).build()).execute().use { r ->
+            http.newCall(Request.Builder().url(BASE + titleQuery(title) + "&reserve=1").build()).execute().use { r ->
                 if (!r.isSuccessful) return@runCatching null
                 JSONObject(r.body?.string().orEmpty()).optBoolean("wanted", false)
             }
         }.getOrNull()
+    }
+
+    /** No track will come after all (not an MKV, no text track, timeout): the server stops holding the translation. */
+    suspend fun release(title: Title) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                http.newCall(Request.Builder().url(BASE + titleQuery(title) + "&release=1").build()).execute().close()
+            }
+        }
     }
 
     /** Sends the track. Returns the server's status ("queued", "exists", "rejected"…), or null on a network error. */
@@ -349,16 +363,22 @@ internal fun PlayerRuntimeController.maybeTranslateEmbeddedSubtitles(subtitles: 
     val filename = currentFilename
 
     scope.launch {
+        // Send the track only when the server has no source for the title; read it either way for instant mode.
+        // Asked right away (before the start delay), so the server holds the waiting translation for this track.
+        var wanted = false
         try {
+            wanted = ShontiEmbeddedSubs.wanted(title) == true
             delay(ShontiEmbeddedSubs.START_DELAY_MS)
             if (currentStreamUrl != streamUrl) {
                 ShontiEmbeddedSubs.attempted.remove(title.key)
+                if (wanted) ShontiEmbeddedSubs.release(title)
                 return@launch
             }
             // Nothing to do when the Hebrew is already in the library.
             val before = ShontiEmbeddedSubs.status(title)
             if (before == null) {
                 ShontiEmbeddedSubs.attempted.remove(title.key) // try again on the next play
+                if (wanted) ShontiEmbeddedSubs.release(title)
                 return@launch
             }
             if (before.ready) {
@@ -366,8 +386,6 @@ internal fun PlayerRuntimeController.maybeTranslateEmbeddedSubtitles(subtitles: 
                 ShontiEmbeddedSubs.attempted.remove(title.key)
                 return@launch
             }
-            // Send the track only when the server has no source for the title; read it either way for instant mode.
-            val wanted = ShontiEmbeddedSubs.wanted(title) == true
 
             val reader = MatroskaTextTrackReader(
                 source = ShontiEmbeddedSubs.rangeSource(streamUrl, headers),
@@ -381,16 +399,21 @@ internal fun PlayerRuntimeController.maybeTranslateEmbeddedSubtitles(subtitles: 
                 is MatroskaTextTrackReader.Outcome.Ok -> outcome.result
                 is MatroskaTextTrackReader.Outcome.Skipped -> {
                     Log.i(ShontiEmbeddedSubs.TAG, "${title.key}: no track read (${outcome.reason})")
+                    if (wanted) ShontiEmbeddedSubs.release(title)
                     // A network failure, not a file without a usable track: try again on the next play.
                     if (outcome.reason.endsWith("read-failed")) ShontiEmbeddedSubs.attempted.remove(title.key)
                     return@launch
                 }
                 null -> {
                     Log.i(ShontiEmbeddedSubs.TAG, "${title.key}: reading the track timed out")
+                    if (wanted) ShontiEmbeddedSubs.release(title)
                     return@launch
                 }
             }
-            val lang = EmbeddedTrackPicker.serverLanguage(result.track) ?: return@launch
+            val lang = EmbeddedTrackPicker.serverLanguage(result.track) ?: run {
+                if (wanted) ShontiEmbeddedSubs.release(title)
+                return@launch
+            }
             if (wanted) {
                 val srt = MatroskaTextTrackReader.toSrt(result.cues)
                 val status = ShontiEmbeddedSubs.send(title, lang, filename, srt, mode)
@@ -415,9 +438,12 @@ internal fun PlayerRuntimeController.maybeTranslateEmbeddedSubtitles(subtitles: 
         } catch (e: CancellationException) {
             // The viewer left before it was finished: the next play starts it again.
             ShontiEmbeddedSubs.attempted.remove(title.key)
+            // The player closed: the hold must not keep the translation waiting.
+            if (wanted) withContext(kotlinx.coroutines.NonCancellable) { ShontiEmbeddedSubs.release(title) }
             throw e
         } catch (e: Exception) {
             Log.w(ShontiEmbeddedSubs.TAG, "${title.key}: failed", e)
+            if (wanted) ShontiEmbeddedSubs.release(title)
         }
     }
 }
