@@ -671,6 +671,9 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="settings_account_sign_out">התנתקות</string>
     <string name="settings_account_sign_out_confirm_message">תוחזרו למסך ההתחברות.</string>
     <string name="settings_account_sign_out_confirm_title">להתנתק?</string>
+    <string name="settings_account_sign_in_with_account">כניסה עם חשבון</string>
+    <string name="settings_account_sign_in_with_account_confirm_title">להיכנס עם חשבון?</string>
+    <string name="settings_account_sign_in_with_account_confirm_message">תחזרו למסך הכניסה. פרופילים ונתונים שנוצרו בלי חשבון לא יעברו לחשבון.</string>
     <string name="settings_account_status">סטטוס</string>
     <string name="settings_account_status_anonymous">אנונימי</string>
     <string name="settings_account_status_signed_in">מחוברים</string>
