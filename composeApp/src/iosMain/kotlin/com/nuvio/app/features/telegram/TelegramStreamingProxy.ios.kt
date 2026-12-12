@@ -18,6 +18,8 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -38,6 +40,13 @@ object TelegramStreamingProxy {
     private const val DOWNLOAD_TIMEOUT_MS = 30_000L
     private const val DOWNLOAD_PRIORITY = 32
     private const val POLL_INTERVAL_MS = 100L
+    /**
+     * ShontiNuvio: most disk one streamed video may hold. TDLib keeps every part it downloaded until the file
+     * is deleted, so a long movie with seeks could fill the phone. Past this size the parts already played are
+     * dropped and the download goes on from where the viewer is now.
+     */
+    private const val DISK_CAP_BYTES = 100L * 1024 * 1024
+    private val trimLock = Mutex()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var port: Int = 0
@@ -185,8 +194,30 @@ object TelegramStreamingProxy {
         return file["size"].asLong()?.takeIf { it > 0 } ?: file["expected_size"].asLong() ?: 0L
     }
 
+    /**
+     * ShontiNuvio: keeps one streamed video under [DISK_CAP_BYTES]. When TDLib holds more than that and the
+     * bytes at [offset] are not on disk yet, the local copy is deleted (the file id stays valid) so the next
+     * download starts fresh from the viewer's position.
+     */
+    private suspend fun trimIfOverCap(fileId: Int, offset: Long, limit: Int) {
+        trimLock.withLock {
+            val local = getFile(fileId)?.obj("local") ?: return
+            val onDisk = local["downloaded_size"].asLong() ?: 0L
+            if (onDisk <= DISK_CAP_BYTES) return
+            val partReady = runCatching {
+                TelegramClient.sendRequest(buildJsonObject {
+                    put("@type", "getFileDownloadedPrefixSize"); put("file_id", fileId); put("offset", offset)
+                })?.get("size").asLong()
+            }.getOrNull() ?: 0L
+            if (partReady >= limit) return
+            log.d { "Trimming streamed file $fileId: ${onDisk / (1024 * 1024)} MB on disk, reading at $offset" }
+            deleteFile(fileId)
+        }
+    }
+
     @OptIn(ExperimentalEncodingApi::class)
     private suspend fun downloadChunk(fileId: Int, offset: Long, limit: Int): ByteArray? {
+        trimIfOverCap(fileId, offset, limit)
         runCatching {
             TelegramClient.sendRequest(buildJsonObject {
                 put("@type", "downloadFile")
