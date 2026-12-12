@@ -97,8 +97,14 @@ internal fun ShontiSubtitleChosenNotice(uiState: PlayerUiState, modifier: Modifi
             now.addonSubtitles.isNotEmpty() || now.subtitleTracks.isNotEmpty() -> none
             else -> null
         }
-        delay(5_000)
-        text = null
+    }
+    // Hide on its own clock. Inside the effect above, a pause, buffering or leaving the player flips isPlaying,
+    // cancels that effect after the line was shown, and the line then stayed on screen for good (2026-12-12).
+    LaunchedEffect(text) {
+        if (text != null) {
+            delay(5_000)
+            text = null
+        }
     }
     AnimatedVisibility(visible = text != null, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
         Box(
