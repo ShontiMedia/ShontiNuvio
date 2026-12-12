@@ -56,7 +56,12 @@ object LauncherHooks {
             homeRequests.collect {
                 // Only once the main screens are there (not over first-run setup or profile selection).
                 val hasHome = runCatching { navController.getBackStackEntry(Screen.Home.route) }.isSuccess
-                if (hasHome) runCatching { goHome() }
+                // Pages above Home (a title, its sources, the player) are closed first. The menu's own way to Home
+                // saves them and then restores them at once, so from there the button seemed to do nothing.
+                if (hasHome) runCatching {
+                    navController.popBackStack(Screen.Home.route, inclusive = false)
+                    goHome()
+                }
             }
         }
         LaunchedEffect(navController) {

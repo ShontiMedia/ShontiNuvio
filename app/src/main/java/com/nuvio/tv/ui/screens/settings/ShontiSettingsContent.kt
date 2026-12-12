@@ -35,6 +35,7 @@ internal fun ShontiSettingsContent(initialFocusRequester: FocusRequester?) {
         shontiStorageSettingsItems()
         shontiStorageBreakdownItems()
         shontiDeviceStatusItems()
+        shontiDeviceSupportItems() // Shonti: video/audio support + smart filter by device
         shontiSupportSettingsItems()
     }
 }
