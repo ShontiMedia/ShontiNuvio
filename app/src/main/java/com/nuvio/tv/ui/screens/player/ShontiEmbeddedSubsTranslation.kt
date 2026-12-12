@@ -361,7 +361,11 @@ internal fun PlayerRuntimeController.maybeTranslateEmbeddedSubtitles(subtitles: 
                 ShontiEmbeddedSubs.attempted.remove(title.key) // try again on the next play
                 return@launch
             }
-            if (before.ready) return@launch
+            if (before.ready) {
+                // Nothing was tried. A subtitle can be withdrawn later (it was another episode's): then the next play sends the track.
+                ShontiEmbeddedSubs.attempted.remove(title.key)
+                return@launch
+            }
             // Send the track only when the server has no source for the title; read it either way for instant mode.
             val wanted = ShontiEmbeddedSubs.wanted(title) == true
 
