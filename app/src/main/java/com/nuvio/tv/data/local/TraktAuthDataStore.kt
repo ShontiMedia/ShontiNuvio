@@ -66,6 +66,7 @@ class TraktAuthDataStore @Inject constructor(
     private val deviceCodeKey = stringPreferencesKey("device_code")
     private val userCodeKey = stringPreferencesKey("user_code")
     private val verificationUrlKey = stringPreferencesKey("verification_url")
+    private val deviceCodeVerifierKey = stringPreferencesKey("device_code_verifier")
     private val expiresAtKey = longPreferencesKey("expires_at")
     private val pollIntervalKey = intPreferencesKey("poll_interval")
 
@@ -142,9 +143,11 @@ class TraktAuthDataStore @Inject constructor(
         }
     }
 
-    suspend fun saveDeviceFlow(data: TraktDeviceCodeResponseDto) {
+    suspend fun saveDeviceFlow(data: TraktDeviceCodeResponseDto, codeVerifier: String? = null) {
         val now = System.currentTimeMillis()
         store().edit { preferences ->
+            if (codeVerifier != null) preferences[deviceCodeVerifierKey] = codeVerifier
+            else preferences.remove(deviceCodeVerifierKey)
             preferences[deviceCodeKey] = data.deviceCode
             preferences[userCodeKey] = data.userCode
             preferences[verificationUrlKey] = data.verificationUrl
@@ -152,6 +155,9 @@ class TraktAuthDataStore @Inject constructor(
             preferences[pollIntervalKey] = data.interval
         }
     }
+
+    /** PKCE verifier of the active device flow (sent with the token poll), or null. */
+    suspend fun getDeviceCodeVerifier(): String? = store().data.first()[deviceCodeVerifierKey]
 
     suspend fun updatePollInterval(seconds: Int) {
         store().edit { preferences ->
@@ -162,6 +168,7 @@ class TraktAuthDataStore @Inject constructor(
     suspend fun clearDeviceFlow() {
         store().edit { preferences ->
             preferences.remove(deviceCodeKey)
+            preferences.remove(deviceCodeVerifierKey)
             preferences.remove(userCodeKey)
             preferences.remove(verificationUrlKey)
             preferences.remove(expiresAtKey)
@@ -179,6 +186,7 @@ class TraktAuthDataStore @Inject constructor(
             preferences.remove(usernameKey)
             preferences.remove(userSlugKey)
             preferences.remove(deviceCodeKey)
+            preferences.remove(deviceCodeVerifierKey)
             preferences.remove(userCodeKey)
             preferences.remove(verificationUrlKey)
             preferences.remove(expiresAtKey)
