@@ -37,6 +37,8 @@ jobs:
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           MDBLIST_CLIENT_ID: ${{ secrets.MDBLIST_CLIENT_ID || 'QgBv1FPMz70b9k10Lj3o1hmlzcLh4zm7hvMh7Wmz' }}
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
         run: |
           {
             printf '%s\n' 'NUVIO_SUPABASE_URL=https://api.nuvio.tv'
@@ -63,6 +65,10 @@ jobs:
           # MDBList sign-in (Settings > sync): OAuth app client id from mdblist.com/developer (repo secret
           # MDBLIST_CLIENT_ID). Without it the MDBList row says "not available in this build".
           if [ -n "$MDBLIST_CLIENT_ID" ]; then printf 'MDBLIST_CLIENT_ID=%s\n' "$MDBLIST_CLIENT_ID" >> local.properties; echo "MDBList client id: set"; else echo "::warning::MDBLIST_CLIENT_ID secret missing: MDBList sync disabled"; fi
+          # Trakt sign-in (Settings > tracking): Trakt API app from trakt.tv/oauth/applications (repo secrets
+          # TRAKT_CLIENT_ID + TRAKT_CLIENT_SECRET). Without them the Trakt row shows
+          # "Missing TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET in local.properties". The secret is never printed.
+          if [ -n "$TRAKT_CLIENT_ID" ] && [ -n "$TRAKT_CLIENT_SECRET" ]; then printf 'TRAKT_CLIENT_ID=%s\nTRAKT_CLIENT_SECRET=%s\n' "$TRAKT_CLIENT_ID" "$TRAKT_CLIENT_SECRET" >> local.properties; echo "Trakt client: set"; else echo "::warning::TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET secrets missing: Trakt sign-in disabled"; fi
           echo "---- local.dev.properties ----"; cat local.dev.properties
 
       - name: Prepare CI signing config
