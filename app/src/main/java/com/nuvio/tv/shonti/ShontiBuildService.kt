@@ -375,7 +375,7 @@ class ShontiBuildService @Inject constructor(
 
     suspend fun setMetaLanguage(lang: String): Boolean {
         prefs.edit().putString(KEY_META_LANG, if (lang == "en") "en" else "he").apply()
-        return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
+        return withContext(Dispatchers.IO) { runCatching { updateAccount() }.getOrDefault(false) }
     }
 
     /** Anime catalogs on (Shonti Data + Anime, the default) or off (plain Shonti Data). */
@@ -383,7 +383,7 @@ class ShontiBuildService @Inject constructor(
 
     suspend fun setAnimeEnabled(enabled: Boolean): Boolean {
         prefs.edit().putBoolean(KEY_ANIME, enabled).apply()
-        return withContext(Dispatchers.IO) { runCatching { applyIfSignedOut(force = true) }.getOrDefault(false) }
+        return withContext(Dispatchers.IO) { runCatching { updateAccount() }.getOrDefault(false) }
     }
 
     /** Ask the site for a pairing code; the phone page behind [Pairing.url] hands back the debrid instance. */
