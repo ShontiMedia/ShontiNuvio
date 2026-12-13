@@ -55,6 +55,7 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.nuvio.tv.shonti.heEn
 
 /**
  * ShontiNuvio: "Series Channels" and "Custom Series" from the viewer's Telegram. A whole channel becomes one series
@@ -311,7 +312,7 @@ private fun PreviewSummary(index: TelegramSeriesIndex) {
     sample.forEach { episode ->
         val file = episode.files.first()
         Text(
-            text = "ע${episode.season} פ${episode.episode} • ${file.fileName.ifBlank { file.caption.lineSequence().firstOrNull().orEmpty() }.take(70)}",
+            text = heEn("ע${episode.season} פ${episode.episode} • ${file.fileName.ifBlank { file.caption.lineSequence().firstOrNull().orEmpty() }.take(70)}", "S${episode.season} E${episode.episode} • ${file.fileName.ifBlank { file.caption.lineSequence().firstOrNull().orEmpty() }.take(70)}"),
             style = MaterialTheme.typography.bodySmall,
             color = NuvioTheme.colors.TextSecondary,
             maxLines = 1,

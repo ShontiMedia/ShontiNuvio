@@ -46,13 +46,14 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.UUID
+import com.nuvio.tv.shonti.heEn
 
 /**
  * ShontiNuvio community lists ("רשימות הקהילה", owner request 2026-12-04) and 👍 / 👎 on titles.
  *
- * Long press on a poster -> "📋 הוסף לרשימה" opens a picker with "הרשימות שלי" (made here or linked with the edit key)
- * and "רשימות שאני משתתף בהן" (joined with an invite code); ✓ marks lists that already hold the title, OK adds or
- * removes it. "רשימה חדשה" and "הצטרפות עם קוד" sit at the bottom. The site side is shonti-nuvio.dev/lists
+ * Long press on a poster -> "📋 הוסף לרשימה" opens a picker with heEn("הרשימות שלי", "My lists") (made here or linked with the edit key)
+ * and heEn("רשימות שאני משתתף בהן", "Lists I'm in") (joined with an invite code); ✓ marks lists that already hold the title, OK adds or
+ * removes it. heEn("רשימה חדשה", "New list") and heEn("הצטרפות עם קוד", "Join with a code") sit at the bottom. The site side is shonti-nuvio.dev/lists
  * (/api/public/lists, /api/public/titles/rate).
  *
  * Every list known here (mine, joined) is shown as a home row through ONE add-on, /api/public/lists/<ids>/manifest.json,
@@ -223,7 +224,7 @@ object ShontiCommunityLists {
 }
 
 /**
- * The extra lines in the long-press poster menu: "📋 הוסף לרשימה…" and 👍 / 👎. [onCloseMenu] closes the poster menu
+ * The extra lines in the long-press poster menu: heEn("📋 הוסף לרשימה…", "📋 Add to list…") and 👍 / 👎. [onCloseMenu] closes the poster menu
  * (the list picker opens on its own, see [ShontiCommunityListsHost]).
  */
 @Composable
@@ -241,10 +242,10 @@ fun ShontiPosterCommunityActions(id: String, apiType: String, name: String, onCl
         },
         modifier = Modifier.fillMaxWidth(),
         colors = ButtonDefaults.colors(containerColor = NuvioTheme.colors.BackgroundCard, contentColor = NuvioTheme.colors.TextPrimary)
-    ) { Text("📋 הוסף לרשימה…") }
+    ) { Text(heEn("📋 הוסף לרשימה…", "📋 Add to list…")) }
 
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        listOf(1 to "👍 אהבתי", -1 to "👎 לא אהבתי").forEach { (v, label) ->
+        listOf(1 to heEn("👍 אהבתי", "👍 Liked it"), -1 to heEn("👎 לא אהבתי", "👎 Didn't like it")).forEach { (v, label) ->
             Button(
                 onClick = {
                     val next = if (mine == v) 0 else v
@@ -285,14 +286,14 @@ fun ShontiCommunityListsHost() {
     NuvioDialog(
         onDismiss = { if (mode == "pick") close() else mode = "pick" },
         title = when (mode) {
-            "new" -> "רשימה חדשה"
-            "join" -> "הצטרפות לרשימה"
-            else -> "הוסף לרשימה: ${t.name}"
+            "new" -> heEn("רשימה חדשה", "New list")
+            "join" -> heEn("הצטרפות לרשימה", "Join a list")
+            else -> heEn("הוסף לרשימה: ${t.name}", "Add to list: ${t.name}")
         },
         subtitle = when (mode) {
-            "new" -> "הרשימה תופיע כשורה בבית ובאתר shonti-nuvio.dev/lists"
-            "join" -> "מקלידים את הקוד מהאתר, למשל abcd2345-xy7k9p"
-            else -> message ?: "✓ = כבר ברשימה. לחיצה מוסיפה או מורידה."
+            "new" -> heEn("הרשימה תופיע כשורה בבית ובאתר shonti-nuvio.dev/lists", "The list shows as a row on Home and on shonti-nuvio.dev/lists")
+            "join" -> heEn("מקלידים את הקוד מהאתר, למשל abcd2345-xy7k9p", "Type the code from the site, e.g. abcd2345-xy7k9p")
+            else -> message ?: heEn("✓ = כבר ברשימה. לחיצה מוסיפה או מורידה.", "✓ = already in the list. Press to add or remove.")
         },
         width = 560.dp,
         usePlatformDefaultWidth = false,
@@ -302,25 +303,25 @@ fun ShontiCommunityListsHost() {
                 LiveTvTextField(
                     value = text,
                     onValueChange = { text = it },
-                    placeholder = "שם הרשימה",
+                    placeholder = heEn("שם הרשימה", "List name"),
                     keyboardType = KeyboardType.Text,
                     modifier = Modifier.fillMaxWidth().focusRequester(first),
                 )
                 LiveTvPillButton(
-                    text = if (collaborative) "✓ שיתופית (חברים מצטרפים עם קוד)" else "רשימה רגילה (רק אני עורך)",
+                    text = if (collaborative) heEn("✓ שיתופית (חברים מצטרפים עם קוד)", "✓ Shared (friends join with a code)") else heEn("רשימה רגילה (רק אני עורך)", "Regular list (only I edit)"),
                     onClick = { collaborative = !collaborative },
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    LiveTvPillButton(text = "ביטול", onClick = { mode = "pick" })
+                    LiveTvPillButton(text = heEn("ביטול", "Cancel"), onClick = { mode = "pick" })
                     LiveTvPillButton(
-                        text = if (busy == "new") "יוצר…" else "יצירה והוספה",
+                        text = if (busy == "new") heEn("יוצר…", "Creating…") else heEn("יצירה והוספה", "Create and add"),
                         enabled = text.isNotBlank() && busy == null,
                         onClick = {
                             busy = "new"
                             scope.launch {
                                 val id = ShontiCommunityLists.create(context, text.trim(), collaborative)
                                 if (id != null) ShontiCommunityLists.setInList(context, id, t, add = true)
-                                message = if (id != null) "נוצרה \"${text.trim()}\" ו-${t.name} נוסף אליה" else "לא הצלחתי ליצור את הרשימה"
+                                message = if (id != null) heEn("נוצרה \"${text.trim()}\" ו-${t.name} נוסף אליה", "Created \"${text.trim()}\" and added ${t.name}") else heEn("לא הצלחתי ליצור את הרשימה", "Could not create the list")
                                 busy = null
                                 text = ""
                                 mode = "pick"
@@ -333,20 +334,20 @@ fun ShontiCommunityListsHost() {
                 LiveTvTextField(
                     value = text,
                     onValueChange = { text = it },
-                    placeholder = "קוד הרשימה",
+                    placeholder = heEn("קוד הרשימה", "List code"),
                     keyboardType = KeyboardType.Text,
                     modifier = Modifier.fillMaxWidth().focusRequester(first),
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    LiveTvPillButton(text = "ביטול", onClick = { mode = "pick" })
+                    LiveTvPillButton(text = heEn("ביטול", "Cancel"), onClick = { mode = "pick" })
                     LiveTvPillButton(
-                        text = if (busy == "join") "בודק…" else "הצטרפות",
+                        text = if (busy == "join") heEn("בודק…", "Checking…") else heEn("הצטרפות", "Join"),
                         enabled = text.length >= 12 && busy == null,
                         onClick = {
                             busy = "join"
                             scope.launch {
                                 val title = ShontiCommunityLists.join(context, text)
-                                message = if (title != null) "הצטרפת ל\"$title\"" else "הקוד לא נכון"
+                                message = if (title != null) heEn("הצטרפת ל\"$title\"", "You joined \"$title\"") else heEn("הקוד לא נכון", "Wrong code")
                                 busy = null
                                 text = ""
                                 mode = "pick"
@@ -359,10 +360,10 @@ fun ShontiCommunityListsHost() {
                 val known = ShontiCommunityLists.known(context)
                 val loaded = lists
                 if (loaded == null) {
-                    Text("טוען…", style = MaterialTheme.typography.bodyMedium, color = NuvioTheme.colors.TextSecondary)
+                    Text(heEn("טוען…", "Loading…"), style = MaterialTheme.typography.bodyMedium, color = NuvioTheme.colors.TextSecondary)
                 }
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("owner" to "הרשימות שלי", "member" to "רשימות שאני משתתף בהן").forEach { (role, header) ->
+                    listOf("owner" to heEn("הרשימות שלי", "My lists"), "member" to heEn("רשימות שאני משתתף בהן", "Lists I'm in")).forEach { (role, header) ->
                         val mineOfRole = known.filter { it.role == role }
                         if (mineOfRole.isEmpty()) return@forEach
                         item(key = "h-$role") {
@@ -378,9 +379,9 @@ fun ShontiCommunityListsHost() {
                                     scope.launch {
                                         val ok = ShontiCommunityLists.setInList(context, k.id, t, add = !inside)
                                         message = when {
-                                            !ok -> "לא נשמר, נסו שוב"
-                                            inside -> "${t.name} הוסר מ\"${remote.title}\""
-                                            else -> "${t.name} נוסף ל\"${remote.title}\""
+                                            !ok -> heEn("לא נשמר, נסו שוב", "Not saved, try again")
+                                            inside -> heEn("${t.name} הוסר מ\"${remote.title}\"", "${t.name} removed from \"${remote.title}\"")
+                                            else -> heEn("${t.name} נוסף ל\"${remote.title}\"", "${t.name} added to \"${remote.title}\"")
                                         }
                                         reload()
                                         busy = null
@@ -395,12 +396,12 @@ fun ShontiCommunityListsHost() {
                     }
                 }
                 if (known.isEmpty()) {
-                    Text("עוד אין לך רשימות. אפשר לפתוח אחת או להצטרף עם קוד.", style = MaterialTheme.typography.bodyMedium, color = NuvioTheme.colors.TextSecondary)
+                    Text(heEn("עוד אין לך רשימות. אפשר לפתוח אחת או להצטרף עם קוד.", "No lists yet. Start one or join with a code."), style = MaterialTheme.typography.bodyMedium, color = NuvioTheme.colors.TextSecondary)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LiveTvPillButton(text = "+ רשימה חדשה", onClick = { mode = "new" }, modifier = Modifier.focusRequester(first))
-                    LiveTvPillButton(text = "הצטרפות עם קוד", onClick = { mode = "join" })
-                    LiveTvPillButton(text = "סגירה", onClick = close)
+                    LiveTvPillButton(text = heEn("+ רשימה חדשה", "+ New list"), onClick = { mode = "new" }, modifier = Modifier.focusRequester(first))
+                    LiveTvPillButton(text = heEn("הצטרפות עם קוד", "Join with a code"), onClick = { mode = "join" })
+                    LiveTvPillButton(text = heEn("סגירה", "Close"), onClick = close)
                 }
             }
         }

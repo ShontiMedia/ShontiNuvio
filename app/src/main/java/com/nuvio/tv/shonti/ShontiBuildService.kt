@@ -97,6 +97,8 @@ class ShontiBuildService @Inject constructor(
                             .getOrDefault(false)
                         if (ok || lastStatus == "account") break
                     }
+                    // English mode: the build (catalog names, Shonti Data titles) follows the app language.
+                    runCatching { followAppLanguage() }
                     // An account with add-ons of its own: put Shonti's in order there, once (owner 2026-12-08).
                     if (state is AuthState.FullAccount && (lastStatus == "account" || lastStatus?.startsWith("ok:") == true)) {
                         runCatching { tidyAccountOnce() }
@@ -372,6 +374,20 @@ class ShontiBuildService @Inject constructor(
     val metaLanguage: String
         get() = prefs.getString(KEY_META_LANG, null)?.takeIf { it == "he" || it == "en" }
             ?: if (LocaleCache.localeTag.startsWith("en", ignoreCase = true)) "en" else "he"
+
+    /**
+     * ShontiNuvio (English mode, 2026-12-13): while the viewer never picked the titles language on the Shonti page,
+     * it follows the app language. A build applied in Hebrew is reloaded once in English after the app is switched
+     * to English (and back), so Shonti's rows and folders change language with the app.
+     */
+    private suspend fun followAppLanguage() {
+        if (prefs.contains(KEY_META_LANG)) return
+        // Only where the Shonti build is in use (applied here); an account that manages its own add-ons is left alone.
+        if (lastStatus?.startsWith("ok:") != true) return
+        val lang = metaLanguage
+        if (prefs.getString(KEY_APPLIED_UI_LANG, "he") == lang) return
+        if (updateAccount()) prefs.edit().putString(KEY_APPLIED_UI_LANG, lang).apply()
+    }
 
     suspend fun setMetaLanguage(lang: String): Boolean {
         prefs.edit().putString(KEY_META_LANG, if (lang == "en") "en" else "he").apply()
@@ -809,6 +825,7 @@ class ShontiBuildService @Inject constructor(
         const val KEY_SHARE_ALL_PROFILES = "connections_all_profiles"
         const val KEY_ANIME = "anime_enabled"
         const val KEY_META_LANG = "meta_language"
+        private const val KEY_APPLIED_UI_LANG = "applied_ui_meta_language"
         const val KEY_SIGNATURE = "applied_signature"
         const val KEY_DEBRID = "debrid_manifest_url"
         const val KEY_STATUS = "last_status"

@@ -9,6 +9,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import com.nuvio.tv.shonti.heEn
 
 /**
  * ShontiNuvio: in-player "search more Hebrew subtitles". A pseudo entry sits in the addon subtitle list; picking it
@@ -24,7 +25,7 @@ internal object ShontiSubtitleSearch {
         lang = "heb",
         addonName = "Shonti",
         addonLogo = null,
-        label = "🔎 חיפוש כתוביות עבריות נוספות",
+        label = heEn("🔎 חיפוש כתוביות עבריות נוספות", "🔎 Search more Hebrew subtitles"),
     )
 
     fun isSearch(subtitle: Subtitle) = subtitle.url == SEARCH_URL
@@ -56,7 +57,7 @@ internal object ShontiSubtitleSearch {
                         id = o.optString("id", "shonti-heb-search-$i"),
                         url = u,
                         lang = o.optString("lang", "heb"),
-                        addonName = "Shonti חיפוש",
+                        addonName = heEn("Shonti חיפוש", "Shonti search"),
                         addonLogo = null,
                         label = o.optString("label").takeIf { it.isNotBlank() },
                     )
