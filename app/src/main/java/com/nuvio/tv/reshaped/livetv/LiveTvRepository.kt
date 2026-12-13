@@ -876,17 +876,26 @@ object LiveTvRepository {
 
     /** The screen shows "Loading" while any source is loading. */
     private fun updateLoading() {
-        val busy = sourceJobs.values.any { it.isActive }
+        // Shonti: the in-app Telegram live source waits for Telegram to start (up to ~2 min on a TV box).
+        // It no longer keeps "Loading channels" up, or the guide waiting, once the other channels are in.
+        val busy = sourceJobs.any { (id, job) -> job.isActive && (!isTelegramLiveId(id) || _uiState.value.channels.isEmpty()) }
         _uiState.update { if (it.isLoading == busy) it else it.copy(isLoading = busy) }
-        if (!busy && pendingEpg != null) {
+        if (pendingEpg != null && !guideBlockingLoads()) {
             scope.launch(serial) {
                 val pending = pendingEpg ?: return@launch
-                if (sourceJobs.values.any { it.isActive }) return@launch
+                if (guideBlockingLoads()) return@launch
                 pendingEpg = null
                 startEpg(pending.first, pending.second, pending.third)
             }
         }
     }
+
+    private fun isTelegramLiveId(id: String): Boolean =
+        _uiState.value.sources.any { it.id == id && it.isTelegramLive }
+
+    /** Loads the guide waits for: every source still loading except the in-app Telegram live one (it has no guide). */
+    private fun guideBlockingLoads(): Boolean =
+        sourceJobs.any { (id, job) -> job.isActive && !isTelegramLiveId(id) }
 
     /** A source being added keeps the id of a saved one that is the same source, so it replaces it. */
     private fun withExistingId(candidate: LiveTvSource, store: LiveTvStorage): LiveTvSource {
@@ -1363,7 +1372,7 @@ object LiveTvRepository {
             epgKey = guideInput
             // Each source that finishes changes the channels: read the guide once, after the last,
             // so finished sources don't cancel and restart downloads already under way.
-            if (sourceJobs.values.any { it.isActive }) {
+            if (guideBlockingLoads()) {
                 pendingEpg = Triple(epgUrls, guideChannels, guideKeys)
             } else {
                 pendingEpg = null
@@ -1393,7 +1402,10 @@ object LiveTvRepository {
      * The channels the guide is read for: shown ones, plus hidden ones kept in favourites or an own
      * list (those stay reachable there).
      */
-    private fun guideChannels(channels: List<LiveTvChannel>, state: LiveTvUiState): List<LiveTvChannel> {
+    private fun guideChannels(all: List<LiveTvChannel>, state: LiveTvUiState): List<LiveTvChannel> {
+        // Shonti: Telegram live channels have no guide; leaving them out keeps the guide read from restarting when they arrive.
+        val telegramIds = state.sources.filter { it.isTelegramLive }.mapTo(HashSet()) { it.id }
+        val channels = if (telegramIds.isEmpty()) all else all.filter { it.sourceId !in telegramIds }
         if (state.hiddenGroups.isEmpty() && state.hiddenChannelKeys.isEmpty()) return channels
         val kept = HashSet<String>(state.favoriteUrls)
         state.customLists.forEach { kept.addAll(it.urls) }
