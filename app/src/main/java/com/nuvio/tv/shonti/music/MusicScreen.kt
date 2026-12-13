@@ -200,7 +200,14 @@ fun MusicScreen() {
         }
     }
     actionsFor?.let { track -> TrackActionsDialog(track, onDismiss = { actionsFor = null }) }
-    if (clipOpen) MusicClipScreen(player, onClose = { clipOpen = false })
+    if (clipOpen) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            MusicClipScreen(player, onClose = { clipOpen = false })
+        }
+    }
 }
 
 /** Shows the song's clip full screen, like Spotify's music videos (🎬). Back returns to sound only. */
@@ -254,6 +261,7 @@ private fun MusicClipScreen(state: MusicPlayerState, onClose: () -> Unit) {
                     Key.DirectionRight -> { seekDelta = 10_000; seekToken++; true }
                     Key.MediaNext -> { MusicPlayer.next(); true }
                     Key.MediaPrevious -> { MusicPlayer.previous(); true }
+                    Key.Back -> { close(); true }
                     else -> false
                 }
             },
@@ -373,7 +381,13 @@ private fun Shelves(
                 Column(
                     Modifier
                         .bringIntoViewRequester(shelfView)
-                        .onFocusChanged { if (it.hasFocus) scope.launch { shelfView.bringIntoView() } },
+                        .onFocusChanged {
+                            if (it.hasFocus) scope.launch {
+                                // after the focused card's own scroll, so the shelf title is not left under the edge
+                                kotlinx.coroutines.delay(60)
+                                shelfView.bringIntoView()
+                            }
+                        },
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
                         SectionTitle(shelf.title)
@@ -787,6 +801,7 @@ private fun NameDialog(
 ) {
     var name by remember { mutableStateOf(initial) }
     val fieldFocus = remember { FocusRequester() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(Unit) { runCatching { fieldFocus.requestFocus() } }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -805,7 +820,16 @@ private fun NameDialog(
                     onSearch = { if (name.isNotBlank()) onSave(name) },
                 ),
                 colors = musicFieldColors(),
-                modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(fieldFocus)
+                    // the text field keeps Down for itself; the remote needs it to reach the buttons
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
+                            focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
+                            true
+                        } else false
+                    },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Pill(saveLabel, filled = true) { if (name.isNotBlank()) onSave(name) }
