@@ -1089,7 +1089,7 @@ object LiveTvRepository {
                 val playlist = when {
                     // An imported file; a source edited to a link loads the link.
                     file != null && !source.url.isHttpUrl() -> withContext(Dispatchers.IO) { file.bufferedReader().useLines { parseM3uPlaylist(it) } }
-                    source.url.isHttpUrl() -> fetchM3u(source.url, source.userAgent)
+                    source.url.isHttpUrl() -> fetchM3u(com.nuvio.tv.shonti.shontiLocalUrl(source.url), source.userAgent)
                     else -> throw LiveTvException(if (source.url.startsWith("http", ignoreCase = true)) LiveTvError.InvalidUrl else LiveTvError.FileEmpty)
                 }
                 if (playlist.channels.isEmpty()) {
