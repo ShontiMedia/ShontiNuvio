@@ -236,6 +236,10 @@ object LiveTvRepository {
 
     fun removePlaylist(playlistId: String) {
         ensureLoaded()
+        // ShontiNuvio: the viewer removed our channels list on purpose, so the app won't put it back.
+        _uiState.value.playlists.firstOrNull { it.id == playlistId }
+            ?.takeIf { it.source.contains("shonti-nuvio.dev/api/public/shonti-tv/playlist", ignoreCase = true) }
+            ?.let { com.nuvio.app.shonti.ShontiStorage.putString("live_tv_removed_by_user", "1") }
         val playlists = _uiState.value.playlists.filterNot { it.id == playlistId }
         persistPlaylists(playlists)
         _uiState.value = _uiState.value.withAllChannels(emptyList()).copy(
