@@ -1,7 +1,7 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
 
-• 🎵 Music fixes: the remote Play key on a song with no source no longer closes the app, Back from a clip returns to Music, and when YouTube blocks for a while the player stops with a message instead of skipping every song.
+• 🎵 Music fixes: the remote Play key on a song with no source no longer closes the app, Back from a clip returns to Music, shelf titles are no longer cut off, closing the keyboard in the new-playlist window moves to Save, and when YouTube blocks for a while the player stops with a message instead of skipping every song.
 
 • 🎬 YouTube videos with Hebrew subtitles: when you play a YouTube result, the app adds the video's captions and YouTube's AI auto-translation to Hebrew, labelled "YouTube AI". If the video already has Hebrew, that one is used.
 
