@@ -58,6 +58,7 @@ fun MetaDto.toDomain(episodeLabel: String = "Episode"): Meta {
         language = language,
         links = links?.mapNotNull { it.toDomain() } ?: emptyList(),
         trailerYtIds = trailersList.mapNotNull { it.ytId }.distinct(),
+        trailerUrls = trailersList.mapNotNull { it.url }.distinct(),
         rawPosterUrl = rawPosterUrl,
         behaviorHints = mapBehaviorHints(behaviorHints),
         trailers = trailersList,
@@ -85,8 +86,22 @@ fun VideoDto.toDomain(episodeLabel: String = "Episode"): Video {
         runtime = parseEpisodeRuntimeMinutes(runtime),
         rating = rating?.trim()?.toDoubleOrNull()?.takeIf { it > 0.0 },
         available = available,
-        seasonPoster = (seasonPoster ?: seasonPosterPath)?.trim()?.takeIf { it.isNotBlank() }
+        seasonPoster = (seasonPoster ?: seasonPosterPath)?.trim()?.takeIf { it.isNotBlank() },
+        imdbId = (imdbId as? String)?.trim()?.takeIf { IMDB_ID.matches(it) },
+        imdbSeason = jsonInt(imdbSeason),
+        imdbEpisode = jsonInt(imdbEpisode)
     )
+}
+
+private val IMDB_ID = Regex("tt\\d+")
+private val RUNTIME_HOURS = Regex("(\\d+)\\s*h")
+private val RUNTIME_MINUTES = Regex("(\\d+)\\s*m(?:in)?")
+
+/** A whole number sent as a number or as text; null otherwise. */
+private fun jsonInt(value: Any?): Int? = when (value) {
+    is Number -> value.toDouble().takeIf { it % 1.0 == 0.0 && it >= 0.0 && it <= Int.MAX_VALUE }?.toInt()
+    is String -> value.trim().toIntOrNull()?.takeIf { it >= 0 }
+    else -> null
 }
 
 fun MetaLinkDto.toDomain(): MetaLink? {
@@ -140,8 +155,8 @@ private fun parseKeyedSeasonPosters(value: Any?): Map<Int, String> {
 
 private fun parseEpisodeRuntimeMinutes(runtime: String?): Int? {
     val normalized = runtime?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
-    val hourMatch = "(\\d+)\\s*h".toRegex().find(normalized)
-    val minuteMatch = "(\\d+)\\s*m(?:in)?".toRegex().find(normalized)
+    val hourMatch = RUNTIME_HOURS.find(normalized)
+    val minuteMatch = RUNTIME_MINUTES.find(normalized)
     val hours = hourMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
     val minutes = minuteMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
     if (hours != null || minutes != null) {

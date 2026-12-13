@@ -36,12 +36,14 @@ private fun OkHttpClient.Builder.subtitleDownloadDefaults(): OkHttpClient.Builde
 internal val subtitleHttpClient: OkHttpClient by lazy {
     PlayerPlaybackNetworking.playbackHttpClient.newBuilder()
         .apply { interceptors().clear() }
+        .addInterceptor(PlayerPlaybackNetworking.userAgentFallbackInterceptor)
         .subtitleDownloadDefaults()
         .build()
 }
 
 internal val subtitleUnvalidatedTlsHttpClient: OkHttpClient by lazy {
     PlayerPlaybackNetworking.trustAllPlaybackHttpClient.newBuilder()
+        .addInterceptor(PlayerPlaybackNetworking.userAgentFallbackInterceptor)
         .subtitleDownloadDefaults()
         .build()
 }
@@ -179,11 +181,12 @@ private fun PlayerRuntimeController.maybeLoadSubtitleAutoSyncCues(force: Boolean
                 selectedSubtitle.lang,
                 selectedSubtitle.headers
             )
-            val parsedCues = PlayerSubtitleCueParser.parseFromText(
-                rawText = rawSubtitleBody,
-                sourceUrl = selectedSubtitle.url
+            val parsedCues = PlayerSubtitleRtlFix.fixSyncCues(
+                PlayerSubtitleCueParser.parseFromText(
+                    rawText = rawSubtitleBody,
+                    sourceUrl = selectedSubtitle.url
+                ).filter { cue -> cue.text.isNotBlank() }
             )
-                .filter { cue -> cue.text.isNotBlank() }
 
             if (_uiState.value.selectedAddonSubtitle?.autoSyncTrackKey() != selectedTrackKey) {
                 return@launch
