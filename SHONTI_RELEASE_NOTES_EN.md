@@ -1,6 +1,6 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
-• 🎬 YouTube videos with their own captions: when you play a YouTube result, the video's captions (English and other languages, Hebrew when there is one) show up in the subtitle picker.
+• 🎬 YouTube videos with Hebrew subtitles: when you play a YouTube result, the app adds the video's captions and YouTube's AI auto-translation to Hebrew, labelled "YouTube AI". If the video already has Hebrew, that one is used.
 • 🌐 Full English mode: when the app is in English, Shonti's own screens, messages and badges (Shonti settings, Telegram, subtitles, music) and these notes are in English, and the Shonti build switches to English titles (unless you picked otherwise).
 • 🎵 New: Music screen. 🎵 button at the top of Live TV (and in Settings, Shonti). Israeli and world charts, playlists and hot albums, search any song, artist or album, artist and album pages, ❤️ likes and recently played, shuffle and repeat, and your own playlists. Music keeps playing in the background and on the lock screen. Eclipse-format music add-ons can be added by link; Shonti Music is preinstalled.
 • iPhone fix: the 🎵 Music and ✈️ Telegram buttons at the top of Live TV now open their screens.
