@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.nuvio.app.shonti.ShontiBuildService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.nuvio.app.shonti.heEn
 
 /**
  * ShontiNuvio page (first in Settings): the built-in Shonti build, debrid pairing, Gemini key for AI subtitles,
@@ -79,7 +80,7 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
             waited += 3_000
             when (val r = ShontiBuildService.pollPairing(p)) {
                 is ShontiBuildService.PairingResult.Ready -> {
-                    pairMessage = "מחובר! טוען את הבילד עם הדבריד…"
+                    pairMessage = heEn("מחובר! טוען את הבילד עם הדבריד…", "Connected! Loading the build with your debrid…")
                     ShontiBuildService.setDebridManifestUrl(r.manifestUrl)
                     debrid = ShontiBuildService.debridManifestUrl
                     pairing = null; pairKind = null; pairMessage = null
@@ -93,21 +94,21 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                 }
                 ShontiBuildService.PairingResult.Expired -> {
                     pairing = null; pairKind = null
-                    pairMessage = "הקוד פג תוקף. נסו שוב."
+                    pairMessage = heEn("הקוד פג תוקף. נסו שוב.", "The code expired. Try again.")
                     return@LaunchedEffect
                 }
                 ShontiBuildService.PairingResult.Pending -> Unit
             }
         }
         pairing = null; pairKind = null
-        pairMessage = "הקוד פג תוקף. נסו שוב."
+        pairMessage = heEn("הקוד פג תוקף. נסו שוב.", "The code expired. Try again.")
     }
 
     fun startPairing(kind: PairKind) = run {
         pairMessage = null
         val p = ShontiBuildService.startPairing(gemini = kind == PairKind.Gemini)
         if (p == null) {
-            pairMessage = "לא הצלחנו להתחבר לאתר. בדקו את האינטרנט ונסו שוב."
+            pairMessage = heEn("לא הצלחנו להתחבר לאתר. בדקו את האינטרנט ונסו שוב.", "Could not reach the site. Check your internet and try again.")
         } else {
             pairKind = kind
             pairing = p
@@ -118,10 +119,10 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
     val builtIn = ShontiBuildService.isBuiltInBuildActive()
 
     Column(verticalArrangement = Arrangement.spacedBy(if (isTablet) 20.dp else 16.dp)) {
-        SettingsSection(title = "הבילד של שונטי", isTablet = isTablet) {
+        SettingsSection(title = heEn("הבילד של שונטי", "Shonti build"), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
                 SettingsNavigationRow(
-                    title = "מצב הבילד",
+                    title = heEn("מצב הבילד", "Build status"),
                     description = statusText(status, builtIn, debrid != null),
                     icon = Icons.Rounded.Refresh,
                     enabled = builtIn && !busy,
@@ -131,12 +132,12 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
             }
         }
 
-        SettingsSection(title = "דבריד", isTablet = isTablet) {
+        SettingsSection(title = heEn("דבריד", "Debrid"), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
                 if (debrid == null) {
                     SettingsNavigationRow(
-                        title = "חיבור דבריד",
-                        description = "בלי דבריד האפליקציה עובדת במסלול החינמי. יש לכם Real-Debrid, TorBox, AllDebrid או Premiumize? נפתח דף באתר, מדביקים שם את מפתח ה-API וחוזרים לכאן.",
+                        title = heEn("חיבור דבריד", "Connect debrid"),
+                        description = heEn("בלי דבריד האפליקציה עובדת במסלול החינמי. יש לכם Real-Debrid, TorBox, AllDebrid או Premiumize? נפתח דף באתר, מדביקים שם את מפתח ה-API וחוזרים לכאן.", "Without debrid the app runs on the free track. Have Real-Debrid, TorBox, AllDebrid or Premiumize? A site page opens; paste your API key there and come back."),
                         icon = Icons.Rounded.Star,
                         enabled = !busy && pairing == null,
                         isTablet = isTablet,
@@ -144,8 +145,8 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                     )
                 } else {
                     SettingsNavigationRow(
-                        title = "דבריד מחובר",
-                        description = "המקורות מגיעים דרך הדבריד שלכם. לחיצה מנתקת וחוזרת למסלול החינמי.",
+                        title = heEn("דבריד מחובר", "Debrid connected"),
+                        description = heEn("המקורות מגיעים דרך הדבריד שלכם. לחיצה מנתקת וחוזרת למסלול החינמי.", "Sources come through your debrid. Tap to disconnect and go back to the free track."),
                         icon = Icons.Rounded.LinkOff,
                         enabled = !busy,
                         isTablet = isTablet,
@@ -161,11 +162,11 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
         }
 
         if (com.nuvio.app.features.telegram.TelegramSourceResolver.isSupported()) {
-            SettingsSection(title = "טלגרם", isTablet = isTablet) {
+            SettingsSection(title = heEn("טלגרם", "Telegram"), isTablet = isTablet) {
                 SettingsGroup(isTablet = isTablet) {
                     SettingsNavigationRow(
-                        title = "חיבור טלגרם",
-                        description = "מקורות צפייה מערוצי טלגרם שאתם חברים בהם. מתחברים עם מספר הטלפון וקוד שמגיע בטלגרם.",
+                        title = heEn("חיבור טלגרם", "Connect Telegram"),
+                        description = heEn("מקורות צפייה מערוצי טלגרם שאתם חברים בהם. מתחברים עם מספר הטלפון וקוד שמגיע בטלגרם.", "Sources from Telegram channels you're in. Sign in with your phone number and the code Telegram sends."),
                         icon = Icons.Rounded.Send,
                         isTablet = isTablet,
                         onClick = onTelegramClick,
@@ -176,8 +177,8 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                     if (telegramSignedIn || com.nuvio.app.features.telegram.hub.TelegramHub.isConnected()) {
                         SettingsGroupDivider(isTablet = isTablet)
                         SettingsNavigationRow(
-                            title = "מסך טלגרם",
-                            description = "משדרים עכשיו, הסדרות שלי, הערוצים שלי וחיפוש סרטונים, במקום אחד. נפתח גם מכפתור ✈️ למעלה בלייב TV.",
+                            title = heEn("מסך טלגרם", "Telegram screen"),
+                            description = heEn("משדרים עכשיו, הסדרות שלי, הערוצים שלי וחיפוש סרטונים, במקום אחד. נפתח גם מכפתור ✈️ למעלה בלייב TV.", "Live now, my series, my channels and video search, in one place. Also opens from the ✈️ button at the top of Live TV."),
                             icon = Icons.Rounded.Send,
                             isTablet = isTablet,
                             onClick = { shontiOpener?.invoke(com.nuvio.app.navigation.TelegramHubRoute()) ?: com.nuvio.app.features.telegram.hub.TelegramHub.requestOpen() },
@@ -188,11 +189,11 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
             }
         }
 
-        SettingsSection(title = "מוזיקה", isTablet = isTablet) {
+        SettingsSection(title = heEn("מוזיקה", "Music"), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
                 SettingsNavigationRow(
-                    title = "מסך מוזיקה",
-                    description = "המצעד הישראלי והעולמי, חיפוש כל שיר, זמר או אלבום, וניגון ברקע עם מסך נעול. תוספי מוזיקה בפורמט Eclipse, Shonti Music מותקן מראש. נפתח גם מכפתור 🎵 למעלה בלייב TV.",
+                    title = heEn("מסך מוזיקה", "Music screen"),
+                    description = heEn("המצעד הישראלי והעולמי, חיפוש כל שיר, זמר או אלבום, וניגון ברקע עם מסך נעול. תוספי מוזיקה בפורמט Eclipse, Shonti Music מותקן מראש. נפתח גם מכפתור 🎵 למעלה בלייב TV.", "Israeli and world charts, search any song, artist or album, and background play with the screen locked. Eclipse-format music add-ons, Shonti Music preinstalled. Also opens from the 🎵 button at the top of Live TV."),
                     icon = Icons.Rounded.MusicNote,
                     isTablet = isTablet,
                     onClick = { shontiOpener?.invoke(com.nuvio.app.navigation.MusicHubRoute()) ?: com.nuvio.app.features.music.MusicLibrary.requestOpen() },
@@ -200,12 +201,12 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
             }
         }
 
-        SettingsSection(title = "כתוביות AI בעברית", isTablet = isTablet) {
+        SettingsSection(title = heEn("כתוביות AI בעברית", "Hebrew AI subtitles"), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
                 if (subs == null) {
                     SettingsNavigationRow(
-                        title = "מפתח Gemini משלכם",
-                        description = "במסלול החינמי בלי מפתח מקבלים רק כתוביות שכבר קיימות. עם מפתח Google Gemini חינמי משלכם האפליקציה מתרגמת גם פרקים חדשים, כולל תרגום מהיר, על המפתח שלכם בלבד. בדבריד: התרגומים לא מחכים לתור המשותף. נפתח דף באתר להדבקת המפתח.",
+                        title = heEn("מפתח Gemini משלכם", "Your own Gemini key"),
+                        description = heEn("במסלול החינמי בלי מפתח מקבלים רק כתוביות שכבר קיימות. עם מפתח Google Gemini חינמי משלכם האפליקציה מתרגמת גם פרקים חדשים, כולל תרגום מהיר, על המפתח שלכם בלבד. בדבריד: התרגומים לא מחכים לתור המשותף. נפתח דף באתר להדבקת המפתח.", "On the free track without a key you get only subtitles that already exist. With your own free Google Gemini key the app also translates new episodes, including quick translation, on your key only. With debrid: translations skip the shared queue. A site page opens to paste the key."),
                         icon = Icons.Rounded.Key,
                         enabled = !busy && pairing == null,
                         isTablet = isTablet,
@@ -213,8 +214,8 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                     )
                 } else {
                     SettingsNavigationRow(
-                        title = "מפתח Gemini מחובר",
-                        description = "לחיצה מנתקת את המפתח.",
+                        title = heEn("מפתח Gemini מחובר", "Gemini key connected"),
+                        description = heEn("לחיצה מנתקת את המפתח.", "Tap to disconnect the key."),
                         icon = Icons.Rounded.LinkOff,
                         enabled = !busy,
                         isTablet = isTablet,
@@ -238,27 +239,27 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                 ) {
                     if (p != null) {
                         Text(
-                            text = if (pairKind == PairKind.Gemini) "הדביקו את מפתח ה-Gemini בדף שנפתח" else "הדביקו את מפתח הדבריד בדף שנפתח",
+                            text = if (pairKind == PairKind.Gemini) heEn("הדביקו את מפתח ה-Gemini בדף שנפתח", "Paste your Gemini key on the page that opened") else heEn("הדביקו את מפתח הדבריד בדף שנפתח", "Paste your debrid key on the page that opened"),
                             style = MaterialTheme.typography.titleMedium,
                         )
-                        Text(text = "הקוד שלכם: ${p.code}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(text = heEn("הקוד שלכם: ${p.code}", "Your code: ${p.code}"), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            text = "הדף לא נפתח? היכנסו ל-${p.url} ממכשיר כלשהו. האפליקציה תתעדכן לבד ברגע שתסיימו.",
+                            text = heEn("הדף לא נפתח? היכנסו ל-${p.url} ממכשיר כלשהו. האפליקציה תתעדכן לבד ברגע שתסיימו.", "Page didn't open? Go to ${p.url} on any device. The app updates by itself once you're done."),
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        TextButton(onClick = { runCatching { uriHandler.openUri(p.url) } }) { Text("פתיחת הדף שוב") }
-                        TextButton(onClick = { pairing = null; pairKind = null }) { Text("ביטול") }
+                        TextButton(onClick = { runCatching { uriHandler.openUri(p.url) } }) { Text(heEn("פתיחת הדף שוב", "Open the page again")) }
+                        TextButton(onClick = { pairing = null; pairKind = null }) { Text(heEn("ביטול", "Cancel")) }
                     }
                     pairMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 }
             }
         }
 
-        SettingsSection(title = "תוכן", isTablet = isTablet) {
+        SettingsSection(title = heEn("תוכן", "Content"), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
                 SettingsSwitchRow(
-                    title = "שמות ותקצירים בעברית",
-                    description = "כבוי = באנגלית",
+                    title = heEn("שמות ותקצירים בעברית", "Hebrew titles and descriptions"),
+                    description = heEn("כבוי = באנגלית", "Off = English"),
                     checked = lang == "he",
                     enabled = !busy,
                     isTablet = isTablet,
@@ -269,8 +270,8 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
-                    title = "תרגום כל הקטלוגים לעברית",
-                    description = "שורות מתוספים אחרים (Cinemeta, שירותי סטרימינג, רשימות, אנימה) עם שם ותקציר בעברית מ-TMDB, כשיש",
+                    title = heEn("תרגום כל הקטלוגים לעברית", "Translate all catalogs to Hebrew"),
+                    description = heEn("שורות מתוספים אחרים (Cinemeta, שירותי סטרימינג, רשימות, אנימה) עם שם ותקציר בעברית מ-TMDB, כשיש", "Rows from other add-ons (Cinemeta, streaming services, lists, anime) with Hebrew titles and descriptions from TMDB, when available"),
                     checked = catalogHe,
                     enabled = lang == "he",
                     isTablet = isTablet,
@@ -281,7 +282,7 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
-                    title = "קטלוגי אנימה",
+                    title = heEn("קטלוגי אנימה", "Anime catalogs"),
                     checked = anime,
                     enabled = !busy,
                     isTablet = isTablet,
@@ -293,20 +294,20 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
             }
         }
 
-        SettingsSection(title = "תמיכה", isTablet = isTablet) {
+        SettingsSection(title = heEn("תמיכה", "Support"), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
                 SettingsNavigationRow(
-                    title = "שליחת לוג לתמיכה",
-                    description = logStatus ?: "שולח את הלוג האחרון של האפליקציה (בלי כתובות, מפתחות ומיילים) ומציג קוד. מסרו את הקוד בקבוצת התמיכה",
+                    title = heEn("שליחת לוג לתמיכה", "Send log to support"),
+                    description = logStatus ?: heEn("שולח את הלוג האחרון של האפליקציה (בלי כתובות, מפתחות ומיילים) ומציג קוד. מסרו את הקוד בקבוצת התמיכה", "Sends the app's latest log (no addresses, keys or emails) and shows a code. Give the code in the support group"),
                     icon = Icons.Rounded.Send,
                     isTablet = isTablet,
                     onClick = {
-                        if (logStatus != "שולח…") {
-                            logStatus = "שולח…"
+                        if (logStatus != heEn("שולח…", "Sending…")) {
+                            logStatus = heEn("שולח…", "Sending…")
                             logScope.launch {
                                 logStatus = when (val r = com.nuvio.app.shonti.ShontiSendLog.send()) {
-                                    is com.nuvio.app.shonti.ShontiSendLog.Result.Sent -> "הקוד: ${r.code} · מסרו אותו בקבוצת התמיכה"
-                                    else -> "השליחה נכשלה, נסו שוב"
+                                    is com.nuvio.app.shonti.ShontiSendLog.Result.Sent -> heEn("הקוד: ${r.code} · מסרו אותו בקבוצת התמיכה", "Code: ${r.code} · give it in the support group")
+                                    else -> heEn("השליחה נכשלה, נסו שוב", "Sending failed, try again")
                                 }
                             }
                         }
@@ -314,8 +315,8 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsNavigationRow(
-                    title = "תמיכה בשונטי נוביו",
-                    description = "לחצו כדי לתרום. פרויקט של אדם אחד, חינם לכולם. כל תרומה עוזרת להחזיק את השרתים ואת הכתוביות בבינה מלאכותית",
+                    title = heEn("תמיכה בשונטי נוביו", "Support Shonti Nuvio"),
+                    description = heEn("לחצו כדי לתרום. פרויקט של אדם אחד, חינם לכולם. כל תרומה עוזרת להחזיק את השרתים ואת הכתוביות בבינה מלאכותית", "Tap to donate. A one-person project, free for everyone. Every donation helps keep the servers and the AI subtitles running"),
                     icon = Icons.Rounded.Favorite,
                     isTablet = isTablet,
                     onClick = { runCatching { uriHandler.openUri("https://shonti-nuvio.dev/support") } },
@@ -326,14 +327,14 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
 }
 
 private fun statusText(status: String?, builtIn: Boolean, debrid: Boolean): String = when {
-    !builtIn && status?.startsWith("error:") == true -> "מחוברים לחשבון Nuvio. העדכון לא הצליח (${status.removePrefix("error:")}). נסו שוב."
-    !builtIn -> "מחוברים לחשבון Nuvio: התוספים שלכם נשארים. שינוי הגדרה כאן מעדכן רק את תוספי שונטי בחשבון."
-    status == null -> "טוען את הבילד…"
+    !builtIn && status?.startsWith("error:") == true -> heEn("מחוברים לחשבון Nuvio. העדכון לא הצליח (${status.removePrefix("error:")}). נסו שוב.", "Signed in to a Nuvio account. The update failed (${status.removePrefix("error:")}). Try again.")
+    !builtIn -> heEn("מחוברים לחשבון Nuvio: התוספים שלכם נשארים. שינוי הגדרה כאן מעדכן רק את תוספי שונטי בחשבון.", "Signed in to a Nuvio account: your add-ons stay. Changing a setting here updates only Shonti's add-ons in the account.")
+    status == null -> heEn("טוען את הבילד…", "Loading the build…")
     status.startsWith("ok:") -> {
         val count = status.substringAfterLast(':')
-        val track = if (debrid) "דבריד" else "חינמי"
-        "פעיל (מסלול $track, $count תוספים). לחיצה מרעננת."
+        val track = if (debrid) heEn("דבריד", "Debrid") else heEn("חינמי", "free")
+        heEn("פעיל (מסלול $track, $count תוספים). לחיצה מרעננת.", "Active ($track track, $count add-ons). Tap to refresh.")
     }
-    status == "account" -> "מחוברים לחשבון Nuvio."
-    else -> "לא הצלחנו לטעון את הבילד (${status.removePrefix("error:")}). לחיצה מנסה שוב."
+    status == "account" -> heEn("מחוברים לחשבון Nuvio.", "Signed in to a Nuvio account.")
+    else -> heEn("לא הצלחנו לטעון את הבילד (${status.removePrefix("error:")}). לחיצה מנסה שוב.", "Could not load the build (${status.removePrefix("error:")}). Tap to try again.")
 }

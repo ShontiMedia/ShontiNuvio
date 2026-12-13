@@ -36,6 +36,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.telegram.TelegramAuthState
 import com.nuvio.app.features.telegram.TelegramRepository
+import com.nuvio.app.shonti.heEn
 
 @Composable
 internal actual fun TelegramSettingsPage(
@@ -59,14 +60,14 @@ internal actual fun TelegramSettingsPage(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
-            text = "טלגרם",
+            text = heEn("טלגרם", "Telegram"),
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
         )
 
         Text(
-            text = "חברו את חשבון הטלגרם שלכם, והסרטים והסדרות מהערוצים והקבוצות שלכם יופיעו כמקור צפייה נוסף.",
+            text = heEn("חברו את חשבון הטלגרם שלכם, והסרטים והסדרות מהערוצים והקבוצות שלכם יופיעו כמקור צפייה נוסף.", "Connect your Telegram account, and films and shows from your channels and groups show up as one more source."),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -81,20 +82,20 @@ internal actual fun TelegramSettingsPage(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "התחברות עם מספר טלפון",
+                            text = heEn("התחברות עם מספר טלפון", "Sign in with a phone number"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "הזינו מספר טלפון עם קידומת מדינה (לדוגמה +972501234567):",
+                            text = heEn("הזינו מספר טלפון עם קידומת מדינה (לדוגמה +972501234567):", "Enter a phone number with country code (e.g. +972501234567):"),
                             style = MaterialTheme.typography.bodySmall
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedTextField(
                             value = phoneInput,
                             onValueChange = { phoneInput = it },
-                            label = { Text("מספר טלפון") },
+                            label = { Text(heEn("מספר טלפון", "Phone number")) },
                             placeholder = { Text("+972501234567") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
@@ -116,7 +117,7 @@ internal actual fun TelegramSettingsPage(
                             },
                             modifier = Modifier.align(Alignment.End)
                         ) {
-                            Text("שליחת קוד אימות")
+                            Text(heEn("שליחת קוד אימות", "Send verification code"))
                         }
                     }
                 }
@@ -129,7 +130,7 @@ internal actual fun TelegramSettingsPage(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.padding(end = 16.dp))
-                        Text("מתחבר לטלגרם...")
+                        Text(heEn("מתחבר לטלגרם...", "Connecting to Telegram..."))
                     }
                 }
             }
@@ -141,20 +142,20 @@ internal actual fun TelegramSettingsPage(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "הזינו את קוד האימות",
+                            text = heEn("הזינו את קוד האימות", "Enter the verification code"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "הזינו את הקוד בן ${state.codeLength} הספרות שנשלח לאפליקציית הטלגרם:",
+                            text = heEn("הזינו את הקוד בן ${state.codeLength} הספרות שנשלח לאפליקציית הטלגרם:", "Enter the ${state.codeLength}-digit code sent to your Telegram app:"),
                             style = MaterialTheme.typography.bodySmall
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedTextField(
                             value = codeInput,
                             onValueChange = { codeInput = it },
-                            label = { Text("קוד") },
+                            label = { Text(heEn("קוד", "Code")) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Number,
@@ -172,7 +173,7 @@ internal actual fun TelegramSettingsPage(
                             },
                             modifier = Modifier.align(Alignment.End)
                         ) {
-                            Text("אימות")
+                            Text(heEn("אימות", "Verify"))
                         }
                     }
                 }
@@ -185,20 +186,20 @@ internal actual fun TelegramSettingsPage(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "אימות דו-שלבי",
+                            text = heEn("אימות דו-שלבי", "Two-step verification"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "הזינו את סיסמת האימות הדו-שלבי של טלגרם:",
+                            text = heEn("הזינו את סיסמת האימות הדו-שלבי של טלגרם:", "Enter your Telegram two-step verification password:"),
                             style = MaterialTheme.typography.bodySmall
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedTextField(
                             value = passwordInput,
                             onValueChange = { passwordInput = it },
-                            label = { Text("סיסמה") },
+                            label = { Text(heEn("סיסמה", "Password")) },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(
@@ -217,7 +218,7 @@ internal actual fun TelegramSettingsPage(
                             },
                             modifier = Modifier.align(Alignment.End)
                         ) {
-                            Text("אישור")
+                            Text(heEn("אישור", "Confirm"))
                         }
                     }
                 }
@@ -230,14 +231,14 @@ internal actual fun TelegramSettingsPage(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "חשבון מחובר",
+                            text = heEn("חשבון מחובר", "Account connected"),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "מחובר בתור ${state.firstName}",
+                            text = heEn("מחובר בתור ${state.firstName}", "Signed in as ${state.firstName}"),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -249,7 +250,7 @@ internal actual fun TelegramSettingsPage(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "מטמון וידאו: ${formatBytes(cacheSize)}",
+                                text = heEn("מטמון וידאו: ${formatBytes(cacheSize)}", "Video cache: ${formatBytes(cacheSize)}"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -259,7 +260,7 @@ internal actual fun TelegramSettingsPage(
                                     cacheSize = TelegramRepository.getCacheSize()
                                 }
                             ) {
-                                Text("ניקוי מטמון")
+                                Text(heEn("ניקוי מטמון", "Clear cache"))
                             }
                         }
 
@@ -272,14 +273,14 @@ internal actual fun TelegramSettingsPage(
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                         ) {
-                            Text("ניתוק החשבון")
+                            Text(heEn("ניתוק החשבון", "Disconnect account"))
                         }
                     }
                 }
             }
 
             is TelegramAuthState.WaitQr -> {
-                Text("סרקו את הקוד כדי להתחבר: ${state.link}")
+                Text(heEn("סרקו את הקוד כדי להתחבר: ${state.link}", "Scan the code to sign in: ${state.link}"))
             }
 
             is TelegramAuthState.Error -> {
@@ -289,7 +290,7 @@ internal actual fun TelegramSettingsPage(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "שגיאת התחברות",
+                            text = heEn("שגיאת התחברות", "Sign-in error"),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.error,
                             fontWeight = FontWeight.Bold
@@ -305,7 +306,7 @@ internal actual fun TelegramSettingsPage(
                             onClick = { TelegramRepository.startAuth() },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                         ) {
-                            Text("נסו שוב")
+                            Text(heEn("נסו שוב", "Try again"))
                         }
                     }
                 }

@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.telegram.live.TelegramLive
+import com.nuvio.app.shonti.heEn
 
 /**
  * ShontiNuvio: Telegram live broadcasts in Live TV (the "טלגרם לייב" group): on/off, add channels that are live
@@ -41,8 +42,8 @@ internal fun ShontiTelegramLiveItems(isTablet: Boolean) {
 
     SettingsGroup(isTablet = isTablet) {
         SettingsSwitchRow(
-            title = "שידורים חיים מטלגרם בלייב TV",
-            description = "ערוצי טלגרם שמשדרים עכשיו שידור חי (Live Stream) מופיעים בלייב TV תחת \"${TelegramLive.GROUP}\", עם נקודה אדומה. צריך להיות מחוברים לטלגרם. שיחות וידאו קבוצתיות לא נתמכות.",
+            title = heEn("שידורים חיים מטלגרם בלייב TV", "Telegram live broadcasts in Live TV"),
+            description = heEn("ערוצי טלגרם שמשדרים עכשיו שידור חי (Live Stream) מופיעים בלייב TV תחת \"${TelegramLive.GROUP}\", עם נקודה אדומה. צריך להיות מחוברים לטלגרם. שיחות וידאו קבוצתיות לא נתמכות.", "Telegram channels broadcasting a Live Stream now show in Live TV under \"${TelegramLive.GROUP}\", with a red dot. You need to be signed in to Telegram. Group video calls are not supported."),
             checked = enabled,
             isTablet = isTablet,
             onCheckedChange = { on ->
@@ -52,8 +53,8 @@ internal fun ShontiTelegramLiveItems(isTablet: Boolean) {
         )
         SettingsGroupDivider(isTablet = isTablet)
         SettingsSwitchRow(
-            title = "להוסיף לבד ערוצים שמשדרים עכשיו",
-            description = "כבוי = רק הערוצים הקבועים שבחרתם",
+            title = heEn("להוסיף לבד ערוצים שמשדרים עכשיו", "Add channels that are live now automatically"),
+            description = heEn("כבוי = רק הערוצים הקבועים שבחרתם", "Off = only the channels you pinned"),
             checked = autoLive,
             enabled = enabled,
             isTablet = isTablet,
@@ -64,8 +65,8 @@ internal fun ShontiTelegramLiveItems(isTablet: Boolean) {
         )
         SettingsGroupDivider(isTablet = isTablet)
         SettingsNavigationRow(
-            title = if (showPicker) "סגירת רשימת הערוצים" else "ערוצים קבועים בלייב TV",
-            description = "ערוצים וקבוצות מהטלגרם שלכם שיופיעו תמיד, גם כשהם לא משדרים",
+            title = if (showPicker) heEn("סגירת רשימת הערוצים", "Close the channel list") else heEn("ערוצים קבועים בלייב TV", "Pinned channels in Live TV"),
+            description = heEn("ערוצים וקבוצות מהטלגרם שלכם שיופיעו תמיד, גם כשהם לא משדרים", "Channels and groups from your Telegram that always show, even when not live"),
             icon = Icons.Rounded.LiveTv,
             enabled = enabled,
             isTablet = isTablet,
@@ -74,14 +75,14 @@ internal fun ShontiTelegramLiveItems(isTablet: Boolean) {
         if (showPicker && enabled) {
             val list = channels.orEmpty()
             when {
-                loading || channels == null -> Hint("טוען את הערוצים שלכם מטלגרם…", isTablet)
-                list.isEmpty() -> Hint("לא נמצאו ערוצים. בדקו שאתם מחוברים לטלגרם (שורת \"חיבור טלגרם\" למעלה).", isTablet)
+                loading || channels == null -> Hint(heEn("טוען את הערוצים שלכם מטלגרם…", "Loading your Telegram channels…"), isTablet)
+                list.isEmpty() -> Hint(heEn("לא נמצאו ערוצים. בדקו שאתם מחוברים לטלגרם (שורת \"חיבור טלגרם\" למעלה).", "No channels found. Check that you're signed in to Telegram (the \"Connect Telegram\" row above)."), isTablet)
                 else -> list.forEach { channel -> key(channel.chatId) {
                     var picked by remember(channel.chatId) { mutableStateOf(channel.picked) }
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsSwitchRow(
                         title = (if (channel.state == TelegramLive.State.Live) "🔴 " else "") + channel.title,
-                        description = (if (channel.isChannel) "ערוץ" else "קבוצה") + " · " + stateText(channel.state),
+                        description = (if (channel.isChannel) heEn("ערוץ", "Channel") else heEn("קבוצה", "Group")) + " · " + stateText(channel.state),
                         checked = picked,
                         isTablet = isTablet,
                         onCheckedChange = { on ->
@@ -96,10 +97,10 @@ internal fun ShontiTelegramLiveItems(isTablet: Boolean) {
 }
 
 private fun stateText(state: TelegramLive.State): String = when (state) {
-    TelegramLive.State.Live -> "משדר עכשיו"
-    TelegramLive.State.Scheduled -> "שידור מתוכנן"
-    TelegramLive.State.Unsupported -> "שיחת וידאו (לא נתמכת)"
-    TelegramLive.State.Offline -> "לא משדר"
+    TelegramLive.State.Live -> heEn("משדר עכשיו", "Live now")
+    TelegramLive.State.Scheduled -> heEn("שידור מתוכנן", "Scheduled")
+    TelegramLive.State.Unsupported -> heEn("שיחת וידאו (לא נתמכת)", "Video call (not supported)")
+    TelegramLive.State.Offline -> heEn("לא משדר", "Offline")
 }
 
 @Composable

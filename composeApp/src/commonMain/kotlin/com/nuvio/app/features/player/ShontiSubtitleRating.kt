@@ -8,6 +8,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import com.nuvio.app.shonti.heEn
 
 /**
  * ShontiNuvio: 👍 / 👎 on our AI Hebrew subtitle (owner request 2026-12-04, same as the TV app's ShontiSubtitleRating).
@@ -17,8 +18,8 @@ import kotlinx.serialization.json.put
 internal object ShontiSubtitleRating {
     private const val RATE_URL = "https://shonti-nuvio.dev/api/public/hebsubs/rate"
     private const val AI_LABEL = "AI SUBTITLES BY SHONTI"
-    const val LABEL_UP = "👍 התרגום טוב"
-    const val LABEL_DOWN = "👎 התרגום לא טוב"
+    val LABEL_UP: String get() = heEn("👍 התרגום טוב", "👍 Good translation")
+    val LABEL_DOWN: String get() = heEn("👎 התרגום לא טוב", "👎 Bad translation")
 
     fun isOurAi(subtitle: AddonSubtitle?): Boolean {
         if (subtitle == null || !ShontiEmbeddedSubs.isShontiMainTrack(subtitle)) return false
@@ -42,9 +43,9 @@ internal object ShontiSubtitleRating {
         }.getOrDefault(false)
         NuvioToastController.show(
             when {
-                !ok -> "הדירוג לא נשמר, נסו שוב מאוחר יותר"
-                vote > 0 -> "תודה! סימנתם שהתרגום טוב 👍"
-                else -> "תודה! נבדוק את התרגום הזה 👎"
+                !ok -> heEn("הדירוג לא נשמר, נסו שוב מאוחר יותר", "Rating not saved, try again later")
+                vote > 0 -> heEn("תודה! סימנתם שהתרגום טוב 👍", "Thanks! You marked this translation as good 👍")
+                else -> heEn("תודה! נבדוק את התרגום הזה 👎", "Thanks! We'll check this translation 👎")
             },
             durationMillis = 3_500L,
         )

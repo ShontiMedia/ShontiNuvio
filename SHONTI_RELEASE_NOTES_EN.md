@@ -1,0 +1,31 @@
+<!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
+What's new in this version:
+• 🌐 Full English mode: when the app is in English, Shonti's own screens, messages and badges (Shonti settings, Telegram, subtitles, music) and these notes are in English, and the Shonti build switches to English titles (unless you picked otherwise).
+• 🎵 New: Music screen. 🎵 button at the top of Live TV (and in Settings, Shonti). Israeli and world charts, playlists and hot albums, search any song, artist or album, artist and album pages, ❤️ likes and recently played, shuffle and repeat, and your own playlists. Music keeps playing in the background and on the lock screen. Eclipse-format music add-ons can be added by link; Shonti Music is preinstalled.
+• iPhone fix: the 🎵 Music and ✈️ Telegram buttons at the top of Live TV now open their screens.
+• 📺 The Live TV tab no longer disappears: if the Shonti list went missing by itself (e.g. after an account sync), the app brings it back. If you removed it yourself, it stays removed.
+• 🥇 Best match and "Play best for this device": debrid first, then our Telegram, then other Telegram add-ons (like Stremiogram), then free sources.
+• Fix: on a fresh install, after creating the first profile, the screen no longer flashes black and reloads endlessly.
+• 🎞️ Trakt sign-in works: Settings, Trakt opens sign-in instead of "Missing TRAKT_CLIENT_ID".
+• 💾 Telegram videos take less space: about 100MB on the phone at any moment; watched parts are deleted as you go.
+• 🎯 More accurate new subtitles: when there is no Hebrew yet and the file has English subtitles inside, the translation is made from the file's own subtitles, so it is in sync.
+• 📅 "When is it coming out?" is always first in the sources list when a film has a digital release date.
+• ▶️ YouTube results come once, from Shonti Data, and always at the end of the sources list.
+• ✈️ Smarter Telegram search: episodes posted only as "episode 5" in a show's channel are found, and titles with part numbers or apostrophes match.
+• 👤 A profile picture that doesn't load now shows the profile's first letter instead of an empty circle.
+• 🔓 Settings, Shonti: Gemini key, debrid, Hebrew titles and anime catalogs now also work in a Nuvio account with its own add-ons. Your own add-ons stay.
+• ⏭️ Automatic next source: a source that doesn't start is replaced by the next one (debrid first, Telegram last). Can be turned off in playback settings.
+• 🆘 Send a log to support: Settings, Shonti, Support gives a 6-digit code to send in the group. No addresses, keys or emails are sent.
+• 🇮🇱 Translate all catalogs to Hebrew: rows from other add-ons show Hebrew titles and descriptions from TMDB. Can be turned off in Settings, Shonti, Content.
+• The "What's new" screen shows only phone app versions.
+• New: Telegram screen, like on TV. ✈️ at the top of Live TV once Telegram is connected: live channels, my series, my channels with unread counts, and video search across your chats.
+• iPhone Telegram: fixed the "Connection refused" (127.0.0.1) playback error after returning to the app.
+• Live TV: IPTV lists with #EXTGRP categories get their categories, and a channel in two categories shows in both.
+• Telegram: Hebrew-dubbed files always come first, with a separate 🗣️ dubbed label.
+• Free track and Gemini key: with your own Gemini key (Settings, Shonti) you also get AI translation for episodes without Hebrew subtitles, on your key only.
+• MDBList sync: sign in to MDBList with a code in the sync settings, next to Trakt.
+• Quick translation improved: when there are no Hebrew subtitles yet, the player waits a few seconds (up to about 12) for the first lines; tap ▶ to skip waiting.
+• Live TV: "Categories" in Live TV settings lets you hide categories of a big IPTV list. Favorites always stay.
+• Hebrew subtitles and auto-skip: if you never changed these settings, Hebrew subtitles turn on automatically (English as backup), and intros and recaps are skipped. Your saved settings stay.
+• Live TV on Android: more cable and satellite channels play, and live channels play in the mpv player.
+• 📊 Anonymous user count: once a day the app sends a random number made at install and the version number. No account, device details or address.

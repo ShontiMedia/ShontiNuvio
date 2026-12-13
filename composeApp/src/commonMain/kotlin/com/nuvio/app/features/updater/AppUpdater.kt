@@ -29,6 +29,8 @@ data class AppUpdate(
     val assetName: String,
     val assetUrl: String,
     val assetSizeBytes: Long?,
+    /** ShontiNuvio: the release's English notes file (notes-en.md), shown instead of [notes] outside Hebrew. */
+    val notesEnUrl: String? = null,
 )
 
 data class AppUpdaterUiState(

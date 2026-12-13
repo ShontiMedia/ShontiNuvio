@@ -35,7 +35,7 @@ object TelegramLive {
     private const val FULL_INFO_EVERY_MS = 60_000L
     private const val MAX_FULL_INFO_READS = 400
     private const val PHOTO_CACHE = 64
-    const val GROUP = "טלגרם לייב"
+    val GROUP: String get() = com.nuvio.app.shonti.heEn("טלגרם לייב", "Telegram Live")
     /** The Live TV playlist id of the Telegram channels. */
     const val PLAYLIST_ID = "telegram-live"
 
