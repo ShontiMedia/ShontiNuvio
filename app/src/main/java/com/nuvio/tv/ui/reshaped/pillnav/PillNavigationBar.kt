@@ -80,6 +80,8 @@ import kotlinx.coroutines.launch
  * (Settings reserves 68dp, Library/Discover a transparent title row), about where the modern sidebar's floating
  * pill sits, so it ends at 56dp and needs no content inset.
  */
+private const val COMPACT_TAB_COUNT = 7
+
 internal object PillNavTokens {
     val barHeight = 44.dp
     val barTopGap = 12.dp
@@ -91,6 +93,11 @@ internal object PillNavTokens {
     val iconSize = 22.dp
     val avatarSize = 30.dp
     val labelSize = 17.sp
+
+    // Shonti: with many tabs (music, Telegram, sports, apps...) the full-size labels pushed the profile
+    // button off the pill; past this count the labels get tighter so everything fits.
+    val compactItemHorizontalPadding = 11.dp
+    val compactLabelSize = 15.sp
     const val unselectedAlpha = 0.72f
     const val focusedScale = 1.08f
 }
@@ -303,6 +310,7 @@ internal fun PillNavigationBar(
                     },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val compact = entries.count { it.kind == PillNavEntryKind.Tab } > COMPACT_TAB_COUNT
                 entries.forEachIndexed { index, entry ->
                     if (entry.kind != PillNavEntryKind.Tab && index > 0 && entries[index - 1].kind == PillNavEntryKind.Tab) {
                         Spacer(Modifier.width(PillNavTokens.actionsGap))
@@ -321,6 +329,7 @@ internal fun PillNavigationBar(
                         activeProfileColorHex = activeProfileColorHex,
                         activeProfileAvatarImageUrl = activeProfileAvatarImageUrl,
                         crispLabels = clear,
+                        compact = compact,
                     )
                 }
             }
@@ -340,6 +349,7 @@ private fun PillItem(
     activeProfileColorHex: String,
     activeProfileAvatarImageUrl: String?,
     crispLabels: Boolean = false,
+    compact: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
     val scale = animateFloatAsState(
@@ -371,14 +381,14 @@ private fun PillItem(
                     alpha = contentAlpha
                 }
             )
-            .then(if (isTab) Modifier.padding(horizontal = PillNavTokens.itemHorizontalPadding) else Modifier),
+            .then(if (isTab) Modifier.padding(horizontal = if (compact) PillNavTokens.compactItemHorizontalPadding else PillNavTokens.itemHorizontalPadding) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         when (entry.kind) {
             PillNavEntryKind.Tab -> Text(
                 text = entry.label,
                 color = if (flatText) Color.White.copy(alpha = contentAlpha) else Color.White,
-                fontSize = PillNavTokens.labelSize,
+                fontSize = if (compact) PillNavTokens.compactLabelSize else PillNavTokens.labelSize,
                 fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false,
