@@ -3,6 +3,10 @@ What's new in ShontiNuvio
 
 • 🌐 Full English mode: when the app language is English, Shonti's own screens, messages, badges and these notes are in English too.
 
+• 🎬 Music videos: on the "now playing" page (or 🎬 in the music bar) watch the song's clip full screen from the same point, like Spotify. OK pauses, left or right skips 10 seconds, Back goes on with sound only. No debrid needed.
+
+• Fix: playing a song in Music crashed the app on some devices. Music search is also easier with the remote.
+
 • 🎵 New: Music in the side menu. Israeli and world charts, Israeli playlists and hot albums, search any song, artist or album, artist and album pages, ❤️ likes, recently played and your own playlists (long press a song), shuffle and repeat. Music keeps playing when you go Home or to other apps in launcher mode and stops when a film starts. The tab can be hidden per profile in Settings.
 
 • 📺 Live TV opens faster: the guide no longer waits for live Telegram channels.

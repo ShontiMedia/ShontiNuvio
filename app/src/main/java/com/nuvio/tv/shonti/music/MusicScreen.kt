@@ -114,10 +114,14 @@ fun MusicScreen() {
     LaunchedEffect(Unit) { runCatching { MusicLibrary.refreshManifests() } }
     // A page that opens (playlist, album, search) takes the remote's focus, so the viewer sees where they are.
     val contentFocus = remember { FocusRequester() }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(stack.size, page) {
         if (stack.size > 1) {
             kotlinx.coroutines.delay(250)
             runCatching { contentFocus.requestFocus() }
+            // focus on a button lower down scrolled the page title (song name) out of view
+            kotlinx.coroutines.delay(100)
+            runCatching { listState.scrollToItem(0) }
         }
     }
 
@@ -162,6 +166,7 @@ fun MusicScreen() {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(24.dp),
                 contentPadding = PaddingValues(top = 4.dp, bottom = 48.dp),
+                state = listState,
                 modifier = Modifier.focusRequester(contentFocus),
             ) {
                 when (page) {
