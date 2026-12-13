@@ -40,7 +40,7 @@ object StreamParser {
             val proxyHeaders = hintsObj
                 ?.objectValue("proxyHeaders")
                 ?.toProxyHeaders()
-            StreamItem(
+            ShontiReleaseCard.localized(StreamItem(
                 name = obj.string("name"),
                 title = obj.string("title"),
                 description = obj.string("description") ?: obj.string("title"),
@@ -66,7 +66,7 @@ object StreamParser {
                     filename = hintsObj?.string("filename"),
                     proxyHeaders = proxyHeaders,
                 ),
-            )
+            ))
         }
     }
 
