@@ -234,6 +234,16 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Shonti music: keeps the song playing while the viewer browses or uses other apps (media3 session). -->
+        <service
+            android:name=".shonti.music.ShontiMusicService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
         <!-- Shonti launcher mode: takes the remote's Home button on Google TV. Does nothing while launcher mode is off. -->
         <service
             android:name=".shonti.launcher.ShontiLauncherService"

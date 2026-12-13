@@ -1,0 +1,815 @@
+@file:OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
+
+package com.nuvio.tv.shonti.music
+
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.Card
+import androidx.tv.material3.CardDefaults
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import coil3.compose.AsyncImage
+import com.nuvio.tv.ui.theme.NuvioTheme
+import kotlinx.coroutines.launch
+
+/** The music screen's route (side menu entry). */
+const val MUSIC_ROUTE = "shonti_music"
+
+private val MusicPink = Color(0xFFE5446D)
+
+/** The song whose actions dialog is open (long press on a song). */
+private var actionsFor by mutableStateOf<MusicTrack?>(null)
+
+private sealed interface MusicPage {
+    data object Home : MusicPage
+    data class Search(val query: String) : MusicPage
+    data class Album(val album: MusicAlbum) : MusicPage
+    data class Artist(val artist: MusicArtist) : MusicPage
+    data class Tracks(val title: String, val tracks: List<MusicTrack>) : MusicPage
+    data class Playlist(val id: String) : MusicPage
+    data object Addons : MusicPage
+    data object NowPlaying : MusicPage
+}
+
+/**
+ * ShontiNuvio TV "מוזיקה" (side menu): music add-ons in the Eclipse format, "Shonti Music" preinstalled
+ * (Israeli + world charts, search of any song / artist / album). Songs keep playing while the viewer browses
+ * the app or, in launcher mode, other apps; a film starting stops them.
+ */
+@Composable
+fun MusicScreen() {
+    val stack = remember { mutableStateListOf<MusicPage>(MusicPage.Home) }
+    val page = stack.last()
+    val open: (MusicPage) -> Unit = { stack.add(it) }
+    BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
+
+    val player by MusicPlayer.state.collectAsState()
+    LaunchedEffect(Unit) { runCatching { MusicLibrary.refreshManifests() } }
+
+    val playTracks: (List<MusicTrack>, Int) -> Unit = { tracks, index -> MusicPlayer.playQueue(tracks, index) }
+    val openAlbum: (MusicAlbum) -> Unit = { open(MusicPage.Album(it)) }
+    val openArtist: (MusicArtist) -> Unit = { open(MusicPage.Artist(it)) }
+
+    val title = when (page) {
+        MusicPage.Home -> "מוזיקה"
+        is MusicPage.Search -> "\"${page.query}\""
+        is MusicPage.Album -> page.album.title
+        is MusicPage.Artist -> page.artist.name
+        is MusicPage.Tracks -> page.title
+        is MusicPage.Playlist -> MusicLibrary.playlist(page.id)?.name ?: "פלייליסט"
+        MusicPage.Addons -> "תוספי מוזיקה"
+        MusicPage.NowPlaying -> "מתנגן עכשיו"
+    }
+
+    Box(Modifier.fillMaxSize().background(NuvioTheme.colors.Background)) {
+        Column(Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, top = 28.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Box(Modifier.size(52.dp).clip(CircleShape).background(MusicPink), contentAlignment = Alignment.Center) {
+                    Text("🎵", fontSize = 26.sp)
+                }
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = NuvioTheme.colors.TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (page == MusicPage.Home) Pill("🧩 תוספים", filled = false) { open(MusicPage.Addons) }
+            }
+            Spacer(Modifier.height(16.dp))
+            if (player.current != null && page != MusicPage.NowPlaying) {
+                NowPlayingBar(player, onOpen = { open(MusicPage.NowPlaying) })
+                Spacer(Modifier.height(16.dp))
+            }
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+                contentPadding = PaddingValues(bottom = 48.dp),
+            ) {
+                when (page) {
+                    MusicPage.Home -> homePage(
+                        onSearch = { open(MusicPage.Search(it)) },
+                        onPlay = playTracks,
+                        onOpenAlbum = openAlbum,
+                        onOpenList = { t, list -> open(MusicPage.Tracks(t, list)) },
+                        onOpenPlaylist = { open(MusicPage.Playlist(it.id)) },
+                    )
+                    is MusicPage.Playlist -> item(key = "playlist_${page.id}") {
+                        UserPlaylistPage(page.id, playTracks, onDeleted = { if (stack.size > 1) stack.removeAt(stack.lastIndex) })
+                    }
+                    is MusicPage.Search -> item(key = "search_${page.query}") {
+                        SearchResults(page.query, playTracks, openAlbum, openArtist)
+                    }
+                    is MusicPage.Album -> item(key = "album_${page.album.id}") { AlbumPage(page.album, playTracks) }
+                    is MusicPage.Artist -> item(key = "artist_${page.artist.id}") { ArtistPage(page.artist, playTracks, openAlbum) }
+                    is MusicPage.Tracks -> item(key = "tracks_${page.title}") {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            if (page.tracks.isEmpty()) Note("אין כאן שירים עדיין") else {
+                                PlayButtons(page.tracks, playTracks)
+                                TrackColumn(page.tracks, playTracks)
+                            }
+                        }
+                    }
+                    MusicPage.Addons -> item(key = "addons") { AddonsPage() }
+                    MusicPage.NowPlaying -> item(key = "now") { NowPlayingPage(player, openArtist) }
+                }
+            }
+        }
+    }
+    actionsFor?.let { track -> TrackActionsDialog(track, onDismiss = { actionsFor = null }) }
+}
+
+// ---------------- home ----------------
+
+private fun LazyListScope.homePage(
+    onSearch: (String) -> Unit,
+    onPlay: (List<MusicTrack>, Int) -> Unit,
+    onOpenAlbum: (MusicAlbum) -> Unit,
+    onOpenList: (String, List<MusicTrack>) -> Unit,
+    onOpenPlaylist: (MusicUserPlaylist) -> Unit,
+) {
+    item(key = "search_box") { SearchBox(onSearch) }
+    item(key = "mine") { MyMusicRow(onOpenList) }
+    item(key = "my_playlists") { MyPlaylistsRow(onOpenPlaylist) }
+    item(key = "shelves") { Shelves(onPlay, onOpenAlbum, onOpenList) }
+}
+
+@Composable
+private fun SearchBox(onSearch: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        singleLine = true,
+        placeholder = { androidx.compose.material3.Text("🔍 חיפוש שיר, זמר או אלבום") },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { if (text.isNotBlank()) onSearch(text.trim()) }),
+        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun MyMusicRow(onOpenList: (String, List<MusicTrack>) -> Unit) {
+    val liked by MusicLibrary.liked.collectAsState()
+    val recent by MusicLibrary.recent.collectAsState()
+    if (liked.isEmpty() && recent.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (liked.isNotEmpty()) Pill("❤️ אהבתי · ${liked.size}", filled = false) { onOpenList("אהבתי", liked) }
+        if (recent.isNotEmpty()) Pill("🕘 שמעתי לאחרונה · ${recent.size}", filled = false) { onOpenList("שמעתי לאחרונה", recent) }
+    }
+}
+
+@Composable
+private fun Shelves(
+    onPlay: (List<MusicTrack>, Int) -> Unit,
+    onOpenAlbum: (MusicAlbum) -> Unit,
+    onOpenList: (String, List<MusicTrack>) -> Unit,
+) {
+    val addons by MusicLibrary.addons.collectAsState()
+    var reload by remember { mutableIntStateOf(0) }
+    val shelves by produceState<List<MusicShelf>?>(null, addons, reload) {
+        value = null
+        value = runCatching { MusicLibrary.shelves() }.getOrDefault(emptyList())
+    }
+    val list = shelves
+    when {
+        list == null -> Note("טוען מוזיקה…")
+        list.isEmpty() -> Column {
+            Note("לא הצלחנו לטעון מוזיקה. בדקו את החיבור לאינטרנט.")
+            Pill("↻ נסו שוב", filled = true) { reload++ }
+        }
+        else -> Column(verticalArrangement = Arrangement.spacedBy(26.dp)) {
+            list.forEach { shelf ->
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
+                        SectionTitle(shelf.title)
+                        if (shelf.tracks.isNotEmpty()) {
+                            Spacer(Modifier.width(16.dp))
+                            Pill("הכל", filled = false) { onOpenList(shelf.title, shelf.tracks) }
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+                        if (shelf.tracks.isNotEmpty()) {
+                            itemsIndexed(shelf.tracks.take(30), key = { i, t -> "${i}_${t.id}" }) { i, track ->
+                                CoverCard(track.title, track.artist, track.artworkUrl, rank = if (shelf.key.contains("top-")) i + 1 else null) {
+                                    onPlay(shelf.tracks, i)
+                                }
+                            }
+                        } else {
+                            items(shelf.albums.take(30), key = { "${it.addonBase}_${it.id}" }) { album ->
+                                CoverCard(album.title, album.artist, album.artworkUrl) { onOpenAlbum(album) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------- search / album / artist ----------------
+
+@Composable
+private fun SearchResults(
+    query: String,
+    onPlay: (List<MusicTrack>, Int) -> Unit,
+    onOpenAlbum: (MusicAlbum) -> Unit,
+    onOpenArtist: (MusicArtist) -> Unit,
+) {
+    val result by produceState<MusicSearchResult?>(null, query) {
+        value = runCatching { MusicLibrary.search(query) }.getOrDefault(MusicSearchResult())
+    }
+    val r = result
+    when {
+        r == null -> Note("מחפש…")
+        r.isEmpty -> Note("לא נמצא כלום עבור \"$query\"")
+        else -> Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            if (r.artists.isNotEmpty()) Column {
+                SectionTitle("זמרים")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+                    items(r.artists.take(20), key = { "${it.addonBase}_${it.id}" }) { a ->
+                        CoverCard(a.name, "", a.artworkUrl, round = true) { onOpenArtist(a) }
+                    }
+                }
+            }
+            if (r.tracks.isNotEmpty()) Column {
+                SectionTitle("שירים")
+                TrackColumn(r.tracks.take(30), onPlay)
+            }
+            if (r.albums.isNotEmpty()) Column {
+                SectionTitle("אלבומים")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+                    items(r.albums.take(20), key = { "${it.addonBase}_${it.id}" }) { a ->
+                        CoverCard(a.title, a.artist, a.artworkUrl) { onOpenAlbum(a) }
+                    }
+                }
+            }
+            if (r.playlists.isNotEmpty()) Column {
+                SectionTitle("פלייליסטים")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+                    items(r.playlists.take(20), key = { "${it.addonBase}_${it.id}" }) { a ->
+                        CoverCard(a.title, a.artist, a.artworkUrl) { onOpenAlbum(a) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumPage(album: MusicAlbum, onPlay: (List<MusicTrack>, Int) -> Unit) {
+    val tracks by produceState<List<MusicTrack>?>(null, album) {
+        value = runCatching { EclipseMusicClient.albumTracks(album) }.getOrDefault(emptyList())
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+        Column(Modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Artwork(album.artworkUrl, Modifier.size(260.dp), RoundedCornerShape(14.dp))
+            if (album.artist.isNotBlank()) Text(album.artist, color = NuvioTheme.colors.TextSecondary)
+            Text(
+                listOfNotNull(if (album.isPlaylist) "פלייליסט" else "אלבום", album.year, tracks?.size?.let { "$it שירים" }).joinToString(" · "),
+                color = NuvioTheme.colors.TextTertiary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            val list = tracks
+            when {
+                list == null -> Note("טוען…")
+                list.isEmpty() -> Note("אין שירים לנגן כאן")
+                else -> {
+                    PlayButtons(list, onPlay)
+                    TrackColumn(list, onPlay)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistPage(artist: MusicArtist, onPlay: (List<MusicTrack>, Int) -> Unit, onOpenAlbum: (MusicAlbum) -> Unit) {
+    val page by produceState<MusicArtistPage?>(null, artist) {
+        value = runCatching { EclipseMusicClient.artist(artist) }.getOrDefault(MusicArtistPage(artist, emptyList(), emptyList()))
+    }
+    val p = page
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        when {
+            p == null -> Note("טוען…")
+            p.topTracks.isEmpty() && p.albums.isEmpty() -> Note("אין שירים לזמר הזה")
+            else -> {
+                if (p.albums.isNotEmpty()) Column {
+                    SectionTitle("אלבומים")
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+                        items(p.albums, key = { "${it.addonBase}_${it.id}" }) { a ->
+                            CoverCard(a.title, a.year ?: "", a.artworkUrl) { onOpenAlbum(a) }
+                        }
+                    }
+                }
+                if (p.topTracks.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    SectionTitle("השירים המובילים")
+                    PlayButtons(p.topTracks, onPlay)
+                    TrackColumn(p.topTracks, onPlay)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayButtons(tracks: List<MusicTrack>, onPlay: (List<MusicTrack>, Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Pill("▶ ניגון", filled = true) { onPlay(tracks, 0) }
+        Pill("🔀 ערבוב", filled = false) { MusicPlayer.playQueue(tracks, tracks.indices.random(), shuffle = true) }
+    }
+}
+
+// ---------------- add-ons ----------------
+
+@Composable
+private fun AddonsPage() {
+    val context = LocalContext.current
+    val addons by MusicLibrary.addons.collectAsState()
+    val scope = rememberCoroutineScope()
+    var url by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.widthIn(max = 900.dp)) {
+        Note("תוספי מוזיקה בפורמט Eclipse. Shonti Music מותקן מראש: מצעדים ישראליים ועולמיים וחיפוש של כל שיר. אפשר להוסיף עוד תוספים בקישור. OK מדליק או מכבה תוסף, לחיצה ארוכה מסירה אותו.")
+        addons.forEach { addon ->
+            val shape = RoundedCornerShape(12.dp)
+            Card(
+                onClick = { MusicLibrary.setEnabled(addon, !addon.enabled) },
+                onLongClick = {
+                    if (addon.builtIn) Toast.makeText(context, "את התוסף המובנה אפשר רק לכבות", Toast.LENGTH_SHORT).show()
+                    else MusicLibrary.removeAddon(addon)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = CardDefaults.shape(shape),
+                colors = CardDefaults.colors(containerColor = NuvioTheme.colors.BackgroundCard, focusedContainerColor = NuvioTheme.colors.FocusBackground),
+                border = focusBorder(shape),
+                scale = CardDefaults.scale(focusedScale = 1.02f),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(14.dp)) {
+                    Artwork(addon.icon, Modifier.size(52.dp), RoundedCornerShape(10.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(addon.name, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (addon.builtIn) "מובנה · ${addon.catalogs.size} שורות" else addon.baseUrl,
+                            color = NuvioTheme.colors.TextTertiary,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        if (addon.enabled) "● פעיל" else "○ כבוי",
+                        color = if (addon.enabled) MusicPink else NuvioTheme.colors.TextTertiary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+        SectionTitle("הוספת תוסף")
+        OutlinedTextField(
+            value = url,
+            onValueChange = { url = it },
+            singleLine = true,
+            placeholder = { androidx.compose.material3.Text("https://…/manifest.json") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Pill(if (busy) "מוסיף…" else "＋ הוספה", filled = true) {
+            if (busy || url.isBlank()) return@Pill
+            busy = true
+            scope.launch {
+                MusicLibrary.addAddon(url.trim())
+                    .onSuccess {
+                        Toast.makeText(context, "נוסף: ${it.name}", Toast.LENGTH_SHORT).show()
+                        url = ""
+                    }
+                    .onFailure { Toast.makeText(context, "לא הצלחנו להוסיף: ${it.message ?: "קישור לא תקין"}", Toast.LENGTH_LONG).show() }
+                busy = false
+            }
+        }
+    }
+}
+
+// ---------------- now playing ----------------
+
+@Composable
+private fun NowPlayingBar(state: MusicPlayerState, onOpen: () -> Unit) {
+    val track = state.current ?: return
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(NuvioTheme.colors.BackgroundCard).padding(10.dp),
+    ) {
+        Artwork(track.artworkUrl, Modifier.size(56.dp), RoundedCornerShape(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(track.title, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                state.error ?: "${track.artist}  ${formatTime(state.positionMs)} / ${formatTime(state.durationMs)}",
+                color = if (state.error != null) NuvioTheme.colors.Error else NuvioTheme.colors.TextSecondary,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+            )
+        }
+        Controls(state)
+        Pill("פתיחה", filled = false, onClick = onOpen)
+    }
+}
+
+@Composable
+private fun Controls(state: MusicPlayerState) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Pill("⏮", filled = false) { MusicPlayer.previous() }
+        Pill(
+            when {
+                state.isLoading -> "⏳"
+                state.isPlaying -> "⏸"
+                else -> "▶"
+            },
+            filled = true,
+        ) { MusicPlayer.togglePlay() }
+        Pill("⏭", filled = false) { MusicPlayer.next() }
+    }
+}
+
+@Composable
+private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) -> Unit) {
+    val track = state.current
+    if (track == null) {
+        Note("שום דבר לא מתנגן כרגע")
+        return
+    }
+    val liked by MusicLibrary.liked.collectAsState()
+    val isLiked = liked.any { it.sameAs(track) }
+    Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+        Artwork(track.artworkUrl, Modifier.size(320.dp), RoundedCornerShape(18.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(track.title, style = MaterialTheme.typography.headlineMedium, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 2)
+            Text(track.artist, color = NuvioTheme.colors.TextSecondary, fontSize = 20.sp)
+            val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(NuvioTheme.colors.SurfaceVariant)) {
+                Box(Modifier.fillMaxWidth(progress).height(6.dp).background(MusicPink))
+            }
+            Text("${formatTime(state.positionMs)} / ${formatTime(state.durationMs)}", color = NuvioTheme.colors.TextTertiary)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Controls(state)
+                Pill("⏪ 10", filled = false) { MusicPlayer.seekTo((state.positionMs - 10_000).coerceAtLeast(0)) }
+                Pill("10 ⏩", filled = false) { MusicPlayer.seekTo(state.positionMs + 10_000) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Pill(if (isLiked) "❤️ אהבתי" else "🤍 אהבתי", filled = false) { MusicLibrary.toggleLike(track) }
+                Pill("📁 לפלייליסט", filled = false) { actionsFor = track }
+                Pill(if (state.shuffle) "🔀 ערבוב: פעיל" else "🔀 ערבוב", filled = false) { MusicPlayer.toggleShuffle() }
+                Pill(if (state.repeatOne) "🔂 חזרה: פעיל" else "🔂 חזרה", filled = false) { MusicPlayer.toggleRepeatOne() }
+                track.artistId?.let { id -> Pill("👤 ${track.artist}", filled = false) { onOpenArtist(MusicArtist(id, track.addonBase, track.artist)) } }
+                Pill("⏹ עצירה", filled = false) { MusicPlayer.stop() }
+            }
+            state.error?.let { Text(it, color = NuvioTheme.colors.Error) }
+            if (state.queue.size > state.index + 1) {
+                SectionTitle("בהמשך")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.queue.withIndex().drop(state.index + 1).take(20).forEach { (i, t) ->
+                        TrackRow(t, playing = false) { MusicPlayer.jumpTo(i) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------- my playlists ----------------
+
+@Composable
+private fun MyPlaylistsRow(onOpen: (MusicUserPlaylist) -> Unit) {
+    val playlists by MusicLibrary.playlists.collectAsState()
+    var creating by remember { mutableStateOf(false) }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
+            SectionTitle("הפלייליסטים שלי")
+            Spacer(Modifier.width(14.dp))
+            Text("לחיצה ארוכה על שיר מוסיפה אותו לפלייליסט", style = MaterialTheme.typography.bodySmall, color = NuvioTheme.colors.TextTertiary)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Pill("＋ פלייליסט חדש", filled = false) { creating = true }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(playlists, key = { it.id }) { pl ->
+                    Pill("📁 ${pl.name} · ${pl.tracks.size}", filled = false) { onOpen(pl) }
+                }
+            }
+        }
+    }
+    if (creating) NameDialog("פלייליסט חדש", "", onDismiss = { creating = false }) { name ->
+        MusicLibrary.createPlaylist(name)
+        creating = false
+    }
+}
+
+@Composable
+private fun UserPlaylistPage(id: String, onPlay: (List<MusicTrack>, Int) -> Unit, onDeleted: () -> Unit) {
+    val playlists by MusicLibrary.playlists.collectAsState()
+    val playlist = playlists.firstOrNull { it.id == id }
+    var renaming by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    if (playlist == null) {
+        Note("הפלייליסט נמחק")
+        return
+    }
+    val player by MusicPlayer.state.collectAsState()
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (playlist.tracks.isNotEmpty()) PlayButtons(playlist.tracks, onPlay)
+            Pill("✏️ שינוי שם", filled = false) { renaming = true }
+            Pill(if (confirmDelete) "🗑 ללחוץ שוב למחיקה" else "🗑 מחיקה", filled = false) {
+                if (confirmDelete) {
+                    MusicLibrary.deletePlaylist(id)
+                    onDeleted()
+                } else confirmDelete = true
+            }
+        }
+        if (playlist.tracks.isEmpty()) Note("הפלייליסט ריק. לחיצה ארוכה על שיר, ואז \"הוספה לפלייליסט\".")
+        playlist.tracks.forEachIndexed { i, track ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    TrackRow(track, playing = player.current?.sameAs(track) == true) { onPlay(playlist.tracks, i) }
+                }
+                Spacer(Modifier.width(10.dp))
+                Pill("✕", filled = false) { MusicLibrary.removeFromPlaylist(id, track) }
+            }
+        }
+    }
+    if (renaming) NameDialog("שינוי שם", playlist.name, onDismiss = { renaming = false }) { name ->
+        MusicLibrary.renamePlaylist(id, name)
+        renaming = false
+    }
+}
+
+@Composable
+private fun TrackActionsDialog(track: MusicTrack, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val playlists by MusicLibrary.playlists.collectAsState()
+    var naming by remember { mutableStateOf(false) }
+    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.widthIn(max = 560.dp).clip(RoundedCornerShape(16.dp)).background(NuvioTheme.colors.BackgroundElevated).padding(24.dp),
+        ) {
+            Text(track.title, style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, color = NuvioTheme.colors.TextSecondary)
+            Pill("⏭ יתנגן הבא", filled = true) { MusicPlayer.playNext(track); toast("יתנגן הבא"); onDismiss() }
+            Pill("➕ הוספה לתור", filled = false) { MusicPlayer.addToQueue(track); toast("נוסף לתור"); onDismiss() }
+            Pill(if (MusicLibrary.isLiked(track)) "💔 הסרה מאהבתי" else "❤️ אהבתי", filled = false) { MusicLibrary.toggleLike(track); onDismiss() }
+            Text("הוספה לפלייליסט", color = NuvioTheme.colors.TextTertiary, modifier = Modifier.padding(top = 6.dp))
+            playlists.forEach { pl ->
+                Pill("📁 ${pl.name} · ${pl.tracks.size}", filled = false) {
+                    toast(if (MusicLibrary.addToPlaylist(pl.id, track)) "נוסף ל-${pl.name}" else "כבר נמצא ב-${pl.name}")
+                    onDismiss()
+                }
+            }
+            Pill("＋ פלייליסט חדש עם השיר", filled = false) { naming = true }
+        }
+    }
+    if (naming) NameDialog("פלייליסט חדש", "", onDismiss = { naming = false }) { name ->
+        val pl = MusicLibrary.createPlaylist(name, track)
+        toast("נוצר \"${pl.name}\" עם השיר")
+        naming = false
+        onDismiss()
+    }
+}
+
+@Composable
+private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(initial) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.width(520.dp).clip(RoundedCornerShape(16.dp)).background(NuvioTheme.colors.BackgroundElevated).padding(24.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                placeholder = { androidx.compose.material3.Text("שם הפלייליסט") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onSave(name) }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Pill("שמירה", filled = true) { if (name.isNotBlank()) onSave(name) }
+                Pill("ביטול", filled = false, onClick = onDismiss)
+            }
+        }
+    }
+}
+
+// ---------------- pieces ----------------
+
+@Composable
+private fun TrackColumn(tracks: List<MusicTrack>, onPlay: (List<MusicTrack>, Int) -> Unit) {
+    val player by MusicPlayer.state.collectAsState()
+    val current = player.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tracks.forEachIndexed { i, track ->
+            TrackRow(track, playing = current != null && current.sameAs(track)) { onPlay(tracks, i) }
+        }
+    }
+}
+
+@Composable
+private fun TrackRow(track: MusicTrack, playing: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Card(
+        onClick = onClick,
+        // long press: play next, queue, playlist, like
+        onLongClick = { actionsFor = track },
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardDefaults.shape(shape),
+        colors = CardDefaults.colors(containerColor = NuvioTheme.colors.BackgroundCard, focusedContainerColor = NuvioTheme.colors.FocusBackground),
+        border = focusBorder(shape),
+        scale = CardDefaults.scale(focusedScale = 1.02f),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
+            Artwork(track.artworkUrl, Modifier.size(52.dp), RoundedCornerShape(8.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    (if (playing) "♫ " else "") + track.title,
+                    color = if (playing) MusicPink else NuvioTheme.colors.TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(track.artist, color = NuvioTheme.colors.TextSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            }
+            if (track.durationSec > 0) Text(formatTime(track.durationSec * 1000L), color = NuvioTheme.colors.TextTertiary)
+        }
+    }
+}
+
+@Composable
+private fun CoverCard(title: String, subtitle: String, artwork: String?, rank: Int? = null, round: Boolean = false, onClick: () -> Unit) {
+    val shape: Shape = if (round) CircleShape else RoundedCornerShape(12.dp)
+    Column(Modifier.width(170.dp)) {
+        Card(
+            onClick = onClick,
+            modifier = Modifier.size(170.dp),
+            shape = CardDefaults.shape(shape),
+            border = focusBorder(shape),
+            scale = CardDefaults.scale(focusedScale = 1.06f),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                Artwork(artwork, Modifier.fillMaxSize(), shape)
+                if (rank != null) {
+                    Text(
+                        "$rank",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(8.dp).clip(RoundedCornerShape(6.dp)).background(Color(0x99000000)).padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(title, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            textAlign = if (round) TextAlign.Center else TextAlign.Start, modifier = Modifier.fillMaxWidth())
+        if (subtitle.isNotBlank()) {
+            Text(subtitle, color = NuvioTheme.colors.TextTertiary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun Artwork(url: String?, modifier: Modifier, shape: Shape) {
+    Box(modifier.clip(shape).background(NuvioTheme.colors.SurfaceVariant), contentAlignment = Alignment.Center) {
+        Icon(Icons.Default.MusicNote, contentDescription = null, tint = NuvioTheme.colors.TextTertiary)
+        if (!url.isNullOrBlank()) {
+            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+private fun Pill(text: String, filled: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(shape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (filled) MusicPink else NuvioTheme.colors.BackgroundCard,
+            contentColor = if (filled) Color.White else NuvioTheme.colors.TextPrimary,
+            focusedContainerColor = NuvioTheme.colors.FocusBackground,
+            focusedContentColor = NuvioTheme.colors.TextPrimary,
+        ),
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = shape),
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+    ) {
+        Text(text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, color = NuvioTheme.colors.TextSecondary, modifier = Modifier.padding(vertical = 8.dp))
+}
+
+@Composable
+private fun focusBorder(shape: Shape) = CardDefaults.border(
+    border = Border(border = BorderStroke(0.dp, Color.Transparent), shape = shape),
+    focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = shape),
+)
+
+private fun formatTime(ms: Long): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    val s = total % 60
+    return "${total / 60}:${if (s < 10) "0" else ""}$s"
+}
+
+/** The 🎵 side menu entry (hidden in kids profiles and when the profile turned it off). */
+@Composable
+fun rememberMusicMenuItem(
+    currentRoute: String?,
+    navController: androidx.navigation.NavHostController,
+): com.nuvio.tv.DrawerItem? {
+    val kids = com.nuvio.tv.shonti.rememberActiveIsKids()
+    val shown = com.nuvio.tv.shonti.rememberMenuTabShown(com.nuvio.tv.shonti.ShontiMenuTabs.MUSIC)
+    val enabled = !kids && shown
+    LaunchedEffect(enabled, currentRoute) {
+        if (!enabled && currentRoute == MUSIC_ROUTE) {
+            navController.navigate(com.nuvio.tv.ui.navigation.Screen.Home.route) {
+                popUpTo(navController.graph.startDestinationId) { saveState = false }
+                launchSingleTop = true
+            }
+        }
+    }
+    val label = androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.shonti_music_title)
+    return remember(enabled, label) {
+        if (enabled) com.nuvio.tv.DrawerItem(route = MUSIC_ROUTE, label = label, icon = Icons.Default.MusicNote) else null
+    }
+}

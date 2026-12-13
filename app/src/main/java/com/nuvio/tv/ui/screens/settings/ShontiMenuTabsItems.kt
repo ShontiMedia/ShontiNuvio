@@ -5,6 +5,7 @@ package com.nuvio.tv.ui.screens.settings
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
@@ -21,6 +22,9 @@ internal fun LazyListScope.shontiMenuTabsItems() {
     }
     menuTabItem("shonti_menu_tab_telegram", ShontiMenuTabs.TELEGRAM, R.string.shonti_menu_tab_telegram_title) {
         Icons.AutoMirrored.Filled.Send
+    }
+    menuTabItem("shonti_menu_tab_music", ShontiMenuTabs.MUSIC, R.string.shonti_menu_tab_music_title) {
+        Icons.Default.MusicNote
     }
 }
 

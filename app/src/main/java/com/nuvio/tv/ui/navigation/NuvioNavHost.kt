@@ -1397,6 +1397,15 @@ private fun PlaybackNavHost(
             }
         }
 
+        // Shonti: music (side menu 🎵): Eclipse music add-ons, Shonti Music preinstalled.
+        rootComposable(com.nuvio.tv.shonti.music.MUSIC_ROUTE) {
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.padding(top = if (hideBuiltInHeaders) 68.dp else 0.dp)
+            ) {
+                com.nuvio.tv.shonti.music.MusicScreen()
+            }
+        }
+
         // Shonti: everything from the viewer's Telegram (side menu ✈️, once Telegram is connected).
         rootComposable(com.nuvio.tv.ui.screens.telegram.TELEGRAM_HUB_ROUTE) {
             androidx.compose.foundation.layout.Box(

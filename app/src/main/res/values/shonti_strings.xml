@@ -198,4 +198,6 @@
     <string name="shonti_device_support_atmos_note">העברה ישירה בלבד, למקלט או מקרן קול שתומכים</string>
     <string name="shonti_device_support_passthrough">העברה ישירה</string>
     <string name="shonti_device_support_decoded">מפוענח במכשיר</string>
+    <string name="shonti_music_title">Music</string>
+    <string name="shonti_menu_tab_music_title">Music in this profile\'s menu</string>
 </resources>

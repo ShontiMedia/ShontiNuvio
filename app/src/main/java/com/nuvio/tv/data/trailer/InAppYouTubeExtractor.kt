@@ -39,6 +39,8 @@ private val QUALITY_LABEL_REGEX = Regex("(\\d{2,4})p")
 private val BOT_CHECK_REGEX = Regex("\\bbot\\b", RegexOption.IGNORE_CASE)
 private val AGE_CHECK_REGEX = Regex("\\bage\\b", RegexOption.IGNORE_CASE)
 private const val HTTP_TOO_MANY_REQUESTS = 429
+/** maxVideoHeight value that asks for sound only (Shonti music). */
+private const val AUDIO_ONLY_HEIGHT = -1
 
 /** YouTube is refusing requests from this device; see [YouTubeRateLimitGate]. */
 private class RateLimitedException(message: String) : Exception(message)
@@ -344,6 +346,13 @@ class InAppYouTubeExtractor internal constructor(
     suspend fun extractSingleUrl(youtubeUrl: String): String? =
         extract(youtubeUrl, singleUrl = true)?.videoUrl
 
+    /**
+     * Shonti music: one audio-only URL (m4a first) for the music player, no video download.
+     * Rides the same client queries as trailers; [AUDIO_ONLY_HEIGHT] tells the picker.
+     */
+    suspend fun extractAudioUrl(youtubeUrl: String): String? =
+        extract(youtubeUrl, singleUrl = false, maxVideoHeight = AUDIO_ONLY_HEIGHT)?.videoUrl
+
     private suspend fun extract(
         youtubeUrl: String,
         singleUrl: Boolean,
@@ -610,6 +619,16 @@ class InAppYouTubeExtractor internal constructor(
         singleUrl: Boolean,
         maxVideoHeight: Int
     ): TrailerPlaybackSource? {
+        if (maxVideoHeight == AUDIO_ONLY_HEIGHT) {
+            val ordered = sortCandidates(streams.adaptiveAudio).sortedBy { containerPreference(it.ext) }
+            for (candidate in ordered.take(3)) {
+                val url = resolveReachableUrl(candidate.url) ?: continue
+                return TrailerPlaybackSource(videoUrl = url, audioUrl = null)
+            }
+            // no separate audio: a progressive file still plays as sound
+            return sortCandidates(streams.progressive).firstOrNull()?.url?.let { resolveReachableUrl(it) }
+                ?.let { TrailerPlaybackSource(videoUrl = it, audioUrl = null) }
+        }
         for (kind in sourcePreference(singleUrl)) {
             kotlinx.coroutines.yield()
             val source = when (kind) {
