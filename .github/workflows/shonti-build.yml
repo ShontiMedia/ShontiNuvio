@@ -15,9 +15,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Owner 2026-12-13: build on the owner's Windows PC (self-hosted runner "shonti-pc") when it is on, else on GitHub.
+  # While its runner is running, the PC writes the repo variable PC_RUNNER_HEARTBEAT (unix time) every 2 minutes
+  # (C:\sci\heartbeat.ps1 on the PC). Repo variable FORCE_CLOUD_BUILD=true sends every build to GitHub.
+  # This workflow has no pull_request trigger, so code from forks never runs on the PC.
+  pick:
+    name: Pick build machine
+    runs-on: ubuntu-latest
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - id: pick
+        env:
+          HEARTBEAT: ${{ vars.PC_RUNNER_HEARTBEAT }}
+          FORCE_CLOUD: ${{ vars.FORCE_CLOUD_BUILD }}
+        run: |
+          now=$(date +%s); age=$(( now - ${HEARTBEAT:-0} ))
+          if [ "$FORCE_CLOUD" != "true" ] && [ "$age" -lt 300 ]; then
+            echo 'runner=["self-hosted","shonti-pc"]' >> "$GITHUB_OUTPUT"
+            echo "### Build machine: owner's PC (heartbeat ${age}s ago)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'runner="ubuntu-latest"' >> "$GITHUB_OUTPUT"
+            echo "### Build machine: GitHub (PC heartbeat ${age}s ago)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   build:
     name: Build fullRelease APK
-    runs-on: ubuntu-latest
+    needs: pick
+    runs-on: ${{ fromJSON(needs.pick.outputs.runner) }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,8 +57,9 @@ jobs:
           java-version: "17"
 
       # Keeps downloaded libraries and Gradle's build cache between runs (main writes it, branches read it),
-      # so a build does not fetch everything again from Maven Central.
+      # so a build does not fetch everything again from Maven Central. The PC keeps its own ~/.gradle instead.
       - name: Set up Gradle
+        if: runner.environment != 'self-hosted'
         uses: gradle/actions/setup-gradle@v4
 
       - name: Write Shonti build properties
@@ -78,23 +107,25 @@ jobs:
           SHONTI_KEYSTORE_B64: ${{ secrets.SHONTI_KEYSTORE_B64 }}
           COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
+          # Forward slashes: on the Windows PC both Git Bash and Java read C:/... paths.
+          KS_DIR="${RUNNER_TEMP//\\//}"
           # One fixed key for every build, so the app can update itself. Without the secret, a throwaway key
           # is made (that APK can't update an installed one).
           if [ -n "$SHONTI_KEYSTORE_B64" ]; then
-            echo "$SHONTI_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ci-debug.jks"
+            echo "$SHONTI_KEYSTORE_B64" | base64 -d > "$KS_DIR/ci-debug.jks"
             echo "Signing with the fixed ShontiNuvio key"
           else
           # A throwaway-signed APK can't update installed apps, so it must never reach the test channel either.
           if ! printf '%s' "$COMMIT_MSG" | grep -q '\[no release\]'; then echo "::error::SHONTI_KEYSTORE_B64 missing"; exit 1; fi
           echo "::warning::SHONTI_KEYSTORE_B64 secret missing: signing with a throwaway key"
           keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/ci-debug.jks" \
+            -keystore "$KS_DIR/ci-debug.jks" \
             -storepass android -alias androiddebugkey -keypass android \
             -dname "CN=ShontiNuvio,O=ShontiMedia,C=US" \
             -keyalg RSA -keysize 2048 -validity 10000
           fi
           {
-            echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/ci-debug.jks"
+            echo "NUVIO_RELEASE_STORE_FILE=$KS_DIR/ci-debug.jks"
             echo "NUVIO_RELEASE_KEY_ALIAS=androiddebugkey"
             echo "NUVIO_RELEASE_KEY_PASSWORD=android"
             echo "NUVIO_RELEASE_STORE_PASSWORD=android"
@@ -142,6 +173,34 @@ jobs:
           cp installer/build/outputs/apk/beta/release/installer-beta-release.apk ShontiNuvio-installer-test.apk
           ls -l ShontiNuvio-installer.apk ShontiNuvio-installer-test.apk
 
+      # Hands the APKs to the test-and-publish job (same paths), which always runs on GitHub's Linux runner.
+      - name: Hand APKs to the test job
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-out-${{ github.run_number }}
+          path: |
+            app/build/outputs/apk/full/release/*.apk
+            ShontiNuvio-installer.apk
+            ShontiNuvio-installer-test.apk
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  test-and-publish:
+    name: Smoke test and publish
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (scripts only)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+
+      - name: Get the APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: build-out-${{ github.run_number }}
+
       # Owner rule 2026-12-05 (autosync.58 installed but would not open): every build is installed and opened
       # on an emulator before anything is published. If the app crashes or is not running after 45 s, the job
       # fails here and no test/base APK is published (and nothing can be promoted to users).
@@ -150,13 +209,6 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-
-      - name: Free memory before the emulator
-        run: |
-          ./gradlew --stop || true
-          pkill -f KotlinCompileDaemon || true
-          pkill -f GradleDaemon || true
-          free -m; df -h / | tail -1
 
       - name: Start-up smoke test (install + open on emulator)
         timeout-minutes: 25
