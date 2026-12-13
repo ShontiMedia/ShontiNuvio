@@ -52,6 +52,14 @@ data class MusicAlbum(
     val isPlaylist: Boolean = false,
 )
 
+/** A playlist the viewer made on this device (name + songs, in their order). */
+@Serializable
+data class MusicUserPlaylist(
+    val id: String,
+    val name: String,
+    val tracks: List<MusicTrack> = emptyList(),
+)
+
 @Serializable
 data class MusicArtist(
     val id: String,

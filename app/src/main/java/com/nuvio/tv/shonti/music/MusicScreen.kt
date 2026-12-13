@@ -73,12 +73,16 @@ const val MUSIC_ROUTE = "shonti_music"
 
 private val MusicPink = Color(0xFFE5446D)
 
+/** The song whose actions dialog is open (long press on a song). */
+private var actionsFor by mutableStateOf<MusicTrack?>(null)
+
 private sealed interface MusicPage {
     data object Home : MusicPage
     data class Search(val query: String) : MusicPage
     data class Album(val album: MusicAlbum) : MusicPage
     data class Artist(val artist: MusicArtist) : MusicPage
     data class Tracks(val title: String, val tracks: List<MusicTrack>) : MusicPage
+    data class Playlist(val id: String) : MusicPage
     data object Addons : MusicPage
     data object NowPlaying : MusicPage
 }
@@ -108,6 +112,7 @@ fun MusicScreen() {
         is MusicPage.Album -> page.album.title
         is MusicPage.Artist -> page.artist.name
         is MusicPage.Tracks -> page.title
+        is MusicPage.Playlist -> MusicLibrary.playlist(page.id)?.name ?: "פלייליסט"
         MusicPage.Addons -> "תוספי מוזיקה"
         MusicPage.NowPlaying -> "מתנגן עכשיו"
     }
@@ -145,7 +150,11 @@ fun MusicScreen() {
                         onPlay = playTracks,
                         onOpenAlbum = openAlbum,
                         onOpenList = { t, list -> open(MusicPage.Tracks(t, list)) },
+                        onOpenPlaylist = { open(MusicPage.Playlist(it.id)) },
                     )
+                    is MusicPage.Playlist -> item(key = "playlist_${page.id}") {
+                        UserPlaylistPage(page.id, playTracks, onDeleted = { if (stack.size > 1) stack.removeAt(stack.lastIndex) })
+                    }
                     is MusicPage.Search -> item(key = "search_${page.query}") {
                         SearchResults(page.query, playTracks, openAlbum, openArtist)
                     }
@@ -165,6 +174,7 @@ fun MusicScreen() {
             }
         }
     }
+    actionsFor?.let { track -> TrackActionsDialog(track, onDismiss = { actionsFor = null }) }
 }
 
 // ---------------- home ----------------
@@ -174,9 +184,11 @@ private fun LazyListScope.homePage(
     onPlay: (List<MusicTrack>, Int) -> Unit,
     onOpenAlbum: (MusicAlbum) -> Unit,
     onOpenList: (String, List<MusicTrack>) -> Unit,
+    onOpenPlaylist: (MusicUserPlaylist) -> Unit,
 ) {
     item(key = "search_box") { SearchBox(onSearch) }
     item(key = "mine") { MyMusicRow(onOpenList) }
+    item(key = "my_playlists") { MyPlaylistsRow(onOpenPlaylist) }
     item(key = "shelves") { Shelves(onPlay, onOpenAlbum, onOpenList) }
 }
 
@@ -505,6 +517,7 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Pill(if (isLiked) "❤️ אהבתי" else "🤍 אהבתי", filled = false) { MusicLibrary.toggleLike(track) }
+                Pill("📁 לפלייליסט", filled = false) { actionsFor = track }
                 Pill(if (state.shuffle) "🔀 ערבוב: פעיל" else "🔀 ערבוב", filled = false) { MusicPlayer.toggleShuffle() }
                 Pill(if (state.repeatOne) "🔂 חזרה: פעיל" else "🔂 חזרה", filled = false) { MusicPlayer.toggleRepeatOne() }
                 track.artistId?.let { id -> Pill("👤 ${track.artist}", filled = false) { onOpenArtist(MusicArtist(id, track.addonBase, track.artist)) } }
@@ -523,6 +536,132 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
     }
 }
 
+// ---------------- my playlists ----------------
+
+@Composable
+private fun MyPlaylistsRow(onOpen: (MusicUserPlaylist) -> Unit) {
+    val playlists by MusicLibrary.playlists.collectAsState()
+    var creating by remember { mutableStateOf(false) }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
+            SectionTitle("הפלייליסטים שלי")
+            Spacer(Modifier.width(14.dp))
+            Text("לחיצה ארוכה על שיר מוסיפה אותו לפלייליסט", style = MaterialTheme.typography.bodySmall, color = NuvioTheme.colors.TextTertiary)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Pill("＋ פלייליסט חדש", filled = false) { creating = true }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(playlists, key = { it.id }) { pl ->
+                    Pill("📁 ${pl.name} · ${pl.tracks.size}", filled = false) { onOpen(pl) }
+                }
+            }
+        }
+    }
+    if (creating) NameDialog("פלייליסט חדש", "", onDismiss = { creating = false }) { name ->
+        MusicLibrary.createPlaylist(name)
+        creating = false
+    }
+}
+
+@Composable
+private fun UserPlaylistPage(id: String, onPlay: (List<MusicTrack>, Int) -> Unit, onDeleted: () -> Unit) {
+    val playlists by MusicLibrary.playlists.collectAsState()
+    val playlist = playlists.firstOrNull { it.id == id }
+    var renaming by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    if (playlist == null) {
+        Note("הפלייליסט נמחק")
+        return
+    }
+    val player by MusicPlayer.state.collectAsState()
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (playlist.tracks.isNotEmpty()) PlayButtons(playlist.tracks, onPlay)
+            Pill("✏️ שינוי שם", filled = false) { renaming = true }
+            Pill(if (confirmDelete) "🗑 ללחוץ שוב למחיקה" else "🗑 מחיקה", filled = false) {
+                if (confirmDelete) {
+                    MusicLibrary.deletePlaylist(id)
+                    onDeleted()
+                } else confirmDelete = true
+            }
+        }
+        if (playlist.tracks.isEmpty()) Note("הפלייליסט ריק. לחיצה ארוכה על שיר, ואז \"הוספה לפלייליסט\".")
+        playlist.tracks.forEachIndexed { i, track ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    TrackRow(track, playing = player.current?.sameAs(track) == true) { onPlay(playlist.tracks, i) }
+                }
+                Spacer(Modifier.width(10.dp))
+                Pill("✕", filled = false) { MusicLibrary.removeFromPlaylist(id, track) }
+            }
+        }
+    }
+    if (renaming) NameDialog("שינוי שם", playlist.name, onDismiss = { renaming = false }) { name ->
+        MusicLibrary.renamePlaylist(id, name)
+        renaming = false
+    }
+}
+
+@Composable
+private fun TrackActionsDialog(track: MusicTrack, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val playlists by MusicLibrary.playlists.collectAsState()
+    var naming by remember { mutableStateOf(false) }
+    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.widthIn(max = 560.dp).clip(RoundedCornerShape(16.dp)).background(NuvioTheme.colors.BackgroundElevated).padding(24.dp),
+        ) {
+            Text(track.title, style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, color = NuvioTheme.colors.TextSecondary)
+            Pill("⏭ יתנגן הבא", filled = true) { MusicPlayer.playNext(track); toast("יתנגן הבא"); onDismiss() }
+            Pill("➕ הוספה לתור", filled = false) { MusicPlayer.addToQueue(track); toast("נוסף לתור"); onDismiss() }
+            Pill(if (MusicLibrary.isLiked(track)) "💔 הסרה מאהבתי" else "❤️ אהבתי", filled = false) { MusicLibrary.toggleLike(track); onDismiss() }
+            Text("הוספה לפלייליסט", color = NuvioTheme.colors.TextTertiary, modifier = Modifier.padding(top = 6.dp))
+            playlists.forEach { pl ->
+                Pill("📁 ${pl.name} · ${pl.tracks.size}", filled = false) {
+                    toast(if (MusicLibrary.addToPlaylist(pl.id, track)) "נוסף ל-${pl.name}" else "כבר נמצא ב-${pl.name}")
+                    onDismiss()
+                }
+            }
+            Pill("＋ פלייליסט חדש עם השיר", filled = false) { naming = true }
+        }
+    }
+    if (naming) NameDialog("פלייליסט חדש", "", onDismiss = { naming = false }) { name ->
+        val pl = MusicLibrary.createPlaylist(name, track)
+        toast("נוצר \"${pl.name}\" עם השיר")
+        naming = false
+        onDismiss()
+    }
+}
+
+@Composable
+private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(initial) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.width(520.dp).clip(RoundedCornerShape(16.dp)).background(NuvioTheme.colors.BackgroundElevated).padding(24.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                placeholder = { androidx.compose.material3.Text("שם הפלייליסט") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onSave(name) }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Pill("שמירה", filled = true) { if (name.isNotBlank()) onSave(name) }
+                Pill("ביטול", filled = false, onClick = onDismiss)
+            }
+        }
+    }
+}
+
 // ---------------- pieces ----------------
 
 @Composable
@@ -531,25 +670,18 @@ private fun TrackColumn(tracks: List<MusicTrack>, onPlay: (List<MusicTrack>, Int
     val current = player.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         tracks.forEachIndexed { i, track ->
-            TrackRow(track, playing = current != null && current.sameAs(track), onLongClick = {
-                MusicPlayer.playNext(track)
-            }) { onPlay(tracks, i) }
+            TrackRow(track, playing = current != null && current.sameAs(track)) { onPlay(tracks, i) }
         }
     }
 }
 
 @Composable
-private fun TrackRow(track: MusicTrack, playing: Boolean, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    val context = LocalContext.current
+private fun TrackRow(track: MusicTrack, playing: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     Card(
         onClick = onClick,
-        onLongClick = onLongClick?.let { action ->
-            {
-                action()
-                Toast.makeText(context, "יתנגן הבא", Toast.LENGTH_SHORT).show()
-            }
-        },
+        // long press: play next, queue, playlist, like
+        onLongClick = { actionsFor = track },
         modifier = Modifier.fillMaxWidth(),
         shape = CardDefaults.shape(shape),
         colors = CardDefaults.colors(containerColor = NuvioTheme.colors.BackgroundCard, focusedContainerColor = NuvioTheme.colors.FocusBackground),
