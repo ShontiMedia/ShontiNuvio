@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import com.nuvio.tv.shonti.heEn
 
 /**
  * ShontiNuvio: 👍 / 👎 on our AI Hebrew subtitle (owner request 2026-12-04). Two pseudo entries sit in the addon
@@ -29,8 +30,8 @@ internal object ShontiSubtitleRating {
     fun entriesFor(selected: Subtitle?): List<Subtitle> {
         if (!isOurAi(selected)) return emptyList()
         return listOf(
-            Subtitle(id = "shonti-heb-rate-up", url = UP_URL, lang = "heb", addonName = "Shonti", addonLogo = null, label = "👍 התרגום טוב"),
-            Subtitle(id = "shonti-heb-rate-down", url = DOWN_URL, lang = "heb", addonName = "Shonti", addonLogo = null, label = "👎 התרגום לא טוב"),
+            Subtitle(id = "shonti-heb-rate-up", url = UP_URL, lang = "heb", addonName = "Shonti", addonLogo = null, label = heEn("👍 התרגום טוב", "👍 Good translation")),
+            Subtitle(id = "shonti-heb-rate-down", url = DOWN_URL, lang = "heb", addonName = "Shonti", addonLogo = null, label = heEn("👎 התרגום לא טוב", "👎 Bad translation")),
         )
     }
 
@@ -68,9 +69,9 @@ internal fun PlayerRuntimeController.rateShontiSubtitle(entry: Subtitle) {
     scope.launch {
         val ok = ShontiSubtitleRating.send(selected!!.url, vote)
         val line = when {
-            !ok -> "הדירוג לא נשמר, נסו שוב מאוחר יותר"
-            vote > 0 -> "תודה! סימנתם שהתרגום טוב 👍"
-            else -> "תודה! נבדוק את התרגום הזה 👎"
+            !ok -> heEn("הדירוג לא נשמר, נסו שוב מאוחר יותר", "Rating not saved, try again later")
+            vote > 0 -> heEn("תודה! סימנתם שהתרגום טוב 👍", "Thanks! You marked this translation as good 👍")
+            else -> heEn("תודה! נבדוק את התרגום הזה 👎", "Thanks! We'll check this translation 👎")
         }
         ShontiEmbeddedSubs.statusLine.value = line
         delay(3_500)

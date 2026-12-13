@@ -3,6 +3,7 @@ package com.nuvio.tv.features.telegram
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import org.drinkless.tdlib.TdApi
+import com.nuvio.tv.shonti.heEn
 
 /**
  * ShontiNuvio: what the Telegram screen reads from the viewer's own account: their channels and groups (with unread
@@ -138,7 +139,7 @@ object TelegramHub {
     private fun titleOf(fileName: String, caption: String): String {
         val line = caption.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
         if (line != null) return line.take(90)
-        return fileName.substringBeforeLast('.').replace('.', ' ').replace('_', ' ').trim().ifEmpty { "וידאו" }
+        return fileName.substringBeforeLast('.').replace('.', ' ').replace('_', ' ').trim().ifEmpty { heEn("וידאו", "Video") }
     }
 
     /** TDLib keeps no chat database here, so after a restart a chat is unknown until the chat list is loaded. */

@@ -27,6 +27,7 @@ import java.net.URLEncoder
 import java.util.Collections
 import java.util.concurrent.TimeUnit
 import java.util.zip.Inflater
+import com.nuvio.tv.shonti.heEn
 
 /**
  * ShontiNuvio: when a title has no Hebrew subtitle yet, the English (or other) subtitle track inside the video file is
@@ -427,7 +428,7 @@ internal fun PlayerRuntimeController.maybeTranslateEmbeddedSubtitles(subtitles: 
                     showAutoSyncMessage(
                         context,
                         AutoSyncBubbleKind.Working,
-                        "אין עדיין כתוביות בעברית. מתרגמים עכשיו, ובינתיים מוצג תרגום מהיר.",
+                        heEn("אין עדיין כתוביות בעברית. מתרגמים עכשיו, ובינתיים מוצג תרגום מהיר.", "No Hebrew subtitles yet. Translating now; a quick translation shows meanwhile."),
                         Toast.LENGTH_LONG,
                     )
                 }
@@ -540,7 +541,7 @@ private suspend fun PlayerRuntimeController.runQuickMode(
             first = false
             if (waiting) {
                 setPlaybackPaused(true)
-                ShontiEmbeddedSubs.preparingLine.value = "מכינים כתוביות בעברית, כמה שניות... (▶ להתחיל בלי לחכות)"
+                ShontiEmbeddedSubs.preparingLine.value = heEn("מכינים כתוביות בעברית, כמה שניות... (▶ להתחיל בלי לחכות)", "Preparing Hebrew subtitles, a few seconds... (▶ start without waiting)")
             }
             val answer = try {
                 if (waiting) {
@@ -598,12 +599,12 @@ private fun PlayerRuntimeController.onShontiTranslationReady() {
         }
         selectAddonSubtitle(fresh)
         _uiState.update { it.copy(selectedAddonSubtitle = fresh, selectedSubtitleTrackIndex = -1) }
-        showAutoSyncMessage(context, AutoSyncBubbleKind.Success, "הכתוביות בעברית מוכנות ומוצגות עכשיו.", Toast.LENGTH_LONG)
+        showAutoSyncMessage(context, AutoSyncBubbleKind.Success, heEn("הכתוביות בעברית מוכנות ומוצגות עכשיו.", "Hebrew subtitles are ready and showing now."), Toast.LENGTH_LONG)
     } else {
         showAutoSyncMessage(
             context,
             AutoSyncBubbleKind.Success,
-            "הכתוביות בעברית מוכנות. אפשר לבחור אותן ברשימת הכתוביות.",
+            heEn("הכתוביות בעברית מוכנות. אפשר לבחור אותן ברשימת הכתוביות.", "Hebrew subtitles are ready. Pick them in the subtitles list."),
             Toast.LENGTH_LONG,
         )
     }

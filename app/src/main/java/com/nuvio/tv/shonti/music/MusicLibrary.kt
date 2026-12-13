@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import com.nuvio.tv.shonti.heEn
 
 /**
  * The music the viewer keeps on this device: their music add-ons (ours first, preinstalled), liked songs and
@@ -51,10 +52,10 @@ object MusicLibrary {
         id = "dev.shonti.music",
         name = "Shonti Music",
         catalogs = listOf(
-            MusicCatalog("top-il", "המצעד הישראלי", "track"),
-            MusicCatalog("top-world", "המצעד העולמי", "track"),
-            MusicCatalog("il-playlists", "פלייליסטים ישראליים", "playlist"),
-            MusicCatalog("world-albums", "אלבומים חמים בעולם", "album"),
+            MusicCatalog("top-il", heEn("המצעד הישראלי", "Israeli chart"), "track"),
+            MusicCatalog("top-world", heEn("המצעד העולמי", "World chart"), "track"),
+            MusicCatalog("il-playlists", heEn("פלייליסטים ישראליים", "Israeli playlists"), "playlist"),
+            MusicCatalog("world-albums", heEn("אלבומים חמים בעולם", "Hot albums worldwide"), "album"),
         ),
         builtIn = true,
     )
@@ -85,7 +86,7 @@ object MusicLibrary {
     fun createPlaylist(name: String, first: MusicTrack? = null): MusicUserPlaylist {
         val playlist = MusicUserPlaylist(
             id = "pl" + kotlin.random.Random.nextLong().toULong().toString(36),
-            name = name.trim().ifBlank { "פלייליסט" },
+            name = name.trim().ifBlank { heEn("פלייליסט", "Playlist") },
             tracks = listOfNotNull(first?.copy(streamUrl = null)),
         )
         savePlaylists(listOf(playlist) + playlistsFlow.value)
