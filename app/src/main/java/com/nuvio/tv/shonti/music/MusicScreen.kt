@@ -51,6 +51,12 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
@@ -189,6 +195,106 @@ fun MusicScreen() {
         }
     }
     actionsFor?.let { track -> TrackActionsDialog(track, onDismiss = { actionsFor = null }) }
+    if (clipOpen) MusicClipScreen(player, onClose = { clipOpen = false })
+}
+
+/** Shows the song's clip full screen, like Spotify's music videos (🎬). Back returns to sound only. */
+private var clipOpen by mutableStateOf(false)
+
+@Composable
+private fun MusicClipScreen(state: MusicPlayerState, onClose: () -> Unit) {
+    val track = state.current
+    var source by remember(track?.id) { mutableStateOf<com.nuvio.tv.data.trailer.TrailerPlaybackSource?>(null) }
+    var failed by remember(track?.id) { mutableStateOf(false) }
+    var startAt by remember(track?.id) { mutableStateOf(0L) }
+    var position by remember(track?.id) { mutableStateOf(0L) }
+    var started by remember(track?.id) { mutableStateOf(false) }
+    var paused by remember { mutableStateOf(false) }
+    var seekToken by remember(track?.id) { mutableIntStateOf(0) }
+    var seekDelta by remember(track?.id) { mutableStateOf(0L) }
+    val keys = remember { FocusRequester() }
+
+    // a new song (the clip ended, or ⏭) waits for its sound to load, then its clip takes over
+    LaunchedEffect(track?.id, state.isLoading, state.youtubeId) {
+        if (track == null || state.isLoading || state.youtubeId == null) return@LaunchedEffect
+        val clip = runCatching { MusicPlayer.clipSource() }.getOrNull()
+        if (clip == null) {
+            failed = true
+            kotlinx.coroutines.delay(2500)
+            onClose()
+            return@LaunchedEffect
+        }
+        startAt = MusicPlayer.pauseForClip()
+        position = startAt
+        source = clip
+    }
+    LaunchedEffect(Unit) { runCatching { keys.requestFocus() } }
+    val close = {
+        if (source != null) MusicPlayer.resumeAfterClip(position)
+        onClose()
+    }
+    BackHandler { close() }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .focusRequester(keys)
+            .focusable()
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.DirectionCenter, Key.Enter, Key.MediaPlayPause -> { paused = !paused; true }
+                    Key.DirectionLeft -> { seekDelta = -10_000; seekToken++; true }
+                    Key.DirectionRight -> { seekDelta = 10_000; seekToken++; true }
+                    Key.MediaNext -> { MusicPlayer.next(); true }
+                    Key.MediaPrevious -> { MusicPlayer.previous(); true }
+                    else -> false
+                }
+            },
+    ) {
+        val clip = source
+        if (clip != null) {
+            com.nuvio.tv.ui.components.TrailerPlayer(
+                trailerUrl = clip.videoUrl,
+                trailerAudioUrl = clip.audioUrl,
+                isPlaying = true,
+                isPaused = paused,
+                onEnded = {
+                    if (state.hasNext) MusicPlayer.next() else { position = 0; close() }
+                },
+                onError = { close() },
+                onFirstFrameRendered = {
+                    // start the clip where the sound was
+                    if (!started && startAt > 3_000) {
+                        seekDelta = startAt
+                        seekToken++
+                    }
+                    started = true
+                },
+                seekRequestToken = seekToken,
+                seekDeltaMs = seekDelta,
+                onProgressChanged = { pos, _ -> position = pos },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(40.dp)) {
+            if (track != null) {
+                Text(track.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, color = Color.White.copy(alpha = 0.8f), maxLines = 1)
+            }
+            Text(
+                when {
+                    failed -> "אין קליפ לשיר הזה, חוזרים לשיר"
+                    clip == null -> "טוען קליפ…"
+                    paused -> "⏸ מושהה · OK להמשך · חזרה: לשיר בלבד"
+                    else -> "OK השהייה · ימינה או שמאלה 10 שניות · חזרה: לשיר בלבד"
+                },
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 14.sp,
+            )
+        }
+    }
 }
 
 // ---------------- home ----------------
@@ -497,6 +603,7 @@ private fun NowPlayingBar(state: MusicPlayerState, onOpen: () -> Unit) {
             )
         }
         Controls(state)
+        if (state.youtubeId != null) Pill("🎬", filled = false) { clipOpen = true }
         Pill("פתיחה", filled = false, onClick = onOpen)
     }
 }
@@ -543,6 +650,7 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Pill(if (isLiked) "❤️ אהבתי" else "🤍 אהבתי", filled = false) { MusicLibrary.toggleLike(track) }
+                if (state.youtubeId != null) Pill("🎬 קליפ", filled = true) { clipOpen = true }
                 Pill("📁 לפלייליסט", filled = false) { actionsFor = track }
                 Pill(if (state.shuffle) "🔀 ערבוב: פעיל" else "🔀 ערבוב", filled = false) { MusicPlayer.toggleShuffle() }
                 Pill(if (state.repeatOne) "🔂 חזרה: פעיל" else "🔂 חזרה", filled = false) { MusicPlayer.toggleRepeatOne() }
