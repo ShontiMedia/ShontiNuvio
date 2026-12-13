@@ -84,6 +84,7 @@ import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.nuvio
 import kotlinx.coroutines.launch
+import com.nuvio.app.shonti.heEn
 
 /** One page inside the music screen; the screen keeps a small back stack of these. */
 private sealed interface MusicPage {
@@ -128,14 +129,14 @@ fun MusicScreen(
     val openArtist: (MusicArtist) -> Unit = { open(MusicPage.Artist(it)) }
 
     val title = when (page) {
-        MusicPage.Home -> "מוזיקה"
+        MusicPage.Home -> heEn("מוזיקה", "Music")
         is MusicPage.Search -> "\"${page.query}\""
         is MusicPage.Album -> page.album.title
         is MusicPage.Artist -> page.artist.name
         is MusicPage.Tracks -> page.title
-        is MusicPage.Playlist -> MusicLibrary.playlist(page.id)?.name ?: "פלייליסט"
-        MusicPage.Addons -> "תוספי מוזיקה"
-        MusicPage.NowPlaying -> "מתנגן עכשיו"
+        is MusicPage.Playlist -> MusicLibrary.playlist(page.id)?.name ?: heEn("פלייליסט", "Playlist")
+        MusicPage.Addons -> heEn("תוספי מוזיקה", "Music add-ons")
+        MusicPage.NowPlaying -> heEn("מתנגן עכשיו", "Now playing")
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -145,7 +146,7 @@ fun MusicScreen(
                     if (page == MusicPage.Home) {
                         NuvioIconActionButton(
                             icon = Icons.Rounded.Extension,
-                            contentDescription = "תוספי מוזיקה",
+                            contentDescription = heEn("תוספי מוזיקה", "Music add-ons"),
                             onClick = { open(MusicPage.Addons) },
                         )
                     }
@@ -210,7 +211,7 @@ private fun MusicClip(state: MusicPlayerState) {
     androidx.compose.runtime.LaunchedEffect(track.id) {
         val clip = runCatching { MusicPlayer.clipSource() }.getOrNull()
         if (clip == null) {
-            error = "אין קליפ לשיר הזה"
+            error = heEn("אין קליפ לשיר הזה", "No video for this song")
             return@LaunchedEffect
         }
         startAt = MusicPlayer.pauseForClip()
@@ -219,7 +220,7 @@ private fun MusicClip(state: MusicPlayerState) {
     com.nuvio.app.features.details.components.TrailerPlayerPopup(
         visible = true,
         trailerTitle = track.artist,
-        trailerType = "🎬 קליפ",
+        trailerType = heEn("🎬 קליפ", "🎬 Video"),
         contentTitle = track.title,
         playbackSource = source,
         isLoading = source == null && error == null,
@@ -253,7 +254,7 @@ private fun SearchBox(onSearch: (String) -> Unit) {
         onValueChange = { text = it },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
-        placeholder = { Text("חיפוש שיר, זמר או אלבום") },
+        placeholder = { Text(heEn("חיפוש שיר, זמר או אלבום", "Search a song, artist or album")) },
         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { if (text.isNotBlank()) onSearch(text.trim()) }),
@@ -271,10 +272,10 @@ private fun MyMusicRow(
     if (liked.isEmpty() && recent.isEmpty()) return
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         if (liked.isNotEmpty()) {
-            QuickCard("❤️ אהבתי", "${liked.size} שירים", Modifier.weight(1f)) { onOpenList("אהבתי", liked) }
+            QuickCard(heEn("❤️ אהבתי", "❤️ Liked"), heEn("${liked.size} שירים", "${liked.size} songs"), Modifier.weight(1f)) { onOpenList(heEn("אהבתי", "Liked"), liked) }
         }
         if (recent.isNotEmpty()) {
-            QuickCard("🕘 שמעתי לאחרונה", "${recent.size} שירים", Modifier.weight(1f)) { onOpenList("שמעתי לאחרונה", recent) }
+            QuickCard(heEn("🕘 שמעתי לאחרונה", "🕘 Recently played"), heEn("${recent.size} שירים", "${recent.size} songs"), Modifier.weight(1f)) { onOpenList(heEn("שמעתי לאחרונה", "Recently played"), recent) }
         }
     }
 }
@@ -310,9 +311,9 @@ private fun Shelves(
     when {
         list == null -> Loading()
         list.isEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            Note("לא הצלחנו לטעון מוזיקה. בדקו את החיבור לאינטרנט.")
+            Note(heEn("לא הצלחנו לטעון מוזיקה. בדקו את החיבור לאינטרנט.", "Could not load music. Check your internet connection."))
             Text(
-                "↻ נסו שוב",
+                heEn("↻ נסו שוב", "↻ Try again"),
                 color = MusicPink,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { reload++ }.padding(8.dp),
@@ -325,7 +326,7 @@ private fun Shelves(
                         SectionTitle(shelf.title, Modifier.weight(1f))
                         if (shelf.tracks.isNotEmpty()) {
                             Text(
-                                "הכל",
+                                heEn("הכל", "All"),
                                 color = MusicPink,
                                 modifier = Modifier.clip(RoundedCornerShape(8.dp))
                                     .clickable { onOpenList(shelf.title, shelf.tracks) }
@@ -372,10 +373,10 @@ private fun SearchResults(
     val r = result
     when {
         r == null -> Loading()
-        r.isEmpty -> Note("לא נמצא כלום עבור \"$query\"")
+        r.isEmpty -> Note(heEn("לא נמצא כלום עבור \"$query\"", "Nothing found for \"$query\""))
         else -> Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
             if (r.artists.isNotEmpty()) {
-                SectionTitle("זמרים")
+                SectionTitle(heEn("זמרים", "Artists"))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(r.artists.take(20), key = { "${it.addonBase}_${it.id}" }) { artist ->
                         ArtistBubble(artist) { onOpenArtist(artist) }
@@ -383,11 +384,11 @@ private fun SearchResults(
                 }
             }
             if (r.tracks.isNotEmpty()) {
-                SectionTitle("שירים")
+                SectionTitle(heEn("שירים", "Songs"))
                 TrackColumn(r.tracks, onPlay = onPlay)
             }
             if (r.albums.isNotEmpty()) {
-                SectionTitle("אלבומים")
+                SectionTitle(heEn("אלבומים", "Albums"))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(r.albums.take(20), key = { "${it.addonBase}_${it.id}" }) { album ->
                         CoverCard(album.title, album.artist, album.artworkUrl) { onOpenAlbum(album) }
@@ -395,7 +396,7 @@ private fun SearchResults(
                 }
             }
             if (r.playlists.isNotEmpty()) {
-                SectionTitle("פלייליסטים")
+                SectionTitle(heEn("פלייליסטים", "Playlists"))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(r.playlists.take(20), key = { "${it.addonBase}_${it.id}" }) { list ->
                         CoverCard(list.title, list.artist, list.artworkUrl) { onOpenAlbum(list) }
@@ -427,7 +428,7 @@ private fun AlbumPage(
                     Text(album.artist, color = MaterialTheme.nuvio.colors.textSecondary)
                 }
                 Text(
-                    listOfNotNull(if (album.isPlaylist) "פלייליסט" else "אלבום", album.year, tracks?.size?.let { "$it שירים" })
+                    listOfNotNull(if (album.isPlaylist) heEn("פלייליסט", "Playlist") else heEn("אלבום", "Album"), album.year, tracks?.size?.let { heEn("$it שירים", "$it songs") })
                         .joinToString(" · "),
                     color = MaterialTheme.nuvio.colors.textMuted,
                     style = MaterialTheme.typography.bodySmall,
@@ -437,7 +438,7 @@ private fun AlbumPage(
         val list = tracks
         when {
             list == null -> Loading()
-            list.isEmpty() -> Note("אין שירים לנגן כאן")
+            list.isEmpty() -> Note(heEn("אין שירים לנגן כאן", "No songs to play here"))
             else -> {
                 PlayButtons(list, onPlay)
                 TrackColumn(list, onPlay = onPlay, showArtwork = album.isPlaylist)
@@ -462,15 +463,15 @@ private fun ArtistPage(
         val p = page
         when {
             p == null -> Loading()
-            p.topTracks.isEmpty() && p.albums.isEmpty() -> Note("אין שירים לזמר הזה")
+            p.topTracks.isEmpty() && p.albums.isEmpty() -> Note(heEn("אין שירים לזמר הזה", "No songs for this artist"))
             else -> {
                 if (p.topTracks.isNotEmpty()) {
                     PlayButtons(p.topTracks, onPlay)
-                    SectionTitle("השירים המובילים")
+                    SectionTitle(heEn("השירים המובילים", "Top songs"))
                     TrackColumn(p.topTracks, onPlay = onPlay)
                 }
                 if (p.albums.isNotEmpty()) {
-                    SectionTitle("אלבומים")
+                    SectionTitle(heEn("אלבומים", "Albums"))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(p.albums, key = { "${it.addonBase}_${it.id}" }) { album ->
                             CoverCard(album.title, album.year ?: "", album.artworkUrl) { onOpenAlbum(album) }
@@ -486,7 +487,7 @@ private fun ArtistPage(
 private fun TrackListPage(tracks: List<MusicTrack>, onPlay: (List<MusicTrack>, Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (tracks.isEmpty()) {
-            Note("אין כאן שירים עדיין")
+            Note(heEn("אין כאן שירים עדיין", "No songs here yet"))
         } else {
             PlayButtons(tracks, onPlay)
             TrackColumn(tracks, onPlay = onPlay)
@@ -497,8 +498,8 @@ private fun TrackListPage(tracks: List<MusicTrack>, onPlay: (List<MusicTrack>, I
 @Composable
 private fun PlayButtons(tracks: List<MusicTrack>, onPlay: (List<MusicTrack>, Int) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Pill("▶ ניגון", filled = true) { onPlay(tracks, 0) }
-        Pill("🔀 ערבוב", filled = false) { MusicPlayer.playQueue(tracks, (tracks.indices).random(), shuffle = true) }
+        Pill(heEn("▶ ניגון", "▶ Play"), filled = true) { onPlay(tracks, 0) }
+        Pill(heEn("🔀 ערבוב", "🔀 Shuffle"), filled = false) { MusicPlayer.playQueue(tracks, (tracks.indices).random(), shuffle = true) }
     }
 }
 
@@ -512,7 +513,7 @@ private fun AddonsPage() {
     var busy by remember { mutableStateOf(false) }
     val tokens = MaterialTheme.nuvio
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Note("תוספי מוזיקה בפורמט Eclipse. \"Shonti Music\" מותקן מראש: מצעדים ישראליים ועולמיים וחיפוש של כל שיר. אפשר להוסיף עוד תוספים בקישור.")
+        Note(heEn("תוספי מוזיקה בפורמט Eclipse. \"Shonti Music\" מותקן מראש: מצעדים ישראליים ועולמיים וחיפוש של כל שיר. אפשר להוסיף עוד תוספים בקישור.", "Music add-ons in Eclipse format. \"Shonti Music\" comes preinstalled: Israeli and world charts and search for any song. You can add more add-ons by link."))
         addons.forEach { addon ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -523,7 +524,7 @@ private fun AddonsPage() {
                 Column(Modifier.weight(1f)) {
                     Text(addon.name, color = tokens.colors.textPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(
-                        if (addon.builtIn) "מובנה · ${addon.catalogs.size} שורות" else addon.baseUrl,
+                        if (addon.builtIn) heEn("מובנה · ${addon.catalogs.size} שורות", "Built-in · ${addon.catalogs.size} rows") else addon.baseUrl,
                         color = tokens.colors.textMuted,
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
@@ -533,12 +534,12 @@ private fun AddonsPage() {
                 Switch(checked = addon.enabled, onCheckedChange = { MusicLibrary.setEnabled(addon, it) })
                 if (!addon.builtIn) {
                     IconButton(onClick = { MusicLibrary.removeAddon(addon) }) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "הסרה", tint = tokens.colors.textSecondary)
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = heEn("הסרה", "Remove"), tint = tokens.colors.textSecondary)
                     }
                 }
             }
         }
-        SectionTitle("הוספת תוסף")
+        SectionTitle(heEn("הוספת תוסף", "Add add-on"))
         OutlinedTextField(
             value = url,
             onValueChange = { url = it },
@@ -548,16 +549,16 @@ private fun AddonsPage() {
             shape = RoundedCornerShape(14.dp),
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Pill(if (busy) "מוסיף…" else "＋ הוספה", filled = true) {
+            Pill(if (busy) heEn("מוסיף…", "Adding…") else heEn("＋ הוספה", "＋ Add"), filled = true) {
                 if (busy || url.isBlank()) return@Pill
                 busy = true
                 scope.launch {
                     MusicLibrary.addAddon(url.trim())
                         .onSuccess {
-                            NuvioToastController.show("נוסף: ${it.name}")
+                            NuvioToastController.show(heEn("נוסף: ${it.name}", "Added: ${it.name}"))
                             url = ""
                         }
-                        .onFailure { NuvioToastController.show("לא הצלחנו להוסיף: ${it.message ?: "קישור לא תקין"}") }
+                        .onFailure { NuvioToastController.show(heEn("לא הצלחנו להוסיף: ${it.message ?: "קישור לא תקין"}", "Could not add: ${it.message ?: "invalid link"}")) }
                     busy = false
                 }
             }
@@ -572,7 +573,7 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
     val track = state.current
     val tokens = MaterialTheme.nuvio
     if (track == null) {
-        Note("שום דבר לא מתנגן כרגע")
+        Note(heEn("שום דבר לא מתנגן כרגע", "Nothing is playing right now"))
         return
     }
     val liked by MusicLibrary.liked.collectAsState()
@@ -593,16 +594,16 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
             }
             if (state.youtubeId != null) {
                 IconButton(onClick = { clipOpen = true }) {
-                    Icon(Icons.Rounded.OndemandVideo, "קליפ", tint = MusicPink)
+                    Icon(Icons.Rounded.OndemandVideo, heEn("קליפ", "Video"), tint = MusicPink)
                 }
             }
             IconButton(onClick = { playlistPickFor = track }) {
-                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, "הוספה לפלייליסט", tint = tokens.colors.textSecondary)
+                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, heEn("הוספה לפלייליסט", "Add to playlist"), tint = tokens.colors.textSecondary)
             }
             IconButton(onClick = { MusicLibrary.toggleLike(track) }) {
                 Icon(
                     if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = "אהבתי",
+                    contentDescription = heEn("אהבתי", "Liked"),
                     tint = if (isLiked) MusicPink else tokens.colors.textSecondary,
                 )
             }
@@ -627,10 +628,10 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             IconButton(onClick = MusicPlayer::toggleShuffle) {
-                Icon(Icons.Rounded.Shuffle, "ערבוב", tint = if (state.shuffle) MusicPink else tokens.colors.textSecondary)
+                Icon(Icons.Rounded.Shuffle, heEn("ערבוב", "Shuffle"), tint = if (state.shuffle) MusicPink else tokens.colors.textSecondary)
             }
             IconButton(onClick = MusicPlayer::previous) {
-                Icon(Icons.Rounded.SkipPrevious, "הקודם", tint = tokens.colors.textPrimary, modifier = Modifier.size(34.dp))
+                Icon(Icons.Rounded.SkipPrevious, heEn("הקודם", "Previous"), tint = tokens.colors.textPrimary, modifier = Modifier.size(34.dp))
             }
             Box(
                 contentAlignment = Alignment.Center,
@@ -639,14 +640,14 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
                 if (state.isLoading) {
                     CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
                 } else {
-                    Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "ניגון", tint = Color.White, modifier = Modifier.size(40.dp))
+                    Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, heEn("ניגון", "Play"), tint = Color.White, modifier = Modifier.size(40.dp))
                 }
             }
             IconButton(onClick = MusicPlayer::next) {
-                Icon(Icons.Rounded.SkipNext, "הבא", tint = tokens.colors.textPrimary, modifier = Modifier.size(34.dp))
+                Icon(Icons.Rounded.SkipNext, heEn("הבא", "Next"), tint = tokens.colors.textPrimary, modifier = Modifier.size(34.dp))
             }
             IconButton(onClick = MusicPlayer::toggleRepeatOne) {
-                Icon(Icons.Rounded.RepeatOne, "חזרה על השיר", tint = if (state.repeatOne) MusicPink else tokens.colors.textSecondary)
+                Icon(Icons.Rounded.RepeatOne, heEn("חזרה על השיר", "Repeat song"), tint = if (state.repeatOne) MusicPink else tokens.colors.textSecondary)
             }
         }
         state.error?.let { Text(it, color = tokens.colors.danger, style = MaterialTheme.typography.bodySmall) }
@@ -654,7 +655,7 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = tokens.colors.textMuted)
                 Spacer(Modifier.width(6.dp))
-                SectionTitle("בהמשך")
+                SectionTitle(heEn("בהמשך", "Up next"))
             }
             val upcoming = state.queue.withIndex().drop(state.index + 1).take(50)
             Column(Modifier.fillMaxWidth()) {
@@ -698,14 +699,14 @@ private fun MiniPlayer(state: MusicPlayerState, onOpen: () -> Unit, modifier: Mo
                 Spacer(Modifier.width(12.dp))
             } else {
                 IconButton(onClick = MusicPlayer::togglePlay) {
-                    Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "ניגון", tint = tokens.colors.textPrimary)
+                    Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, heEn("ניגון", "Play"), tint = tokens.colors.textPrimary)
                 }
             }
             IconButton(onClick = MusicPlayer::next, enabled = state.hasNext) {
-                Icon(Icons.Rounded.SkipNext, "הבא", tint = tokens.colors.textPrimary)
+                Icon(Icons.Rounded.SkipNext, heEn("הבא", "Next"), tint = tokens.colors.textPrimary)
             }
             IconButton(onClick = MusicPlayer::stop) {
-                Icon(Icons.Rounded.ExpandMore, "סגירה", tint = tokens.colors.textMuted)
+                Icon(Icons.Rounded.ExpandMore, heEn("סגירה", "Close"), tint = tokens.colors.textMuted)
             }
         }
         val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
@@ -722,18 +723,18 @@ private fun MyPlaylistsRow(onOpen: (MusicUserPlaylist) -> Unit) {
     val playlists by MusicLibrary.playlists.collectAsState()
     var creating by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle("הפלייליסטים שלי")
+        SectionTitle(heEn("הפלייליסטים שלי", "My playlists"))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "new") {
-                QuickCard("＋ פלייליסט חדש", "יצירה", Modifier.width(150.dp)) { creating = true }
+                QuickCard(heEn("＋ פלייליסט חדש", "＋ New playlist"), heEn("יצירה", "Create"), Modifier.width(150.dp)) { creating = true }
             }
             items(playlists, key = { it.id }) { pl ->
-                QuickCard("📁 ${pl.name}", "${pl.tracks.size} שירים", Modifier.width(150.dp)) { onOpen(pl) }
+                QuickCard("📁 ${pl.name}", heEn("${pl.tracks.size} שירים", "${pl.tracks.size} songs"), Modifier.width(150.dp)) { onOpen(pl) }
             }
         }
     }
     if (creating) {
-        NameDialog(title = "פלייליסט חדש", initial = "", onDismiss = { creating = false }) { name ->
+        NameDialog(title = heEn("פלייליסט חדש", "New playlist"), initial = "", onDismiss = { creating = false }) { name ->
             MusicLibrary.createPlaylist(name)
             creating = false
         }
@@ -747,16 +748,16 @@ private fun UserPlaylistPage(id: String, onPlay: (List<MusicTrack>, Int) -> Unit
     var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     if (playlist == null) {
-        Note("הפלייליסט נמחק")
+        Note(heEn("הפלייליסט נמחק", "Playlist deleted"))
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Pill("✏️ שינוי שם", filled = false) { renaming = true }
-            Pill("🗑 מחיקה", filled = false) { confirmDelete = true }
+            Pill(heEn("✏️ שינוי שם", "✏️ Rename"), filled = false) { renaming = true }
+            Pill(heEn("🗑 מחיקה", "🗑 Delete"), filled = false) { confirmDelete = true }
         }
         if (playlist.tracks.isEmpty()) {
-            Note("הפלייליסט ריק. ליד כל שיר יש ＋ ואז \"הוספה לפלייליסט\".")
+            Note(heEn("הפלייליסט ריק. ליד כל שיר יש ＋ ואז \"הוספה לפלייליסט\".", "The playlist is empty. Tap ＋ next to a song, then \"Add to playlist\"."))
         } else {
             PlayButtons(playlist.tracks, onPlay)
             val player by MusicPlayer.state.collectAsState()
@@ -767,7 +768,7 @@ private fun UserPlaylistPage(id: String, onPlay: (List<MusicTrack>, Int) -> Unit
                             TrackRow(track, number = null, showArtwork = true, playing = player.current?.sameAs(track) == true) { onPlay(playlist.tracks, i) }
                         }
                         IconButton(onClick = { MusicLibrary.removeFromPlaylist(id, track) }) {
-                            Icon(Icons.Rounded.DeleteOutline, "הסרה מהפלייליסט", tint = MaterialTheme.nuvio.colors.textMuted)
+                            Icon(Icons.Rounded.DeleteOutline, heEn("הסרה מהפלייליסט", "Remove from playlist"), tint = MaterialTheme.nuvio.colors.textMuted)
                         }
                     }
                 }
@@ -775,7 +776,7 @@ private fun UserPlaylistPage(id: String, onPlay: (List<MusicTrack>, Int) -> Unit
         }
     }
     if (renaming) {
-        NameDialog(title = "שינוי שם", initial = playlist.name, onDismiss = { renaming = false }) { name ->
+        NameDialog(title = heEn("שינוי שם", "Rename"), initial = playlist.name, onDismiss = { renaming = false }) { name ->
             MusicLibrary.renamePlaylist(id, name)
             renaming = false
         }
@@ -783,11 +784,11 @@ private fun UserPlaylistPage(id: String, onPlay: (List<MusicTrack>, Int) -> Unit
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("למחוק את \"${playlist.name}\"?") },
+            title = { Text(heEn("למחוק את \"${playlist.name}\"?", "Delete \"${playlist.name}\"?")) },
             confirmButton = {
-                TextButton(onClick = { confirmDelete = false; MusicLibrary.deletePlaylist(id); onDeleted() }) { Text("מחיקה") }
+                TextButton(onClick = { confirmDelete = false; MusicLibrary.deletePlaylist(id); onDeleted() }) { Text(heEn("מחיקה", "Delete")) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("ביטול") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(heEn("ביטול", "Cancel")) } },
         )
     }
 }
@@ -798,7 +799,7 @@ private fun PlaylistPicker(track: MusicTrack, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הוספה לפלייליסט") },
+        title = { Text(heEn("הוספה לפלייליסט", "Add to playlist")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(track.title, color = MaterialTheme.nuvio.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -807,7 +808,7 @@ private fun PlaylistPicker(track: MusicTrack, onDismiss: () -> Unit) {
                         "📁 ${pl.name} (${pl.tracks.size})",
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable {
                             val added = MusicLibrary.addToPlaylist(pl.id, track)
-                            NuvioToastController.show(if (added) "נוסף ל-${pl.name}" else "כבר נמצא ב-${pl.name}")
+                            NuvioToastController.show(if (added) heEn("נוסף ל-${pl.name}", "Added to ${pl.name}") else heEn("כבר נמצא ב-${pl.name}", "Already in ${pl.name}"))
                             onDismiss()
                         }.padding(vertical = 10.dp, horizontal = 4.dp),
                     )
@@ -816,7 +817,7 @@ private fun PlaylistPicker(track: MusicTrack, onDismiss: () -> Unit) {
                     value = name,
                     onValueChange = { name = it },
                     singleLine = true,
-                    placeholder = { Text("שם לפלייליסט חדש") },
+                    placeholder = { Text(heEn("שם לפלייליסט חדש", "Name for a new playlist")) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -824,11 +825,11 @@ private fun PlaylistPicker(track: MusicTrack, onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
                 val pl = MusicLibrary.createPlaylist(name, track)
-                NuvioToastController.show("נוצר \"${pl.name}\" עם השיר")
+                NuvioToastController.show(heEn("נוצר \"${pl.name}\" עם השיר", "Created \"${pl.name}\" with the song"))
                 onDismiss()
-            }) { Text("יצירה והוספה") }
+            }) { Text(heEn("יצירה והוספה", "Create and add")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("ביטול") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(heEn("ביטול", "Cancel")) } },
     )
 }
 
@@ -839,10 +840,10 @@ private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, on
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text("שם הפלייליסט") })
+            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text(heEn("שם הפלייליסט", "Playlist name")) })
         },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name) }) { Text("שמירה") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("ביטול") } },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name) }) { Text(heEn("שמירה", "Save")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(heEn("ביטול", "Cancel")) } },
     )
 }
 
@@ -895,25 +896,25 @@ private fun TrackRow(track: MusicTrack, number: Int?, showArtwork: Boolean, play
             )
         }
         if (menu) {
-            IconButton(onClick = { MusicPlayer.playNext(track); NuvioToastController.show("יתנגן הבא"); menu = false }) {
-                Icon(Icons.Rounded.SkipNext, "יתנגן הבא", tint = tokens.colors.textSecondary)
+            IconButton(onClick = { MusicPlayer.playNext(track); NuvioToastController.show(heEn("יתנגן הבא", "Plays next")); menu = false }) {
+                Icon(Icons.Rounded.SkipNext, heEn("יתנגן הבא", "Plays next"), tint = tokens.colors.textSecondary)
             }
-            IconButton(onClick = { MusicPlayer.addToQueue(track); NuvioToastController.show("נוסף לתור"); menu = false }) {
-                Icon(Icons.AutoMirrored.Rounded.QueueMusic, "הוספה לתור", tint = tokens.colors.textSecondary)
+            IconButton(onClick = { MusicPlayer.addToQueue(track); NuvioToastController.show(heEn("נוסף לתור", "Added to queue")); menu = false }) {
+                Icon(Icons.AutoMirrored.Rounded.QueueMusic, heEn("הוספה לתור", "Add to queue"), tint = tokens.colors.textSecondary)
             }
             IconButton(onClick = { playlistPickFor = track; menu = false }) {
-                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, "הוספה לפלייליסט", tint = tokens.colors.textSecondary)
+                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, heEn("הוספה לפלייליסט", "Add to playlist"), tint = tokens.colors.textSecondary)
             }
             IconButton(onClick = { MusicLibrary.toggleLike(track); menu = false }) {
                 Icon(
                     if (MusicLibrary.isLiked(track)) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    "אהבתי",
+                    heEn("אהבתי", "Liked"),
                     tint = MusicPink,
                 )
             }
         } else {
             IconButton(onClick = { menu = true }) {
-                Icon(Icons.Rounded.Add, "עוד", tint = tokens.colors.textMuted)
+                Icon(Icons.Rounded.Add, heEn("עוד", "More"), tint = tokens.colors.textMuted)
             }
         }
     }
