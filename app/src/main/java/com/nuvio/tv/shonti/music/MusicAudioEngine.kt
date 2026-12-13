@@ -62,6 +62,18 @@ object MusicAudioEngine {
                     .build()
 
             override fun isCommandAvailable(command: Int): Boolean = availableCommands.contains(command)
+
+            // A Play key with no song loaded (no source found, or nothing queued yet) must not reach the
+            // player: media3 would start the service in the foreground with nothing to show and Android kills
+            // the app ("startForegroundService() did not then call startForeground()"). The queue decides.
+            override fun play() {
+                if (p.mediaItemCount == 0 || p.playbackState == Player.STATE_IDLE) listener?.onRemotePlayPause() else super.play()
+            }
+
+            override fun setPlayWhenReady(playWhenReady: Boolean) {
+                if (playWhenReady && (p.mediaItemCount == 0 || p.playbackState == Player.STATE_IDLE)) listener?.onRemotePlayPause()
+                else super.setPlayWhenReady(playWhenReady)
+            }
             override fun seekToNext() { listener?.onRemoteNext() }
             override fun seekToNextMediaItem() { listener?.onRemoteNext() }
             override fun seekToPrevious() { listener?.onRemotePrevious() }
@@ -117,6 +129,16 @@ object MusicAudioEngine {
 
 /** Holds the music session: media3 turns it into the notification + lock-screen controls (foreground while playing). */
 class ShontiMusicService : MediaSessionService() {
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val dropPlaceholder = Runnable {
+        // Nothing is playing (no source, error, paused): let the placeholder go. While a song plays, media3 has
+        // replaced it with the real music notification (same id) and keeps the service in the foreground itself.
+        val p = MusicAudioEngine.session?.player
+        val active = p != null && p.playWhenReady &&
+            (p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_BUFFERING)
+        if (!active) runCatching { androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE) }
+    }
+
     override fun onCreate() {
         super.onCreate()
         MusicAudioEngine.session?.let { addSession(it) }
@@ -124,9 +146,53 @@ class ShontiMusicService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = MusicAudioEngine.session
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val result = super.onStartCommand(intent, flags, startId)
+        // A media key (Play on the remote) makes the system / media3 start this service with
+        // startForegroundService(). If the song then has no source or fails before media3 posts its notification,
+        // startForeground() was never called and Android kills the app ("did not then call startForeground()").
+        // So go to the foreground at once with a placeholder under media3's notification id, and drop it after a
+        // few seconds if nothing is playing.
+        runCatching {
+            androidx.core.app.ServiceCompat.startForeground(
+                this, MUSIC_NOTIFICATION_ID, placeholderNotification(),
+                if (android.os.Build.VERSION.SDK_INT >= 29) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0,
+            )
+            handler.removeCallbacks(dropPlaceholder)
+            handler.postDelayed(dropPlaceholder, 4_000)
+        }.onFailure { Log.w("ShontiMusicService", "placeholder foreground failed", it) }
+        return result
+    }
+
+    private fun placeholderNotification(): android.app.Notification {
+        val manager = getSystemService(android.app.NotificationManager::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= 26 && manager?.getNotificationChannel(PLACEHOLDER_CHANNEL) == null) {
+            manager?.createNotificationChannel(
+                android.app.NotificationChannel(PLACEHOLDER_CHANNEL, "Music", android.app.NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        return androidx.core.app.NotificationCompat.Builder(this, PLACEHOLDER_CHANNEL)
+            .setSmallIcon(applicationInfo.icon)
+            .setContentTitle("Shonti Music")
+            .setSilent(true)
+            .setOngoing(true)
+            .build()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(dropPlaceholder)
+        super.onDestroy()
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         // swiping the app away while paused ends the music; while playing it keeps going (like other players)
         val session = MusicAudioEngine.session
         if (session == null || !session.player.playWhenReady) stopSelf()
+    }
+
+    private companion object {
+        /** media3's DefaultMediaNotificationProvider id, so its music notification replaces the placeholder. */
+        const val MUSIC_NOTIFICATION_ID = 1001
+        const val PLACEHOLDER_CHANNEL = "shonti_music_start"
     }
 }
