@@ -142,5 +142,97 @@ class MetaMapperTest {
         assertEquals(listOf("direct.jpg", "path2.jpg", null), result.videos.map { it.seasonPoster })
     }
 
+    @Test
+    fun `an episode's IMDb id and numbering are read in any form without failing the meta`() {
+        val result = parse(
+            """
+            {
+              "meta": {
+                "id": "kitsu:1",
+                "type": "series",
+                "name": "Show",
+                "videos": [
+                  { "id": "kitsu:1:1", "season": 1, "episode": 1, "imdb_id": "tt123", "imdbSeason": 2, "imdbEpisode": 1 },
+                  { "id": "kitsu:1:2", "season": 1, "episode": 2, "imdb_id": " tt123 ", "imdbSeason": "2", "imdbEpisode": "2" },
+                  { "id": "kitsu:1:3", "season": 1, "episode": 3, "imdb_id": 123, "imdbSeason": {"n": 2}, "imdbEpisode": 2.5 },
+                  { "id": "kitsu:1:4", "season": 1, "episode": 4, "imdb_id": "nm123", "imdbSeason": "S2", "imdbEpisode": -1 },
+                  { "id": "kitsu:1:5", "season": 1, "episode": 5 }
+                ]
+              }
+            }
+            """.trimIndent()
+        )
+
+        assertEquals(listOf("tt123", "tt123", null, null, null), result.videos.map { it.imdbId })
+        assertEquals(listOf(2, 2, null, null, null), result.videos.map { it.imdbSeason })
+        assertEquals(listOf(1, 2, null, null, null), result.videos.map { it.imdbEpisode })
+    }
+
+    @Test
+    fun `trailer streams keep direct urls next to youtube ids`() {
+        val result = parse(
+            """
+            {
+              "meta": {
+                "id": "tt1",
+                "type": "movie",
+                "name": "Movie",
+                "trailers": [{ "source": "aaaaaaaaaaa", "type": "Trailer" }],
+                "trailerStreams": [
+                  { "ytId": "aaaaaaaaaaa", "title": "Duplicate" },
+                  { "url": "https://cdn.example/trailer.mp4", "title": "Plex 1080p", "thumbnail": "https://cdn.example/thumb.jpg" },
+                  { "url": "https://cdn.example/trailer.mp4", "name": "Duplicate" },
+                  { "url": "magnet:?xt=urn:btih:abc" },
+                  { "ytId": "bbbbbbbbbbb", "name": "Teaser" }
+                ]
+              }
+            }
+            """.trimIndent()
+        )
+
+        assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), result.trailerYtIds)
+        assertEquals(listOf("https://cdn.example/trailer.mp4"), result.trailerUrls)
+        assertEquals(
+            listOf("https://cdn.example/trailer.mp4", "aaaaaaaaaaa", "bbbbbbbbbbb"),
+            result.trailers.map { it.playbackKey }
+        )
+        assertEquals("Plex 1080p", result.trailers[0].name)
+        assertEquals("https://cdn.example/thumb.jpg", result.trailers[0].thumbnail)
+        assertEquals("Duplicate", result.trailers[1].name)
+        assertEquals("Teaser", result.trailers[2].name)
+    }
+
+    @Test
+    fun `stream objects with direct urls are read from trailers too`() {
+        val result = parse(
+            """
+            {
+              "meta": {
+                "id": "tt1",
+                "type": "movie",
+                "name": "Movie",
+                "trailers": [
+                  { "source": "aaaaaaaaaaa", "type": "Trailer" },
+                  { "ytId": "bbbbbbbbbbb", "name": "Teaser" },
+                  { "url": "https://cdn.example/trailer.mp4", "title": "Plex 1080p", "thumbnail": "https://cdn.example/thumb.jpg" }
+                ],
+                "trailerStreams": [
+                  { "url": "https://cdn.example/trailer.mp4", "title": "Duplicate" }
+                ]
+              }
+            }
+            """.trimIndent()
+        )
+
+        assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), result.trailerYtIds)
+        assertEquals(listOf("https://cdn.example/trailer.mp4"), result.trailerUrls)
+        assertEquals(
+            listOf("https://cdn.example/trailer.mp4", "aaaaaaaaaaa", "bbbbbbbbbbb"),
+            result.trailers.map { it.playbackKey }
+        )
+        assertEquals("Plex 1080p", result.trailers[0].name)
+        assertEquals("https://cdn.example/thumb.jpg", result.trailers[0].thumbnail)
+    }
+
     private fun parse(json: String) = requireNotNull(adapter.fromJson(json)?.meta).toDomain()
 }

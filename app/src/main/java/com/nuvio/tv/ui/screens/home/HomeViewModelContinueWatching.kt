@@ -4,11 +4,17 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.network.NetworkResult
+import com.nuvio.tv.core.tracking.RewatchRunPosition
 import com.nuvio.tv.core.player.PlayerSessionTracker
 import com.nuvio.tv.core.util.isEpisodeReleaseAired
 import com.nuvio.tv.core.util.parseEpisodeReleaseInstant
 import com.nuvio.tv.core.util.selectEpisodeReleaseValue
 import com.nuvio.tv.data.repository.AddonEpisodeAirDate
+import com.nuvio.tv.data.simkl.SimklLibraryEntry
+import com.nuvio.tv.data.simkl.SimklSyncSnapshot
+import com.nuvio.tv.data.simkl.mediaReference
+import com.nuvio.tv.data.simkl.rewatchSessionMediaReference
+import com.nuvio.tv.data.simkl.runningRewatchSessionsOf
 import com.nuvio.tv.domain.model.ContinueWatchingSortMode
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.Meta
@@ -16,6 +22,7 @@ import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.WatchProgress
 import com.nuvio.tv.domain.model.normalizeLanguageCode
 import com.nuvio.tv.domain.model.countryToLanguageCode
+import com.nuvio.tv.ui.util.formatEpisodeAirDateLabel
 import com.nuvio.tv.ui.util.parseEpisodeReleaseDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -73,7 +80,12 @@ private data class ContinueWatchingSettingsSnapshot(
     val nextUpFromFurthestEpisode: Boolean,
     val continueWatchingSortMode: ContinueWatchingSortMode,
     val watchedItemsVersion: Int,  // triggers re-evaluation when watched items change
-    val hasLoadedRemoteProgress: Boolean
+    val hasLoadedRemoteProgress: Boolean,
+    /**
+     * The account's rewatch runs. A run decides which episode a series offers next, so a change of
+     * the account's runs has to re-run the pipeline rather than wait for a watch to move.
+     */
+    val rewatchRuns: List<RewatchRunPosition> = emptyList()
 )
 
 /**
@@ -303,8 +315,14 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                 arrayOf(daysCap, dismissedNextUp, showUnairedNextUp, nextUpFromFurthest, sortMode)
             },
             watchProgressRepository.watchedItems.map { it.size },
-            cwPipelineRefreshTrigger
-        ) { progressSnapshot, settingsSnapshot, watchedItemsSize, _ ->
+            cwPipelineRefreshTrigger,
+            combine(
+                simklSyncRepository.state.map { state -> state.snapshot.rewatchRuns },
+                cwOptimisticRewatchRuns
+            ) { accountRuns, optimisticRuns ->
+                mergeOptimisticRewatchRuns(accountRuns, optimisticRuns)
+            }.distinctUntilChanged()
+        ) { progressSnapshot, settingsSnapshot, watchedItemsSize, _, rewatchRuns ->
             val (items, nextUpSeeds, hasLoadedRemoteProgress) = progressSnapshot
             @Suppress("UNCHECKED_CAST")
             val daysCap = settingsSnapshot[0] as Int
@@ -321,7 +339,8 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                 nextUpFromFurthestEpisode = nextUpFromFurthestEpisode,
                 continueWatchingSortMode = continueWatchingSortMode,
                 watchedItemsVersion = watchedItemsSize,
-                hasLoadedRemoteProgress = hasLoadedRemoteProgress
+                hasLoadedRemoteProgress = hasLoadedRemoteProgress,
+                rewatchRuns = rewatchRuns
             )
         }.debounce(CW_PROGRESS_DEBOUNCE_MS).holdWhilePlayerOpen().collectLatest { snapshot ->
             cwLastCycleStartedAtMs = System.currentTimeMillis()
@@ -332,9 +351,23 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                 val cycleStartMs = SystemClock.elapsedRealtime()
                 val useTrackingProvider = watchProgressRepository.hasActiveTrackingProgressProvider()
                 val items = snapshot.items
-                val nextUpSeeds = snapshot.nextUpSeeds
+                // A rewatch run the user is following decides where its series sits in Next Up, so
+                // a seed a run is newer than carries the run position instead of the old watch
+                // position. Everything downstream reads this list, which is why the runs are
+                // applied here rather than at the resolver: the resolver offers the episode after
+                // the seed it is given, and with the run as the seed that is the next step of the
+                // run. A run whose series has no local seed at all is added as a seed, because with
+                // a provider owning the completed history there is nothing else to carry it.
+                val nextUpSeeds = applyRewatchRunPositions(snapshot.nextUpSeeds, snapshot.rewatchRuns)
                 val daysCap = snapshot.daysCap
-                val dismissedNextUp = snapshot.dismissedNextUp
+                // Closing a run used to leave a dismissal under the card's content id. A new run of
+                // the same title opened on Simkl is a running run, so it outranks that dismissal.
+                // Only a run whose card is on screen does: the dismissal of a canonical card that is
+                // newer than the run holds.
+                val dismissedNextUp = withoutLiveRewatchDismissals(
+                    dismissed = snapshot.dismissedNextUp,
+                    runs = runsLeadingTheirSeries(snapshot.nextUpSeeds, snapshot.rewatchRuns)
+                )
                 val showUnairedNextUp = snapshot.showUnairedNextUp
                 val nextUpFromFurthestEpisode = snapshot.nextUpFromFurthestEpisode
                 val continueWatchingSortMode = snapshot.continueWatchingSortMode
@@ -355,6 +388,19 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                     .sortedByDescending { it.lastWatched }
                     .take(CW_MAX_RECENT_PROGRESS_ITEMS)
                     .toList()
+                val completedSeedsByContent = nextUpSeeds
+                    .asSequence()
+                    .filter { shouldUseAsCompletedSeed(it) }
+                    .mapNotNull { seed ->
+                        val season = seed.season ?: return@mapNotNull null
+                        val episode = seed.episode ?: return@mapNotNull null
+                        seed.contentId to CompletedEpisodeSeed(
+                            season = season,
+                            episode = episode,
+                            completedAt = seed.lastWatched
+                        )
+                    }
+                    .groupBy(keySelector = { it.first }, valueTransform = { it.second })
                 // All series that still have at least one watched-episode seed.
                 // Used to drop cached next-up items for series whose episodes
                 // have been fully unmarked as watched.
@@ -438,7 +484,13 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                 val inProgressOnly = buildList {
                     val liveInProgress = deduplicateInProgress(
                         recentItems.filter { shouldTreatAsInProgressForContinueWatching(it) }
-                    )
+                    ).filter { progress ->
+                        shouldTreatAsActiveInProgressForNextUpSuppression(
+                            progress = progress,
+                            completedSeeds = completedSeedsByContent[progress.contentId].orEmpty(),
+                            nextUpFromFurthestEpisode = nextUpFromFurthestEpisode
+                        )
+                    }
                     if (liveInProgress.isNotEmpty()) {
                         liveInProgress.forEach { progress ->
                             val cached = cachedEnrichmentFromInProgress[progress.contentId]
@@ -594,13 +646,23 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                                 awaitingNextUpItems.filterIsInstance<ContinueWatchingItem.InProgress>(),
                             nextUpItems = cachedNextUpItems +
                                 awaitingNextUpItems.filterIsInstance<ContinueWatchingItem.NextUp>(),
-                            mode = continueWatchingSortMode
+                            mode = continueWatchingSortMode,
+                            nextUpFromFurthestEpisode = nextUpFromFurthestEpisode
                         )
                     )
                     val (mainItems, upcomingOnly) = splitUpcomingItems(initialItems, continueWatchingSortMode)
 
                     _uiState.update { state ->
-                        if (mainItems.isEmpty() && upcomingOnly.isEmpty() && state.continueWatchingItems.isNotEmpty()) {
+                        val holdForRewatchClose = shouldHoldContinueWatchingDuringRewatchClose(
+                            currentMain = state.continueWatchingItems,
+                            currentUpcoming = state.upcomingItems,
+                            incomingMain = mainItems,
+                            incomingUpcoming = upcomingOnly,
+                            rewatchClosePending = cwPendingRewatchCloseContentIds.isNotEmpty()
+                        )
+                        if (holdForRewatchClose) {
+                            state
+                        } else if (mainItems.isEmpty() && upcomingOnly.isEmpty() && state.continueWatchingItems.isNotEmpty()) {
                             state
                         } else if (state.continueWatchingItems == mainItems && state.upcomingItems == upcomingOnly) {
                             state
@@ -689,12 +751,22 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                                             retainedAwaiting.filterIsInstance<ContinueWatchingItem.InProgress>(),
                                         nextUpItems = cachedPartialNextUp + retainedCached +
                                             retainedAwaiting.filterIsInstance<ContinueWatchingItem.NextUp>(),
-                                        mode = continueWatchingSortMode
+                                        mode = continueWatchingSortMode,
+                                        nextUpFromFurthestEpisode = nextUpFromFurthestEpisode
                                     )
                                 )
                                 val (partialMain, partialUpcoming) = splitUpcomingItems(partialItems, continueWatchingSortMode)
                                 _uiState.update { state ->
-                                    if (state.continueWatchingItems == partialMain && state.upcomingItems == partialUpcoming) {
+                                    val holdForRewatchClose = shouldHoldContinueWatchingDuringRewatchClose(
+                                        currentMain = state.continueWatchingItems,
+                                        currentUpcoming = state.upcomingItems,
+                                        incomingMain = partialMain,
+                                        incomingUpcoming = partialUpcoming,
+                                        rewatchClosePending = cwPendingRewatchCloseContentIds.isNotEmpty()
+                                    )
+                                    if (holdForRewatchClose) {
+                                        state
+                                    } else if (state.continueWatchingItems == partialMain && state.upcomingItems == partialUpcoming) {
                                         state
                                     } else if (!snapshot.hasLoadedRemoteProgress && state.continueWatchingItems.isNotEmpty()) {
                                         // Don't overwrite with partial data until remote progress
@@ -935,6 +1007,8 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                                                     resolvedItems = partialToInject,
                                                     conclusivelyProcessedContentIds =
                                                         conclusivelyProcessedOlderContentIds.toSet(),
+                                                    completedSeedsByContent = completedSeedsByContent,
+                                                    nextUpFromFurthestEpisode = nextUpFromFurthestEpisode,
                                                     dismissedNextUpKeys = dismissedNextUp,
                                                     sortMode = continueWatchingSortMode,
                                                     pipelineProfileId = pipelineProfileId,
@@ -970,6 +1044,8 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                                                 resolvedItems = resolvedItemsToRetain,
                                                 conclusivelyProcessedContentIds =
                                                     conclusivelyProcessedOlderContentIds.toSet(),
+                                                completedSeedsByContent = completedSeedsByContent,
+                                                nextUpFromFurthestEpisode = nextUpFromFurthestEpisode,
                                                 dismissedNextUpKeys = dismissedNextUp,
                                                 sortMode = continueWatchingSortMode,
                                                 pipelineProfileId = pipelineProfileId,
@@ -1007,6 +1083,8 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                                         resolvedItems = itemsToInject,
                                         conclusivelyProcessedContentIds =
                                             conclusivelyProcessedOlderContentIds.toSet(),
+                                        completedSeedsByContent = completedSeedsByContent,
+                                        nextUpFromFurthestEpisode = nextUpFromFurthestEpisode,
                                         dismissedNextUpKeys = dismissedNextUp,
                                         sortMode = continueWatchingSortMode,
                                         pipelineProfileId = pipelineProfileId,
@@ -1122,7 +1200,8 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                                 ))
                             } else nextUp
                         },
-                        mode = continueWatchingSortMode
+                        mode = continueWatchingSortMode,
+                        nextUpFromFurthestEpisode = nextUpFromFurthestEpisode
                     )
                 )
                 val (normalMain, normalUpcoming) = splitUpcomingItems(normalItems, continueWatchingSortMode)
@@ -1131,13 +1210,20 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                     // Don't overwrite cached CW with empty data while sources are still loading.
                     // Once remote progress is confirmed loaded (Nuvio Sync completed or Trakt
                     // responded), trust the empty result — items may have been deleted remotely.
+                    val holdForRewatchClose = shouldHoldContinueWatchingDuringRewatchClose(
+                        currentMain = state.continueWatchingItems,
+                        currentUpcoming = state.upcomingItems,
+                        incomingMain = normalMain,
+                        incomingUpcoming = normalUpcoming,
+                        rewatchClosePending = cwPendingRewatchCloseContentIds.isNotEmpty()
+                    )
                     val shouldProtectCache = normalMain.isEmpty() && normalUpcoming.isEmpty() &&
                         state.continueWatchingItems.isNotEmpty() &&
                         !snapshot.hasLoadedRemoteProgress
                     val shouldPreventShrink = !snapshot.hasLoadedRemoteProgress &&
                         state.continueWatchingItems.isNotEmpty() &&
                         normalMain.size < state.continueWatchingItems.size
-                    if (shouldProtectCache || shouldPreventShrink) {
+                    if (holdForRewatchClose || shouldProtectCache || shouldPreventShrink) {
                         state
                     } else if (state.continueWatchingItems == normalMain && state.upcomingItems == normalUpcoming) {
                         state
@@ -1266,13 +1352,26 @@ internal fun HomeViewModel.shouldUseAsCompletedSeed(progress: WatchProgress): Bo
     return watchProgressRepository.shouldUseAsNextUpSeed(progress, System.currentTimeMillis())
 }
 
-private fun HomeViewModel.shouldTreatAsActiveInProgressForNextUpSuppression(
+internal data class CompletedEpisodeSeed(
+    val season: Int,
+    val episode: Int,
+    val completedAt: Long
+)
+
+internal fun shouldTreatAsActiveInProgressForNextUpSuppression(
     progress: WatchProgress,
-    latestCompletedAt: Long?
+    completedSeeds: List<CompletedEpisodeSeed>,
+    nextUpFromFurthestEpisode: Boolean
 ): Boolean {
     if (!shouldTreatAsInProgressForContinueWatching(progress)) return false
-    if (latestCompletedAt == null || latestCompletedAt == Long.MIN_VALUE) return true
-    return progress.lastWatched >= latestCompletedAt
+    val newerSeeds = completedSeeds.filter { seed -> seed.completedAt > progress.lastWatched }
+    if (!nextUpFromFurthestEpisode) return newerSeeds.isEmpty()
+    val progressSeason = progress.season ?: return true
+    val progressEpisode = progress.episode ?: return true
+    return newerSeeds.none { seed ->
+        seed.season > progressSeason ||
+            (seed.season == progressSeason && seed.episode >= progressEpisode)
+    }
 }
 
 private fun logNextUpDecision(message: String) {
@@ -1425,22 +1524,29 @@ private suspend fun HomeViewModel.buildLightweightNextUpItems(
     val skippedNoNextUpIds = mutableSetOf<String>()
     val (latestCompletedBySeries, inProgressIds) = withContext(Dispatchers.Default) {
         val nowMs = System.currentTimeMillis()
-        val latestCompletedByContent = allProgress
+        val completedSeedsByContent = allProgress
             .asSequence()
             .filter { isSeriesTypeCW(it.contentType) }
             .filter { it.contentId.isNotBlank() }
             .filter { shouldUseAsCompletedSeed(it) }
-            .groupBy { it.contentId }
-            .mapValues { (_, items) ->
-                items.maxOfOrNull { it.lastWatched } ?: Long.MIN_VALUE
+            .mapNotNull { seed ->
+                val season = seed.season ?: return@mapNotNull null
+                val episode = seed.episode ?: return@mapNotNull null
+                seed.contentId to CompletedEpisodeSeed(
+                    season = season,
+                    episode = episode,
+                    completedAt = seed.lastWatched
+                )
             }
+            .groupBy(keySelector = { it.first }, valueTransform = { it.second })
 
         val ipIds = inProgressItems
             .map { it.progress }
             .filter { progress ->
                 shouldTreatAsActiveInProgressForNextUpSuppression(
                     progress = progress,
-                    latestCompletedAt = latestCompletedByContent[progress.contentId]
+                    completedSeeds = completedSeedsByContent[progress.contentId].orEmpty(),
+                    nextUpFromFurthestEpisode = nextUpFromFurthestEpisode
                 )
             }
             .map { it.contentId }
@@ -1816,9 +1922,30 @@ internal fun sortContinueWatchingItems(
 internal fun mergeContinueWatchingItems(
     inProgressItems: List<ContinueWatchingItem.InProgress>,
     nextUpItems: List<ContinueWatchingItem.NextUp>,
-    mode: ContinueWatchingSortMode = ContinueWatchingSortMode.DEFAULT
+    mode: ContinueWatchingSortMode = ContinueWatchingSortMode.DEFAULT,
+    nextUpFromFurthestEpisode: Boolean = true
 ): List<ContinueWatchingItem> {
-    val allInProgressIds = inProgressItems
+    val completedSeedsByContent = nextUpItems
+        .mapNotNull { item ->
+            val seedSeason = item.info.seedSeason ?: return@mapNotNull null
+            val seedEpisode = item.info.seedEpisode ?: return@mapNotNull null
+            item.info.contentId to CompletedEpisodeSeed(
+                season = seedSeason,
+                episode = seedEpisode,
+                completedAt = item.info.lastWatched
+            )
+        }
+        .groupBy(keySelector = { it.first }, valueTransform = { it.second })
+    val activeInProgressItems = inProgressItems.filter { item ->
+        val progress = item.progress
+        !isSeriesTypeCW(progress.contentType) ||
+            shouldTreatAsActiveInProgressForNextUpSuppression(
+                progress = progress,
+                completedSeeds = completedSeedsByContent[progress.contentId].orEmpty(),
+                nextUpFromFurthestEpisode = nextUpFromFurthestEpisode
+            )
+    }
+    val allInProgressIds = activeInProgressItems
         .asSequence()
         .map { it.progress }
         .filter { isSeriesTypeCW(it.contentType) }
@@ -1830,7 +1957,7 @@ internal fun mergeContinueWatchingItems(
         item.info.contentId !in allInProgressIds
     }
 
-    val combined = inProgressItems + filteredNextUpItems
+    val combined = activeInProgressItems + filteredNextUpItems
 
     val seen = mutableSetOf<String>()
     val deduplicated = combined.filter { item ->
@@ -2061,10 +2188,16 @@ private suspend fun HomeViewModel.enrichInProgressItem(
     )
 }
 
+internal suspend fun HomeViewModel.enrichPremiereNextUpItem(
+    item: ContinueWatchingItem.NextUp,
+    selectVideo: (CwMetaSummary) -> CwVideoSummary?
+): ContinueWatchingItem.NextUp = enrichNextUpItem(item, cwMetaCache, selectVideo = selectVideo)
+
 private suspend fun HomeViewModel.enrichNextUpItem(
     item: ContinueWatchingItem.NextUp,
     metaCache: MutableMap<String, CwMetaSummary?>,
-    debug: CwDebugSession? = null
+    debug: CwDebugSession? = null,
+    selectVideo: ((CwMetaSummary) -> CwVideoSummary?)? = null
 ): ContinueWatchingItem.NextUp = coroutineScope {
     val progressSeed = item.info.toProgressSeed()
     val shouldEnrichTmdb = currentTmdbSettings.enabled && currentTmdbSettings.enrichContinueWatching
@@ -2079,7 +2212,7 @@ private suspend fun HomeViewModel.enrichNextUpItem(
     } else null
 
     val meta = resolveMetaForProgress(progressSeed, metaCache, debug) ?: return@coroutineScope item
-    val video = resolveNextUpVideoFromMeta(progressSeed, meta)
+    val video = selectVideo?.invoke(meta) ?: resolveNextUpVideoFromMeta(progressSeed, meta)
 
     val tmdbData = if (shouldEnrichTmdb) {
         val earlyTmdbId = tmdbIdDeferred?.await()
@@ -2318,7 +2451,8 @@ private fun resolveNextUpVideoFromMeta(
     meta: CwMetaSummary
 ): CwVideoSummary? = resolveNextUpVideoFromMeta(progress, meta, showUnairedNextUp = true)
 
-private const val CW_NEXT_UP_NEW_SEASON_UNAIRED_WINDOW_DAYS = 7
+// Shared with the detail screen run offer, so both read the same window.
+internal const val CW_NEXT_UP_NEW_SEASON_UNAIRED_WINDOW_DAYS = 7
 
 // An episode with no date is no more watchable than one dated ahead, so a missing date counts as unaired and stays under the same setting instead of passing as aired.
 internal fun isNextUpEpisodeUnaired(releaseDate: LocalDate?, today: LocalDate): Boolean =
@@ -2790,7 +2924,7 @@ private fun NextUpInfo.toProgressSeed(): WatchProgress {
     )
 }
 
-private fun isSeriesTypeCW(type: String?): Boolean {
+internal fun isSeriesTypeCW(type: String?): Boolean {
     return type.equals("series", ignoreCase = true) || type.equals("tv", ignoreCase = true)
 }
 
@@ -3200,14 +3334,6 @@ private fun shouldFetchNextUpTmdbFallback(
     return !(hasName && hasPoster && hasBackdrop && hasLogo && hasEpisodeTitle && hasEpisodeDescription && hasThumbnail && hasReleaseDate)
 }
 
-private fun formatEpisodeAirDateLabel(releaseDate: LocalDate): String {
-    val todayLocal = LocalDate.now(ZoneId.systemDefault())
-    val locale = Locale.getDefault()
-    val skeleton = if (releaseDate.year == todayLocal.year) "dMMM" else "dMMMy"
-    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton)
-    return DateTimeFormatter.ofPattern(pattern, locale).format(releaseDate)
-}
-
 private fun resolveNextUpReleaseState(
     seedProgress: WatchProgress,
     nextSeason: Int,
@@ -3271,6 +3397,83 @@ internal fun nextUpDismissKey(
     return contentId.trim()
 }
 
+/**
+ * The run a card stands for and the sessions that hold it, when the card is a running rewatch.
+ *
+ * The same matcher the row used to place the card, so the two cannot disagree about which run
+ * the card stands for. One series can hold a session on several Simkl items (an anime lists each
+ * season as its own), and the card stands for all of them.
+ */
+private fun runningRewatchFor(
+    snapshot: SimklSyncSnapshot,
+    contentId: String
+): Pair<RewatchRunPosition, List<SimklLibraryEntry>>? {
+    val run = snapshot.rewatchRuns.firstOrNull { run -> run.matches(contentId) } ?: return null
+    val sessions = snapshot.rewatchSessions.runningRewatchSessionsOf(run.contentId)
+        .filter { session -> session.rewatchId != null }
+        .takeIf { sessions -> sessions.isNotEmpty() }
+        ?: return null
+    return run to sessions
+}
+
+/**
+ * Ends the run a Continue Watching card stands for, when the card is the run.
+ *
+ * The account holds the run, so a card of a running rewatch cannot be taken out of the row locally:
+ * Continue Watching reads the sessions, and the next read, here or on any other device, would put it
+ * back. Closing the session takes the card out everywhere it is read and keeps the watch history
+ * Simkl already has. A card whose series runs no session is left alone.
+ */
+internal suspend fun HomeViewModel.closeRunningRewatchFor(contentId: String): Boolean {
+    val profileId = profileManager.activeProfileId.value
+    val snapshot = simklSyncRepository.state.value.snapshot
+    val (run, sessions) = runningRewatchFor(snapshot, contentId) ?: return false
+    // Each session is closed on its own Simkl item: the series id can name another season's item,
+    // where the session would not be found.
+    var closed = true
+    for (session in sessions) {
+        val rewatchId = session.rewatchId ?: continue
+        val media = session.rewatchSessionMediaReference()
+            ?: snapshot.mediaReference(contentId = run.contentId, contentType = SERIES_CONTENT_TYPE)
+        if (!simklRewatchWriter.closeRewatchSession(media = media, rewatchId = rewatchId)) closed = false
+    }
+    if (!closed) return false
+    // A close is not a dismissal: a later run of the same title must be able to show up again. So
+    // every dismissal saved under any id form of the run goes, the card's own one included (closing
+    // a running card saves none), and only for the profile that asked for the close.
+    if (profileManager.activeProfileId.value == profileId) {
+        (run.matchKeys + contentId)
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .distinct()
+            .forEach { key -> runCatching { traktSettingsDataStore.removeDismissedNextUpKeysForContent(key) } }
+    }
+    return true
+}
+
+private fun HomeViewModel.removeNextUpCardLocally(dismissKey: String) {
+    _uiState.update { state ->
+        state.copy(
+            continueWatchingItems = state.continueWatchingItems.filterNot { item ->
+                item is ContinueWatchingItem.NextUp &&
+                    nextUpDismissKey(
+                        item.info.contentId,
+                        item.info.seedSeason,
+                        item.info.seedEpisode
+                    ) == dismissKey
+            },
+            upcomingItems = state.upcomingItems.filterNot { item ->
+                item is ContinueWatchingItem.NextUp &&
+                    nextUpDismissKey(
+                        item.info.contentId,
+                        item.info.seedSeason,
+                        item.info.seedEpisode
+                    ) == dismissKey
+            }
+        )
+    }
+}
+
 internal fun HomeViewModel.removeContinueWatchingPipeline(
     contentId: String,
     season: Int? = null,
@@ -3279,32 +3482,43 @@ internal fun HomeViewModel.removeContinueWatchingPipeline(
 ) {
     if (isNextUp) {
         val dismissKey = nextUpDismissKey(contentId, season, episode)
-        _uiState.update { state ->
-            state.copy(
-                continueWatchingItems = state.continueWatchingItems.filterNot { item ->
-                    when (item) {
-                        is ContinueWatchingItem.NextUp ->
-                            nextUpDismissKey(
-                                item.info.contentId,
-                                item.info.seedSeason,
-                                item.info.seedEpisode
-                            ) == dismissKey
-                        is ContinueWatchingItem.InProgress -> false
+        val snapshot = simklSyncRepository.state.value.snapshot
+        // Only the run's own card ends the run on the account. The row places cards with the
+        // optimistic runs too, so the card is matched against the same list.
+        val rowRuns = mergeOptimisticRewatchRuns(snapshot.rewatchRuns, cwOptimisticRewatchRuns.value)
+        if (
+            isRewatchRunCard(rowRuns, contentId, season, episode) &&
+            runningRewatchFor(snapshot, contentId) != null
+        ) {
+            // The close continuation writes into the row and the dismissals, which belong to the
+            // profile that asked for the close. A switch while the write is in flight must not let
+            // it touch the next profile.
+            val closeProfileId = profileManager.activeProfileId.value
+            // The run lives on the account, so the card leaves once the close write returns. Keep
+            // the current row meanwhile so closing one run cannot empty it.
+            cwPendingRewatchCloseContentIds += contentId
+            viewModelScope.launch {
+                try {
+                    // Keep the card when the account close failed: removing it locally would
+                    // hide a run that is still live on Simkl.
+                    if (closeRunningRewatchFor(contentId)) {
+                        if (profileManager.activeProfileId.value != closeProfileId) return@launch
+                        removeNextUpCardLocally(dismissKey)
+                        // The writer reads the sessions back in the background. Hold the row until
+                        // the run is really gone, so the card cannot come back in that window.
+                        withTimeoutOrNull(5_000) {
+                            simklSyncRepository.state.first { state ->
+                                state.snapshot.rewatchRuns.none { run -> run.matches(contentId) }
+                            }
+                        }
                     }
-                },
-                upcomingItems = state.upcomingItems.filterNot { item ->
-                    when (item) {
-                        is ContinueWatchingItem.NextUp ->
-                            nextUpDismissKey(
-                                item.info.contentId,
-                                item.info.seedSeason,
-                                item.info.seedEpisode
-                            ) == dismissKey
-                        is ContinueWatchingItem.InProgress -> false
-                    }
+                } finally {
+                    cwPendingRewatchCloseContentIds -= contentId
                 }
-            )
+            }
+            return
         }
+        removeNextUpCardLocally(dismissKey)
         viewModelScope.launch {
             traktSettingsDataStore.addDismissedNextUpKey(dismissKey)
         }

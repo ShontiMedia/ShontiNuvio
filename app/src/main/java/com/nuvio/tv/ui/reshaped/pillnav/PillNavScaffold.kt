@@ -88,8 +88,10 @@ internal fun PillNavScaffold(
     val netflixUi = com.nuvio.tv.ui.reshaped.netflix.rememberNetflixUiEnabled()
     val netflixSearch = currentRoute == Screen.Search.route && netflixUi
     val netflixHome = currentRoute == Screen.Home.route && netflixUi
+    // Shonti: official beta.6 episode calendar puts its Month/Agenda buttons in the top band, so it sits below the pill.
+    val calendarBelowBar = currentRoute == Screen.Calendar.route
     val autoHide = showBar && currentRoute != Screen.Settings.route &&
-        currentRoute != com.nuvio.tv.reshaped.livetv.LIVE_TV_ROUTE && !netflixSearch && !netflixHome
+        currentRoute != com.nuvio.tv.reshaped.livetv.LIVE_TV_ROUTE && !netflixSearch && !netflixHome && !calendarBelowBar
     val hiddenUnlessFocused = currentRoute == Screen.Search.route && !netflixSearch
     val state = remember { PillNavBarState() }
     // Liquid glass on capable TVs with Nuvio's blur setting on. The screen is recorded only while the pill is on
@@ -212,7 +214,7 @@ internal fun PillNavScaffold(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (netflixSearch) Modifier.padding(top = PillNavTokens.barTopGap + PillNavTokens.barHeight) else Modifier)
+                .then(if (netflixSearch || calendarBelowBar) Modifier.padding(top = PillNavTokens.barTopGap + PillNavTokens.barHeight) else Modifier)
                 .pillGlassSource(glassBackdrop?.takeIf { showBar })
                 .onPreviewKeyEvent { keyEvent ->
                     if (keyEvent.key == Key.Back) {
