@@ -8,4 +8,7 @@ expect object TrailerPlaybackResolver {
 
     /** ShontiNuvio music screen: the sound of a YouTube video only (null where the build has no extractor). */
     suspend fun resolveAudioUrlFromYouTubeUrl(youtubeUrl: String): String?
+
+    /** ShontiNuvio: the caption tracks seen while resolving this video (empty where the build has no extractor). */
+    suspend fun captionTracksForYouTubeUrl(youtubeUrl: String): List<YouTubeCaptionTrack>
 }

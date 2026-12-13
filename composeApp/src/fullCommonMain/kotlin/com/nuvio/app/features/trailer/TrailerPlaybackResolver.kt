@@ -17,4 +17,9 @@ actual object TrailerPlaybackResolver {
         if (youtubeUrl.isBlank()) return null
         return extractor.extractAudioUrl(youtubeUrl)
     }
+
+    actual suspend fun captionTracksForYouTubeUrl(youtubeUrl: String): List<YouTubeCaptionTrack> {
+        if (youtubeUrl.isBlank()) return emptyList()
+        return extractor.captionTracks(youtubeUrl)
+    }
 }
