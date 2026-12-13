@@ -55,6 +55,12 @@ fun PlayerScreen(
     sourceFromLinkCache: Boolean = false,
     sourceAutoSelected: Boolean = false,
 ) {
+    // a film or episode starting stops the music player (one sound at a time)
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (com.nuvio.app.features.music.MusicPlayer.state.value.current != null) {
+            com.nuvio.app.features.music.MusicPlayer.stop()
+        }
+    }
     val resolvedLogo by produceState(
         initialValue = logo?.takeIf { it.isNotBlank() }
             ?: MetaDetailsRepository.peek(type = parentMetaType, id = parentMetaId)?.logo?.takeIf { it.isNotBlank() },

@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -183,6 +184,18 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                     }
                 }
                 ShontiTelegramLiveItems(isTablet = isTablet)
+            }
+        }
+
+        SettingsSection(title = "מוזיקה", isTablet = isTablet) {
+            SettingsGroup(isTablet = isTablet) {
+                SettingsNavigationRow(
+                    title = "מסך מוזיקה",
+                    description = "המצעד הישראלי והעולמי, חיפוש כל שיר, זמר או אלבום, וניגון ברקע עם מסך נעול. תוספי מוזיקה בפורמט Eclipse, Shonti Music מותקן מראש. נפתח גם מכפתור 🎵 למעלה בלייב TV.",
+                    icon = Icons.Rounded.MusicNote,
+                    isTablet = isTablet,
+                    onClick = { com.nuvio.app.features.music.MusicLibrary.requestOpen() },
+                )
             }
         }
 

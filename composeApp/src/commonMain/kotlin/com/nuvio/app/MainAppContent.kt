@@ -866,6 +866,16 @@ internal fun MainAppContent(
         }
     }
 
+        // ShontiNuvio: the music screen opens from the Live TV header and the Shonti page.
+        LaunchedEffect(navController) {
+            if (!ownsAppRuntime) return@LaunchedEffect
+            com.nuvio.app.features.music.MusicLibrary.openRequests.collect {
+                navController.navigate(MusicHubRoute()) {
+                    launchSingleTop = true
+                }
+            }
+        }
+
         // ShontiNuvio: the Telegram screen opens from the Live TV header and the Shonti page.
         LaunchedEffect(navController) {
             if (!ownsAppRuntime) return@LaunchedEffect
@@ -2006,6 +2016,13 @@ internal fun MainAppContent(
                             PluginsSettingsScreen(onBack = onBack)
                         }
                     }
+                }
+                entry<MusicHubRoute> { route ->
+                    val onBack = rememberGuardedPopBackStack(navController, route)
+                    com.nuvio.app.features.music.MusicScreen(
+                        onBack = onBack,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 entry<TelegramHubRoute> { route ->
                     val onBack = rememberGuardedPopBackStack(navController, route)

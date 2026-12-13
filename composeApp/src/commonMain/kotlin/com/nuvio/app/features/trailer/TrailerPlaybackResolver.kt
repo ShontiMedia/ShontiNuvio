@@ -5,4 +5,7 @@ expect object TrailerPlaybackResolver {
 
     /** One URL with video and audio together, for playing a YouTube video as a stream. */
     suspend fun resolveSingleUrlFromYouTubeUrl(youtubeUrl: String): String?
+
+    /** ShontiNuvio music screen: the sound of a YouTube video only (null where the build has no extractor). */
+    suspend fun resolveAudioUrlFromYouTubeUrl(youtubeUrl: String): String?
 }
