@@ -61,6 +61,7 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.telegram.live.TelegramLive
 import com.nuvio.app.features.telegram.live.TelegramLiveHttp
 import com.nuvio.app.features.telegram.live.TelegramLiveServer
+import com.nuvio.app.shonti.heEn
 
 /** What the Telegram screen asks the app to play. */
 data class TelegramHubPlayback(
@@ -78,12 +79,14 @@ data class TelegramHubPlayback(
 private val TelegramBlue = Color(0xFF229ED9)
 private val LiveRed = Color(0xFFEF4444)
 
-private enum class HubTab(val label: String) {
-    All("הכל"),
-    Live("🔴 לייב עכשיו"),
-    Series("📺 הסדרות שלי"),
-    Channels("💬 הערוצים שלי"),
-    Search("🔍 חיפוש"),
+private enum class HubTab(private val he: String, private val en: String) {
+    All("הכל", "All"),
+    Live("🔴 לייב עכשיו", "🔴 Live now"),
+    Series("📺 הסדרות שלי", "📺 My series"),
+    Channels("💬 הערוצים שלי", "💬 My channels"),
+    Search("🔍 חיפוש", "🔍 Search"),
+    ;
+    val label: String get() = heEn(he, en)
 }
 
 /**
@@ -146,7 +149,7 @@ fun TelegramHubScreen(
     }
     val playLive: (TelegramLive.Channel) -> Unit = { channel ->
         if (channel.state != TelegramLive.State.Live) {
-            NuvioToastController.show("השידור עוד לא התחיל")
+            NuvioToastController.show(heEn("השידור עוד לא התחיל", "The broadcast hasn't started yet"))
         } else {
             // The local live server may not run yet: start it before taking its port.
             TelegramLiveServer.start()
@@ -165,7 +168,7 @@ fun TelegramHubScreen(
 
     val currentChannel = openChannel
     val currentSeries = openSeries
-    val title = currentSeries?.name ?: currentChannel?.title ?: "טלגרם"
+    val title = currentSeries?.name ?: currentChannel?.title ?: heEn("טלגרם", "Telegram")
     val headerBack: () -> Unit = {
         when {
             openSeries != null -> openSeries = null
@@ -189,7 +192,7 @@ fun TelegramHubScreen(
                         id = "tgmsg:${video.chatId}:${video.messageId}",
                         title = currentSeries.name,
                         url = TelegramHub.streamUrl(video),
-                        subtitle = "עונה ${episode.season} · ${episode.label}",
+                        subtitle = heEn("עונה ${episode.season} · ${episode.label}", "Season ${episode.season} · ${episode.label}"),
                         isLive = false,
                         logoUrl = TelegramLiveHttp.logoUrl(video.chatId),
                         fileName = video.fileName.ifBlank { null },
@@ -200,7 +203,7 @@ fun TelegramHubScreen(
             }, onRemove = {
                 TelegramHub.removeSeries(currentSeries)
                 openSeries = null
-                NuvioToastController.show("הוסר מהסדרות שלי")
+                NuvioToastController.show(heEn("הוסר מהסדרות שלי", "Removed from my series"))
             })
             currentChannel != null -> channelVideos(
                 channel = currentChannel,
@@ -210,7 +213,7 @@ fun TelegramHubScreen(
             else -> {
                 item(key = "account") {
                     Text(
-                        "● מחובר · ${channels?.size ?: 0} ערוצים וקבוצות",
+                        heEn("● מחובר · ${channels?.size ?: 0} ערוצים וקבוצות", "● Connected · ${channels?.size ?: 0} channels and groups"),
                         color = MaterialTheme.nuvio.colors.textSecondary,
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -232,7 +235,7 @@ fun TelegramHubScreen(
                         if (tab == HubTab.All || tab == HubTab.Series) item(key = "series_$seriesLoaded") {
                             SeriesSection(series, onOpen = { openSeries = it }, onAdd = {
                                 tab = HubTab.Channels
-                                NuvioToastController.show("בחרו ערוץ ולחצו \"הוספה לסדרות שלי\"", 4000L)
+                                NuvioToastController.show(heEn("בחרו ערוץ ולחצו \"הוספה לסדרות שלי\"", "Pick a channel and tap \"Add to my series\""), 4000L)
                             })
                         }
                         if (tab == HubTab.All) item(key = "channels") {
@@ -242,7 +245,7 @@ fun TelegramHubScreen(
                 }
                 item(key = "refresh") {
                     Text(
-                        "↻ רענון",
+                        heEn("↻ רענון", "↻ Refresh"),
                         color = TelegramBlue,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { reload++ }.padding(8.dp),
@@ -276,14 +279,14 @@ private fun ConnectNote() {
         Text("✈️", fontSize = 56.sp)
         Spacer(Modifier.height(12.dp))
         Text(
-            if (TelegramHub.isConnected()) "מתחבר לטלגרם…" else "טלגרם לא מחובר",
+            if (TelegramHub.isConnected()) heEn("מתחבר לטלגרם…", "Connecting to Telegram…") else heEn("טלגרם לא מחובר", "Telegram not connected"),
             style = MaterialTheme.typography.titleLarge,
             color = colors.textPrimary,
             fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "מתחברים בהגדרות > שונטי > חיבור טלגרם, ואז רואים כאן שידורים חיים, סדרות וסרטונים מהערוצים שלכם.",
+            heEn("מתחברים בהגדרות > שונטי > חיבור טלגרם, ואז רואים כאן שידורים חיים, סדרות וסרטונים מהערוצים שלכם.", "Connect in Settings > Shonti > Connect Telegram, then see live broadcasts, series and videos from your channels here."),
             color = colors.textSecondary,
             textAlign = TextAlign.Center,
         )
@@ -318,10 +321,10 @@ private fun LiveSection(
     onTogglePin: (TelegramLive.Channel) -> Unit,
 ) {
     Column {
-        SectionTitle("משדרים עכשיו", "📌 מצמיד את הערוץ ל-Live TV", live = true)
+        SectionTitle(heEn("משדרים עכשיו", "Live now"), heEn("📌 מצמיד את הערוץ ל-Live TV", "📌 pins the channel to Live TV"), live = true)
         when {
-            live == null -> Note("בודק אילו ערוצים משדרים…")
-            live.isEmpty() -> Note("אף ערוץ שלכם לא משדר כרגע.")
+            live == null -> Note(heEn("בודק אילו ערוצים משדרים…", "Checking which channels are live…"))
+            live.isEmpty() -> Note(heEn("אף ערוץ שלכם לא משדר כרגע.", "None of your channels is live right now."))
             else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(live, key = { it.chatId }) { channel ->
                     LiveCard(channel, onClick = { onPlay(channel) }, onTogglePin = { onTogglePin(channel) })
@@ -350,7 +353,7 @@ private fun LiveCard(channel: TelegramLive.Channel, onClick: () -> Unit, onToggl
         )
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000)))))
         Text(
-            if (scheduled) "⏰ מתוזמן" else "● LIVE",
+            if (scheduled) heEn("⏰ מתוזמן", "⏰ Scheduled") else "● LIVE",
             color = Color.White,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,
@@ -374,7 +377,7 @@ private fun LiveCard(channel: TelegramLive.Channel, onClick: () -> Unit, onToggl
         )
         Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
             Text(channel.title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (channel.picked) Text("מוצמד ל-Live TV", color = Color(0xFFCBD2DD), fontSize = 12.sp)
+            if (channel.picked) Text(heEn("מוצמד ל-Live TV", "Pinned to Live TV"), color = Color(0xFFCBD2DD), fontSize = 12.sp)
         }
     }
 }
@@ -382,8 +385,8 @@ private fun LiveCard(channel: TelegramLive.Channel, onClick: () -> Unit, onToggl
 @Composable
 private fun SeriesSection(series: List<TelegramHub.HubSeries>, onOpen: (TelegramHub.HubSeries) -> Unit, onAdd: () -> Unit) {
     Column {
-        SectionTitle("📺 הסדרות שלי", "ערוצים ששמרתם כסדרה · עונות ופרקים לפי שמות הקבצים")
-        if (series.isEmpty()) Note("עוד אין סדרות. פותחים ערוץ ולוחצים \"הוספה לסדרות שלי\".")
+        SectionTitle(heEn("📺 הסדרות שלי", "📺 My series"), heEn("ערוצים ששמרתם כסדרה · עונות ופרקים לפי שמות הקבצים", "Channels you saved as a series · seasons and episodes from file names"))
+        if (series.isEmpty()) Note(heEn("עוד אין סדרות. פותחים ערוץ ולוחצים \"הוספה לסדרות שלי\".", "No series yet. Open a channel and tap \"Add to my series\"."))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(series, key = { it.id }) { def -> SeriesCard(def, onClick = { onOpen(def) }) }
             item(key = "add") {
@@ -396,7 +399,7 @@ private fun SeriesSection(series: List<TelegramHub.HubSeries>, onOpen: (Telegram
                         .clickable(onClick = onAdd),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("＋\nהוספת סדרה\nמערוץ", color = MaterialTheme.nuvio.colors.textSecondary, textAlign = TextAlign.Center)
+                    Text(heEn("＋\nהוספת סדרה\nמערוץ", "＋\nAdd series\nfrom channel"), color = MaterialTheme.nuvio.colors.textSecondary, textAlign = TextAlign.Center)
                 }
             }
         }
@@ -436,7 +439,7 @@ private fun SeriesCard(def: TelegramHub.HubSeries, onClick: () -> Unit) {
             )
             if (isNew) {
                 Text(
-                    "פרק חדש",
+                    heEn("פרק חדש", "New episode"),
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -451,7 +454,7 @@ private fun SeriesCard(def: TelegramHub.HubSeries, onClick: () -> Unit) {
         }
         if (episodes != null && episodes.isNotEmpty()) {
             Text(
-                "עונה ${episodes.maxOf { it.season }} · ${episodes.size} פרקים",
+                heEn("עונה ${episodes.maxOf { it.season }} · ${episodes.size} פרקים", "Season ${episodes.maxOf { it.season }} · ${episodes.size} episodes"),
                 color = MaterialTheme.nuvio.colors.textMuted,
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -465,12 +468,12 @@ private fun SeriesCard(def: TelegramHub.HubSeries, onClick: () -> Unit) {
 private fun ChannelsRow(channels: List<TelegramHub.HubChannel>?, onOpen: (TelegramHub.HubChannel) -> Unit, onAll: () -> Unit) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { SectionTitle("💬 הערוצים שלי", "מספר = הודעות שלא נקראו · לחיצה פותחת את הסרטונים") }
-            Text("הכל", color = TelegramBlue, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onAll).padding(8.dp))
+            Box(Modifier.weight(1f)) { SectionTitle(heEn("💬 הערוצים שלי", "💬 My channels"), heEn("מספר = הודעות שלא נקראו · לחיצה פותחת את הסרטונים", "Number = unread messages · tap to open the videos")) }
+            Text(heEn("הכל", "All"), color = TelegramBlue, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onAll).padding(8.dp))
         }
         when {
-            channels == null -> Note("טוען…")
-            channels.isEmpty() -> Note("לא נמצאו ערוצים או קבוצות בחשבון.")
+            channels == null -> Note(heEn("טוען…", "Loading…"))
+            channels.isEmpty() -> Note(heEn("לא נמצאו ערוצים או קבוצות בחשבון.", "No channels or groups found in the account."))
             else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(channels.take(40), key = { it.chatId }) { channel ->
                     Column(
@@ -496,8 +499,8 @@ private fun ChannelsRow(channels: List<TelegramHub.HubChannel>?, onOpen: (Telegr
 
 private fun LazyListScope.channelList(channels: List<TelegramHub.HubChannel>?, onOpen: (TelegramHub.HubChannel) -> Unit) {
     when {
-        channels == null -> item(key = "ch_loading") { Note("טוען…") }
-        channels.isEmpty() -> item(key = "ch_none") { Note("לא נמצאו ערוצים או קבוצות בחשבון.") }
+        channels == null -> item(key = "ch_loading") { Note(heEn("טוען…", "Loading…")) }
+        channels.isEmpty() -> item(key = "ch_none") { Note(heEn("לא נמצאו ערוצים או קבוצות בחשבון.", "No channels or groups found in the account.")) }
         else -> items(channels, key = { "ch_${it.chatId}" }) { channel ->
             Row(
                 Modifier
@@ -512,7 +515,7 @@ private fun LazyListScope.channelList(channels: List<TelegramHub.HubChannel>?, o
                 Column(Modifier.weight(1f)) {
                     Text(channel.title, color = MaterialTheme.nuvio.colors.textPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        (if (channel.isChannel) "ערוץ" else "קבוצה") + (if (TelegramHub.isSeries(channel.chatId)) " · 📺 סדרה" else ""),
+                        (if (channel.isChannel) heEn("ערוץ", "Channel") else heEn("קבוצה", "Group")) + (if (TelegramHub.isSeries(channel.chatId)) heEn(" · 📺 סדרה", " · 📺 Series") else ""),
                         color = MaterialTheme.nuvio.colors.textMuted,
                         fontSize = 12.sp,
                     )
@@ -561,7 +564,7 @@ private fun LazyListScope.channelVideos(
     item(key = "cv_actions_${channel.chatId}") {
         val isSeries = TelegramHub.isSeries(channel.chatId)
         Chip(
-            if (isSeries) "📺 כבר בסדרות שלי (הוספה עם מילת סינון)" else "📺 הוספה לסדרות שלי",
+            if (isSeries) heEn("📺 כבר בסדרות שלי (הוספה עם מילת סינון)", "📺 Already in my series (add with a filter word)") else heEn("📺 הוספה לסדרות שלי", "📺 Add to my series"),
             selected = false,
             onClick = onAddSeries,
         )
@@ -572,8 +575,8 @@ private fun LazyListScope.channelVideos(
         }
         val list = videos
         when {
-            list == null -> Note("טוען את הסרטונים של הערוץ…")
-            list.isEmpty() -> Note("לא נמצאו סרטונים בערוץ הזה.")
+            list == null -> Note(heEn("טוען את הסרטונים של הערוץ…", "Loading the channel's videos…"))
+            list.isEmpty() -> Note(heEn("לא נמצאו סרטונים בערוץ הזה.", "No videos found in this channel."))
             else -> VideoList(list, onPlay)
         }
     }
@@ -592,22 +595,22 @@ private fun LazyListScope.seriesEpisodes(
         var season by remember(series.id) { mutableStateOf<Int?>(null) }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("↻ רענון", selected = false, onClick = { refresh++ })
-                Chip("🗑 הסרה מהסדרות שלי", selected = false, onClick = onRemove)
+                Chip(heEn("↻ רענון", "↻ Refresh"), selected = false, onClick = { refresh++ })
+                Chip(heEn("🗑 הסרה מהסדרות שלי", "🗑 Remove from my series"), selected = false, onClick = onRemove)
             }
             if (series.keywords.isNotEmpty()) {
-                Text("רק פוסטים עם: ${series.keywords.joinToString(", ")}", color = MaterialTheme.nuvio.colors.textMuted, fontSize = 12.sp)
+                Text(heEn("רק פוסטים עם: ${series.keywords.joinToString(", ")}", "Only posts with: ${series.keywords.joinToString(", ")}"), color = MaterialTheme.nuvio.colors.textMuted, fontSize = 12.sp)
             }
             val list = episodes
             when {
-                list == null -> Note("קורא את הפרקים מהערוץ…")
-                list.isEmpty() -> Note("לא נמצאו פרקים בערוץ.")
+                list == null -> Note(heEn("קורא את הפרקים מהערוץ…", "Reading the episodes from the channel…"))
+                list.isEmpty() -> Note(heEn("לא נמצאו פרקים בערוץ.", "No episodes found in the channel."))
                 else -> {
                     val seasons = list.map { it.season }.distinct().sorted()
                     val selected = season?.takeIf { it in seasons } ?: seasons.last()
                     if (seasons.size > 1) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(seasons, key = { it }) { s -> Chip("עונה $s", selected = s == selected, onClick = { season = s }) }
+                            items(seasons, key = { it }) { s -> Chip(heEn("עונה $s", "Season $s"), selected = s == selected, onClick = { season = s }) }
                         }
                     }
                     val now = TelegramHub.nowSeconds()
@@ -619,7 +622,7 @@ private fun LazyListScope.seriesEpisodes(
                             details = listOfNotNull(
                                 sizeText(best.sizeBytes),
                                 ageText(episode.newest, now),
-                                episode.files.size.takeIf { it > 1 }?.let { "$it גרסאות" },
+                                episode.files.size.takeIf { it > 1 }?.let { heEn("$it גרסאות", "$it versions") },
                             ).joinToString(" · "),
                             onClick = { onPlay(best, episode) },
                         )
@@ -647,15 +650,15 @@ private fun SearchPane(onPlay: (TelegramHub.HubVideo) -> Unit) {
             value = query,
             onValueChange = { query = it },
             singleLine = true,
-            placeholder = { Text("חיפוש סרטונים בכל הצ'אטים שלכם") },
+            placeholder = { Text(heEn("חיפוש סרטונים בכל הצ'אטים שלכם", "Search videos in all your chats")) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { submitted = query }),
             modifier = Modifier.fillMaxWidth(),
         )
         val list = results
         when {
-            list == null -> Note("מחפש…")
-            submitted.isNotBlank() && list.isEmpty() -> Note("לא נמצא כלום.")
+            list == null -> Note(heEn("מחפש…", "Searching…"))
+            submitted.isNotBlank() && list.isEmpty() -> Note(heEn("לא נמצא כלום.", "Nothing found."))
             else -> VideoList(list, onPlay)
         }
     }
@@ -670,7 +673,7 @@ private fun VideoList(videos: List<TelegramHub.HubVideo>, onPlay: (TelegramHub.H
                 title = video.title,
                 details = listOfNotNull(
                     video.chatTitle.takeIf { it.isNotBlank() },
-                    video.durationSec.takeIf { it > 0 }?.let { "${it / 60} דק'" },
+                    video.durationSec.takeIf { it > 0 }?.let { heEn("${it / 60} דק'", "${it / 60} min") },
                     sizeText(video.sizeBytes),
                     ageText(video.date, now),
                 ).joinToString(" · "),
@@ -713,17 +716,17 @@ private fun AddSeriesDialog(
     var keyword by remember(channel.chatId) { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הוספה לסדרות שלי") },
+        title = { Text(heEn("הוספה לסדרות שלי", "Add to my series")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("הפרקים נקראים מהסרטונים של הערוץ ומתחלקים לעונות ופרקים לפי שמות הקבצים.", fontSize = 13.sp)
-                OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("שם הסדרה") })
+                Text(heEn("הפרקים נקראים מהסרטונים של הערוץ ומתחלקים לעונות ופרקים לפי שמות הקבצים.", "Episodes are read from the channel's videos and split into seasons and episodes by file name."), fontSize = 13.sp)
+                OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text(heEn("שם הסדרה", "Series name")) })
                 OutlinedTextField(
                     value = keyword,
                     onValueChange = { keyword = it },
                     singleLine = true,
-                    label = { Text("מילת סינון (לא חובה)") },
-                    placeholder = { Text("לערוץ עם כמה סדרות: מילה משם הסדרה") },
+                    label = { Text(heEn("מילת סינון (לא חובה)", "Filter word (optional)")) },
+                    placeholder = { Text(heEn("לערוץ עם כמה סדרות: מילה משם הסדרה", "For a channel with several series: a word from the series name")) },
                 )
             }
         },
@@ -734,9 +737,9 @@ private fun AddSeriesDialog(
                     val keywords = keyword.split(',').map { it.trim() }.filter { it.isNotEmpty() }
                     onAdd(TelegramHub.HubSeries(channel.chatId, name.trim(), keywords))
                 },
-            ) { Text("הוספה") }
+            ) { Text(heEn("הוספה", "Add")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("ביטול") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(heEn("ביטול", "Cancel")) } },
     )
 }
 
@@ -770,11 +773,11 @@ private fun ageText(date: Int, now: Long): String? {
     if (date <= 0) return null
     val seconds = (now - date).coerceAtLeast(0)
     return when {
-        seconds < 3600 -> "עכשיו"
-        seconds < 86_400 -> "לפני ${seconds / 3600} שע'"
-        seconds < 2 * 86_400 -> "אתמול"
-        seconds < 60 * 86_400 -> "לפני ${seconds / 86_400} ימים"
-        else -> "לפני ${seconds / (30 * 86_400)} חודשים"
+        seconds < 3600 -> heEn("עכשיו", "now")
+        seconds < 86_400 -> heEn("לפני ${seconds / 3600} שע'", "${seconds / 3600}h ago")
+        seconds < 2 * 86_400 -> heEn("אתמול", "yesterday")
+        seconds < 60 * 86_400 -> heEn("לפני ${seconds / 86_400} ימים", "${seconds / 86_400} days ago")
+        else -> heEn("לפני ${seconds / (30 * 86_400)} חודשים", "${seconds / (30 * 86_400)} months ago")
     }
 }
 

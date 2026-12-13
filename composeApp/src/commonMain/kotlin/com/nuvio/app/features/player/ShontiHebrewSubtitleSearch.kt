@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
 import com.nuvio.app.features.addons.encodeAddonPathSegment
+import com.nuvio.app.shonti.heEn
 
 /**
  * ShontiNuvio: in-player "search more Hebrew subtitles" (same as the TV app's ShontiSubtitleSearch).
@@ -10,9 +11,9 @@ import com.nuvio.app.features.addons.encodeAddonPathSegment
 internal object ShontiHebrewSubtitleSearch {
     private const val BASE = "https://shonti-nuvio.dev/api/public/hebsubs/search"
     const val ADDON_ID = "shonti.hebsubs.search"
-    const val ADDON_NAME = "Shonti חיפוש"
-    const val LABEL = "🔎 חיפוש כתוביות עבריות נוספות"
-    const val LABEL_SEARCHING = "🔎 מחפש כתוביות עבריות…"
+    val ADDON_NAME: String get() = heEn("Shonti חיפוש", "Shonti search")
+    val LABEL: String get() = heEn("🔎 חיפוש כתוביות עבריות נוספות", "🔎 Search more Hebrew subtitles")
+    val LABEL_SEARCHING: String get() = heEn("🔎 מחפש כתוביות עבריות…", "🔎 Searching Hebrew subtitles…")
 
     fun isAvailable(videoId: String?): Boolean = videoId?.startsWith("tt") == true
 

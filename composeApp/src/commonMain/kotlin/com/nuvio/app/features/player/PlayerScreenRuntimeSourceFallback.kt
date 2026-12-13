@@ -20,6 +20,7 @@ import com.nuvio.app.isIos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.nuvio.app.shonti.heEn
 
 private const val SOURCE_FALLBACK_POLL_COUNT = 30
 private const val SOURCE_FALLBACK_POLL_INTERVAL_MS = 500L
@@ -141,7 +142,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
     val season = activeSeasonNumber
     val episode = activeEpisodeNumber
     errorMessage = null
-    NuvioToastController.show("המקור לא עלה. עובר למקור הבא…")
+    NuvioToastController.show(heEn("המקור לא עלה. עובר למקור הבא…", "Source didn't start. Moving to the next source…"))
 
     sourceFallbackJob = scope.launch {
         try {

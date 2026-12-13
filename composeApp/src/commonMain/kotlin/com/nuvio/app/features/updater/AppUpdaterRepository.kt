@@ -73,8 +73,19 @@ internal object AppUpdaterRepository {
         if (response.status !in 200..299) {
             error(getString(Res.string.updates_github_api_error, response.status))
         }
-        selectShontiUpdate(response.body, channel, AppUpdaterPlatform.getSupportedAbis())
+        val update = selectShontiUpdate(response.body, channel, AppUpdaterPlatform.getSupportedAbis())
             ?: throw NoChannelReleaseException()
+        // English mode (2026-12-13): the release body is Hebrew; outside Hebrew show the English notes file,
+        // or no notes (older releases have none), never the Hebrew.
+        if (com.nuvio.app.shonti.ShontiLang.isHebrew) update else update.copy(notes = englishNotes(update.notesEnUrl))
+    }
+
+    private suspend fun englishNotes(url: String?): String {
+        if (url == null) return ""
+        return runCatching {
+            httpRequestRaw(method = "GET", url = url, headers = mapOf("User-Agent" to "ShontiNuvio-Mobile"), body = "")
+                .takeIf { it.status in 200..299 }?.body
+        }.getOrNull()?.trim().orEmpty()
     }
 
     /** Keeps only the phone releases (tag "mobile-v..."), strips the prefix, then picks as usual. */
@@ -130,6 +141,7 @@ internal object AppUpdaterRepository {
                 assetName = asset.name,
                 assetUrl = asset.browserDownloadUrl,
                 assetSizeBytes = asset.size,
+                notesEnUrl = release.assets.firstOrNull { it.name == "notes-en.md" }?.browserDownloadUrl,
             )
         }
     }

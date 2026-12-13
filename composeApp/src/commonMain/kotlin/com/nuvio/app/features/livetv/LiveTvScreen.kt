@@ -153,6 +153,7 @@ import nuvio.composeapp.generated.resources.live_tv_section_sports
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.shonti.heEn
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -508,7 +509,7 @@ fun LiveTvScreen(
                             // ShontiNuvio: the music screen (charts, search, background playback).
                             NuvioIconActionButton(
                                 icon = Icons.Rounded.MusicNote,
-                                contentDescription = "מוזיקה",
+                                contentDescription = heEn("מוזיקה", "Music"),
                                 tint = Color(0xFFE5446D),
                                 onClick = { shontiOpener?.invoke(com.nuvio.app.navigation.MusicHubRoute()) ?: com.nuvio.app.features.music.MusicLibrary.requestOpen() },
                             )
@@ -518,7 +519,7 @@ fun LiveTvScreen(
                             if (telegramSignedIn || com.nuvio.app.features.telegram.hub.TelegramHub.isConnected()) {
                                 NuvioIconActionButton(
                                     icon = Icons.AutoMirrored.Rounded.Send,
-                                    contentDescription = "טלגרם",
+                                    contentDescription = heEn("טלגרם", "Telegram"),
                                     tint = Color(0xFF229ED9),
                                     onClick = { shontiOpener?.invoke(com.nuvio.app.navigation.TelegramHubRoute()) ?: com.nuvio.app.features.telegram.hub.TelegramHub.requestOpen() },
                                 )

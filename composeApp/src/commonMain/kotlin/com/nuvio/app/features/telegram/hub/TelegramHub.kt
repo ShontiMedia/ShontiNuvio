@@ -18,6 +18,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlin.time.Clock
+import com.nuvio.app.shonti.heEn
 
 /**
  * ShontiNuvio (phone port of the TV app's Telegram screen): what the Telegram screen reads from the viewer's own
@@ -211,7 +212,7 @@ object TelegramHub {
     internal fun titleOf(fileName: String, caption: String): String {
         val line = caption.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
         if (line != null) return line.take(90)
-        return fileName.substringBeforeLast('.').replace('.', ' ').replace('_', ' ').trim().ifEmpty { "וידאו" }
+        return fileName.substringBeforeLast('.').replace('.', ' ').replace('_', ' ').trim().ifEmpty { heEn("וידאו", "Video") }
     }
 
     private val VIDEO_EXTENSION = Regex("""\.(mkv|mp4|avi|mov|m4v|ts|webm)$""", RegexOption.IGNORE_CASE)
@@ -319,13 +320,13 @@ internal object TelegramEpisodeParser {
             var next = 1
             for ((key, group) in groups) {
                 val number = if (hasParts) next else key.first
-                val label = if (key.second > 0) "פרק ${key.first} (חלק ${key.second})" else "פרק ${key.first}"
+                val label = if (key.second > 0) heEn("פרק ${key.first} (חלק ${key.second})", "Episode ${key.first} (part ${key.second})") else heEn("פרק ${key.first}", "Episode ${key.first}")
                 result += TelegramHub.HubEpisode(season, number, label, group.map { it.video }.sortedByDescending { it.sizeBytes })
                 next = number + 1
             }
             var extra = (result.filter { it.season == season }.maxOfOrNull { it.episode } ?: 0) + 1
             for (file in unnumbered) {
-                val label = file.video.caption.lineSequence().firstOrNull()?.trim()?.take(80)?.ifBlank { null } ?: "פרק $extra"
+                val label = file.video.caption.lineSequence().firstOrNull()?.trim()?.take(80)?.ifBlank { null } ?: heEn("פרק $extra", "Episode $extra")
                 result += TelegramHub.HubEpisode(season, extra, label, listOf(file.video))
                 extra++
             }

@@ -2,6 +2,7 @@ package com.nuvio.app.navigation
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
+import com.nuvio.app.shonti.heEn
 
 @Serializable
 sealed interface AppRoute : NavKey {
@@ -89,11 +90,11 @@ data class PartyRoute(
 
 /** ShontiNuvio: the Telegram screen (live now, my series, my channels, search), shown when Telegram is connected. */
 @Serializable
-data class TelegramHubRoute(override val title: String = "טלגרם") : AppRoute
+data class TelegramHubRoute(override val title: String = heEn("טלגרם", "Telegram")) : AppRoute
 
 /** ShontiNuvio: the music screen (Eclipse-format music add-ons, Shonti Music preinstalled). */
 @Serializable
-data class MusicHubRoute(override val title: String = "מוזיקה") : AppRoute
+data class MusicHubRoute(override val title: String = heEn("מוזיקה", "Music")) : AppRoute
 
 @Serializable
 data class DownloadsRoute(override val title: String = "") : AppRoute {

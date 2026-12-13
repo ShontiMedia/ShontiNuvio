@@ -39,6 +39,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import com.nuvio.app.shonti.heEn
 
 /**
  * ShontiNuvio (same as the TV app's ShontiEmbeddedSubsTranslation): when a title has no Hebrew subtitle yet, the
@@ -356,7 +357,7 @@ private suspend fun PlayerScreenRuntime.translateEmbeddedSubtitlesIfNeeded(mode:
             if (status == "queued") {
                 ShontiEmbeddedSubs.sent.add(title.key)
                 NuvioToastController.show(
-                    "אין עדיין כתוביות בעברית. מתרגמים עכשיו, ובינתיים מוצג תרגום מהיר.",
+                    heEn("אין עדיין כתוביות בעברית. מתרגמים עכשיו, ובינתיים מוצג תרגום מהיר.", "No Hebrew subtitles yet. Translating now; a quick translation shows meanwhile."),
                     durationMillis = 6_000L,
                 )
             }
@@ -425,7 +426,7 @@ private suspend fun PlayerScreenRuntime.runQuickMode(
         first = false
         if (waiting) {
             playerController?.pause()
-            ShontiEmbeddedSubs.preparingLine.value = "מכינים כתוביות בעברית, כמה שניות... (▶ להתחיל בלי לחכות)"
+            ShontiEmbeddedSubs.preparingLine.value = heEn("מכינים כתוביות בעברית, כמה שניות... (▶ להתחיל בלי לחכות)", "Preparing Hebrew subtitles, a few seconds... (▶ start without waiting)")
         }
         val answer = try {
             if (waiting) {
@@ -472,9 +473,9 @@ private fun PlayerScreenRuntime.onShontiTranslationReady() {
         SubtitleRepository.replaceSubtitleUrl(selected.url, freshUrl)
         selectedAddonSubtitleId = freshUrl
         attachSelectedAddonSubtitleWithAutoSync(freshUrl)
-        NuvioToastController.show("הכתוביות בעברית מוכנות ומוצגות עכשיו.", durationMillis = 5_000L)
+        NuvioToastController.show(heEn("הכתוביות בעברית מוכנות ומוצגות עכשיו.", "Hebrew subtitles are ready and showing now."), durationMillis = 5_000L)
     } else {
-        NuvioToastController.show("הכתוביות בעברית מוכנות. אפשר לבחור אותן ברשימת הכתוביות.", durationMillis = 5_000L)
+        NuvioToastController.show(heEn("הכתוביות בעברית מוכנות. אפשר לבחור אותן ברשימת הכתוביות.", "Hebrew subtitles are ready. Pick them in the subtitles list."), durationMillis = 5_000L)
     }
 }
 

@@ -71,7 +71,7 @@ object ShontiBuildService {
                     val repo = com.nuvio.app.features.livetv.LiveTvRepository
                     repo.ensureLoaded()
                     val present = repo.uiState.value.playlists.any { it.source.equals(SHONTI_PLAYLIST_URL, ignoreCase = true) }
-                    if (!present) repo.addPlaylistUrl("שונטי", SHONTI_PLAYLIST_URL)
+                    if (!present) repo.addPlaylistUrl(heEn("שונטי", "Shonti"), SHONTI_PLAYLIST_URL)
                     ShontiStorage.putString(KEY_LIVE_TV_ADDED, "1")
                 }.onFailure { log.w(it) { "adding the Shonti Live TV playlist failed" } }
             }
@@ -91,6 +91,7 @@ object ShontiBuildService {
                             .getOrDefault(false)
                         if (ok || _status.value == "account") break
                     }
+                    runCatching { followAppLanguage() }
                 }
         }
         // Safety net: when all of our add-ons vanish (a profile reset), apply again.
@@ -157,8 +158,25 @@ object ShontiBuildService {
         return reapply()
     }
 
-    /** Titles and descriptions in Hebrew ("he", default) or English ("en"). */
-    val metaLanguage: String get() = if (ShontiStorage.getString(KEY_META_LANG) == "en") "en" else "he"
+    /**
+     * Titles and descriptions in Hebrew ("he") or English ("en"). Until the viewer picks on the Shonti page, it
+     * follows the app language (English mode, 2026-12-13).
+     */
+    val metaLanguage: String
+        get() = when (ShontiStorage.getString(KEY_META_LANG)) {
+            "en" -> "en"
+            "he" -> "he"
+            else -> if (ShontiLang.isHebrew) "he" else "en"
+        }
+
+    /** A build loaded in one app language is reloaded once after the app switches language (only if never picked). */
+    private suspend fun followAppLanguage() {
+        if (ShontiStorage.getString(KEY_META_LANG) != null) return
+        if (_status.value?.startsWith("ok:") != true) return
+        val lang = metaLanguage
+        if ((ShontiStorage.getString(KEY_APPLIED_UI_LANG) ?: "he") == lang) return
+        if (reapply()) ShontiStorage.putString(KEY_APPLIED_UI_LANG, lang)
+    }
 
     suspend fun setMetaLanguage(lang: String): Boolean {
         ShontiStorage.putString(KEY_META_LANG, if (lang == "en") "en" else "he")
@@ -457,6 +475,7 @@ object ShontiBuildService {
     private const val KEY_DEBRID = "debrid_manifest_url"
     private const val KEY_SUBS_TOKEN = "subs_token"
     private const val KEY_META_LANG = "meta_language"
+    private const val KEY_APPLIED_UI_LANG = "applied_ui_meta_language"
     private const val KEY_ANIME = "anime_enabled"
     private const val KEY_FOLDER_ORDER = "folder_order"
     private const val SETTLE_MS = 2_000L
