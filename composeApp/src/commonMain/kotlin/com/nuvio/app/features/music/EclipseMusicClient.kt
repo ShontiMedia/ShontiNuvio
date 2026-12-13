@@ -30,7 +30,9 @@ object EclipseMusicClient {
     }
 
     private suspend fun get(url: String): JsonObject {
-        val text = httpGetText(url)
+        // ShontiNuvio: Shonti Music in English when the app is; the Hebrew one if the English twin fails.
+        val local = com.nuvio.app.shonti.shontiLocalUrl(url)
+        val text = if (local == url) httpGetText(url) else runCatching { httpGetText(local) }.getOrElse { httpGetText(url) }
         val element = runCatching { json.parseToJsonElement(text) }.getOrNull()
         return element as? JsonObject ?: throw MusicAddonException("Bad answer from $url")
     }

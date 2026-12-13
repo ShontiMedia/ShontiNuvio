@@ -374,7 +374,7 @@ object LiveTvRepository {
                 async {
                     runCatching {
                         val payload = when (playlist.type) {
-                            LiveTvPlaylistType.Url -> httpGetText(playlist.source)
+                            LiveTvPlaylistType.Url -> httpGetText(com.nuvio.app.shonti.shontiLocalUrl(playlist.source))
                             LiveTvPlaylistType.LocalFile -> playlist.source
                         }
                         withContext(Dispatchers.Default) {
