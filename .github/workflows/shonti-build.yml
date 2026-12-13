@@ -47,8 +47,12 @@ jobs:
       run:
         shell: bash
     steps:
+      # On the PC the last build's outputs are kept (clean: false), so Kotlin recompiles only what changed:
+      # measured 2026-12-13, 6 min instead of 11 min after a small code change.
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          clean: ${{ runner.environment != 'self-hosted' }}
 
       - name: Set up Java
         uses: actions/setup-java@v4
