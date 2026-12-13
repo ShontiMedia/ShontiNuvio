@@ -1462,7 +1462,8 @@ class MetaDetailsViewModel @Inject constructor(
     }
 
     private fun shouldLoadMoreLikeThis(settings: TmdbSettings): Boolean {
-        return settings.enabled && settings.useMoreLikeThis
+        // Shonti: TMDB enrichment is off by default, but the build carries its own TMDB key, so "More like this" shows for everyone.
+        return settings.useMoreLikeThis
     }
 
     private fun shouldLoadTraktMoreLikeThis(meta: Meta): Boolean {
