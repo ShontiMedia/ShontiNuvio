@@ -31,6 +31,7 @@ import com.nuvio.tv.features.telegram.series.TelegramSeriesStore
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.withTimeoutOrNull
+import com.nuvio.tv.shonti.heEn
 
 /**
  * ShontiNuvio: the viewer's Telegram series channels as a media server of the app, so they get a home row,
@@ -154,7 +155,7 @@ class TelegramSeriesProvider : ServerProvider {
     }
 
     private fun description(def: TelegramSeriesDef): String {
-        val source = "מטלגרם: ${def.chatTitle}"
+        val source = heEn("מטלגרם: ${def.chatTitle}", "From Telegram: ${def.chatTitle}")
         return listOfNotNull(def.overview, source).joinToString("\n\n")
     }
 
@@ -201,8 +202,10 @@ class TelegramSeriesProvider : ServerProvider {
     companion object {
         const val ID = "telegram"
         const val LIBRARY_ID = "series"
-        const val LIBRARY_NAME = "ערוצי סדרות"
+        val LIBRARY_NAME: String get() = com.nuvio.tv.shonti.heEn("ערוצי סדרות", "Series channels")
         const val CONNECTION_NAME = "טלגרם"
+        /** The row prefix in the app language (the saved connection keeps the Hebrew name). */
+        val connectionDisplayName: String get() = com.nuvio.tv.shonti.heEn("טלגרם", "Telegram")
         private const val FIRST_SCAN_WAIT_MS = 25_000L
         private const val RESCAN_WAIT_MS = 4_000L
 

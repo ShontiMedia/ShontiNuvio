@@ -27,6 +27,10 @@ interface GitHubReleaseApi {
     @GET
     suspend fun getReleaseFeed(@Url url: String): Response<List<GitHubReleaseDto>>
 
+    /** ShontiNuvio: a plain text file, e.g. the English release notes of a tag. */
+    @GET
+    suspend fun getText(@Url url: String): Response<okhttp3.ResponseBody>
+
     @GET("repos/{owner}/{repo}/contributors")
     suspend fun getContributors(
         @Path("owner") owner: String,

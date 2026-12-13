@@ -40,7 +40,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ steps.run.outputs.sha }}
-          sparse-checkout: SHONTI_RELEASE_NOTES.md
+          sparse-checkout: |
+            SHONTI_RELEASE_NOTES.md
+            SHONTI_RELEASE_NOTES_EN.md
           sparse-checkout-cone-mode: false
 
       - uses: actions/download-artifact@v4
@@ -60,6 +62,12 @@ jobs:
           echo "TAG=mobile-v$v" >> "$GITHUB_ENV"
           echo "Promoting $v"
 
+      # English mode (2026-12-13): the app shows notes-en.md (a release file) instead of the Hebrew body when the
+      # app language is not Hebrew. The tag sits on main, so the app can't read the phone branch's file by tag.
+      - name: English notes file
+        run: |
+          if [ -f SHONTI_RELEASE_NOTES_EN.md ]; then grep -v '^<!--' SHONTI_RELEASE_NOTES_EN.md > notes-en.md; fi
+
       - name: Publish versioned release
         uses: softprops/action-gh-release@v2.0.8
         with:
@@ -71,7 +79,9 @@ jobs:
           body_path: SHONTI_RELEASE_NOTES.md
           prerelease: false
           make_latest: false
-          files: dl/*
+          files: |
+            dl/*
+            notes-en.md
 
       - name: Update feed (phone releases only)
         run: |

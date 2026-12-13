@@ -58,7 +58,7 @@ class UpdateRepository @Inject constructor(
             AppUpdate(
                 tag = tag,
                 title = dto.name?.takeIf { it.isNotBlank() } ?: tag,
-                notes = dto.body.orEmpty(),
+                notes = if (com.nuvio.tv.shonti.ShontiLang.isHebrew) dto.body.orEmpty() else englishNotes(owner, repo, tag),
                 releaseUrl = dto.htmlUrl,
                 assetName = asset.name,
                 assetUrl = asset.browserDownloadUrl,
@@ -68,4 +68,18 @@ class UpdateRepository @Inject constructor(
             )
         }
     }
+
+    /**
+     * ShontiNuvio: the release body is the Hebrew notes (updates/notes-he.md). When the app is not in Hebrew, the
+     * English notes come from updates/notes-en.md at the release's tag; none (older tags) = no notes, never Hebrew.
+     */
+    private suspend fun englishNotes(owner: String, repo: String, tag: String): String =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                gitHubReleaseApi.getText("https://raw.githubusercontent.com/$owner/$repo/$tag/updates/notes-en.md")
+                    .takeIf { it.isSuccessful }?.body()?.use { it.string() }
+            }.getOrNull()
+                ?.lineSequence()?.filterNot { it.trimStart().startsWith("<!--") }?.joinToString("\n")?.trim()
+                .orEmpty()
+        }
 }

@@ -82,6 +82,7 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.nuvio.tv.shonti.heEn
 
 /** The Telegram screen's route (side menu entry, shown once Telegram is connected). */
 const val TELEGRAM_HUB_ROUTE = "shonti_telegram"
@@ -586,7 +587,7 @@ private fun VideoList(videos: List<TelegramHub.HubVideo>, onPlay: (TelegramHub.H
 
 private fun details(video: TelegramHub.HubVideo): String = listOfNotNull(
     video.chatTitle.takeIf { it.isNotBlank() },
-    video.durationSec.takeIf { it > 0 }?.let { "${it / 60} דק'" },
+    video.durationSec.takeIf { it > 0 }?.let { heEn("${it / 60} דק'", "${it / 60} min") },
     video.sizeBytes.takeIf { it > 0 }?.let {
         if (it >= 1024L * 1024 * 1024) String.format(java.util.Locale.US, "%.1f GB", it / (1024.0 * 1024 * 1024)) else "${it / (1024 * 1024)} MB"
     },
