@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 object ShontiMenuTabs {
     const val SPORTS = "sports"
     const val TELEGRAM = "telegram"
+    const val MUSIC = "music"
 
     private const val PREFS = "shonti_menu_tabs"
     private const val KEY_PREFIX = "hidden_"

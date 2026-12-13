@@ -1155,11 +1155,13 @@ open class MainActivity : ComponentActivity() {
                     val telegramMenuItem = com.nuvio.tv.ui.screens.telegram.rememberTelegramMenuItem(currentRoute, navController) // Shonti: Telegram screen
                     val sportsMenuItem = com.nuvio.tv.shonti.sports.rememberSportsMenuItem(currentRoute, navController) // Shonti: Sports page
                     val launcherAppsMenuItem = com.nuvio.tv.shonti.launcher.LauncherHooks.rememberAppsMenuItem() // Shonti: launcher mode
-                    val rootRoutes = remember(discoverLocation, hideCalendar, liveTvMenuItem, telegramMenuItem, sportsMenuItem, launcherAppsMenuItem) {
+                    val musicMenuItem = com.nuvio.tv.shonti.music.rememberMusicMenuItem(currentRoute, navController) // Shonti: music
+                    val rootRoutes = remember(discoverLocation, hideCalendar, liveTvMenuItem, telegramMenuItem, sportsMenuItem, launcherAppsMenuItem, musicMenuItem) {
                         buildSet {
                             sportsMenuItem?.let { add(it.route) } // Shonti: Sports page
                             add(com.nuvio.tv.shonti.launcher.APPS_ROUTE) // Shonti: launcher mode (Apps page)
                             telegramMenuItem?.let { add(it.route) } // Shonti: Telegram screen
+                            musicMenuItem?.let { add(it.route) } // Shonti: music
                             liveTvMenuItem?.let { add(it.route) } // Nuvio RS hook: Live TV menu entry
                             add(Screen.Home.route)
                             add(Screen.Search.route)
@@ -1192,7 +1194,8 @@ open class MainActivity : ComponentActivity() {
                         liveTvMenuItem,
                         telegramMenuItem,
                         sportsMenuItem,
-                        launcherAppsMenuItem
+                        launcherAppsMenuItem,
+                        musicMenuItem
                     ) {
                         buildList {
                             add(
@@ -1237,6 +1240,7 @@ open class MainActivity : ComponentActivity() {
                             liveTvMenuItem?.let(::add) // Nuvio RS hook: Live TV menu entry
                             sportsMenuItem?.let(::add) // Shonti: Sports page
                             telegramMenuItem?.let(::add) // Shonti: Telegram screen
+                            musicMenuItem?.let(::add) // Shonti: music
                             launcherAppsMenuItem?.let(::add) // Shonti: launcher mode
                             add(
                                 DrawerItem(

@@ -229,6 +229,10 @@ fun PlayerScreen(
     onOpenRecommendationDetails: (PostPlayRecommendation) -> Unit = {},
     onOpenPartyMedia: (PartyMedia) -> Unit = {}
 ) {
+    // Shonti music: a film or episode starting stops the music (one sound at a time).
+    LaunchedEffect(Unit) {
+        if (com.nuvio.tv.shonti.music.MusicPlayer.state.value.current != null) com.nuvio.tv.shonti.music.MusicPlayer.stop()
+    }
     val uiState by viewModel.uiState.collectAsState()
     val playerBadges = rememberPlayerBadges(viewModel, uiState)
     val partyState by viewModel.party.state.collectAsState()
