@@ -28,6 +28,7 @@ object MusicLibrary {
     private const val KEY_ADDONS = "music_addons"
     private const val KEY_LIKED = "music_liked"
     private const val KEY_RECENT = "music_recent"
+    private const val KEY_PLAYLISTS = "music_playlists"
     private const val MAX_RECENT = 60
 
     /** Shown before the manifest was ever read (first start offline): search and play still work. */
@@ -60,6 +61,50 @@ object MusicLibrary {
 
     private val recentFlow = MutableStateFlow(load(KEY_RECENT))
     val recent: StateFlow<List<MusicTrack>> = recentFlow.asStateFlow()
+
+    private val playlistsFlow = MutableStateFlow(loadPlaylists())
+    val playlists: StateFlow<List<MusicUserPlaylist>> = playlistsFlow.asStateFlow()
+
+    private fun loadPlaylists(): List<MusicUserPlaylist> =
+        ShontiStorage.getString(KEY_PLAYLISTS)
+            ?.let { runCatching { json.decodeFromString(ListSerializer(MusicUserPlaylist.serializer()), it) }.getOrNull() }
+            .orEmpty()
+
+    private fun savePlaylists(list: List<MusicUserPlaylist>) {
+        playlistsFlow.value = list
+        ShontiStorage.putString(KEY_PLAYLISTS, json.encodeToString(ListSerializer(MusicUserPlaylist.serializer()), list))
+    }
+
+    /** A new playlist (newest first), with [first] in it when given. */
+    fun createPlaylist(name: String, first: MusicTrack? = null): MusicUserPlaylist {
+        val playlist = MusicUserPlaylist(
+            id = "pl" + kotlin.random.Random.nextLong().toULong().toString(36),
+            name = name.trim().ifBlank { "פלייליסט" },
+            tracks = listOfNotNull(first?.copy(streamUrl = null)),
+        )
+        savePlaylists(listOf(playlist) + playlistsFlow.value)
+        return playlist
+    }
+
+    fun renamePlaylist(id: String, name: String) {
+        if (name.isBlank()) return
+        savePlaylists(playlistsFlow.value.map { if (it.id == id) it.copy(name = name.trim()) else it })
+    }
+
+    fun deletePlaylist(id: String) = savePlaylists(playlistsFlow.value.filter { it.id != id })
+
+    /** Adds [track] at the end; false when it is already there. */
+    fun addToPlaylist(id: String, track: MusicTrack): Boolean {
+        val target = playlistsFlow.value.firstOrNull { it.id == id } ?: return false
+        if (target.tracks.any { it.sameAs(track) }) return false
+        savePlaylists(playlistsFlow.value.map { if (it.id == id) it.copy(tracks = it.tracks + track.copy(streamUrl = null)) else it })
+        return true
+    }
+
+    fun removeFromPlaylist(id: String, track: MusicTrack) =
+        savePlaylists(playlistsFlow.value.map { if (it.id == id) it.copy(tracks = it.tracks.filterNot { t -> t.sameAs(track) }) else it })
+
+    fun playlist(id: String): MusicUserPlaylist? = playlistsFlow.value.firstOrNull { it.id == id }
 
     private fun loadAddons(): List<MusicAddon> {
         val saved = ShontiStorage.getString(KEY_ADDONS)
