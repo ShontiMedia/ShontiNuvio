@@ -1,4 +1,4 @@
-@file:OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
+@file:OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.nuvio.tv.shonti.music
 
@@ -46,6 +46,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
@@ -101,6 +112,18 @@ fun MusicScreen() {
 
     val player by MusicPlayer.state.collectAsState()
     LaunchedEffect(Unit) { runCatching { MusicLibrary.refreshManifests() } }
+    // A page that opens (playlist, album, search) takes the remote's focus, so the viewer sees where they are.
+    val contentFocus = remember { FocusRequester() }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(stack.size, page) {
+        if (stack.size > 1) {
+            kotlinx.coroutines.delay(250)
+            runCatching { contentFocus.requestFocus() }
+            // focus on a button lower down scrolled the page title (song name) out of view
+            kotlinx.coroutines.delay(100)
+            runCatching { listState.scrollToItem(0) }
+        }
+    }
 
     val playTracks: (List<MusicTrack>, Int) -> Unit = { tracks, index -> MusicPlayer.playQueue(tracks, index) }
     val openAlbum: (MusicAlbum) -> Unit = { open(MusicPage.Album(it)) }
@@ -142,7 +165,9 @@ fun MusicScreen() {
             }
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(24.dp),
-                contentPadding = PaddingValues(bottom = 48.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 48.dp),
+                state = listState,
+                modifier = Modifier.focusRequester(contentFocus),
             ) {
                 when (page) {
                     MusicPage.Home -> homePage(
@@ -175,6 +200,106 @@ fun MusicScreen() {
         }
     }
     actionsFor?.let { track -> TrackActionsDialog(track, onDismiss = { actionsFor = null }) }
+    if (clipOpen) MusicClipScreen(player, onClose = { clipOpen = false })
+}
+
+/** Shows the song's clip full screen, like Spotify's music videos (🎬). Back returns to sound only. */
+private var clipOpen by mutableStateOf(false)
+
+@Composable
+private fun MusicClipScreen(state: MusicPlayerState, onClose: () -> Unit) {
+    val track = state.current
+    var source by remember(track?.id) { mutableStateOf<com.nuvio.tv.data.trailer.TrailerPlaybackSource?>(null) }
+    var failed by remember(track?.id) { mutableStateOf(false) }
+    var startAt by remember(track?.id) { mutableStateOf(0L) }
+    var position by remember(track?.id) { mutableStateOf(0L) }
+    var started by remember(track?.id) { mutableStateOf(false) }
+    var paused by remember { mutableStateOf(false) }
+    var seekToken by remember(track?.id) { mutableIntStateOf(0) }
+    var seekDelta by remember(track?.id) { mutableStateOf(0L) }
+    val keys = remember { FocusRequester() }
+
+    // a new song (the clip ended, or ⏭) waits for its sound to load, then its clip takes over
+    LaunchedEffect(track?.id, state.isLoading, state.youtubeId) {
+        if (track == null || state.isLoading || state.youtubeId == null) return@LaunchedEffect
+        val clip = runCatching { MusicPlayer.clipSource() }.getOrNull()
+        if (clip == null) {
+            failed = true
+            kotlinx.coroutines.delay(2500)
+            onClose()
+            return@LaunchedEffect
+        }
+        startAt = MusicPlayer.pauseForClip()
+        position = startAt
+        source = clip
+    }
+    LaunchedEffect(Unit) { runCatching { keys.requestFocus() } }
+    val close = {
+        if (source != null) MusicPlayer.resumeAfterClip(position)
+        onClose()
+    }
+    BackHandler { close() }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .focusRequester(keys)
+            .focusable()
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.DirectionCenter, Key.Enter, Key.MediaPlayPause -> { paused = !paused; true }
+                    Key.DirectionLeft -> { seekDelta = -10_000; seekToken++; true }
+                    Key.DirectionRight -> { seekDelta = 10_000; seekToken++; true }
+                    Key.MediaNext -> { MusicPlayer.next(); true }
+                    Key.MediaPrevious -> { MusicPlayer.previous(); true }
+                    else -> false
+                }
+            },
+    ) {
+        val clip = source
+        if (clip != null) {
+            com.nuvio.tv.ui.components.TrailerPlayer(
+                trailerUrl = clip.videoUrl,
+                trailerAudioUrl = clip.audioUrl,
+                isPlaying = true,
+                isPaused = paused,
+                onEnded = {
+                    if (state.hasNext) MusicPlayer.next() else { position = 0; close() }
+                },
+                onError = { close() },
+                onFirstFrameRendered = {
+                    // start the clip where the sound was
+                    if (!started && startAt > 3_000) {
+                        seekDelta = startAt
+                        seekToken++
+                    }
+                    started = true
+                },
+                seekRequestToken = seekToken,
+                seekDeltaMs = seekDelta,
+                onProgressChanged = { pos, _ -> position = pos },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(40.dp)) {
+            if (track != null) {
+                Text(track.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, color = Color.White.copy(alpha = 0.8f), maxLines = 1)
+            }
+            Text(
+                when {
+                    failed -> "אין קליפ לשיר הזה, חוזרים לשיר"
+                    clip == null -> "טוען קליפ…"
+                    paused -> "⏸ מושהה · OK להמשך · חזרה: לשיר בלבד"
+                    else -> "OK השהייה · ימינה או שמאלה 10 שניות · חזרה: לשיר בלבד"
+                },
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 14.sp,
+            )
+        }
+    }
 }
 
 // ---------------- home ----------------
@@ -194,16 +319,21 @@ private fun LazyListScope.homePage(
 
 @Composable
 private fun SearchBox(onSearch: (String) -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
-    OutlinedTextField(
-        value = text,
-        onValueChange = { text = it },
-        singleLine = true,
-        placeholder = { androidx.compose.material3.Text("🔍 חיפוש שיר, זמר או אלבום") },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { if (text.isNotBlank()) onSearch(text.trim()) }),
-        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
-    )
+    // A button that opens a small dialog: a text field right on the page took the remote's focus
+    // and the viewer could not leave it after closing the keyboard.
+    var asking by remember { mutableStateOf(false) }
+    Pill("🔍 חיפוש שיר, זמר או אלבום", filled = false) { asking = true }
+    if (asking) NameDialog(
+        title = "חיפוש מוזיקה",
+        initial = "",
+        placeholder = "שיר, זמר או אלבום",
+        saveLabel = "🔍 חיפוש",
+        imeAction = ImeAction.Search,
+        onDismiss = { asking = false },
+    ) { query ->
+        asking = false
+        onSearch(query.trim())
+    }
 }
 
 @Composable
@@ -238,7 +368,13 @@ private fun Shelves(
         }
         else -> Column(verticalArrangement = Arrangement.spacedBy(26.dp)) {
             list.forEach { shelf ->
-                Column {
+                val shelfView = remember { BringIntoViewRequester() }
+                val scope = rememberCoroutineScope()
+                Column(
+                    Modifier
+                        .bringIntoViewRequester(shelfView)
+                        .onFocusChanged { if (it.hasFocus) scope.launch { shelfView.bringIntoView() } },
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
                         SectionTitle(shelf.title)
                         if (shelf.tracks.isNotEmpty()) {
@@ -432,6 +568,7 @@ private fun AddonsPage() {
             onValueChange = { url = it },
             singleLine = true,
             placeholder = { androidx.compose.material3.Text("https://…/manifest.json") },
+            colors = musicFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
         Pill(if (busy) "מוסיף…" else "＋ הוספה", filled = true) {
@@ -471,6 +608,7 @@ private fun NowPlayingBar(state: MusicPlayerState, onOpen: () -> Unit) {
             )
         }
         Controls(state)
+        if (state.youtubeId != null) Pill("🎬", filled = false) { clipOpen = true }
         Pill("פתיחה", filled = false, onClick = onOpen)
     }
 }
@@ -517,6 +655,7 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Pill(if (isLiked) "❤️ אהבתי" else "🤍 אהבתי", filled = false) { MusicLibrary.toggleLike(track) }
+                if (state.youtubeId != null) Pill("🎬 קליפ", filled = true) { clipOpen = true }
                 Pill("📁 לפלייליסט", filled = false) { actionsFor = track }
                 Pill(if (state.shuffle) "🔀 ערבוב: פעיל" else "🔀 ערבוב", filled = false) { MusicPlayer.toggleShuffle() }
                 Pill(if (state.repeatOne) "🔂 חזרה: פעיל" else "🔂 חזרה", filled = false) { MusicPlayer.toggleRepeatOne() }
@@ -637,8 +776,18 @@ private fun TrackActionsDialog(track: MusicTrack, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+private fun NameDialog(
+    title: String,
+    initial: String,
+    placeholder: String = "שם הפלייליסט",
+    saveLabel: String = "שמירה",
+    imeAction: ImeAction = ImeAction.Done,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
     var name by remember { mutableStateOf(initial) }
+    val fieldFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { fieldFocus.requestFocus() } }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -649,13 +798,17 @@ private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, on
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
-                placeholder = { androidx.compose.material3.Text("שם הפלייליסט") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onSave(name) }),
-                modifier = Modifier.fillMaxWidth(),
+                placeholder = { androidx.compose.material3.Text(placeholder) },
+                keyboardOptions = KeyboardOptions(imeAction = imeAction),
+                keyboardActions = KeyboardActions(
+                    onDone = { if (name.isNotBlank()) onSave(name) },
+                    onSearch = { if (name.isNotBlank()) onSave(name) },
+                ),
+                colors = musicFieldColors(),
+                modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Pill("שמירה", filled = true) { if (name.isNotBlank()) onSave(name) }
+                Pill(saveLabel, filled = true) { if (name.isNotBlank()) onSave(name) }
                 Pill("ביטול", filled = false, onClick = onDismiss)
             }
         }
@@ -663,6 +816,18 @@ private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, on
 }
 
 // ---------------- pieces ----------------
+
+/** The app theme is dark; the default text field drew dark text on the dark dialog. */
+@Composable
+private fun musicFieldColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+    focusedTextColor = NuvioTheme.colors.TextPrimary,
+    unfocusedTextColor = NuvioTheme.colors.TextPrimary,
+    cursorColor = MusicPink,
+    focusedBorderColor = MusicPink,
+    unfocusedBorderColor = NuvioTheme.colors.TextTertiary,
+    focusedPlaceholderColor = NuvioTheme.colors.TextTertiary,
+    unfocusedPlaceholderColor = NuvioTheme.colors.TextTertiary,
+)
 
 @Composable
 private fun TrackColumn(tracks: List<MusicTrack>, onPlay: (List<MusicTrack>, Int) -> Unit) {

@@ -26,6 +26,8 @@ data class MusicPlayerState(
     val shuffle: Boolean = false,
     val repeatOne: Boolean = false,
     val error: String? = null,
+    /** The YouTube video the song's sound comes from: its clip can be shown (🎬). */
+    val youtubeId: String? = null,
 ) {
     val current: MusicTrack? get() = queue.getOrNull(index)
     val hasNext: Boolean get() = index in 0 until queue.lastIndex
@@ -173,7 +175,7 @@ object MusicPlayer : MusicEngineListener {
         val track = stateFlow.value.current ?: return
         loadJob?.cancel()
         MusicAudioEngine.pause()
-        stateFlow.value = stateFlow.value.copy(isLoading = true, isPlaying = false, positionMs = 0, durationMs = track.durationSec * 1000L, error = null)
+        stateFlow.value = stateFlow.value.copy(isLoading = true, isPlaying = false, positionMs = 0, durationMs = track.durationSec * 1000L, error = null, youtubeId = null)
         loadJob = scope.launch {
             val url = try {
                 withTimeout(30_000) { resolveSound(track) }
@@ -202,7 +204,27 @@ object MusicPlayer : MusicEngineListener {
     private suspend fun resolveSound(track: MusicTrack): String? {
         val answer = EclipseMusicClient.stream(track)
         val youtubeId = answer.youtubeId ?: return answer.url
+        stateFlow.value = stateFlow.value.copy(youtubeId = youtubeId)
         return youtube.extractAudioUrl("https://www.youtube.com/watch?v=$youtubeId")
+    }
+
+    /** The song's clip (video + its sound) for the 🎬 screen, up to 1080p. */
+    suspend fun clipSource(): com.nuvio.tv.data.trailer.TrailerPlaybackSource? {
+        val id = stateFlow.value.youtubeId ?: return null
+        return youtube.extractPlaybackSource("https://www.youtube.com/watch?v=$id", maxVideoHeight = 1080)
+    }
+
+    /** The clip screen took over: the sound waits, then carries on from where the video stopped. */
+    fun pauseForClip(): Long {
+        val at = MusicAudioEngine.positionMs()
+        MusicAudioEngine.pause()
+        return at
+    }
+
+    fun resumeAfterClip(positionMs: Long) {
+        if (stateFlow.value.current == null) return
+        MusicAudioEngine.seekTo(positionMs)
+        MusicAudioEngine.resume()
     }
 
     private fun startTicker() {

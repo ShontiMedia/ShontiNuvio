@@ -626,8 +626,11 @@ class InAppYouTubeExtractor internal constructor(
                 return TrailerPlaybackSource(videoUrl = url, audioUrl = null)
             }
             // no separate audio: a progressive file still plays as sound
-            return sortCandidates(streams.progressive).firstOrNull()?.url?.let { resolveReachableUrl(it) }
-                ?.let { TrailerPlaybackSource(videoUrl = it, audioUrl = null) }
+            sortCandidates(streams.progressive).firstOrNull()?.url?.let { resolveReachableUrl(it) }
+                ?.let { return TrailerPlaybackSource(videoUrl = it, audioUrl = null) }
+            // some clients only answer with HLS: the player still plays its sound
+            return pickBestManifest(streams.manifestUrls)
+                ?.let { TrailerPlaybackSource(videoUrl = it.manifestUrl, audioUrl = null) }
         }
         for (kind in sourcePreference(singleUrl)) {
             kotlinx.coroutines.yield()
