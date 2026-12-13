@@ -47,6 +47,7 @@ private enum class PairKind { Debrid, Gemini }
 
 @Composable
 private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
+    val shontiOpener = com.nuvio.app.LocalShontiScreenOpener.current
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     val status by ShontiBuildService.status.collectAsState()
@@ -179,7 +180,7 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                             description = "משדרים עכשיו, הסדרות שלי, הערוצים שלי וחיפוש סרטונים, במקום אחד. נפתח גם מכפתור ✈️ למעלה בלייב TV.",
                             icon = Icons.Rounded.Send,
                             isTablet = isTablet,
-                            onClick = { com.nuvio.app.features.telegram.hub.TelegramHub.requestOpen() },
+                            onClick = { shontiOpener?.invoke(com.nuvio.app.navigation.TelegramHubRoute()) ?: com.nuvio.app.features.telegram.hub.TelegramHub.requestOpen() },
                         )
                     }
                 }
@@ -194,7 +195,7 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                     description = "המצעד הישראלי והעולמי, חיפוש כל שיר, זמר או אלבום, וניגון ברקע עם מסך נעול. תוספי מוזיקה בפורמט Eclipse, Shonti Music מותקן מראש. נפתח גם מכפתור 🎵 למעלה בלייב TV.",
                     icon = Icons.Rounded.MusicNote,
                     isTablet = isTablet,
-                    onClick = { com.nuvio.app.features.music.MusicLibrary.requestOpen() },
+                    onClick = { shontiOpener?.invoke(com.nuvio.app.navigation.MusicHubRoute()) ?: com.nuvio.app.features.music.MusicLibrary.requestOpen() },
                 )
             }
         }

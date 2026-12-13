@@ -62,12 +62,16 @@ object ShontiBuildService {
         if (started) return
         started = true
         _status.value = ShontiStorage.getString(KEY_STATUS)
-        // Live TV: our channels playlist (Israeli channels, sports) is added once, like in the TV app, so the
-        // Live TV tab shows out of the box. A user who removes it keeps it removed.
-        if (ShontiStorage.getString(KEY_LIVE_TV_ADDED) == null) {
+        // Live TV: our channels playlist (Israeli channels, sports) is there out of the box, like in the TV app,
+        // so the Live TV tab shows. Only a viewer who removed it in Live TV settings keeps it removed; if it went
+        // missing any other way (an account or settings import without it, 2026-12-13 iPhone), it comes back.
+        if (ShontiStorage.getString(KEY_LIVE_TV_REMOVED_BY_USER) == null) {
             scope.launch(Dispatchers.Main) {
                 runCatching {
-                    com.nuvio.app.features.livetv.LiveTvRepository.addPlaylistUrl("שונטי", SHONTI_PLAYLIST_URL)
+                    val repo = com.nuvio.app.features.livetv.LiveTvRepository
+                    repo.ensureLoaded()
+                    val present = repo.uiState.value.playlists.any { it.source.equals(SHONTI_PLAYLIST_URL, ignoreCase = true) }
+                    if (!present) repo.addPlaylistUrl("שונטי", SHONTI_PLAYLIST_URL)
                     ShontiStorage.putString(KEY_LIVE_TV_ADDED, "1")
                 }.onFailure { log.w(it) { "adding the Shonti Live TV playlist failed" } }
             }
@@ -444,6 +448,7 @@ object ShontiBuildService {
     private const val BUILD_URL = "https://shonti-nuvio.dev/api/public/app/build"
     private const val PAIR_URL = "https://shonti-nuvio.dev/api/public/app/pair"
     private const val KEY_LIVE_TV_ADDED = "live_tv_added"
+    private const val KEY_LIVE_TV_REMOVED_BY_USER = "live_tv_removed_by_user"
     private const val SHONTI_PLAYLIST_URL = "https://shonti-nuvio.dev/api/public/shonti-tv/playlist.m3u"
     private const val KEY_STATUS = "status"
     private const val KEY_APPLIED = "applied_addon_urls"

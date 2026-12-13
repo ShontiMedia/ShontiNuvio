@@ -471,6 +471,7 @@ fun LiveTvScreen(
         !(!uiState.errorMessage.isNullOrBlank() && uiState.channels.isEmpty()) &&
         uiState.channels.isNotEmpty()
 
+    val shontiOpener = com.nuvio.app.LocalShontiScreenOpener.current
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
     val gridColumns = ((maxWidth - LiveTvScreenHorizontalPadding * 2) / LiveTvGridMinCellWidth)
         .toInt()
@@ -509,7 +510,7 @@ fun LiveTvScreen(
                                 icon = Icons.Rounded.MusicNote,
                                 contentDescription = "מוזיקה",
                                 tint = Color(0xFFE5446D),
-                                onClick = { com.nuvio.app.features.music.MusicLibrary.requestOpen() },
+                                onClick = { shontiOpener?.invoke(com.nuvio.app.navigation.MusicHubRoute()) ?: com.nuvio.app.features.music.MusicLibrary.requestOpen() },
                             )
                             // ShontiNuvio: the Telegram screen (live now, my series, my channels, search).
                             val telegramSignedIn by com.nuvio.app.features.telegram.hub.TelegramHub.signedIn
@@ -519,7 +520,7 @@ fun LiveTvScreen(
                                     icon = Icons.AutoMirrored.Rounded.Send,
                                     contentDescription = "טלגרם",
                                     tint = Color(0xFF229ED9),
-                                    onClick = { com.nuvio.app.features.telegram.hub.TelegramHub.requestOpen() },
+                                    onClick = { shontiOpener?.invoke(com.nuvio.app.navigation.TelegramHubRoute()) ?: com.nuvio.app.features.telegram.hub.TelegramHub.requestOpen() },
                                 )
                             }
                             if (searchAvailable) {
