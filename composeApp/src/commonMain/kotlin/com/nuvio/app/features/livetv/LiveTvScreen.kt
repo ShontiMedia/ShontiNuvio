@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Tv
@@ -503,6 +504,13 @@ fun LiveTvScreen(
                         title = stringResource(Res.string.live_tv_title),
                         includeStatusBarPadding = false,
                         actions = {
+                            // ShontiNuvio: the music screen (charts, search, background playback).
+                            NuvioIconActionButton(
+                                icon = Icons.Rounded.MusicNote,
+                                contentDescription = "מוזיקה",
+                                tint = Color(0xFFE5446D),
+                                onClick = { com.nuvio.app.features.music.MusicLibrary.requestOpen() },
+                            )
                             // ShontiNuvio: the Telegram screen (live now, my series, my channels, search).
                             val telegramSignedIn by com.nuvio.app.features.telegram.hub.TelegramHub.signedIn
                                 .collectAsStateWithLifecycle(com.nuvio.app.features.telegram.hub.TelegramHub.isSignedIn())

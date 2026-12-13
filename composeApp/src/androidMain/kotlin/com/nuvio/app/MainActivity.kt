@@ -202,6 +202,7 @@ open class MainActivity : AppCompatActivity() {
         DownloadNetworkGuard.initialize(applicationContext)
         AndroidAppUpdaterPlatform.initialize(applicationContext)
         com.nuvio.app.shonti.ShontiStorage.initialize(applicationContext)
+        com.nuvio.app.features.music.MusicAudioEngine.initialize(applicationContext)
         com.nuvio.app.features.telegram.TelegramRepository.initialize(applicationContext)
         PlatformLocalAccountDataCleaner.initialize(applicationContext)
         EpisodeReleaseNotificationPlatform.initialize(applicationContext)

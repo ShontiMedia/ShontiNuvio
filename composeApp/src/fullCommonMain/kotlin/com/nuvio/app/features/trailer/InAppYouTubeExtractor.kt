@@ -174,15 +174,23 @@ class InAppYouTubeExtractor {
     suspend fun extractSingleUrl(youtubeUrl: String): String? =
         extract(youtubeUrl, singleUrl = true)?.videoUrl
 
+    /**
+     * ShontiNuvio music screen: one URL with the song's sound only (AAC/M4A first, which both
+     * ExoPlayer and AVPlayer play), falling back to a muxed file or the HLS playlist.
+     */
+    suspend fun extractAudioUrl(youtubeUrl: String): String? =
+        extract(youtubeUrl, singleUrl = false, audioOnly = true)?.videoUrl
+
     private suspend fun extract(
         youtubeUrl: String,
         singleUrl: Boolean,
+        audioOnly: Boolean = false,
     ): TrailerPlaybackSource? = withContext(Dispatchers.Default) {
         if (youtubeUrl.isBlank()) return@withContext null
 
         runCatching {
             withTimeout(EXTRACTOR_TIMEOUT_MS) {
-                extractPlaybackSourceInternal(youtubeUrl, singleUrl)
+                extractPlaybackSourceInternal(youtubeUrl, singleUrl, audioOnly)
             }
         }.onFailure {
             log.w { "Trailer extractor failed for $youtubeUrl: ${it.message}" }
@@ -192,6 +200,7 @@ class InAppYouTubeExtractor {
     private suspend fun extractPlaybackSourceInternal(
         youtubeUrl: String,
         singleUrl: Boolean,
+        audioOnly: Boolean = false,
     ): TrailerPlaybackSource? {
         val videoId = extractVideoId(youtubeUrl) ?: return null
 
@@ -336,6 +345,13 @@ class InAppYouTubeExtractor {
         }
 
         val rejectedClients = mutableSetOf<String>()
+        if (audioOnly) {
+            resolveAudioOnly(adaptiveAudio)?.let { return it }
+            resolveProgressive(progressive, rejectedClients)?.let { return it }
+            resolveHls(manifestUrls, rejectedClients)?.let { return it }
+            log.w { "audio-only: no playable candidate" }
+            return null
+        }
         if (singleUrl) {
             // Single-source players (upstream's YouTube stream resolver) need one URL that
             // carries both video and audio: the HLS master playlist first, then a muxed
@@ -350,6 +366,25 @@ class InAppYouTubeExtractor {
         resolveHls(manifestUrls, rejectedClients)?.let { return it }
 
         log.w { "All candidates rejected - googlevideo likely requires a GVS PO token for every client" }
+        return null
+    }
+
+    private suspend fun resolveAudioOnly(audio: List<StreamCandidate>): TrailerPlaybackSource? {
+        val ordered = audio
+            .filter { it.isDefaultAudioTrack && it.client in TOKEN_FREE_CLIENTS }
+            .sortedWith(
+                compareBy<StreamCandidate> { if (it.ext == "m4a") 0 else 1 }
+                    .thenBy { it.priority }
+                    .thenByDescending { it.score },
+            )
+        var probes = 0
+        for (candidate in ordered) {
+            if (probes >= MAX_ADAPTIVE_PROBES) break
+            probes++
+            val url = TrailerExtractionPlatform.resolvePlayableUrl(candidate.url) ?: continue
+            log.i { "using audio-only client=" + candidate.client + " itag=" + candidate.itag }
+            return TrailerPlaybackSource(videoUrl = url, audioUrl = null)
+        }
         return null
     }
 

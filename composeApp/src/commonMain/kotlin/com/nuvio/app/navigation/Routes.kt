@@ -91,6 +91,10 @@ data class PartyRoute(
 @Serializable
 data class TelegramHubRoute(override val title: String = "טלגרם") : AppRoute
 
+/** ShontiNuvio: the music screen (Eclipse-format music add-ons, Shonti Music preinstalled). */
+@Serializable
+data class MusicHubRoute(override val title: String = "מוזיקה") : AppRoute
+
 @Serializable
 data class DownloadsRoute(override val title: String = "") : AppRoute {
     override val preferredTabName: String

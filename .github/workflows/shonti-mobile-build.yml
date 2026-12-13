@@ -15,6 +15,10 @@ on:
         description: macOS runner label for the iPhone build
         type: string
         default: macos-26
+      publish:
+        description: Publish to the test release (off = compile check only, nothing released)
+        type: boolean
+        default: true
   push:
     branches: ['claude/**', 'mobile']
     paths-ignore:
@@ -353,7 +357,7 @@ jobs:
   release:
     name: Publish release
     needs: [version, android, ios]
-    if: always() && (needs.android.result == 'success' || needs.ios.result == 'success')
+    if: always() && (github.event_name == 'push' || inputs.publish) && (needs.android.result == 'success' || needs.ios.result == 'success')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
