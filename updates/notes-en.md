@@ -5,6 +5,8 @@ What's new in ShontiNuvio
 
 • 🌐 Full English mode: when the app language is English, Shonti's own screens, messages, badges and these notes are in English too.
 
+• 👤 The profile button in the top menu is always visible: with many tabs (music, Telegram, sports, apps) the labels get a little smaller so everything fits.
+
 • 🎬 Music videos: on the "now playing" page (or 🎬 in the music bar) watch the song's clip full screen from the same point, like Spotify. OK pauses, left or right skips 10 seconds, Back goes on with sound only. No debrid needed.
 
 • Fix: playing a song in Music crashed the app on some devices. Music search is also easier with the remote.
