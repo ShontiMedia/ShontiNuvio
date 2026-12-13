@@ -779,6 +779,7 @@ private fun Note(text: String) {
     Text(text, color = NuvioTheme.colors.TextSecondary, modifier = Modifier.padding(vertical = 8.dp))
 }
 
+@Composable
 private fun focusBorder(shape: Shape) = CardDefaults.border(
     border = Border(border = BorderStroke(0.dp, Color.Transparent), shape = shape),
     focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = shape),
