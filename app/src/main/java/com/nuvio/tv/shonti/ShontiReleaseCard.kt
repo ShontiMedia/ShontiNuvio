@@ -14,6 +14,29 @@ object ShontiReleaseCard {
     private const val CARD_NAME_ALT = "מתי יצא לרשת"
     private const val CHANNEL = "t.me/moviesonlinedates"
 
+    /** English mode (owner 2026-12-13): the card's Hebrew text (TWILIGHT's add-on) in English when the app isn't Hebrew. */
+    private val ENGLISH = listOf(
+        "⚠️ אזהרה! טרם יצאו קבצים רשמיים - המקורות עלולים להכיל תכנים לא נכונים או באיכות נמוכה!" to
+            "⚠️ Warning! No official release yet - sources may be wrong or low quality!",
+        "מתי יגיע לרשת?" to "When will it be online?",
+        "מתי יצא לרשת?" to "When will it be online?",
+        "מתי יגיע לרשת" to "When will it be online",
+        "מתי יצא לרשת" to "When will it be online",
+        "תאריך יציאה לקולנוע" to "In cinemas",
+        "תאריך יציאה לרשת" to "Online release",
+        "יפורסם בהמשך" to "to be announced",
+        "(הודלף)" to "(leaked)",
+        "הודלף" to "leaked",
+        "אזהרה" to "Warning",
+    )
+
+    fun english(text: String?): String? {
+        if (text == null || !text.any { it in '\u05D0'..'\u05EA' }) return text
+        var out: String = text
+        ENGLISH.forEach { (he, en) -> out = out.replace(he, en) }
+        return out
+    }
+
     fun isReleaseCard(stream: Stream): Boolean {
         if (stream.url != null || stream.infoHash != null || stream.ytId != null) return false
         val link = stream.externalUrl.orEmpty().lowercase()
@@ -22,9 +45,25 @@ object ShontiReleaseCard {
         return text.contains(CARD_NAME) || text.contains(CARD_NAME_ALT)
     }
 
+    private fun localized(groups: List<AddonStreams>): List<AddonStreams> {
+        if (ShontiLang.isHebrew || groups.none { g -> g.streams.any(::isReleaseCard) }) return groups
+        return groups.map { group ->
+            if (group.streams.none(::isReleaseCard)) group else group.copy(
+                addonName = english(group.addonName) ?: group.addonName,
+                streams = group.streams.map { s ->
+                    if (!isReleaseCard(s)) s else s.copy(
+                        name = english(s.name), title = english(s.title), description = english(s.description),
+                        addonName = english(s.addonName) ?: s.addonName,
+                    )
+                },
+            )
+        }
+    }
+
     /** The card first inside its add-on, and an add-on that holds only the card first among add-ons. */
-    fun pinFirst(groups: List<AddonStreams>): List<AddonStreams> {
-        if (groups.isEmpty()) return groups
+    fun pinFirst(input: List<AddonStreams>): List<AddonStreams> {
+        if (input.isEmpty()) return input
+        val groups = localized(input)
         var changed = false
         val inner = groups.map { group ->
             val (cards, rest) = group.streams.partition(::isReleaseCard)
