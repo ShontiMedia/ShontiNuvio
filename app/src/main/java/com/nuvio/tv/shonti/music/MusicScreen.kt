@@ -255,6 +255,12 @@ private fun MusicClipScreen(state: MusicPlayerState, onClose: () -> Unit) {
             .focusRequester(keys)
             .focusable()
             .onPreviewKeyEvent { e ->
+                // Back closes on key up and eats both halves: closing on key down let the key up reach the
+                // music page underneath, which went back to Home.
+                if (e.key == Key.Back) {
+                    if (e.type == KeyEventType.KeyUp) close()
+                    return@onPreviewKeyEvent true
+                }
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (e.key) {
                     Key.DirectionCenter, Key.Enter, Key.MediaPlayPause -> { paused = !paused; true }
@@ -262,7 +268,6 @@ private fun MusicClipScreen(state: MusicPlayerState, onClose: () -> Unit) {
                     Key.DirectionRight -> { seekDelta = 10_000; seekToken++; true }
                     Key.MediaNext -> { MusicPlayer.next(); true }
                     Key.MediaPrevious -> { MusicPlayer.previous(); true }
-                    Key.Back -> { close(); true }
                     else -> false
                 }
             },

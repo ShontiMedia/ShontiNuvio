@@ -267,11 +267,16 @@ object MusicPlayer : MusicEngineListener {
         val s = stateFlow.value
         Log.w(TAG, "playback error: $message")
         stateFlow.value = s.copy(isLoading = false, isPlaying = false, error = message)
-        // a song with no source is skipped, but never more than 5 in a row (no network = stop trying)
-        if (s.hasNext && skipsInARow < 5) {
+        // a song with no source is skipped, but at most 2 in a row: when YouTube blocks for a while
+        // ("confirm you're not a bot") every song fails, so stop instead of racing through the queue
+        if (s.hasNext && skipsInARow < 2) {
             skipsInARow++
             stateFlow.value = stateFlow.value.copy(index = s.index + 1)
             startCurrent()
+        } else if (skipsInARow >= 2) {
+            stateFlow.value = stateFlow.value.copy(
+                error = heEn("יוטיוב חוסם כרגע. נסו שוב בעוד כמה דקות", "YouTube is blocking for now. Try again in a few minutes")
+            )
         }
     }
 
