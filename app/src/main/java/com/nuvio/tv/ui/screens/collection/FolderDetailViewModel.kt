@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 data class FolderDetailUiState(
@@ -242,6 +243,32 @@ class FolderDetailViewModel @Inject constructor(
             return state.tabs.firstOrNull()?.isAllTab == true && folder.sources.size >= 2
         }
 
+    /**
+     * The enabled add-ons, once the ones a folder names are in the list. Opened right after start-up or after an
+     * add-on change, the list can still be empty or hold a placeholder (address only, no manifest yet) for an add-on
+     * whose manifest is slow, and the folder then showed "Addon not found" although the add-on is installed and on.
+     * Waits up to 8 s for them; enabled placeholders are fetched once meanwhile.
+     */
+    private suspend fun enabledAddonsFor(addonIds: Set<String>): List<com.nuvio.tv.domain.model.Addon> {
+        val flow = addonRepository.getInstalledAddons()
+        fun List<com.nuvio.tv.domain.model.Addon>.hasAll() = addonIds.all { id -> any { it.id == id } }
+        val now = flow.first().enabledAddons()
+        if (addonIds.isEmpty() || now.hasAll()) return now
+        val waited = withTimeoutOrNull(8_000) {
+            var fetched = false
+            flow.map { it.enabledAddons() }.first { list ->
+                if (!list.hasAll() && !fetched) {
+                    fetched = true
+                    list.filter { it.catalogs.isEmpty() && it.id == it.baseUrl }.forEach { placeholder ->
+                        viewModelScope.launch { addonRepository.fetchAddon(placeholder.baseUrl) }
+                    }
+                }
+                list.hasAll()
+            }
+        }
+        return waited ?: flow.first().enabledAddons()
+    }
+
     private fun loadFolder() {
         viewModelScope.launch {
             val collections = collectionsDataStore.collections.first()
@@ -260,7 +287,7 @@ class FolderDetailViewModel @Inject constructor(
                 return@launch
             }
 
-            val addons = addonRepository.getInstalledAddons().first().enabledAddons()
+            val addons = enabledAddonsFor(folder.sources.filterIsInstance<AddonCatalogCollectionSource>().map { it.addonId }.toSet())
             val homeLayout = layoutPreferenceDataStore.selectedLayout.first()
             val homeImdbRatingsVisibility = layoutPreferenceDataStore.homeImdbRatingsVisibility.first()
             val posterLabelsEnabled = layoutPreferenceDataStore.posterLabelsEnabled.first()
@@ -769,8 +796,11 @@ class FolderDetailViewModel @Inject constructor(
 
     private fun loadAddonCatalogForTab(tabIndex: Int, source: AddonCatalogCollectionSource) {
         viewModelScope.launch {
-            val addons = addonRepository.getInstalledAddons().first().enabledAddons()
+            val addons = enabledAddonsFor(setOf(source.addonId))
+            // The folder names its add-on by manifest id. When that add-on is missing (an older id in the account's
+            // folder, or its manifest not loaded yet), any enabled add-on that has the catalog serves it.
             val addon = addons.find { it.id == source.addonId }
+                ?: addons.firstOrNull { a -> a.catalogs.findCollectionCatalog(source.type, source.catalogId) != null }
 
             if (addon == null) {
                 _uiState.update { state ->
