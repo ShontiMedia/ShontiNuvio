@@ -46,11 +46,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -116,8 +116,13 @@ fun MusicScreen() {
     // A page that opens (playlist, album, search) takes the remote's focus, so the viewer sees where they are.
     val contentFocus = remember { FocusRequester() }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var firstPage by remember { mutableStateOf(true) }
     LaunchedEffect(stack.size, page) {
-        if (stack.size > 1) {
+        val first = firstPage
+        firstPage = false
+        // also when coming back to Home (after deleting a playlist nothing had focus); not on the first open,
+        // where the side menu keeps it
+        if (stack.size > 1 || !first) {
             kotlinx.coroutines.delay(250)
             runCatching { contentFocus.requestFocus() }
             // focus on a button lower down scrolled the page title (song name) out of view
@@ -172,6 +177,7 @@ fun MusicScreen() {
             ) {
                 when (page) {
                     MusicPage.Home -> homePage(
+                        listState = listState,
                         onSearch = { open(MusicPage.Search(it)) },
                         onPlay = playTracks,
                         onOpenAlbum = openAlbum,
@@ -255,6 +261,12 @@ private fun MusicClipScreen(state: MusicPlayerState, onClose: () -> Unit) {
             .focusRequester(keys)
             .focusable()
             .onPreviewKeyEvent { e ->
+                // Back closes on key up and eats both halves: closing on key down let the key up reach the
+                // music page underneath, which went back to Home.
+                if (e.key == Key.Back) {
+                    if (e.type == KeyEventType.KeyUp) close()
+                    return@onPreviewKeyEvent true
+                }
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (e.key) {
                     Key.DirectionCenter, Key.Enter, Key.MediaPlayPause -> { paused = !paused; true }
@@ -262,7 +274,6 @@ private fun MusicClipScreen(state: MusicPlayerState, onClose: () -> Unit) {
                     Key.DirectionRight -> { seekDelta = 10_000; seekToken++; true }
                     Key.MediaNext -> { MusicPlayer.next(); true }
                     Key.MediaPrevious -> { MusicPlayer.previous(); true }
-                    Key.Back -> { close(); true }
                     else -> false
                 }
             },
@@ -314,6 +325,7 @@ private fun MusicClipScreen(state: MusicPlayerState, onClose: () -> Unit) {
 // ---------------- home ----------------
 
 private fun LazyListScope.homePage(
+    listState: androidx.compose.foundation.lazy.LazyListState,
     onSearch: (String) -> Unit,
     onPlay: (List<MusicTrack>, Int) -> Unit,
     onOpenAlbum: (MusicAlbum) -> Unit,
@@ -323,7 +335,7 @@ private fun LazyListScope.homePage(
     item(key = "search_box") { SearchBox(onSearch) }
     item(key = "mine") { MyMusicRow(onOpenList) }
     item(key = "my_playlists") { MyPlaylistsRow(onOpenPlaylist) }
-    item(key = "shelves") { Shelves(onPlay, onOpenAlbum, onOpenList) }
+    item(key = "shelves") { Shelves(listState, onPlay, onOpenAlbum, onOpenList) }
 }
 
 @Composable
@@ -358,6 +370,7 @@ private fun MyMusicRow(onOpenList: (String, List<MusicTrack>) -> Unit) {
 
 @Composable
 private fun Shelves(
+    listState: androidx.compose.foundation.lazy.LazyListState,
     onPlay: (List<MusicTrack>, Int) -> Unit,
     onOpenAlbum: (MusicAlbum) -> Unit,
     onOpenList: (String, List<MusicTrack>) -> Unit,
@@ -377,16 +390,19 @@ private fun Shelves(
         }
         else -> Column(verticalArrangement = Arrangement.spacedBy(26.dp)) {
             list.forEach { shelf ->
-                val shelfView = remember { BringIntoViewRequester() }
+                var shelfTop by remember { mutableIntStateOf(0) }
                 val scope = rememberCoroutineScope()
                 Column(
                     Modifier
-                        .bringIntoViewRequester(shelfView)
+                        .onGloballyPositioned { shelfTop = it.positionInParent().y.toInt() }
                         .onFocusChanged {
                             if (it.hasFocus) scope.launch {
-                                // after the focused card's own scroll, so the shelf title is not left under the edge
-                                kotlinx.coroutines.delay(60)
-                                shelfView.bringIntoView()
+                                // Scroll the list so the shelf's title row sits at the top: bring-into-view only
+                                // showed the focused card and left the title and "All" under the top edge.
+                                kotlinx.coroutines.delay(150)
+                                val index = listState.layoutInfo.visibleItemsInfo.firstOrNull { item -> item.key == "shelves" }?.index
+                                    ?: return@launch
+                                runCatching { listState.animateScrollToItem(index, shelfTop) }
                             }
                         },
                 ) {
@@ -802,9 +818,23 @@ private fun NameDialog(
 ) {
     var name by remember { mutableStateOf(initial) }
     val fieldFocus = remember { FocusRequester() }
-    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val saveFocus = remember { FocusRequester() }
+    var fieldFocused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { fieldFocus.requestFocus() } }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        // With the on-screen keyboard closed, the remote's Down went to the text cursor (and the page behind),
+        // never to the buttons. So: once the keyboard closes, Save takes the focus.
+        val dialogView = androidx.compose.ui.platform.LocalView.current
+        LaunchedEffect(Unit) {
+            var imeWasOpen = false
+            while (true) {
+                kotlinx.coroutines.delay(250)
+                val open = androidx.core.view.ViewCompat.getRootWindowInsets(dialogView)
+                    ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+                if (imeWasOpen && !open && fieldFocused) runCatching { saveFocus.requestFocus() }
+                imeWasOpen = open
+            }
+        }
         Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.width(520.dp).clip(RoundedCornerShape(16.dp)).background(NuvioTheme.colors.BackgroundElevated).padding(24.dp),
@@ -824,16 +854,17 @@ private fun NameDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(fieldFocus)
+                    .onFocusChanged { fieldFocused = it.isFocused || it.hasFocus }
                     // the text field keeps Down for itself; the remote needs it to reach the buttons
                     .onPreviewKeyEvent { e ->
-                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
-                            focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
+                        if (e.key == Key.DirectionDown) {
+                            if (e.type == KeyEventType.KeyDown) runCatching { saveFocus.requestFocus() }
                             true
                         } else false
                     },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Pill(saveLabel, filled = true) { if (name.isNotBlank()) onSave(name) }
+                Pill(saveLabel, filled = true, modifier = Modifier.focusRequester(saveFocus)) { if (name.isNotBlank()) onSave(name) }
                 Pill(heEn("ביטול", "Cancel"), filled = false, onClick = onDismiss)
             }
         }
@@ -939,10 +970,11 @@ private fun Artwork(url: String?, modifier: Modifier, shape: Shape) {
 }
 
 @Composable
-private fun Pill(text: String, filled: Boolean, onClick: () -> Unit) {
+private fun Pill(text: String, filled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     Surface(
         onClick = onClick,
+        modifier = modifier,
         shape = ClickableSurfaceDefaults.shape(shape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (filled) MusicPink else NuvioTheme.colors.BackgroundCard,
