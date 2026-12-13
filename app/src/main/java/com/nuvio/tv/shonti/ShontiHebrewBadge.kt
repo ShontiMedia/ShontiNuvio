@@ -13,12 +13,14 @@ object ShontiHebrewBadge {
     private val HEBREW = Regex(
         """(?i)(heb[\s._-]?subs?|\bhebrew\b|\bheb\b|מתורגם|תרגום|כתוביות|מדובב|דיבוב|עברית|🇮🇱)"""
     )
-    private val BADGE = StreamBadge(
+    private val BADGE_HE = StreamBadge(
         name = "עברית",
         tagColor = "#1E5EFF",
         tagStyle = "filled",
         textColor = "#FFFFFF",
     )
+    private val BADGE_EN = BADGE_HE.copy(name = "Hebrew")
+    private val BADGE get() = if (ShontiLang.isHebrew) BADGE_HE else BADGE_EN
 
     fun hasHebrew(stream: Stream): Boolean {
         val text = listOfNotNull(

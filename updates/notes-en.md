@@ -1,0 +1,90 @@
+<!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
+What's new in ShontiNuvio
+
+• 🌐 Full English mode: when the app language is English, Shonti's own screens, messages, badges and these notes are in English too.
+
+• 🎵 New: Music in the side menu. Israeli and world charts, Israeli playlists and hot albums, search any song, artist or album, artist and album pages, ❤️ likes, recently played and your own playlists (long press a song), shuffle and repeat. Music keeps playing when you go Home or to other apps in launcher mode and stops when a film starts. The tab can be hidden per profile in Settings.
+
+• 📺 Live TV opens faster: the guide no longer waits for live Telegram channels.
+
+• 🕒 The Home clock no longer overlaps the profile picture in the top menu.
+
+• ⬆️ Shonti now runs on the new official Nuvio version (1.2.0-beta.6), and everything we built stays: sports, Telegram, live TV, Hebrew subtitles and subtitle sync, kids, next-source fallback and more.
+
+• 📅 New calendar in the side menu: all upcoming episodes of your shows, as a list or a month. Our Library calendar (with films) stays.
+
+• 📰 Usenet (advanced): in Settings, Integrations, you can add your own Usenet provider and indexer as one more source. Off until set up.
+
+• 🔁 Rewatching: an episode you watch again is marked R, and progress is saved to Trakt and Simkl too.
+
+• ▶️ Better player: encrypted channels (ClearKey), position kept when switching source, next episode preloaded, more accurate HDR and Dolby Vision detection.
+
+• 📺 Add-on folders (like Israeli live) no longer show "Addon not found" when the add-on is installed and on.
+
+• ⚡ Lighter and faster app: smaller download, less memory on weak streamers.
+
+• 🥇 Source order: debrid first, then our Telegram, then other Telegram add-ons (like Stremiogram), then free sources.
+
+• 🎞️ Trakt sign-in works: Settings, Tracking, Trakt shows a code instead of "Missing TRAKT_CLIENT_ID".
+
+• 💾 Telegram videos take less space: about 100MB on the device at any moment (32MB when storage is almost full).
+
+• 🎬 Smart filter for this device: Shonti checks what your TV can play, hides sources that won't work there and moves sources too heavy for it to the end with a "Heavy for this device" tag. Settings, Shonti, "Video and audio support" shows what is supported and runs a format test.
+
+• 📅 "When is it coming out?" is always first in the sources list when a film has a digital release date.
+
+• 🎯 More accurate new subtitles: when there is no Hebrew yet and the file has English subtitles inside, the translation is made from the file's own subtitles, so it is in sync with what you watch.
+
+• ▶️ YouTube results come once, from Shonti Data, and always at the end of the sources list.
+
+• ✈️ Smarter Telegram search: episodes posted only as "episode 5" in a show's channel are found, and titles with part numbers or apostrophes match.
+
+• ⏭️ Automatic next source: a source that doesn't start is replaced by the next one (debrid first, Telegram last). Can be turned off in Settings, Playback.
+
+• 🆘 Send a log to support: Settings, Shonti, "Send log to support" gives a 6-digit code to send in the group. No addresses, keys or emails are sent.
+
+• 🏠 Shonti as the home screen: a switch in Settings, Shonti. The remote's Home button opens Shonti, with an Apps page and a "My apps" row.
+
+• 📊 Device status in Settings, Shonti: free memory, Shonti's memory and CPU use, free storage and download speed, plus a button to free Shonti's memory.
+
+• ⚽ Sports page in the menu: live scores, fixtures, tables and your teams, with the Israeli channels showing each match. OK opens the channel full screen.
+
+• ⚽ Today's matches: a Home row with today's matches on our channels.
+
+• 📺 A live channel that freezes reopens by itself after 12 seconds.
+
+• 🔄 "Update Shonti" also works in your own Nuvio account; your own add-ons stay.
+
+• 👨‍👩‍👧 Connections for all profiles: one Gemini key and debrid for every profile on the TV.
+
+• 💜 New look: Shonti purple is the default theme and Home opens in a Netflix-style layout. Your own choices stay.
+
+• 🇮🇱 Hebrew first: sources with Hebrew subtitles or dubbing go to the top, and autoplay picks them first. Can be turned off in Settings, Shonti.
+
+• 🧸 Kids profile: no live TV, Telegram screen or Telegram series row.
+
+• Works when your provider blocks: add-ons, debrid and subtitles are found through encrypted DNS (Cloudflare). Can be turned off in Settings, Shonti.
+
+• Match percentage for every Hebrew subtitle in the subtitles list, in green, yellow or red.
+
+• Our own app: ShontiNuvio installs as a separate app (com.shontinuvio.app) next to official Nuvio.
+
+• Telegram screen in the side menu (✈️, after you connect Telegram): live broadcasts, your series, your channels and video search across your chats.
+
+• MDBList sync: in Settings, next to Trakt, sign in to MDBList with a code.
+
+• Sleep timer: in the player's extra buttons (⋯), the moon button stops playback at the end of the episode or after 15 to 120 minutes.
+
+• "Still watching?" is on by default: after 3 episodes in a row without touching the remote, the player asks before the next one.
+
+• Voice search listens in Hebrew and English.
+
+• 📋 Community lists: long press a film or show, then "Add to list". Lists show as Home rows and on shonti-nuvio.dev/lists. 👍/👎 in the same menu.
+
+• 🎙️ Live TV translate (experimental): Hebrew AI subtitles for live channels, with your own Gemini key only. Settings, Shonti.
+
+• Hebrew subtitles and auto-skip: if you never changed these settings, Hebrew subtitles turn on automatically (English as backup), and intros and recaps are skipped. Your saved settings stay.
+
+• 📺 IPTV from your own list: more cable and satellite channels play, live channels open in the mpv player (can be turned off in the Live TV ⚙️ menu).
+
+• 📊 Anonymous user count: once a day the app sends a random number made at install and the version number, so we know how many devices use the app. No account, device details or address.

@@ -1,5 +1,7 @@
 package com.nuvio.tv.features.telegram.series
 
+import com.nuvio.tv.shonti.heEn
+
 /**
  * ShontiNuvio: reads season / episode / part from a channel post's file name and caption, and sorts a channel's
  * files into seasons and episodes the way the channel numbers them (not TMDB's numbering).
@@ -99,14 +101,14 @@ object TelegramEpisodeParser {
             var next = 1
             for ((key, group) in groups) {
                 val number = if (hasParts) next else key.first
-                val label = if (key.second > 0) "פרק ${key.first} (חלק ${key.second})" else "פרק ${key.first}"
+                val label = if (key.second > 0) heEn("פרק ${key.first} (חלק ${key.second})", "Episode ${key.first} (part ${key.second})") else heEn("פרק ${key.first}", "Episode ${key.first}")
                 result += TelegramEpisode(season, number, label, group.sortedByDescending { it.sizeBytes })
                 next = number + 1
             }
             var extra = (result.filter { it.season == season }.maxOfOrNull { it.episode } ?: 0) + 1
             for (file in unnumbered) {
                 result += TelegramEpisode(season, extra, file.caption.lineSequence().firstOrNull()?.trim()?.take(80)
-                    ?.ifBlank { null } ?: "פרק $extra", listOf(file))
+                    ?.ifBlank { null } ?: heEn("פרק $extra", "Episode $extra"), listOf(file))
                 extra++
             }
         }

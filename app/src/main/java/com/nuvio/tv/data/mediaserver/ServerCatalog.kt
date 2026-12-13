@@ -26,8 +26,19 @@ data class ServerLibraryRef(
     val library: ServerLibrary
 ) {
     val title: String
-        get() = "${connection.name} · ${library.name}"
+        get() = "${connection.shownName} · ${library.shownName(connection)}"
 }
+
+// ShontiNuvio: the Telegram series row is saved with Hebrew names; show them in the app language.
+internal val ServerConnection.shownName: String
+    get() = if (providerId == com.nuvio.tv.data.mediaserver.telegram.TelegramSeriesProvider.ID) {
+        com.nuvio.tv.data.mediaserver.telegram.TelegramSeriesProvider.connectionDisplayName
+    } else name
+
+internal fun ServerLibrary.shownName(connection: ServerConnection): String =
+    if (connection.providerId == com.nuvio.tv.data.mediaserver.telegram.TelegramSeriesProvider.ID &&
+        id == com.nuvio.tv.data.mediaserver.telegram.TelegramSeriesProvider.LIBRARY_ID
+    ) com.nuvio.tv.data.mediaserver.telegram.TelegramSeriesProvider.LIBRARY_NAME else name
 
 internal fun ServerTitle.catalogPreview(addons: List<Addon>): MetaPreview {
     if (preview.apiType == ServerMediaKind.COLLECTION.contentType) return preview
@@ -169,7 +180,7 @@ class ServerCatalog @Inject constructor(
         val resume = CatalogDescriptor(
             type = ContentType.MOVIE,
             id = RESUME_ID,
-            name = "${connection.name} · ${context.getString(R.string.servers_resume_row)}",
+            name = "${connection.shownName} · ${context.getString(R.string.servers_resume_row)}",
             showInHome = true,
             hasExplicitShowInHome = true
         ).takeIf { provider.supports(ServerCapability.USER_STATE_READ) }
@@ -178,7 +189,7 @@ class ServerCatalog @Inject constructor(
                 type = library.kind.domainType(),
                 rawType = library.kind.contentType,
                 id = library.id,
-                name = "${connection.name} · ${library.name}",
+                name = "${connection.shownName} · ${library.shownName(connection)}",
                 extra = listOf(CatalogExtra(name = "skip")),
                 showInHome = true,
                 hasExplicitShowInHome = true
@@ -191,7 +202,7 @@ class ServerCatalog @Inject constructor(
                     type = kind.domainType(),
                     rawType = kind.contentType,
                     id = SEARCH_PREFIX + kind.contentType,
-                    name = "${connection.name} · ${context.getString(kind.searchLabel())}",
+                    name = "${connection.shownName} · ${context.getString(kind.searchLabel())}",
                     extra = listOf(CatalogExtra(name = "search", isRequired = true))
                 )
             }

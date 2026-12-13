@@ -40,7 +40,7 @@ object TelegramLive {
     private const val KEY_PICKED = "picked"
     private const val FULL_INFO_EVERY_MS = 60_000L
     private const val MAX_FULL_INFO_READS = 400
-    const val GROUP = "טלגרם לייב"
+    val GROUP: String get() = com.nuvio.tv.shonti.heEn("טלגרם לייב", "Telegram Live")
     /** The Live TV source id of the Telegram playlist; Live TV never saves or syncs it. */
     const val SOURCE_ID = "telegram-live"
 

@@ -1,5 +1,6 @@
 package com.nuvio.tv.shonti.device
 
+import com.nuvio.tv.shonti.ShontiLang
 import android.content.Context
 import com.nuvio.tv.domain.model.AddonStreams
 import com.nuvio.tv.domain.model.Stream
@@ -147,12 +148,14 @@ object ShontiDeviceFilter {
         }
     }
 
-    private val BADGE = StreamBadge(
+    private val BADGE_HE = StreamBadge(
         name = "כבד למכשיר",
         tagColor = "#B45309",
         tagStyle = "filled",
         textColor = "#FFFFFF",
     )
+    private val BADGE_EN = BADGE_HE.copy(name = "Heavy for this device")
+    private val BADGE get() = if (ShontiLang.isHebrew) BADGE_HE else BADGE_EN
 
     /** Adds the "כבד למכשיר" badge to a source this device plays badly (render time, no context needed). */
     fun badge(stream: Stream): Stream {
