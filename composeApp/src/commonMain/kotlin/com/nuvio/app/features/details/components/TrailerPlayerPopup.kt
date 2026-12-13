@@ -39,6 +39,8 @@ import com.nuvio.app.features.trailer.TrailerPlayer
 import com.nuvio.app.features.trailer.TrailerPlaybackSource
 import com.nuvio.app.isIos
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.LaunchedEffect
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -54,6 +56,9 @@ fun TrailerPlayerPopup(
     errorMessage: String?,
     onDismiss: () -> Unit,
     onRetry: (() -> Unit)? = null,
+    /** Shonti music clips: start the video here, and hear where it stopped when it closes. */
+    startPositionMs: Long = 0L,
+    onClosed: ((positionMs: Long) -> Unit)? = null,
 ) {
     if (!visible) return
 
@@ -70,6 +75,15 @@ fun TrailerPlayerPopup(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
     val playbackState = remember(playbackSource) { TrailerPlaybackState() }
+    val finish: () -> Unit = {
+        onClosed?.invoke(playbackState.snapshot.positionMs)
+        onDismiss()
+    }
+    LaunchedEffect(playbackState, startPositionMs) {
+        if (startPositionMs <= 3_000L) return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { playbackState.snapshot.durationMs }.first { it > 0L }
+        playbackState.seekTo(startPositionMs)
+    }
     var fullscreen by remember { mutableStateOf(false) }
     val toggleFullscreen = {
         playbackState.changePresentation()
@@ -79,7 +93,7 @@ fun TrailerPlayerPopup(
     val exitFullscreen = {
         if (isIos) {
             playbackState.controller?.pause()
-            onDismiss()
+            finish()
         } else {
             toggleFullscreen()
         }
@@ -105,7 +119,7 @@ fun TrailerPlayerPopup(
     val dismissSheet: () -> Unit = {
         playbackState.controller?.pause()
         coroutineScope.launch {
-            dismissNuvioBottomSheet(sheetState = sheetState, onDismiss = onDismiss)
+            dismissNuvioBottomSheet(sheetState = sheetState, onDismiss = finish)
         }
     }
 

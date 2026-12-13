@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
@@ -190,6 +191,43 @@ fun MusicScreen(
         }
     }
     playlistPickFor?.let { track -> PlaylistPicker(track, onDismiss = { playlistPickFor = null }) }
+    if (clipOpen) MusicClip(player)
+}
+
+/** The song's clip (its YouTube video), like Spotify's music videos. Closing it carries on with sound only. */
+private var clipOpen by mutableStateOf(false)
+
+@Composable
+private fun MusicClip(state: MusicPlayerState) {
+    val track = state.current
+    if (track == null) {
+        clipOpen = false
+        return
+    }
+    var source by remember(track.id) { mutableStateOf<com.nuvio.app.features.trailer.TrailerPlaybackSource?>(null) }
+    var error by remember(track.id) { mutableStateOf<String?>(null) }
+    var startAt by remember(track.id) { mutableStateOf(0L) }
+    androidx.compose.runtime.LaunchedEffect(track.id) {
+        val clip = runCatching { MusicPlayer.clipSource() }.getOrNull()
+        if (clip == null) {
+            error = "אין קליפ לשיר הזה"
+            return@LaunchedEffect
+        }
+        startAt = MusicPlayer.pauseForClip()
+        source = clip
+    }
+    com.nuvio.app.features.details.components.TrailerPlayerPopup(
+        visible = true,
+        trailerTitle = track.artist,
+        trailerType = "🎬 קליפ",
+        contentTitle = track.title,
+        playbackSource = source,
+        isLoading = source == null && error == null,
+        errorMessage = error,
+        onDismiss = { clipOpen = false },
+        startPositionMs = startAt,
+        onClosed = { position -> if (source != null) MusicPlayer.resumeAfterClip(position) },
+    )
 }
 
 // ---------------- home ----------------
@@ -552,6 +590,11 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
                         track.artistId?.let { onOpenArtist(MusicArtist(it, track.addonBase, track.artist)) }
                     },
                 )
+            }
+            if (state.youtubeId != null) {
+                IconButton(onClick = { clipOpen = true }) {
+                    Icon(Icons.Rounded.OndemandVideo, "קליפ", tint = MusicPink)
+                }
             }
             IconButton(onClick = { playlistPickFor = track }) {
                 Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, "הוספה לפלייליסט", tint = tokens.colors.textSecondary)
