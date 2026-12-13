@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import com.nuvio.app.shonti.heEn
 
 /** What the music screen shows about playback. */
 data class MusicPlayerState(
@@ -224,7 +225,7 @@ object MusicPlayer : MusicEngineListener {
                 null
             }
             if (url == null) {
-                onError("אין מקור לשיר הזה")
+                onError(heEn("אין מקור לשיר הזה", "No source for this song"))
                 return@launch
             }
             MusicAudioEngine.play(
