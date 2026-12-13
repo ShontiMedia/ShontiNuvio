@@ -1,6 +1,7 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
-• 🎵 Music fixes (Android): the Play key on headphones or the notification no longer closes the app on a song with no source, and when YouTube blocks for a while the player stops with a message instead of skipping every song.
 What's new in this version:
+• 🇮🇱 Full Hebrew: about 1,400 texts that stayed in English in Hebrew mode (Discord, OMDb ratings, Live TV in Integrations, Usenet, Smart Streams, profile insights, downloads, settings backup and more) are now translated.
+• 🎵 Music fixes (Android): the Play key on headphones or the notification no longer closes the app on a song with no source, and when YouTube blocks for a while the player stops with a message instead of skipping every song.
 • 🎬 YouTube videos with Hebrew subtitles: when you play a YouTube result, the app adds the video's captions and YouTube's AI auto-translation to Hebrew, labelled "YouTube AI". If the video already has Hebrew, that one is used.
 • 🌐 Full English mode: when the app is in English, Shonti's own screens, messages and badges (Shonti settings, Telegram, subtitles, music) and these notes are in English, and the Shonti build switches to English titles (unless you picked otherwise).
 • 🎵 New: Music screen. 🎵 button at the top of Live TV (and in Settings, Shonti). Israeli and world charts, playlists and hot albums, search any song, artist or album, artist and album pages, ❤️ likes and recently played, shuffle and repeat, and your own playlists. Music keeps playing in the background and on the lock screen. Eclipse-format music add-ons can be added by link; Shonti Music is preinstalled.
