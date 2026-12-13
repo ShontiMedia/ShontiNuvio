@@ -84,7 +84,10 @@ object MusicAudioEngine {
             .setArtworkUri(info.artworkUrl?.let(Uri::parse))
             .setIsPlayable(true)
             .build()
-        p.setMediaItem(MediaItem.Builder().setUri(url).setMediaMetadata(metadata).build())
+        val item = MediaItem.Builder().setUri(url).setMediaMetadata(metadata)
+        // an HLS answer (some YouTube clients give only that) has no .m3u8 in its address
+        if (url.contains("m3u8") || url.contains("/hls_")) item.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+        p.setMediaItem(item.build())
         p.prepare()
         p.playWhenReady = true
         // The service shows the notification and keeps the process alive while music plays (media3 moves it to

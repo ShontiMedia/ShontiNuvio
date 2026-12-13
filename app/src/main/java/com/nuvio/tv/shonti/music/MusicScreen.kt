@@ -1,4 +1,4 @@
-@file:OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
+@file:OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.nuvio.tv.shonti.music
 
@@ -46,6 +46,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
@@ -101,6 +106,14 @@ fun MusicScreen() {
 
     val player by MusicPlayer.state.collectAsState()
     LaunchedEffect(Unit) { runCatching { MusicLibrary.refreshManifests() } }
+    // A page that opens (playlist, album, search) takes the remote's focus, so the viewer sees where they are.
+    val contentFocus = remember { FocusRequester() }
+    LaunchedEffect(stack.size, page) {
+        if (stack.size > 1) {
+            kotlinx.coroutines.delay(250)
+            runCatching { contentFocus.requestFocus() }
+        }
+    }
 
     val playTracks: (List<MusicTrack>, Int) -> Unit = { tracks, index -> MusicPlayer.playQueue(tracks, index) }
     val openAlbum: (MusicAlbum) -> Unit = { open(MusicPage.Album(it)) }
@@ -142,7 +155,8 @@ fun MusicScreen() {
             }
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(24.dp),
-                contentPadding = PaddingValues(bottom = 48.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 48.dp),
+                modifier = Modifier.focusRequester(contentFocus),
             ) {
                 when (page) {
                     MusicPage.Home -> homePage(
@@ -194,16 +208,21 @@ private fun LazyListScope.homePage(
 
 @Composable
 private fun SearchBox(onSearch: (String) -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
-    OutlinedTextField(
-        value = text,
-        onValueChange = { text = it },
-        singleLine = true,
-        placeholder = { androidx.compose.material3.Text("🔍 חיפוש שיר, זמר או אלבום") },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { if (text.isNotBlank()) onSearch(text.trim()) }),
-        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
-    )
+    // A button that opens a small dialog: a text field right on the page took the remote's focus
+    // and the viewer could not leave it after closing the keyboard.
+    var asking by remember { mutableStateOf(false) }
+    Pill("🔍 חיפוש שיר, זמר או אלבום", filled = false) { asking = true }
+    if (asking) NameDialog(
+        title = "חיפוש מוזיקה",
+        initial = "",
+        placeholder = "שיר, זמר או אלבום",
+        saveLabel = "🔍 חיפוש",
+        imeAction = ImeAction.Search,
+        onDismiss = { asking = false },
+    ) { query ->
+        asking = false
+        onSearch(query.trim())
+    }
 }
 
 @Composable
@@ -238,7 +257,13 @@ private fun Shelves(
         }
         else -> Column(verticalArrangement = Arrangement.spacedBy(26.dp)) {
             list.forEach { shelf ->
-                Column {
+                val shelfView = remember { BringIntoViewRequester() }
+                val scope = rememberCoroutineScope()
+                Column(
+                    Modifier
+                        .bringIntoViewRequester(shelfView)
+                        .onFocusChanged { if (it.hasFocus) scope.launch { shelfView.bringIntoView() } },
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
                         SectionTitle(shelf.title)
                         if (shelf.tracks.isNotEmpty()) {
@@ -432,6 +457,7 @@ private fun AddonsPage() {
             onValueChange = { url = it },
             singleLine = true,
             placeholder = { androidx.compose.material3.Text("https://…/manifest.json") },
+            colors = musicFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
         Pill(if (busy) "מוסיף…" else "＋ הוספה", filled = true) {
@@ -637,8 +663,18 @@ private fun TrackActionsDialog(track: MusicTrack, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+private fun NameDialog(
+    title: String,
+    initial: String,
+    placeholder: String = "שם הפלייליסט",
+    saveLabel: String = "שמירה",
+    imeAction: ImeAction = ImeAction.Done,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
     var name by remember { mutableStateOf(initial) }
+    val fieldFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { fieldFocus.requestFocus() } }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -649,13 +685,17 @@ private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, on
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
-                placeholder = { androidx.compose.material3.Text("שם הפלייליסט") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onSave(name) }),
-                modifier = Modifier.fillMaxWidth(),
+                placeholder = { androidx.compose.material3.Text(placeholder) },
+                keyboardOptions = KeyboardOptions(imeAction = imeAction),
+                keyboardActions = KeyboardActions(
+                    onDone = { if (name.isNotBlank()) onSave(name) },
+                    onSearch = { if (name.isNotBlank()) onSave(name) },
+                ),
+                colors = musicFieldColors(),
+                modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Pill("שמירה", filled = true) { if (name.isNotBlank()) onSave(name) }
+                Pill(saveLabel, filled = true) { if (name.isNotBlank()) onSave(name) }
                 Pill("ביטול", filled = false, onClick = onDismiss)
             }
         }
@@ -663,6 +703,18 @@ private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, on
 }
 
 // ---------------- pieces ----------------
+
+/** The app theme is dark; the default text field drew dark text on the dark dialog. */
+@Composable
+private fun musicFieldColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+    focusedTextColor = NuvioTheme.colors.TextPrimary,
+    unfocusedTextColor = NuvioTheme.colors.TextPrimary,
+    cursorColor = MusicPink,
+    focusedBorderColor = MusicPink,
+    unfocusedBorderColor = NuvioTheme.colors.TextTertiary,
+    focusedPlaceholderColor = NuvioTheme.colors.TextTertiary,
+    unfocusedPlaceholderColor = NuvioTheme.colors.TextTertiary,
+)
 
 @Composable
 private fun TrackColumn(tracks: List<MusicTrack>, onPlay: (List<MusicTrack>, Int) -> Unit) {
