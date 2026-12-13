@@ -62,6 +62,18 @@ actual object MusicAudioEngine {
                     .build()
 
             override fun isCommandAvailable(command: Int): Boolean = availableCommands.contains(command)
+
+            // A Play key with no song loaded (no source found, or nothing queued) must not reach the player:
+            // media3 would start the service in the foreground with nothing to show and Android kills the app
+            // ("startForegroundService() did not then call startForeground()"). The queue decides.
+            override fun play() {
+                if (p.mediaItemCount == 0 || p.playbackState == Player.STATE_IDLE) listener?.onRemotePlayPause() else super.play()
+            }
+
+            override fun setPlayWhenReady(playWhenReady: Boolean) {
+                if (playWhenReady && (p.mediaItemCount == 0 || p.playbackState == Player.STATE_IDLE)) listener?.onRemotePlayPause()
+                else super.setPlayWhenReady(playWhenReady)
+            }
             override fun seekToNext() { listener?.onRemoteNext() }
             override fun seekToNextMediaItem() { listener?.onRemoteNext() }
             override fun seekToPrevious() { listener?.onRemotePrevious() }

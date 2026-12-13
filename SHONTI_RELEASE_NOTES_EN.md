@@ -1,4 +1,5 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
+• 🎵 Music fixes (Android): the Play key on headphones or the notification no longer closes the app on a song with no source, and when YouTube blocks for a while the player stops with a message instead of skipping every song.
 What's new in this version:
 • 🎬 YouTube videos with Hebrew subtitles: when you play a YouTube result, the app adds the video's captions and YouTube's AI auto-translation to Hebrew, labelled "YouTube AI". If the video already has Hebrew, that one is used.
 • 🌐 Full English mode: when the app is in English, Shonti's own screens, messages and badges (Shonti settings, Telegram, subtitles, music) and these notes are in English, and the Shonti build switches to English titles (unless you picked otherwise).
