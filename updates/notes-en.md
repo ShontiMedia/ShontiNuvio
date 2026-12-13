@@ -1,6 +1,8 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
 
+• 🎬 YouTube videos with Hebrew subtitles: when you play a YouTube result, the app adds the video's captions and YouTube's AI auto-translation to Hebrew, labelled "YouTube AI". If the video already has Hebrew, that one is used.
+
 • 🌐 Full English mode: when the app language is English, Shonti's own screens, messages, badges and these notes are in English too.
 
 • 🎬 Music videos: on the "now playing" page (or 🎬 in the music bar) watch the song's clip full screen from the same point, like Spotify. OK pauses, left or right skips 10 seconds, Back goes on with sound only. No debrid needed.
