@@ -771,6 +771,8 @@ class PlayerRuntimeController(
     /** ShontiNuvio wrong-file guard: stream already judged, and the title's runtime from its meta. */
     internal var shontiRuntimeCheckedUrl: String? = null
     internal var shontiMetaRuntimeMinutes: Int? = null
+    internal val autoSyncOverrides = mutableMapOf<String, AutoSyncOverride>()
+    internal var subtitleBeforeToggleOff: SubtitleBeforeToggleOff? = null
     internal var hasRetriedCurrentStreamAfter416: Boolean = false
     internal var isReleasingPlayer: Boolean = false
     internal var cachedDecoderPriority: Int = 1

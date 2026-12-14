@@ -1,5 +1,11 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 🎯 Smarter subtitle sync: subtitles that never synced (mostly a different frame rate or little dialogue) now sync to the speech, almost never lock onto the wrong film, and faster.
+
+• 🎛️ Sync panel: hold OK on an add-on subtitle to see what it was synced to, then sync it to the audio, go back to the embedded subtitles, or turn auto sync off for it. Hold OK on CC to turn subtitles off and on.
+
+• Fix: brackets and punctuation in Hebrew lines with quotes or dashes show in the right place.
+
 
 • 🍿 "Because you watched...": at the end of a movie (or a finished series) the app suggests what to watch next, and every title page shows "More like this" again. Until now it only worked if you had turned on TMDB in settings.
 
