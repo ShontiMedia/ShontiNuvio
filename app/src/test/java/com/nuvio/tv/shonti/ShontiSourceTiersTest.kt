@@ -13,23 +13,23 @@ class ShontiSourceTiersTest {
 
     private fun group(addon: String, vararg streams: Stream) = AddonStreams(addon, null, streams.toList())
 
-    @Test fun bestMatchOrderIsDebridOurTelegramOtherTelegramFree() {
+    @Test fun bestMatchOrderIsDebridFreeOurTelegramOtherTelegram() {
         val free = group("Shonti Free", s("Shonti Free 1080p", "Shonti Free", "🌐 P2P"))
         val stremiogram = group("Stremiogram", s("Stremiogram 1080p", "Stremiogram"))
         val ours = group("Telegram", s("Telegram", "Telegram"))
         val debrid = group("Shonti Debrid", s("🏆 מאוחסן • 1080p • TB", "Shonti Debrid"))
         val out = ShontiSourceTiers.orderGroups(listOf(free, stremiogram, ours, debrid))
-        assertEquals(listOf("Shonti Debrid", "Telegram", "Stremiogram", "Shonti Free"), out.map { it.addonName })
+        assertEquals(listOf("Shonti Debrid", "Shonti Free", "Telegram", "Stremiogram"), out.map { it.addonName })
     }
 
     @Test fun stremiogramCountsAsTelegram() {
-        assertEquals(2, ShontiSourceTiers.bestMatchTier(s("1080p", "Stremiogram")))
+        assertEquals(3, ShontiSourceTiers.bestMatchTier(s("1080p", "Stremiogram")))
         assertEquals(2, ShontiSourceTiers.tier(s("1080p", "Stremiogram")))
-        assertEquals(1, ShontiSourceTiers.bestMatchTier(s("Telegram", "Telegram")))
+        assertEquals(2, ShontiSourceTiers.bestMatchTier(s("Telegram", "Telegram")))
     }
 
     @Test fun uncachedDebridGoesWithFree() {
-        assertEquals(3, ShontiSourceTiers.bestMatchTier(s("⏳ ממתין • 1080p • RD", "Shonti Debrid")))
+        assertEquals(1, ShontiSourceTiers.bestMatchTier(s("⏳ ממתין • 1080p • RD", "Shonti Debrid")))
     }
 
     @Test fun sameTierKeepsAddonOrder() {
