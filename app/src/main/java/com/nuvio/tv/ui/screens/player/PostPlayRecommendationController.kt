@@ -649,7 +649,8 @@ internal class PostPlayRecommendationController(
                 }.getOrDefault(emptyList())
             } else {
                 val settings = tmdbSettingsDataStore.settings.first()
-                if (!settings.enabled || !settings.useMoreLikeThis) return@withTimeoutOrNull emptyList()
+                // Shonti: TMDB enrichment is off by default, but the build carries its own TMDB key, so "Because you watched" works for everyone.
+                if (!settings.useMoreLikeThis) return@withTimeoutOrNull emptyList()
                 val lookupType = tmdbContentType.toApiString(playbackController.contentType)
                 val tmdbId = tmdbService.ensureTmdbId(meta.id, lookupType, fallbackImdbId = meta.imdbId)
                     ?: playbackController.contentId?.let { tmdbService.ensureTmdbId(it, lookupType, fallbackImdbId = meta.imdbId) }
