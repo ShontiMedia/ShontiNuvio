@@ -3,6 +3,8 @@ What's new in ShontiNuvio
 
 • 🍿 "Because you watched...": at the end of a movie (or a finished series) the app suggests what to watch next, and every title page shows "More like this" again. Until now it only worked if you had turned on TMDB in settings.
 
+• 🇮🇱 Full Hebrew: about 300 texts that stayed in English in Hebrew mode (sound and picture formats, Google sync, subtitle font, Sports hub, Usenet, seek previews and more) are now translated.
+
 • 🎵 Music fixes: the remote Play key on a song with no source no longer closes the app, Back from a clip returns to Music, shelf titles are no longer cut off, closing the keyboard in the new-playlist window moves to Save, and when YouTube blocks for a while the player stops with a message instead of skipping every song.
 
 • 🎬 YouTube videos with Hebrew subtitles: when you play a YouTube result, the app adds the video's captions and YouTube's AI auto-translation to Hebrew, labelled "YouTube AI". If the video already has Hebrew, that one is used.
