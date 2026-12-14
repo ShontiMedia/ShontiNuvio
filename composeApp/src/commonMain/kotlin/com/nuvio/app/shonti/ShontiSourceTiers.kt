@@ -12,7 +12,7 @@ import com.nuvio.app.features.streams.StreamItem
  * Tier 1: everything else that is not Telegram (free sources, uncached debrid "⏳ ממתין").
  * Tier 2: Telegram (the in-app Telegram source, StreamGram, Stremiogram and other Telegram add-ons).
  *
- * Owner rule (2026-12-12) for the "Best match" sort and "Play best for this device": see [bestMatchTier].
+ * Owner rule (2026-12-13) for the "Best match" sort and "Play best for this device": see [bestMatchTier].
  */
 object ShontiSourceTiers {
     private val debridMarker = Regex(
@@ -34,14 +34,14 @@ object ShontiSourceTiers {
     }
 
     /**
-     * "Best match" order (owner rule 2026-12-12): 0 cached debrid, 1 our in-app Telegram,
-     * 2 any other Telegram add-on (Stremiogram, StreamGram, ...), 3 free (and uncached debrid "⏳").
+     * "Best match" order (owner rule 2026-12-13, replaces 2026-12-12): 0 cached debrid, 1 free (and uncached debrid "⏳"),
+     * 2 our in-app Telegram, 3 any other Telegram add-on (Stremiogram, StreamGram, ...). YouTube is pinned last by ShontiYoutubeLast.
      */
     fun bestMatchTier(stream: StreamItem): Int = when {
-        isInAppTelegram(stream) -> 1
-        isTelegram(stream) -> 2
+        isInAppTelegram(stream) -> 2
+        isTelegram(stream) -> 3
         isCachedDebrid(stream) -> 0
-        else -> 3
+        else -> 1
     }
 
     fun isInAppTelegram(stream: StreamItem): Boolean =
