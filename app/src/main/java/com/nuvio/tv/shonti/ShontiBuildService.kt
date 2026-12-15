@@ -526,7 +526,12 @@ class ShontiBuildService @Inject constructor(
         val build = fetchBuild() ?: return@withContext false
         // The account's own AIOStreams instance (not one of the build's, not this TV's debrid) is theirs to keep.
         val keep = (build.addons.map { it.url } + listOfNotNull(debridManifestUrl)).mapNotNull(::instanceId).toSet()
-        val replace = ours.filter { url -> instanceId(url)?.let { it in keep } ?: true }
+        // Debrid linked on this TV: the build brings its own "Shonti Debrid", so the account's site-made one goes, or the
+        // sources list shows "Shonti Debrid" twice (2026-12-15). The 1080p Max one and other instances stay.
+        val names = if (debridManifestUrl != null) addonNames() else emptyMap()
+        val replace = ours.filter { url ->
+            instanceId(url)?.let { it in keep || isMainShontiDebrid(names[url.lowercase()]) } ?: true
+        }
         runCatching { applyIfSignedOut(force = true, accountAddons = replace) }.getOrDefault(false)
     }
 
@@ -592,6 +597,9 @@ class ShontiBuildService @Inject constructor(
     private fun isShontiTv(url: String, name: String?): Boolean =
         (url.contains("/shonti-tv", true) && !url.contains("/shonti-tv/sports", true)) ||
             (name != null && SHONTI_TV_NAME.containsMatchIn(name))
+
+    /** The site's main debrid AIOStreams by its manifest name ("Shonti Debrid", not "Shonti Debrid (1080p Max)"). */
+    private fun isMainShontiDebrid(name: String?): Boolean = name?.trim().equals(SHONTI_DEBRID_NAME, ignoreCase = true)
 
     /** The instance id in an AIOStreams address (".../stremio/<uuid>/..."), or null for anything else. */
     private fun instanceId(url: String): String? =
@@ -845,6 +853,7 @@ class ShontiBuildService @Inject constructor(
         const val WIPE_DEBOUNCE_MS = 5_000L
         val RETRY_DELAYS_MS = listOf(0L, 10_000L, 30_000L, 90_000L, 300_000L)
         const val MANIFEST = "/manifest.json"
+        const val SHONTI_DEBRID_NAME = "Shonti Debrid"
         const val BUILD_URL = "https://shonti-nuvio.dev/api/public/app/build"
         const val PAIR_URL = "https://shonti-nuvio.dev/api/public/app/pair"
         val STOCK_DEFAULTS = setOf("https://v3-cinemeta.strem.io", "https://opensubtitles-v3.strem.io")

@@ -1,5 +1,7 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• Fix: linking debrid on the TV when the account already had a Shonti Debrid from the site showed "Shonti Debrid" twice in the sources. Pressing "Update Shonti" now leaves just one.
+
 • 🎯 Smarter subtitle sync: subtitles that never synced (mostly a different frame rate or little dialogue) now sync to the speech, almost never lock onto the wrong film, and faster.
 
 • 🎛️ Sync panel: hold OK on an add-on subtitle to see what it was synced to, then sync it to the audio, go back to the embedded subtitles, or turn auto sync off for it. Hold OK on CC to turn subtitles off and on.
