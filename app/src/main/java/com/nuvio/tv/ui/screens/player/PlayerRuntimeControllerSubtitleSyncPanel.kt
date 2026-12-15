@@ -102,6 +102,31 @@ internal fun PlayerRuntimeController.applySubtitleSyncAction(action: SubtitleSyn
     }
 }
 
+/**
+ * AutoSync switched on or off from the player's subtitle style rail (Shonti, 2026-12-15). The same setting as in
+ * Settings. On: the subtitle on screen is checked against the video right away. Off: the work stops and the subtitle
+ * goes back to its own timing.
+ */
+internal fun PlayerRuntimeController.setAutoSyncEnabledFromPlayer(enabled: Boolean) {
+    AutoSyncPreferences.setEnabled(context, enabled)
+    val subtitle = _uiState.value.selectedAddonSubtitle
+    if (enabled) {
+        val url = currentStreamUrl
+        if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
+            prefetchAutoSyncIndex(url, currentHeaders)
+        }
+        if (subtitle != null) runSelectedAutomaticSubtitleSync(subtitle)
+        return
+    }
+    cancelAutomaticSubtitleSync()
+    if (subtitle == null) return
+    when {
+        isUsingMpvEngine() -> selectAddonSubtitle(subtitle, forceReload = true)
+        usesLibassAutoSync(subtitle) -> scope.launch { restoreLibassOriginalSubtitle(subtitle) }
+        else -> startSidecarAddonSubtitle(subtitle)
+    }
+}
+
 private suspend fun PlayerRuntimeController.restoreLibassOriginalSubtitle(subtitle: Subtitle) {
     val assHandler = _exoPlayer?.getAssHandlerCompat() ?: return
     if (PlayerSubtitleUtils.mimeTypeFromUrl(subtitle.url) != MimeTypes.TEXT_SSA) return
