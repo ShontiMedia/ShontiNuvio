@@ -106,6 +106,38 @@ object TelegramRepository {
         return results
     }
 
+    private val publicPostCache = HashMap<String, List<TelegramVideoMessage>>()
+
+    /**
+     * ShontiNuvio: video posts from ALL public Telegram channels (Telegram's "search public posts"),
+     * only when the query is one of Telegram's free daily searches; never pays Stars.
+     */
+    suspend fun searchPublicVideoPosts(query: String, limit: Int = 50): List<TelegramVideoMessage> {
+        if (!isAuthenticated()) return emptyList()
+        val key = query.trim().lowercase()
+        if (key.isEmpty()) return emptyList()
+        publicPostCache[key]?.let { return it }
+        val limits = TelegramClient.sendRequest(buildJsonObject {
+            put("@type", "getPublicPostSearchLimits")
+            put("query", query)
+        }) ?: return emptyList()
+        if (limits.str("@type") != "publicPostSearchLimits" || limits.str("is_current_query_free") != "true") return emptyList()
+        val found = TelegramClient.sendRequest(buildJsonObject {
+            put("@type", "searchPublicPosts")
+            put("query", query)
+            put("offset", "")
+            put("limit", limit)
+            put("star_count", 0)
+        }) ?: return emptyList()
+        val messages = found["messages"] as? kotlinx.serialization.json.JsonArray ?: return emptyList()
+        val seen = mutableSetOf<Pair<String, Long>>()
+        val videos = messages.mapNotNull { element ->
+            parseVideo(element as? JsonObject ?: return@mapNotNull null)?.takeIf { seen.add(it.fileName to it.fileSize) }
+        }
+        publicPostCache[key] = videos
+        return videos
+    }
+
     private fun parseVideo(msg: JsonObject): TelegramVideoMessage? {
         val content = msg.obj("content") ?: return null
         val caption = content.obj("caption")?.str("text").orEmpty()

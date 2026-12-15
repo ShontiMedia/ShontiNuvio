@@ -2574,4 +2574,5 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="subtitle_shadow_opacity">שקיפות הצל</string>
     <string name="subtitle_shadow_size">גודל הצל</string>
     <string name="subtitle_reset_appearance">איפוס מראה</string>
+    <string name="subtitle_font_hebrew_builtin">גופנים עבריים מובנים</string>
 </resources>
