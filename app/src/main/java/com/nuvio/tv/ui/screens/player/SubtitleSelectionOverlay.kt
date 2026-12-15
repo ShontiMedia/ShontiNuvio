@@ -851,6 +851,7 @@ private fun SubtitleStyleRail(
     isStyleDisabledByLibass: Boolean = false,
     supportsAssStyleCustomization: Boolean = false
 ) {
+    val autoSyncEnabled by AutoSyncPreferences.enabled.collectAsState()
     val isRtl = isRtlLayout()
     val moveLeftKey = if (isRtl) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
     val dispatchStyleEvent: (PlayerEvent) -> Unit = { event ->
@@ -926,6 +927,22 @@ private fun SubtitleStyleRail(
                             color = Color.White.copy(alpha = 0.7f)
                         )
                     }
+                }
+            }
+            // Shonti 2026-12-15: AutoSync on/off right where subtitles are picked (same setting as in Settings).
+            item {
+                OverlaySectionCard(
+                    title = stringResource(R.string.autosync_setting_title)
+                ) {
+                    ToggleChip(
+                        label = if (autoSyncEnabled) stringResource(R.string.subtitle_style_on) else stringResource(R.string.subtitle_style_off),
+                        isEnabled = autoSyncEnabled,
+                        onMoveLeft = onMoveLeft,
+                        focusRequester = focusRequesters[StyleFocusKey.AutoSync],
+                        focusKey = StyleFocusKey.AutoSync,
+                        onFocused = onStyleFocused,
+                        onClick = { onEvent(PlayerEvent.OnSetAutoSyncEnabled(!autoSyncEnabled)) }
+                    )
                 }
             }
             if (supportsAssStyleCustomization) {
@@ -1866,6 +1883,7 @@ private fun overlaySwatchColorLabel(color: Color): String {
 }
 
 internal object StyleFocusKey {
+    const val AutoSync = "auto_sync"
     const val CustomizeAss = "customize_ass"
     const val FontSizeDecrease = "font_size_decrease"
     const val FontSizeIncrease = "font_size_increase"
@@ -1906,12 +1924,26 @@ private fun String.isHdrBrightnessFocusKey(): Boolean =
 
 private fun String.isAssAlwaysEnabledFocusKey(supportsAssStyleCustomization: Boolean): Boolean =
     this == StyleFocusKey.DelaySet ||
+        this == StyleFocusKey.AutoSync ||
         this == StyleFocusKey.FontSizeDecrease ||
         this == StyleFocusKey.FontSizeIncrease ||
         (supportsAssStyleCustomization && this == StyleFocusKey.CustomizeAss)
 
-/** Optional ASS toggle sits after delay, and HDR brightness sits right after opacity. */
+/**
+ * The AutoSync toggle sits right after delay (Shonti, 2026-12-15), then the optional ASS toggle, and HDR brightness
+ * sits right after opacity.
+ */
 private fun styleListIndexForFocusKey(
+    focusKey: String,
+    hasHdrBrightnessItem: Boolean,
+    hasCustomizeAssItem: Boolean
+): Int {
+    if (focusKey == StyleFocusKey.DelaySet) return 0
+    if (focusKey == StyleFocusKey.AutoSync) return 1
+    return 1 + styleListIndexWithoutAutoSync(focusKey, hasHdrBrightnessItem, hasCustomizeAssItem)
+}
+
+private fun styleListIndexWithoutAutoSync(
     focusKey: String,
     hasHdrBrightnessItem: Boolean,
     hasCustomizeAssItem: Boolean
@@ -1955,6 +1987,7 @@ private fun rememberFocusRequesterMap(keys: List<String>): Map<String, FocusRequ
 private fun rememberStyleFocusRequesters(): Map<String, FocusRequester> {
     return remember {
         listOf(
+            StyleFocusKey.AutoSync,
             StyleFocusKey.CustomizeAss,
             StyleFocusKey.FontSizeDecrease,
             StyleFocusKey.FontSizeIncrease,
