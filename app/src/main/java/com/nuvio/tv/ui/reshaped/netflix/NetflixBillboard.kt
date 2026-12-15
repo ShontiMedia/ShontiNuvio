@@ -86,11 +86,13 @@ internal fun NetflixBillboard(
     }
 
     val shape = remember { RoundedCornerShape(NetflixTokens.billboardCorner) }
+    val size = rememberNetflixBillboardSize()
+    val small = size == NetflixBillboardSize.SMALL
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = NetflixTokens.pageStart)
-            .height(NetflixTokens.billboardHeight)
+            .height(size.height)
             .clip(shape)
             .background(NetflixTokens.tilePlaceholder)
     ) {
@@ -99,13 +101,13 @@ internal fun NetflixBillboard(
             animationSpec = tween(NetflixTokens.BILLBOARD_FADE_MS),
             label = "netflixBillboard"
         ) { shown ->
-            NetflixBillboardPage(item = shown, showImdbRatings = showImdbRatings)
+            NetflixBillboardPage(item = shown, showImdbRatings = showImdbRatings, size = size)
         }
 
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 36.dp, bottom = 30.dp)
+                .padding(start = 36.dp, bottom = if (small) 20.dp else 30.dp)
         ) {
             val pillShape = remember { RoundedCornerShape(50) }
             // Shonti: in Hebrew (right to left) the next page is to the left, as the dots and the page order read.
@@ -154,7 +156,7 @@ internal fun NetflixBillboard(
                 )
             }
             if (items.size > 1) {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(if (small) 10.dp else 14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items.indices.forEach { i ->
                         Box(
@@ -171,12 +173,14 @@ internal fun NetflixBillboard(
 }
 
 @Composable
-private fun NetflixBillboardPage(item: MetaPreview, showImdbRatings: Boolean) {
+private fun NetflixBillboardPage(item: MetaPreview, showImdbRatings: Boolean, size: NetflixBillboardSize) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    // Images are always fetched at the large size, so changing the size never refetches them.
     val sizePx = remember(density) {
         with(density) { (NetflixTokens.billboardHeight * (16f / 9f)).roundToPx() to NetflixTokens.billboardHeight.roundToPx() }
     }
+    val small = size == NetflixBillboardSize.SMALL
     val backdrop = item.background ?: item.landscapePoster ?: item.poster
     val model = remember(backdrop, sizePx) {
         ImageRequest.Builder(context).data(backdrop).crossfade(false).size(sizePx.first, sizePx.second).build()
@@ -208,7 +212,7 @@ private fun NetflixBillboardPage(item: MetaPreview, showImdbRatings: Boolean) {
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 // Leaves room for the pill and page dots drawn over this page.
-                .padding(start = 36.dp, bottom = 96.dp)
+                .padding(start = 36.dp, bottom = if (small) 80.dp else 96.dp)
                 .width(NetflixTokens.billboardTextWidth)
         ) {
             var logoFailed by remember(item.logo) { mutableStateOf(false) }
@@ -221,31 +225,31 @@ private fun NetflixBillboardPage(item: MetaPreview, showImdbRatings: Boolean) {
                     onError = { logoFailed = true },
                     modifier = Modifier
                         .widthIn(max = NetflixTokens.billboardLogoWidth)
-                        .heightIn(max = NetflixTokens.billboardLogoHeight)
+                        .heightIn(max = size.logoHeight)
                 )
             } else {
                 Text(
                     text = item.name,
                     color = NetflixTokens.textPrimary,
-                    fontSize = 34.sp,
+                    fontSize = if (small) 26.sp else 34.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(if (small) 8.dp else 14.dp))
             val tokens = remember(item, showImdbRatings, context) {
                 item.netflixMetaLine(context, showImdbRatings)
             }
             NetflixMetaRow(tokens = tokens)
             val synopsis = item.description
-            if (!synopsis.isNullOrBlank()) {
+            if (!synopsis.isNullOrBlank() && size.synopsisLines > 0) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = synopsis,
                     color = NetflixTokens.textPrimary.copy(alpha = 0.86f),
                     fontSize = NetflixTokens.synopsisSize,
-                    maxLines = 3,
+                    maxLines = size.synopsisLines,
                     overflow = TextOverflow.Ellipsis
                 )
             }

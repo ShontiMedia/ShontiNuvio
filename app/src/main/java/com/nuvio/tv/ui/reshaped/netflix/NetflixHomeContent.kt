@@ -424,13 +424,14 @@ private fun NetflixHomeContent(
     // page scrolls to the rows. Colour and fade are read while drawing only: no recomposition.
     val accentItem = if (heroVisible) uiState.heroItems.getOrNull(savedHeroIndex.intValue) else null
     val accent = rememberNetflixAccent(accentItem?.let { it.background ?: it.landscapePoster ?: it.poster })
-    val glowFadePx = with(density) { NetflixTokens.billboardHeight.toPx() }
+    val billboardHeight = rememberNetflixBillboardSize().height
+    val glowFadePx = with(density) { billboardHeight.toPx() }
     Box(modifier = Modifier.fillMaxSize().background(NetflixTokens.page)) {
     if (heroVisible) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(NetflixTokens.billboardHeight + 220.dp)
+                .height(billboardHeight + 220.dp)
                 .drawBehind {
                     val fade = if (columnListState.firstVisibleItemIndex > 0) 0f
                     else 1f - (columnListState.firstVisibleItemScrollOffset / glowFadePx).coerceIn(0f, 1f)

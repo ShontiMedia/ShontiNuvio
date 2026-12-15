@@ -1,5 +1,7 @@
 <!-- One "• " item per line, with an empty line between items (older app versions show the notes as Markdown and join lines otherwise). No ◀ ▶ arrows: they flip in Hebrew text. -->
 מה חדש ב-ShontiNuvio
+• 🖼️ אפשר להקטין את התמונה הרצה בראש דף הבית: הגדרות ← ShontiNuvio ← בית ותפריטים ← "גודל התמונה הרצה" (גדולה, בינונית או קטנה). קטנה יותר = רואים יותר שורות.
+
 • תיקון: מי שחיבר דבריד בטלוויזיה כשכבר היה לו Shonti Debrid מהאתר ראה שני "Shonti Debrid" במקורות. לחיצה על "עדכון שונטי" משאירה עכשיו רק אחד.
 
 • 🎯 סנכרון כתוביות חכם יותר: כתוביות שלא הסתנכרנו עד היום (בעיקר גרסה עם קצב פריימים אחר או מעט דיבור) מסתנכרנות עכשיו לפי הדיבור, כמעט בלי "נעילה" על סרט אחר, ומהר יותר.
