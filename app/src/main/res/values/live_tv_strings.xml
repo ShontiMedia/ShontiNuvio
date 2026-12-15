@@ -188,4 +188,7 @@
         <item quantity="one">Give it a name. %d channel will be in it.</item>
         <item quantity="other">Give it a name. %d channels will be in it.</item>
     </plurals>
+    <string name="live_tv_resume_question">You stopped partway through. Continue or start over?</string>
+    <string name="live_tv_resume_continue">Continue from %1$s</string>
+    <string name="live_tv_resume_start">From the start</string>
 </resources>

@@ -158,6 +158,34 @@ object TelegramRepository {
         return results
     }
 
+    /** Queries already sent to Telegram's public post search this run: id list of what came back. */
+    private val publicPostCache = java.util.concurrent.ConcurrentHashMap<String, List<TelegramVideoMessage>>()
+
+    /**
+     * ShontiNuvio: video posts from ALL public Telegram channels, not only the chats the user joined
+     * (Telegram's "search public posts"). Telegram gives a few free searches a day; this only runs when
+     * the current query is free and never pays Stars (starCount = 0). Each query is sent once per run.
+     */
+    suspend fun searchPublicVideoPosts(query: String, limit: Int = 50): List<TelegramVideoMessage> {
+        if (!isAuthenticated()) return emptyList()
+        val key = query.trim().lowercase()
+        if (key.isEmpty()) return emptyList()
+        publicPostCache[key]?.let { return it }
+        val limits = tryRequest(TdApi.GetPublicPostSearchLimits(query)) as? TdApi.PublicPostSearchLimits
+            ?: return emptyList()
+        if (!limits.isCurrentQueryFree) {
+            Log.d(TAG, "Public post search skipped: no free query left (next in ${limits.nextFreeQueryIn}s)")
+            return emptyList()
+        }
+        val found = tryRequest(TdApi.SearchPublicPosts(query, "", limit, 0L)) as? TdApi.FoundPublicPosts
+            ?: return emptyList()
+        val videos = found.messages.mapNotNull { toVideoMessage(it) }
+            .distinctBy { it.fileName to it.fileSize }
+        publicPostCache[key] = videos
+        Log.d(TAG, "Public post search '$query': ${found.messages.size} posts, ${videos.size} videos")
+        return videos
+    }
+
     private fun toVideoMessage(msg: TdApi.Message): TelegramVideoMessage? = when (val content = msg.content) {
         is TdApi.MessageDocument -> {
             val mime = content.document.mimeType

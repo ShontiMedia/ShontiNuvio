@@ -70,7 +70,33 @@ internal object TelegramSourceResolver {
             }
         }
 
-        val scored = allMessages
+        val scored = scoreMessages(allMessages, title, year, season, episode, localizedTitle)
+            .ifEmpty {
+                // Nothing names the show: look inside channels named for it, whose posts often say only "פרק 5".
+                if (season != null && episode != null) seriesChannelFallback(title, localizedTitle, season, episode, mutableSetOf())
+                else emptyList()
+            }
+            .ifEmpty {
+                // ShontiNuvio: still nothing in the user's chats: one free search across all public channels.
+                val publicQuery = queries.firstOrNull()
+                if (publicQuery == null) emptyList()
+                else scoreMessages(
+                    runCatching { TelegramRepository.searchPublicVideoPosts(publicQuery) }.getOrDefault(emptyList()),
+                    title, year, season, episode, localizedTitle,
+                )
+            }
+        return buildStreams(scored)
+    }
+
+    private fun scoreMessages(
+        messages: List<TelegramVideoMessage>,
+        title: String,
+        year: Int?,
+        season: Int?,
+        episode: Int?,
+        localizedTitle: String?,
+    ): List<Pair<TelegramVideoMessage, Int>> {
+        return messages
             // trailers, promos and clips: a movie under 40 minutes, an episode under 8
             .filter { msg -> msg.duration <= 0 || msg.duration >= if (season == null) 40 * 60 else 8 * 60 }
             .mapNotNull { msg ->
@@ -86,12 +112,9 @@ internal object TelegramSourceResolver {
                 )
                 if (score < SCORE_THRESHOLD) null else msg to score
             }
-            .ifEmpty {
-                // Nothing names the show: look inside channels named for it, whose posts often say only "פרק 5".
-                if (season != null && episode != null) seriesChannelFallback(title, localizedTitle, season, episode, mutableSetOf())
-                else emptyList()
-            }
+    }
 
+    private fun buildStreams(scored: List<Pair<TelegramVideoMessage, Int>>): List<Stream> {
         return scored
             // Hebrew-dubbed files first (the 15-file cap never drops them), then Hebrew releases,
             // then best match, then quality (4K..480p, CAM/SCR low), then the bigger file.

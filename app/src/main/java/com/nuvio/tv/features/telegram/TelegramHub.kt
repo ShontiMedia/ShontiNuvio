@@ -75,11 +75,15 @@ object TelegramHub {
         return found.values.sortedByDescending { it.date }.take(limit)
     }
 
-    /** Video posts across all of the viewer's chats that match [query]. */
+    /** Video posts across all of the viewer's chats that match [query]; public channels when none. */
     suspend fun search(query: String): List<HubVideo> {
         if (!isReady || query.isBlank()) return emptyList()
         val titles = HashMap<Long, String>()
-        return runCatching { TelegramRepository.searchVideoMessages(query.trim(), 60) }
+        return runCatching {
+            // ShontiNuvio: nothing in the viewer's chats: one free search across all public channels.
+            TelegramRepository.searchVideoMessages(query.trim(), 60)
+                .ifEmpty { TelegramRepository.searchPublicVideoPosts(query.trim(), 60) }
+        }
             .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "Search failed", it) }
             .getOrDefault(emptyList())
             .map { message ->

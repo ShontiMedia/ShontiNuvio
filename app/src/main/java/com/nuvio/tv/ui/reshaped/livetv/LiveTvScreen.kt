@@ -341,6 +341,24 @@ fun LiveTvScreen(
     }
     val currentLaunchPlay by rememberUpdatedState(launchPlay)
 
+    // ShontiNuvio: a channel picked on the "Recent channels" row of the Android TV home screen plays
+    // as soon as the list is in (or from its remembered entry, should the list no longer have it).
+    val pendingLauncherPlay by com.nuvio.tv.reshaped.livetv.LiveTvLauncherRecents.pendingPlayUrl.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingLauncherPlay, uiState.channels, uiState.isLoading) {
+        val url = pendingLauncherPlay ?: return@LaunchedEffect
+        val listed = uiState.channels.firstOrNull { it.streamUrl == url }
+        val channel = listed ?: if (uiState.channels.isNotEmpty() && !uiState.isLoading) {
+            com.nuvio.tv.reshaped.livetv.LiveTvLauncherRecents.find(context, url)?.let(LiveTvRepository::channelFor)
+        } else null
+        if (channel == null) {
+            // Loaded, and the channel is gone from every list: nothing to play.
+            if (uiState.channels.isNotEmpty() && !uiState.isLoading) com.nuvio.tv.reshaped.livetv.LiveTvLauncherRecents.pendingPlayUrl.value = null
+            return@LaunchedEffect
+        }
+        com.nuvio.tv.reshaped.livetv.LiveTvLauncherRecents.pendingPlayUrl.value = null
+        currentLaunchPlay(channel, null)
+    }
+
     val categoryList = rememberLazyListState()
     // Focus put on a category by the guide (Back, ◀) does not pick it: only the viewer's moves do.
     val holdCategory = remember { mutableStateOf(false) }
