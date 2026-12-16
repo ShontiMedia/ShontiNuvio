@@ -325,4 +325,5 @@
         <item quantity="one">תנו לה שם. יהיה בה ערוץ %d.</item>
         <item quantity="other">תנו לה שם. יהיו בה %d ערוצים.</item>
     </plurals>
+    <string name="subtitle_font_hebrew_builtin">גופנים עבריים מובנים</string>
 </resources>

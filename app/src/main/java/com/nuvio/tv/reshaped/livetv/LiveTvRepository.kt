@@ -718,6 +718,8 @@ object LiveTvRepository {
         val recent = LiveTvRecentChannel(channel.streamUrl, channel.name, channel.logoUrl, channel.group, channel.tvgId)
         if (_uiState.value.recentChannel == recent) return
         _uiState.update { it.copy(recentChannel = recent) }
+        // ShontiNuvio: the "Recent channels" row on the Android TV home screen.
+        if (::appContext.isInitialized) runCatching { LiveTvLauncherRecents.record(appContext, recent) }
         storage?.let { store -> scope.launch(writer) { store.saveRecentChannel(recent) } }
     }
 

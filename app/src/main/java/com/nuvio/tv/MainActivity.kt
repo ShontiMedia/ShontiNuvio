@@ -411,6 +411,10 @@ open class MainActivity : ComponentActivity() {
             hasSavedInstanceState = savedInstanceState != null,
             intentFlags = intent?.flags ?: 0
         )
+        // ShontiNuvio: a channel picked on the "Recent channels" launcher row opens straight in Live TV.
+        intent?.getStringExtra(com.nuvio.tv.reshaped.livetv.LiveTvLauncherRecents.EXTRA_CHANNEL_URL)
+            ?.takeIf { isFreshLaunch }
+            ?.let { com.nuvio.tv.reshaped.livetv.LiveTvLauncherRecents.pendingPlayUrl.value = it }
         val launchContentId = intent?.getStringExtra("contentId")?.takeIf { isFreshLaunch }
         val launchContentType = intent?.getStringExtra("contentType")
         val launchMode = intent?.getStringExtra("launchMode")
@@ -1045,6 +1049,14 @@ open class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    // ShontiNuvio: "Recent channels" launcher row: Live TV, which plays the channel once its list is in.
+                    val pendingLivePlay by com.nuvio.tv.reshaped.livetv.LiveTvLauncherRecents.pendingPlayUrl.collectAsState()
+                    LaunchedEffect(navController, layoutChosen, pendingLivePlay) {
+                        if (pendingLivePlay == null || !layoutChosen) return@LaunchedEffect
+                        if (navController.currentDestination?.route != com.nuvio.tv.reshaped.livetv.LIVE_TV_ROUTE) {
+                            runCatching { navController.navigate(com.nuvio.tv.reshaped.livetv.LIVE_TV_ROUTE) }
+                        }
+                    }
                     val pendingLaunch by pendingLaunchIntent.collectAsState()
                     LaunchedEffect(navController, layoutChosen, pendingLaunch) {
                         val intent = pendingLaunch ?: return@LaunchedEffect
@@ -1494,6 +1506,10 @@ open class MainActivity : ComponentActivity() {
     }
 
     private fun captureLaunchIntent(intent: Intent?) {
+        intent?.getStringExtra(com.nuvio.tv.reshaped.livetv.LiveTvLauncherRecents.EXTRA_CHANNEL_URL)?.let {
+            com.nuvio.tv.reshaped.livetv.LiveTvLauncherRecents.pendingPlayUrl.value = it
+            return
+        }
         val contentId = intent?.getStringExtra("contentId") ?: return
         val launchMode = intent.getStringExtra("launchMode") ?: return
         if (launchMode != "stream") return

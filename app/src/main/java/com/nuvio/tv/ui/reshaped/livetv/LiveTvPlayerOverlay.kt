@@ -82,6 +82,7 @@ import com.nuvio.tv.reshaped.livetv.LiveTvClock
 import com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry
 import com.nuvio.tv.reshaped.livetv.LiveTvProgramme
 import com.nuvio.tv.reshaped.livetv.LiveTvReplay
+import com.nuvio.tv.reshaped.livetv.LiveTvReplayResume
 import com.nuvio.tv.reshaped.livetv.LiveTvReplayWindow
 import com.nuvio.tv.reshaped.livetv.LiveTvRepository
 import com.nuvio.tv.reshaped.livetv.LiveTvPreferences
@@ -600,7 +601,7 @@ internal class LiveTvPlayerState(
     private fun startOverFromHold(): Boolean {
         val channel = currentChannel() ?: return false
         val programme = startOverProgramme(channel) ?: return false
-        playCatchup(channel, programme)
+        playCatchup(channel, programme, askResume = false)
         return true
     }
 
@@ -615,12 +616,42 @@ internal class LiveTvPlayerState(
      * Plays [channel]'s [programme] again from its start (past, or on now: start over); it stays
      * the channel ▲▼ zap from, and plays on past the programme's end (see [followReplay]).
      */
-    internal fun playCatchup(channel: LiveTvChannel, programme: LiveTvProgramme) {
+    internal fun playCatchup(channel: LiveTvChannel, programme: LiveTvProgramme, askResume: Boolean = true) {
         closePanel()
         hideInfo()
+        // ShontiNuvio: watched part of it before: ask whether to go on from there or start over.
+        if (askResume) {
+            LiveTvReplayResume.offerFor(controller.context, channel.guideKey, programme)?.let { at ->
+                resumeOffer = ReplayResumeOffer(channel, programme, at)
+                return
+            }
+        }
+        playReplayFrom(channel, programme, programme.startEpochMs)
+    }
+
+    /** A past programme the viewer stopped partway through, waiting for "continue" or "from the start". */
+    internal class ReplayResumeOffer(val channel: LiveTvChannel, val programme: LiveTvProgramme, val atMs: Long)
+
+    var resumeOffer by mutableStateOf<ReplayResumeOffer?>(null)
+        private set
+
+    /** The viewer's answer to [resumeOffer]: on from where they stopped, or from the start. */
+    internal fun answerResume(continueFromSaved: Boolean) {
+        val offer = resumeOffer ?: return
+        resumeOffer = null
+        playReplayFrom(offer.channel, offer.programme, if (continueFromSaved) offer.atMs else offer.programme.startEpochMs)
+    }
+
+    internal fun dismissResume() {
+        resumeOffer = null
+    }
+
+    private fun playReplayFrom(channel: LiveTvChannel, programme: LiveTvProgramme, fromMs: Long) {
         switchJob?.cancel()
         switchJob = scope.launch {
-            val replay = LiveTvRepository.catchupChannel(channel, programme)
+            val replay = if (fromMs <= programme.startEpochMs) LiveTvRepository.catchupChannel(channel, programme)
+            else LiveTvRepository.replayChannel(channel, fromMs, programme.stopEpochMs)
+                ?: LiveTvRepository.catchupChannel(channel, programme)
             if (replay == null) {
                 // What plays stays as it was.
                 android.widget.Toast.makeText(controller.context, R.string.live_tv_catchup_failed, android.widget.Toast.LENGTH_SHORT).show()
@@ -674,6 +705,12 @@ internal class LiveTvPlayerState(
             LiveTvRepository.schedule(channel.guideKey).firstOrNull { at >= it.startEpochMs && at < it.stopEpochMs }?.let { programme ->
                 replayTitleProgramme = programme
                 if (controller._uiState.value.title != programme.title) controller._uiState.update { it.copy(title = programme.title) }
+            }
+        }
+        // ShontiNuvio: remember how far into this programme the replay got (for "continue from").
+        replayTitleProgramme?.let { programme ->
+            if (positionMs > 0L && at >= programme.startEpochMs && at < programme.stopEpochMs) {
+                LiveTvReplayResume.save(controller.context, channel.guideKey, programme, at)
             }
         }
         // A replay's length is known for HLS; a TS replay is as long as was asked for. One that
@@ -784,6 +821,7 @@ internal fun LiveTvPlayerOverlay(state: LiveTvPlayerState, uiState: PlayerUiStat
     Box(modifier = Modifier.fillMaxSize().zIndex(3f)) {
         LiveTvPlayerOverlayContent(state, uiState)
     }
+    LiveTvReplayResumeDialog(state)
 }
 
 @Composable

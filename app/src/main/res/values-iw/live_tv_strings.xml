@@ -165,4 +165,7 @@
     <string name="live_tv_remove_from_list">הסרה מ-%1$s</string>
     <string name="live_tv_choose_playlist_hint">הערוצים המסומנים ייכנסו אליה. אם כולם כבר בה, הם ייצאו ממנה.</string>
     <string name="live_tv_moving_keys">▲▼ מזיז את הערוץ  ·  OK משחרר</string>
+    <string name="live_tv_resume_question">עצרת באמצע. להמשיך או להתחיל מההתחלה?</string>
+    <string name="live_tv_resume_continue">להמשיך מ־%1$s</string>
+    <string name="live_tv_resume_start">מההתחלה</string>
 </resources>

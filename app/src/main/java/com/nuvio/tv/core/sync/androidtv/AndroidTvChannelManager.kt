@@ -83,7 +83,8 @@ class AndroidTvChannelManager @Inject constructor(
                 if (idIdx < 0 || providerIdx < 0) return@use null
                 while (c.moveToNext()) {
                     val providerId = c.getString(providerIdx)
-                    if (providerId != null && providerId.startsWith(context.packageName)) {
+                    // Ours, but not the "Recent channels" row ("<package>:live_recent", LiveTvLauncherRecents).
+                    if (providerId != null && providerId.startsWith(context.packageName) && !providerId.endsWith(":live_recent")) {
                         return@use c.getLong(idIdx)
                     }
                 }

@@ -45,6 +45,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -97,6 +99,17 @@ internal fun LazyListScope.subtitleFontSettingsItems(onFocused: () -> Unit = {})
         }
     }
 }
+
+/** Hebrew subtitle fonts bundled in assets/subtitle-fonts (SIL OFL 1.1, see assets/licenses). */
+private class BuiltInSubtitleFont(val label: String, val asset: String)
+
+private val BUILT_IN_HEBREW_SUBTITLE_FONTS = listOf(
+    BuiltInSubtitleFont("Heebo", "subtitle-fonts/Heebo.ttf"),
+    BuiltInSubtitleFont("Rubik", "subtitle-fonts/Rubik.ttf"),
+    BuiltInSubtitleFont("Assistant", "subtitle-fonts/Assistant.ttf"),
+    BuiltInSubtitleFont("Alef", "subtitle-fonts/Alef.ttf"),
+    BuiltInSubtitleFont("Frank Ruhl", "subtitle-fonts/FrankRuhlLibre.ttf"),
+)
 
 private class SubtitleFontServerState(
     val server: SubtitleFontUploadServer?,
@@ -241,6 +254,42 @@ private fun SubtitleFontDialog(onDismiss: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = NuvioTheme.colors.TextPrimary,
                     )
+                }
+            }
+        }
+
+        // ShontiNuvio: Hebrew fonts that ship with the app (OFL), one press makes one the subtitle font.
+        Text(
+            text = stringResource(R.string.subtitle_font_hebrew_builtin),
+            style = MaterialTheme.typography.titleSmall,
+            color = NuvioTheme.colors.TextSecondary,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm, Alignment.End),
+        ) {
+            BUILT_IN_HEBREW_SUBTITLE_FONTS.forEach { builtIn ->
+                val family = remember(builtIn.asset) {
+                    runCatching { FontFamily(Font(builtIn.asset, context.assets)) }.getOrDefault(FontFamily.Default)
+                }
+                Button(
+                    onClick = {
+                        runImport {
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    context.assets.open(builtIn.asset).use {
+                                        SubtitleFontStore.importFromStream(context, it, declaredLength = null)
+                                    }
+                                }.getOrDefault(SubtitleFontImportResult.INVALID)
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.colors(
+                        containerColor = NuvioTheme.colors.BackgroundElevated,
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                    ),
+                ) {
+                    Text(text = builtIn.label, fontFamily = family)
                 }
             }
         }

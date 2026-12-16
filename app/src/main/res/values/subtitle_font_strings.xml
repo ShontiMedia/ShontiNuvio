@@ -26,4 +26,5 @@
     <string name="subtitle_font_web_current">Current font:</string>
     <string name="subtitle_font_web_imported">Font imported</string>
     <string name="subtitle_font_web_connection_error">Connection error</string>
+    <string name="subtitle_font_hebrew_builtin">Hebrew fonts (built in)</string>
 </resources>

@@ -114,3 +114,11 @@ What's new in ShontiNuvio
 • 📊 Anonymous user count: once a day the app sends a random number made at install and the version number, so we know how many devices use the app. No account, device details or address.
 
 • 🔄 Subtitle sync from the player: the subtitle picker's style column (under Delay) now has an "Auto Sync Subtitles" switch. When on, the subtitle is timed to the subtitles embedded in the file (or to the audio when there are none), right away. Same setting as in Settings.
+
+• ✈️ Telegram search across all public channels: when the channels you joined have nothing, the app searches all public Telegram posts once, only within Telegram's free daily searches (no Stars).
+
+• 🔤 Hebrew subtitle fonts: Settings, Subtitle font, now offers Heebo, Rubik, Assistant, Alef and Frank Ruhl in one press.
+
+• ⏯️ Resume catch-up: a past programme you stopped partway asks whether to continue or start over.
+
+• 📺 Recent channels on the TV home screen: a new "Recent channels" row on the Android TV home screen opens the channel directly.
