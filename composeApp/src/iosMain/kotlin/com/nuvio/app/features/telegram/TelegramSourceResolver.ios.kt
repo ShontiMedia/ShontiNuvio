@@ -112,6 +112,26 @@ internal actual object TelegramSourceResolver {
                     emptyList()
                 }
             }
+            .ifEmpty {
+                // ShontiNuvio: still nothing in the user's chats: one free search across all public channels.
+                val publicQuery = queries.firstOrNull()
+                if (publicQuery == null) emptyList()
+                else TelegramRepository.searchPublicVideoPosts(publicQuery)
+                    .filter { msg -> msg.duration <= 0 || msg.duration >= if (season == null) 40 * 60 else 8 * 60 }
+                    .mapNotNull { msg ->
+                        val score = TelegramSearchMatcher.score(
+                            fileName = msg.fileName,
+                            caption = msg.caption,
+                            title = title,
+                            localizedTitle = localizedTitle,
+                            englishTitle = null,
+                            year = year,
+                            season = season,
+                            episode = episode,
+                        )
+                        if (score < SCORE_THRESHOLD) null else msg to score
+                    }
+            }
 
         return scored
             // Hebrew-dubbed files first (the 15-file cap never drops them), then Hebrew releases,

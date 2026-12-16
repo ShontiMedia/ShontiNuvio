@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +25,9 @@ import com.nuvio.app.core.ui.DialogButton
 import com.nuvio.app.core.ui.DialogButtons
 import com.nuvio.app.core.ui.DialogOption
 import com.nuvio.app.core.ui.DialogSurface
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -37,10 +41,12 @@ internal fun subtitleFontLabel(id: String, fonts: List<SubtitleFont>? = null): S
         ?: stringResource(Res.string.subtitle_font_default)
 }
 
+@OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
 @Composable
 internal fun SubtitleFontPicker(selectedId: String, onSelect: (String) -> Unit, onDismiss: () -> Unit) {
     var fonts by remember { mutableStateOf(SubtitleFonts.installed()) }
     var importFailed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val importFont = rememberSubtitleFontImporter { result ->
         importFailed = result.isFailure
         result.getOrNull()?.let {
@@ -79,6 +85,35 @@ internal fun SubtitleFontPicker(selectedId: String, onSelect: (String) -> Unit, 
                     }
                 }
             }
+            // ShontiNuvio: Hebrew fonts shipped with the app (SIL OFL), installed on first pick.
+            val notInstalled = HebrewSubtitleFonts.filter { (label, _) -> fonts.none { it.name == label } }
+            if (notInstalled.isNotEmpty()) {
+                Text(
+                    stringResource(Res.string.subtitle_font_hebrew_builtin),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            notInstalled.forEach { (label, file) ->
+                DialogOption(
+                    text = label,
+                    selected = false,
+                    onClick = {
+                        scope.launch {
+                            val font = runCatching {
+                                val bytes = Res.readBytes("files/subtitle-fonts/$file")
+                                withContext(Dispatchers.Default) { SubtitleFonts.import("$label.ttf", bytes) }
+                            }
+                            importFailed = font.isFailure
+                            font.getOrNull()?.let {
+                                fonts = SubtitleFonts.installed()
+                                onSelect(it.id)
+                            }
+                        }
+                    },
+                    leading = { Text("אב") },
+                )
+            }
             if (selectedId !in BuiltInSubtitleFonts && fonts.none { it.id == selectedId }) {
                 Text(stringResource(Res.string.subtitle_font_missing), style = MaterialTheme.typography.bodySmall)
             }
@@ -101,3 +136,12 @@ internal fun SubtitleFontPicker(selectedId: String, onSelect: (String) -> Unit, 
         }
     }
 }
+
+/** Hebrew subtitle fonts in composeResources/files/subtitle-fonts (SIL OFL 1.1): label to file. */
+private val HebrewSubtitleFonts = listOf(
+    "Heebo" to "Heebo.ttf",
+    "Rubik" to "Rubik.ttf",
+    "Assistant" to "Assistant.ttf",
+    "Alef" to "Alef.ttf",
+    "Frank Ruhl" to "FrankRuhlLibre.ttf",
+)

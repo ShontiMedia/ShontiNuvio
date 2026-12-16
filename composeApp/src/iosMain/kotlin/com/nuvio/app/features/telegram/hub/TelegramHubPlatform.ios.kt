@@ -53,7 +53,10 @@ internal actual object TelegramHubPlatform {
 
     actual suspend fun search(query: String, limit: Int): List<TelegramHub.HubVideo> {
         val titles = HashMap<Long, String>()
-        return TelegramRepository.searchVideoMessages(query, limit).map { message ->
+        // ShontiNuvio: nothing in the viewer's chats: one free search across all public channels.
+        return TelegramRepository.searchVideoMessages(query, limit)
+            .ifEmpty { TelegramRepository.searchPublicVideoPosts(query, limit) }
+            .map { message ->
             val chatTitle = titles.getOrPut(message.chatId) { chat(message.chatId)?.title.orEmpty() }
             TelegramHub.HubVideo(
                 chatId = message.chatId,
