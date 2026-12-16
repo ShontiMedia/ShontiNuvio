@@ -10,10 +10,23 @@ What's new in ShontiNuvio
 
 • Fix: brackets and punctuation in Hebrew lines with quotes or dashes show in the right place.
 
-
 • 🍿 "Because you watched...": at the end of a movie (or a finished series) the app suggests what to watch next, and every title page shows "More like this" again. Until now it only worked if you had turned on TMDB in settings.
 
 • 🇮🇱 Full Hebrew: about 300 texts that stayed in English in Hebrew mode (sound and picture formats, Google sync, subtitle font, Sports hub, Usenet, seek previews and more) are now translated.
+
+• 🔄 Subtitle sync from the player: the subtitle picker's style column (under Delay) now has an "Auto Sync Subtitles" switch. When on, the subtitle is timed to the subtitles embedded in the file (or to the audio when there are none), right away. Same setting as in Settings.
+
+• ✈️ Telegram search across all public channels: when the channels you joined have nothing, the app searches all public Telegram posts once, only within Telegram's free daily searches (no Stars).
+
+• 🔤 Hebrew subtitle fonts: Settings, Subtitle font, now offers Heebo, Rubik, Assistant, Alef and Frank Ruhl in one press.
+
+• ⏯️ Resume catch-up: a past programme you stopped partway asks whether to continue or start over.
+
+• 📺 Recent channels on the TV home screen: a new "Recent channels" row on the Android TV home screen opens the channel directly.
+
+• 🥇 Source order: debrid first, then free sources, then our Telegram and other Telegram add-ons (like Stremiogram), and YouTube always last. Auto-play never picks YouTube when anything else is there.
+
+• ▶️ Fewer stalls on direct links: when a link redirects to another server, the player keeps the final address instead of asking again on every seek or load, so playback stalls less (fix from official Nuvio).
 
 • 🎵 Music fixes: the remote Play key on a song with no source no longer closes the app, Back from a clip returns to Music, shelf titles are no longer cut off, closing the keyboard in the new-playlist window moves to Save, and when YouTube blocks for a while the player stops with a message instead of skipping every song.
 
@@ -46,8 +59,6 @@ What's new in ShontiNuvio
 • 📺 Add-on folders (like Israeli live) no longer show "Addon not found" when the add-on is installed and on.
 
 • ⚡ Lighter and faster app: smaller download, less memory on weak streamers.
-
-• 🥇 Source order: debrid first, then our Telegram, then other Telegram add-ons (like Stremiogram), then free sources.
 
 • 🎞️ Trakt sign-in works: Settings, Tracking, Trakt shows a code instead of "Missing TRAKT_CLIENT_ID".
 
@@ -112,13 +123,3 @@ What's new in ShontiNuvio
 • 📺 IPTV from your own list: more cable and satellite channels play, live channels open in the mpv player (can be turned off in the Live TV ⚙️ menu).
 
 • 📊 Anonymous user count: once a day the app sends a random number made at install and the version number, so we know how many devices use the app. No account, device details or address.
-
-• 🔄 Subtitle sync from the player: the subtitle picker's style column (under Delay) now has an "Auto Sync Subtitles" switch. When on, the subtitle is timed to the subtitles embedded in the file (or to the audio when there are none), right away. Same setting as in Settings.
-
-• ✈️ Telegram search across all public channels: when the channels you joined have nothing, the app searches all public Telegram posts once, only within Telegram's free daily searches (no Stars).
-
-• 🔤 Hebrew subtitle fonts: Settings, Subtitle font, now offers Heebo, Rubik, Assistant, Alef and Frank Ruhl in one press.
-
-• ⏯️ Resume catch-up: a past programme you stopped partway asks whether to continue or start over.
-
-• 📺 Recent channels on the TV home screen: a new "Recent channels" row on the Android TV home screen opens the channel directly.
