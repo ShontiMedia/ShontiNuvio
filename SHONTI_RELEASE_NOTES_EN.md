@@ -1,5 +1,9 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• ✈️ Telegram search across all public channels: when the channels you joined have nothing, the app searches all public Telegram posts once, only within Telegram's free daily searches (no Stars).
+• 🔤 Hebrew subtitle fonts: subtitle settings now offer Heebo, Rubik, Assistant, Alef and Frank Ruhl in one tap.
+• 🎯 Smarter subtitle sync (Android): subtitles that never synced (mostly a different frame rate, little dialogue or a silent opening) now sync to the speech and almost never lock onto the wrong film (fix from official Nuvio).
+• 🥇 Best match and "Play best for this device": debrid first, then free sources, then our Telegram and other Telegram add-ons (like Stremiogram), and YouTube always last.
 • 🇮🇱 Full Hebrew: about 1,400 texts that stayed in English in Hebrew mode (Discord, OMDb ratings, Live TV in Integrations, Usenet, Smart Streams, profile insights, downloads, settings backup and more) are now translated.
 • 🎵 Music fixes (Android): the Play key on headphones or the notification no longer closes the app on a song with no source, and when YouTube blocks for a while the player stops with a message instead of skipping every song.
 • 🎬 YouTube videos with Hebrew subtitles: when you play a YouTube result, the app adds the video's captions and YouTube's AI auto-translation to Hebrew, labelled "YouTube AI". If the video already has Hebrew, that one is used.
@@ -7,7 +11,6 @@ What's new in this version:
 • 🎵 New: Music screen. 🎵 button at the top of Live TV (and in Settings, Shonti). Israeli and world charts, playlists and hot albums, search any song, artist or album, artist and album pages, ❤️ likes and recently played, shuffle and repeat, and your own playlists. Music keeps playing in the background and on the lock screen. Eclipse-format music add-ons can be added by link; Shonti Music is preinstalled.
 • iPhone fix: the 🎵 Music and ✈️ Telegram buttons at the top of Live TV now open their screens.
 • 📺 The Live TV tab no longer disappears: if the Shonti list went missing by itself (e.g. after an account sync), the app brings it back. If you removed it yourself, it stays removed.
-• 🥇 Best match and "Play best for this device": debrid first, then our Telegram, then other Telegram add-ons (like Stremiogram), then free sources.
 • Fix: on a fresh install, after creating the first profile, the screen no longer flashes black and reloads endlessly.
 • 🎞️ Trakt sign-in works: Settings, Trakt opens sign-in instead of "Missing TRAKT_CLIENT_ID".
 • 💾 Telegram videos take less space: about 100MB on the phone at any moment; watched parts are deleted as you go.
