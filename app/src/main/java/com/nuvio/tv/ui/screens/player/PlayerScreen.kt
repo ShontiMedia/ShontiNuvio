@@ -286,6 +286,8 @@ fun PlayerScreen(
     val exitPlayer: () -> Unit = exitPlayer@{
         if (exitDispatched) return@exitPlayer
         exitDispatched = true
+        // ShontiNuvio: leaving the player on purpose pauses the playback queue.
+        com.nuvio.tv.shonti.queue.ShontiPlayQueue.park(context)
         val timeline = viewModel.playbackTimeline.value
         viewModel.stopAndRelease()
         val completed = postPlayRecommendationState.isVisible || uiState.playbackEnded ||
@@ -463,7 +465,19 @@ fun PlayerScreen(
             !postPlayRecommendationState.blocksNaturalCompletion &&
             !shouldConfirmNextEpisodeOnEnd &&
             explicitReason == null
+        // ShontiNuvio: a video that ended on its own hands over to the next playback-queue item,
+        // before the next episode, the end prompt or the recommendations.
+        val queueNext = uiState.playbackEnded &&
+            uiState.error == null &&
+            explicitReason == null &&
+            !uiState.isLive &&
+            com.nuvio.tv.shonti.queue.ShontiPlayQueue.hasActiveNext(context)
         when {
+            queueNext && !exitDispatched -> {
+                exitDispatched = true
+                viewModel.stopAndRelease()
+                com.nuvio.tv.shonti.queue.ShontiPlayQueue.playNext(context)
+            }
             explicitReason == PlayerExitReason.StillWatchingPrompt -> {
                 viewModel.stopAndRelease()
                 val cb = currentOnPlaybackEnded

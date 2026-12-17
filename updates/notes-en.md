@@ -1,5 +1,9 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• ⚡ Debrid plays right away: with autoplay on, a cached debrid source starts half a second after it arrives instead of waiting for the timer (10 seconds until now). On by default; turn it off in Settings, Playback, "Play debrid right away".
+
+• ⏭️ Playback queue: hold OK on a movie, or on an episode on the series page, then "Play next" or "Add to queue". When a video ends, the next queue item starts on its own (before the next episode of the series). The queue is in Library, "Queue" button: start, reorder, remove and clear. Leaving the player pauses the queue until you press "Resume queue".
+
 • ⚡ Smoother app: at the start of an episode, subtitle auto sync and seek preview pictures now wait 20 seconds for the video to settle, and sync samples the audio over fewer connections at once. Less background load after signing in too.
 
 • 🕐 The clock on Home now sits in the menu row instead of covering the corner of the big picture. When the menu is very wide it moves inside the picture.
