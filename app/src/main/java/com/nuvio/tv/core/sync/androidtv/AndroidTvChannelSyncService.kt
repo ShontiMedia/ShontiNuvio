@@ -27,7 +27,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "TvChannelSync"
-private const val DEBOUNCE_MS = 2_000L
+/** Shonti: 15 s (was 2 s) so the launcher channel isn't rebuilt again and again while sign-in sync and Home load. */
+private const val DEBOUNCE_MS = 15_000L
 
 /**
  * Keeps the Android TV "Continue Watching" preview channel in sync with the app's

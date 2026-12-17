@@ -4,6 +4,8 @@ What's new in ShontiNuvio
 
 • ⏭️ Playback queue: hold OK on a movie, or on an episode on the series page, then "Play next" or "Add to queue". When a video ends, the next queue item starts on its own (before the next episode of the series). The queue is in Library, "Queue" button: start, reorder, remove and clear. Leaving the player pauses the queue until you press "Resume queue".
 
+• ⚡ Smoother app: at the start of an episode, subtitle auto sync and seek preview pictures now wait 20 seconds for the video to settle, and sync samples the audio over fewer connections at once. Less background load after signing in too.
+
 • 🕐 The clock on Home now sits in the menu row instead of covering the corner of the big picture. When the menu is very wide it moves inside the picture.
 
 • 🖼️ The big picture at the top of Home can be made smaller: Settings, ShontiNuvio, Home and menus, "Top picture size" (Large, Medium or Small). Smaller shows more rows.

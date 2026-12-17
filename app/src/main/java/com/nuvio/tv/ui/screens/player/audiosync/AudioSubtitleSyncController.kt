@@ -222,6 +222,7 @@ internal class AudioSubtitleSyncController(
     @Volatile
     private var spotSource: SpotSource? = null
     private val spotSamplingStarted = AtomicBoolean(false)
+    @Volatile private var spotSourceSetAt = 0L
 
     @Volatile
     private var spotStatus = ""
@@ -473,7 +474,7 @@ internal class AudioSubtitleSyncController(
             spotSource == null -> "no sampling source configured"
             mediaDurationMs <= 0 -> "waiting for media duration"
             mediaDurationMs < MIN_SAMPLED_FILM_MS -> "not used for titles shorter than 20 minutes"
-            timeline.knownFrameCount() < SAMPLE_AFTER_FRAMES -> "waiting for 5s of analysed audio"
+            timeline.knownFrameCount() < SAMPLE_AFTER_FRAMES -> "waiting for 20s of analysed audio"
             else -> "waiting to sample"
         }
     }
@@ -528,6 +529,7 @@ internal class AudioSubtitleSyncController(
             else -> null
         }
         spotSource = if (unavailable == null) SpotSource(forSourceKey, uri!!, dataSourceFactory, extractorsFactory) else null
+        spotSourceSetAt = SystemClock.elapsedRealtime()
         spotUnavailable = unavailable?.let { forSourceKey to it }
     }
 
@@ -543,6 +545,8 @@ internal class AudioSubtitleSyncController(
         if (mediaDurationMs < MIN_SAMPLED_FILM_MS) return
         // Spot-only playback never fills the timeline itself, so there is nothing to wait for.
         if (!spotOnly && timeline.knownFrameCount() < SAMPLE_AFTER_FRAMES) return
+        // Shonti: leave the first seconds of a new stream to playback start-up.
+        if (SystemClock.elapsedRealtime() - spotSourceSetAt < SAMPLE_QUIET_AFTER_OPEN_MS) return
         if (!spotSamplingStarted.compareAndSet(false, true)) return
         if (!audioSamplingAllowed(samplingMode, samplingOnMobileData, AsrModel.isUnmetered(appContext))) {
             val reason = if (samplingMode == AudioSamplingMode.OFF) {
@@ -1589,11 +1593,16 @@ internal class AudioSubtitleSyncController(
 
         // Sampling audio across the film.
         private const val SPOT_COUNT = 4
-        /** Up to one connection per spot, so every spot can arrive in the same round. */
-        private const val SPOT_WORKERS = SPOT_COUNT
+        /**
+         * Shonti: at most 2 connections. 4 connections + 4 software decoders at playback start made
+         * Google TV Streamer class boxes stutter (log 401012); the spots still all arrive, 2 per round.
+         */
+        private const val SPOT_WORKERS = 2
         /** 2 GB TVs: each connection carries its own decoder and speech detector. */
         private const val LOW_MEMORY_SPOT_WORKERS = 2
         private const val SPOT_MS = 30_000L
+        /** Shonti: no sampling in the first 20 s after a stream opens. */
+        private const val SAMPLE_QUIET_AFTER_OPEN_MS = 20_000L
         private const val TARGET_SPOT_BYTES = 150L * 1_000_000L
         private const val MAX_SPOT_BYTES = 400L * 1_000_000L
 
@@ -1614,8 +1623,11 @@ internal class AudioSubtitleSyncController(
         private const val SPOT_BACKOFF_MS = 5L
         private const val DRAIN_TIMEOUT_MS = 10_000L
 
-        /** Playback has started and buffered this much before sampling competes for bandwidth. */
-        private val SAMPLE_AFTER_FRAMES = (5_000 / SpeechTimeline.FRAME_DURATION_MS).toInt()
+        /**
+         * Playback has started and buffered this much before sampling competes for bandwidth.
+         * Shonti: 20 s (was 5 s) so the video settles before sampling starts.
+         */
+        private val SAMPLE_AFTER_FRAMES = (20_000 / SpeechTimeline.FRAME_DURATION_MS).toInt()
         private val NEAR_PLAYHEAD_FRAMES = (5_000 / SpeechTimeline.FRAME_DURATION_MS).toInt()
         /** Audio playback should have buffered before sampling opens another connection. */
         private val BUFFERED_AHEAD_FRAMES = (15_000 / SpeechTimeline.FRAME_DURATION_MS).toInt()
