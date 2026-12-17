@@ -125,7 +125,8 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                     title = heEn("מצב הבילד", "Build status"),
                     description = statusText(status, builtIn, debrid != null),
                     icon = Icons.Rounded.Refresh,
-                    enabled = builtIn && !busy,
+                    // Signed in too: reapply() updates only Shonti's add-ons and folders in the account.
+                    enabled = !busy,
                     isTablet = isTablet,
                     onClick = { run { ShontiBuildService.reapply() } },
                 )
@@ -328,13 +329,13 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
 
 private fun statusText(status: String?, builtIn: Boolean, debrid: Boolean): String = when {
     !builtIn && status?.startsWith("error:") == true -> heEn("מחוברים לחשבון Nuvio. העדכון לא הצליח (${status.removePrefix("error:")}). נסו שוב.", "Signed in to a Nuvio account. The update failed (${status.removePrefix("error:")}). Try again.")
-    !builtIn -> heEn("מחוברים לחשבון Nuvio: התוספים שלכם נשארים. שינוי הגדרה כאן מעדכן רק את תוספי שונטי בחשבון.", "Signed in to a Nuvio account: your add-ons stay. Changing a setting here updates only Shonti's add-ons in the account.")
+    !builtIn -> heEn("מחוברים לחשבון Nuvio: התוספים שלכם נשארים. לחיצה מעדכנת רק את התוספים והתיקיות של שונטי בחשבון.", "Signed in to a Nuvio account: your add-ons stay. Tap to update only Shonti's add-ons and folders in the account.")
     status == null -> heEn("טוען את הבילד…", "Loading the build…")
     status.startsWith("ok:") -> {
         val count = status.substringAfterLast(':')
         val track = if (debrid) heEn("דבריד", "Debrid") else heEn("חינמי", "free")
         heEn("פעיל (מסלול $track, $count תוספים). לחיצה מרעננת.", "Active ($track track, $count add-ons). Tap to refresh.")
     }
-    status == "account" -> heEn("מחוברים לחשבון Nuvio.", "Signed in to a Nuvio account.")
+    status == "account" -> heEn("מחוברים לחשבון Nuvio. תוספי שונטי ותיקיותיה עודכנו. לחיצה מרעננת.", "Signed in to a Nuvio account. Shonti's add-ons and folders are up to date. Tap to refresh.")
     else -> heEn("לא הצלחנו לטעון את הבילד (${status.removePrefix("error:")}). לחיצה מנסה שוב.", "Could not load the build (${status.removePrefix("error:")}). Tap to try again.")
 }

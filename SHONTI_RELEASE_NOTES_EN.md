@@ -1,5 +1,6 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• 🎞️ Animated folders: Streaming, Discover, Themes and Decades folders move again, like regular Nuvio. Signed in to a Nuvio account? You can now tap "Build status" in Shonti settings to refresh Shonti's add-ons and folders.
 • ✈️ Telegram search across all public channels: when the channels you joined have nothing, the app searches all public Telegram posts once, only within Telegram's free daily searches (no Stars).
 • 🔤 Hebrew subtitle fonts: subtitle settings now offer Heebo, Rubik, Assistant, Alef and Frank Ruhl in one tap.
 • 🎯 Smarter subtitle sync (Android): subtitles that never synced (mostly a different frame rate, little dialogue or a silent opening) now sync to the speech and almost never lock onto the wrong film (fix from official Nuvio).
