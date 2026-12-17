@@ -1,5 +1,7 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• ⚡ Home no longer works in the background while you are not touching the remote: a bug redrew the rows about 60 times a second even on a still screen. The processor now rests and moving around is faster.
+
 • ⚡ Debrid plays right away: with autoplay on, a cached debrid source starts half a second after it arrives instead of waiting for the timer (10 seconds until now). On by default; turn it off in Settings, Playback, "Play debrid right away".
 
 • ⏭️ Playback queue: hold OK on a movie, or on an episode on the series page, then "Play next" or "Add to queue". When a video ends, the next queue item starts on its own (before the next episode of the series). The queue is in Library, "Queue" button: start, reorder, remove and clear. Leaving the player pauses the queue until you press "Resume queue".

@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.components
 
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.nuvio.tv.ui.util.derivedFocusRestorer
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -364,7 +365,7 @@ fun CatalogRowSection(
                 .fillMaxWidth()
                 .onFocusChanged { rowHasFocusRef.value = it.hasFocus }
                 .focusRequester(resolvedRowFocusRequester)
-                .focusRestorer {
+                .derivedFocusRestorer {
                     if (enableRowFocusRestorer) {
                         val visibleIndices = listState.layoutInfo.visibleItemsInfo
                             .map { it.index }

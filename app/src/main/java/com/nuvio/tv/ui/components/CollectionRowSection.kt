@@ -7,6 +7,7 @@
 package com.nuvio.tv.ui.components
 
 import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.derivedFocusRestorer
 import com.nuvio.tv.ui.util.contentTextDirection
 
 import androidx.compose.foundation.BorderStroke
@@ -184,7 +185,7 @@ fun CollectionRowSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(rowFocusRequester)
-                    .focusRestorer {
+                    .derivedFocusRestorer {
                         val visibleIndices = listState.layoutInfo.visibleItemsInfo.map { it.index }
                         val restoreIdx = lastFocusedItemIndex.takeIf { it in visibleIndices }
                             ?: visibleIndices.firstOrNull()

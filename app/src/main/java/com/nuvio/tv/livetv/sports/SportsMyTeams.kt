@@ -1,6 +1,7 @@
 package com.nuvio.tv.livetv.sports
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import com.nuvio.tv.ui.util.derivedFocusRestorer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
@@ -356,7 +357,7 @@ internal fun MyTeamsRows(
                                     // time: the game on now or next (not whichever is under the row above).
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .focusRestorer {
+                                        .derivedFocusRestorer {
                                             val visible = state.layoutInfo.visibleItemsInfo.map { it.index }
                                             val back = lastOnRow[0]?.let { id -> row.events.indexOfFirst { it.id == id } }?.takeIf { it >= 0 && it in visible }
                                             val idx = back ?: row.startIndex.takeIf { it in visible } ?: visible.firstOrNull()

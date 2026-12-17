@@ -120,6 +120,19 @@ internal class AudioSubtitleSyncController(
         }, "NuvioAsrLoad").apply { isDaemon = true }
     }
     private val recognizerLock = Any()
+
+    /**
+     * Shonti: until then a newly opened title is left to playback start-up. Loading the speech model (~17 s of CPU)
+     * and parsing English references (10-14 s each, in parallel) made the first seconds of playback stutter on
+     * Google TV class boxes. Text-based sync is not held back.
+     */
+    @Volatile private var startupQuietUntilMs = 0L
+
+    private fun awaitStartupQuiet() {
+        while (!released && SystemClock.elapsedRealtime() < startupQuietUntilMs) {
+            Thread.sleep(250L)
+        }
+    }
     @Volatile private var recognizerQueueMs = 0L
     @Volatile private var recognizerAcquireMs = 0L
     @Volatile private var recognizerAcquireStartedAtMs = 0L
@@ -1029,6 +1042,7 @@ internal class AudioSubtitleSyncController(
         val key = if (type.isNullOrBlank() || videoId.isNullOrBlank()) null else "$type|$videoId"
         if (key == contentKey) return
         contentKey = key
+        startupQuietUntilMs = SystemClock.elapsedRealtime() + STARTUP_QUIET_MS
         fallbackCandidates = emptyList()
         fallbackState = FallbackState.Idle
         fallbackListeners.clear()
@@ -1106,6 +1120,7 @@ internal class AudioSubtitleSyncController(
         val startedAt = SystemClock.elapsedRealtime()
         val queuedMs = referenceRequestedAt[url]?.let { startedAt - it } ?: -1L
         return runCatching {
+            awaitStartupQuiet()
             val body = downloadWithRetry(candidate)
             val downloadedAt = SystemClock.elapsedRealtime()
             dialogueOf(parseSidecarTimedCuesRobust(body, url).cues).also { dialogue ->
@@ -1251,6 +1266,10 @@ internal class AudioSubtitleSyncController(
                     if (released || !enabled) return@execute
                     // The optimized ORT model, or the upstream ONNX one when only that could be fetched.
                     val modelDirectory = AsrModel.directory(appContext)
+                    if (!SharedRecognizer.isLoaded) {
+                        awaitStartupQuiet()
+                        if (released || !enabled) return@execute
+                    }
                     val alreadyLoaded = SharedRecognizer.isLoaded
                     recognizerStatus = "loading model…"
                     val startedAt = SystemClock.elapsedRealtime()
@@ -1633,6 +1652,8 @@ internal class AudioSubtitleSyncController(
         private val BUFFERED_AHEAD_FRAMES = (15_000 / SpeechTimeline.FRAME_DURATION_MS).toInt()
         private const val OPEN_SUBTITLES_FALLBACK = "https://opensubtitles-v3.strem.io"
         private const val RECOGNIZER_THREADS = 2
+        /** Shonti: see [startupQuietUntilMs]. */
+        private const val STARTUP_QUIET_MS = 20_000L
 
         /** Language tags that say nothing about the language spoken. */
         private val UNKNOWN_LANGUAGES = setOf("und", "mul", "zxx", "mis", "unknown")

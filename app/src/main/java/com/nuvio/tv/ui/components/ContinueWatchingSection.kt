@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.components
 
 import com.nuvio.tv.ui.screens.home.continueWatchingItemKey
+import com.nuvio.tv.ui.util.derivedFocusRestorer
 
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.BorderStroke
@@ -238,7 +239,7 @@ fun ContinueWatchingSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(rowFocusRequester)
-                .focusRestorer {
+                .derivedFocusRestorer {
                     val visibleIndices = listState.layoutInfo.visibleItemsInfo
                         .map { it.index }
                         .filter { it in items.indices }
