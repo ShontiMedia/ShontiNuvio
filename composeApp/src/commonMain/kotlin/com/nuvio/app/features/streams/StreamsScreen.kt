@@ -1329,6 +1329,7 @@ private fun StreamActionsSheet(
     val coroutineScope = rememberCoroutineScope()
 
     NuvioModalBottomSheet(
+        scrollContent = false,
         onDismissRequest = {
             coroutineScope.launch {
                 dismissNuvioBottomSheet(sheetState = sheetState, onDismiss = onDismiss)
