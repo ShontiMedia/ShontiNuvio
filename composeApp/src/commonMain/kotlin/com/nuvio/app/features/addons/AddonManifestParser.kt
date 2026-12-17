@@ -78,10 +78,16 @@ internal object AddonManifestParser {
                             isRequired = extraElement.jsonObject.boolean("isRequired"),
                             options = extraElement.jsonObject.stringList("options"),
                             optionsLimit = extraElement.jsonObject.int("optionsLimit"),
+                            defaultValue = extraElement.jsonObject.primitiveContent("default")
+                                ?.trim()
+                                ?.takeIf { it.isNotBlank() },
                         )
                     }
                 },
-                showInHome = catalog["showInHome"]?.jsonPrimitive?.booleanOrNull,
+                extraRequired = catalog.array("extraRequired").mapNotNull { element ->
+                    (element as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                },
+                showInHome = (catalog["showInHome"] as? JsonPrimitive)?.booleanOrNull,
             )
         }
 
@@ -114,6 +120,9 @@ internal object AddonManifestParser {
 
     private fun JsonObject.boolean(name: String): Boolean =
         this[name]?.jsonPrimitive?.booleanOrNull == true
+
+    private fun JsonObject.primitiveContent(name: String): String? =
+        (this[name] as? JsonPrimitive)?.contentOrNull
 
     private fun JsonObject.int(name: String): Int? =
         this[name]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
