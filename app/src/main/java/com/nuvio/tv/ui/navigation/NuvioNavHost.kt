@@ -157,6 +157,9 @@ private fun PlaybackNavHost(
         )
     }
 
+    // ShontiNuvio: opens the sources screen of each playback-queue item that starts.
+    com.nuvio.tv.shonti.queue.ShontiPlayQueueNavigator(navController)
+
     NavHost(
         navController = navController,
         startDestination = startDestination,

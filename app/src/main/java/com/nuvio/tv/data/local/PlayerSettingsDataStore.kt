@@ -402,6 +402,8 @@ data class PlayerSettings(
     val streamAutoPlayFallbackStartupTimeoutSeconds: Int = DEFAULT_SOURCE_STARTUP_TIMEOUT_SECONDS,
     val streamAutoPlayPreferBingeGroupForNextEpisode: Boolean = true,
     val streamAutoPlayReuseBingeGroup: Boolean = false,
+    /** Shonti (ReSeq idea, owner pick 2026-12-17): a cached debrid source plays half a second after it arrives. */
+    val streamAutoPlayImmediateDebrid: Boolean = true,
     val streamAutoPlayTimeoutSeconds: Int = 10,
     val preloadNextEpisodeSources: Boolean = false,
     val stillWatchingEnabled: Boolean = true, // Shonti: on by default (asks after 3 autoplayed episodes)
@@ -757,6 +759,7 @@ class PlayerSettingsDataStore @Inject constructor(
         intPreferencesKey("stream_auto_play_fallback_startup_timeout_seconds")
     private val streamAutoPlayPreferBingeGroupForNextEpisodeKey = booleanPreferencesKey("stream_auto_play_prefer_bingegroup_next_episode")
     private val streamAutoPlayReuseBingeGroupKey = booleanPreferencesKey("stream_auto_play_reuse_binge_group")
+    private val streamAutoPlayImmediateDebridKey = booleanPreferencesKey("shonti_stream_auto_play_immediate_debrid")
     private val streamAutoPlayTimeoutSecondsKey = intPreferencesKey("stream_auto_play_timeout_seconds")
     private val preloadNextEpisodeSourcesKey = booleanPreferencesKey("preload_next_episode_sources")
     private val stillWatchingEnabledKey = booleanPreferencesKey("still_watching_enabled")
@@ -1217,6 +1220,8 @@ class PlayerSettingsDataStore @Inject constructor(
                     prefs[streamAutoPlayPreferBingeGroupForNextEpisodeKey] ?: true,
                 streamAutoPlayReuseBingeGroup =
                     prefs[streamAutoPlayReuseBingeGroupKey] ?: false,
+                streamAutoPlayImmediateDebrid =
+                    prefs[streamAutoPlayImmediateDebridKey] ?: true,
                 streamAutoPlayTimeoutSeconds = PlayerSettings.applyLegacyTimeoutSentinelMigration(
                     prefs[streamAutoPlayTimeoutSecondsKey]
                 ),
@@ -1673,6 +1678,12 @@ class PlayerSettingsDataStore @Inject constructor(
     suspend fun setStreamAutoPlayPreferBingeGroupForNextEpisode(enabled: Boolean) {
         store().edit { prefs ->
             prefs[streamAutoPlayPreferBingeGroupForNextEpisodeKey] = enabled
+        }
+    }
+
+    suspend fun setStreamAutoPlayImmediateDebrid(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[streamAutoPlayImmediateDebridKey] = enabled
         }
     }
 
