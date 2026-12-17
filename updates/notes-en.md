@@ -1,5 +1,7 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• ⚡ Home no longer works in the background while you are not touching the remote: a bug redrew the rows about 60 times a second even on a still screen. The processor now rests and moving around is faster.
+
 • ⚡ Smoother app: at the start of an episode, subtitle auto sync and seek preview pictures now wait 20 seconds for the video to settle, and sync samples the audio over fewer connections at once. Less background load after signing in too.
 
 • 🕐 The clock on Home now sits in the menu row instead of covering the corner of the big picture. When the menu is very wide it moves inside the picture.

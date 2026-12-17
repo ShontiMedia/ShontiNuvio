@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.reshaped.netflix
 
 import androidx.compose.animation.core.AnimationSpec
+import com.nuvio.tv.ui.util.derivedFocusRestorer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -336,7 +337,7 @@ internal fun NetflixCatalogRow(
                         false
                     }
                     .focusRequester(rowFocusRequester)
-                    .focusRestorer {
+                    .derivedFocusRestorer {
                         val visibleIndices = listState.layoutInfo.visibleItemsInfo
                             .map { it.index }
                             .filter { it in catalogRow.items.indices }

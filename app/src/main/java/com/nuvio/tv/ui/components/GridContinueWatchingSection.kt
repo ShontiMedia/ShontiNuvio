@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.components
 
 import com.nuvio.tv.ui.screens.home.continueWatchingItemKey
+import com.nuvio.tv.ui.util.derivedFocusRestorer
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -118,7 +119,7 @@ fun GridContinueWatchingSection(
                         Modifier.fillMaxWidth()
                 )
                 .focusRequester(rowFocusRequester)
-                .focusRestorer {
+                .derivedFocusRestorer {
                     // Take the remembered card when it is on screen, otherwise the nearest one
                     // that is, the way the classic row does it. Falling back to whichever
                     // requester was registered first can hand focus to a card that is not
