@@ -2121,6 +2121,11 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
         if (userInitiated) partyBlocksControl()
         return
     }
+    // ShontiNuvio: the playback queue goes first; its next item starts when this video ends.
+    if (!userInitiated && com.nuvio.tv.shonti.queue.ShontiPlayQueue.hasActiveNext(context)) {
+        _uiState.update { it.copy(postPlayMode = null) }
+        return
+    }
     val nextVideo = nextEpisodeVideo ?: return
     val type = contentType ?: return
     nextEpisodePreloadTriggered = false

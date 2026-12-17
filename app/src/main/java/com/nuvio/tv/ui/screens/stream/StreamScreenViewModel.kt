@@ -86,6 +86,8 @@ import javax.inject.Inject
 
 private const val TAG = "StreamScreenViewModel"
 private const val DIRECT_AUTOPLAY_HARD_TIMEOUT_MS = 60_000L
+/** Shonti (Nuvio ReSeq "Immediate autoplay"): time a cached debrid batch gets to settle before it plays. */
+private const val IMMEDIATE_DEBRID_SETTLE_MS = 500L
 private const val STREAM_FILTER_PAGE_SIZE = 100
 
 @HiltViewModel
@@ -840,6 +842,20 @@ class StreamScreenViewModel @Inject constructor(
             var timeoutElapsed = false
             var debridPreparationLaunched = false
             val isUnlimitedTimeout = playerSettings.streamAutoPlayTimeoutSeconds == PlayerSettings.STREAM_AUTOPLAY_TIMEOUT_UNLIMITED
+            // Shonti (owner pick 2026-12-17, idea from Nuvio ReSeq): a cached debrid source plays half a
+            // second after it arrives instead of waiting for the autoplay timer. Skipped when the next
+            // episode should keep the same release (binge group), so a series stays on one release.
+            val immediateDebridEnabled = playerSettings.streamAutoPlayImmediateDebrid &&
+                playerSettings.streamAutoPlayMode != com.nuvio.tv.data.local.StreamAutoPlayMode.MANUAL &&
+                persistedBingeGroup == null
+            var immediateDebridJob: kotlinx.coroutines.Job? = null
+            fun isImmediateDebridCandidate(stream: com.nuvio.tv.domain.model.Stream): Boolean =
+                com.nuvio.tv.shonti.ShontiSourceTiers.isCachedDebrid(stream) &&
+                    !com.nuvio.tv.shonti.ShontiSourceTiers.isTelegram(stream) &&
+                    !com.nuvio.tv.shonti.ShontiReleaseCard.isReleaseCard(stream) &&
+                    !stream.isExternal() && !stream.isYouTube() &&
+                    stream.debridCacheStatus?.state != com.nuvio.tv.domain.model.StreamDebridCacheState.CHECKING &&
+                    (!stream.url.isNullOrBlank() || !stream.infoHash.isNullOrBlank())
 
             fun launchDirectDebridPreparationIfNeeded(streamGroups: List<AddonStreams>) {
                 if (debridPreparationLaunched || streamGroups.none { group -> group.streams.any { it.isReadyForDebridPreparation() } }) {
@@ -905,6 +921,43 @@ class StreamScreenViewModel @Inject constructor(
                             lastSuccessData = result.data
                             applySuccess(result.data, isAllLoaded = false)
                             launchDirectDebridPreparationIfNeeded(result.data)
+
+                            if (immediateDebridEnabled && directFlowActive && immediateDebridJob == null &&
+                                !timeoutElapsed && !autoSelectTriggered && !resolvedAutoPlayTarget && !autoPlayHandledForSession &&
+                                result.data.any { group -> group.streams.any(::isImmediateDebridCandidate) }
+                            ) {
+                                immediateDebridJob = launch {
+                                    delay(IMMEDIATE_DEBRID_SETTLE_MS)
+                                    if (autoSelectTriggered || resolvedAutoPlayTarget || autoPlayHandledForSession || timeoutElapsed) {
+                                        return@launch
+                                    }
+                                    // Same rules as the regular pick (allowed add-ons, regex), only among cached debrid,
+                                    // in the order the list shows them (device filter, Hebrew first).
+                                    val pick = StreamAutoPlaySelector.selectAutoPlayStreamAsync(
+                                        streams = _uiState.value.allStreams.filter(::isImmediateDebridCandidate),
+                                        mode = playerSettings.streamAutoPlayMode,
+                                        regexPattern = playerSettings.streamAutoPlayRegex,
+                                        rankedRegexPatterns = playerSettings.streamAutoPlayRankedRegex,
+                                        source = playerSettings.streamAutoPlaySource,
+                                        installedAddonNames = installedAddonOrder.toSet(),
+                                        selectedAddons = playerSettings.streamAutoPlaySelectedAddons,
+                                        selectedPlugins = playerSettings.streamAutoPlaySelectedPlugins
+                                    )
+                                    if (pick == null || autoSelectTriggered || resolvedAutoPlayTarget || autoPlayHandledForSession) {
+                                        immediateDebridJob = null // try again with the next batch
+                                        return@launch
+                                    }
+                                    Log.d(TAG, "Immediate debrid autoplay: ${pick.addonName}")
+                                    resolvedAutoPlayTarget = true
+                                    autoSelectTriggered = true
+                                    updateUiStateIfChanged {
+                                        it.copy(
+                                            autoPlayStream = pick,
+                                            showDirectAutoPlayOverlay = true
+                                        )
+                                    }
+                                }
+                            }
 
                             if (autoSelectTriggered || resolvedAutoPlayTarget || autoPlayHandledForSession) {
                                 // Already resolved — nothing more to do.

@@ -397,14 +397,20 @@ fun LibraryScreen(
                 } else if (viewMode == LibraryViewMode.Saved) {
                     // Shonti: release calendar of the saved titles.
                     {
-                        Button(
-                            onClick = onOpenCalendar,
-                            colors = ButtonDefaults.colors(
-                                containerColor = NuvioTheme.colors.BackgroundCard,
-                                contentColor = NuvioTheme.colors.TextPrimary
-                            )
+                        androidx.compose.foundation.layout.Row(
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
                         ) {
-                            Text("📅  " + stringResource(R.string.release_calendar_open))
+                            // Shonti: playback queue ("Play next" / "Add to queue"), shown while it holds items.
+                            com.nuvio.tv.shonti.queue.ShontiPlayQueueButton()
+                            Button(
+                                onClick = onOpenCalendar,
+                                colors = ButtonDefaults.colors(
+                                    containerColor = NuvioTheme.colors.BackgroundCard,
+                                    contentColor = NuvioTheme.colors.TextPrimary
+                                )
+                            ) {
+                                Text("📅  " + stringResource(R.string.release_calendar_open))
+                            }
                         }
                     }
                 } else {

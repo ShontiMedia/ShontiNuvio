@@ -785,6 +785,25 @@ fun MetaDetailsScreen(
                 val yearString = remember(meta.releaseInfo) {
                     formatDetailYearRange(meta.releaseInfo)
                 }
+                // ShontiNuvio: lets the episode menu queue episodes of this series ("Play next" / "Add to queue").
+                androidx.compose.runtime.DisposableEffect(meta.id, meta.apiType) {
+                    val parent = com.nuvio.tv.shonti.queue.QueueParent(
+                        type = meta.apiType,
+                        contentId = meta.id,
+                        title = meta.name,
+                        poster = meta.poster,
+                        backdrop = meta.backdropUrl,
+                        logo = meta.logo,
+                        year = yearString,
+                        contentLanguage = meta.resolveContentLanguage(),
+                    )
+                    com.nuvio.tv.shonti.queue.ShontiQueueParent.current = parent
+                    onDispose {
+                        if (com.nuvio.tv.shonti.queue.ShontiQueueParent.current === parent) {
+                            com.nuvio.tv.shonti.queue.ShontiQueueParent.current = null
+                        }
+                    }
+                }
                 val playEpisode: (Video) -> Unit = playEpisode@{ video ->
                     if (!playbackAvailability.canStream(meta.apiType, video.id, meta.id, video)) {
                         Toast.makeText(context, R.string.playback_unavailable_message, Toast.LENGTH_SHORT).show()

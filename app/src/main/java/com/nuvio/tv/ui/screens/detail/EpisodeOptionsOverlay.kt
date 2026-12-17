@@ -293,6 +293,12 @@ internal fun EpisodeOptionsOverlay(
                 onClick = onPlay
             )
         )
+        // ShontiNuvio: "Play next" / "Add to queue" for this episode (details screen only)
+        if (isPlayEnabled && !isCurrentlyPlaying) {
+            com.nuvio.tv.shonti.queue.episodeQueueActions(context, episode).forEach { (label, action) ->
+                add(EpisodeOverlayAction(label = label, onClick = { action(); onDismiss() }))
+            }
+        }
         if (showOpenEpisodeComments) {
             add(
                 EpisodeOverlayAction(
