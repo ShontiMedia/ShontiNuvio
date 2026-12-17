@@ -1,5 +1,7 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 🕐 The clock on Home now sits in the menu row instead of covering the corner of the big picture. When the menu is very wide it moves inside the picture.
+
 • 🖼️ The big picture at the top of Home can be made smaller: Settings, ShontiNuvio, Home and menus, "Top picture size" (Large, Medium or Small). Smaller shows more rows.
 
 • Fix: linking debrid on the TV when the account already had a Shonti Debrid from the site showed "Shonti Debrid" twice in the sources. Pressing "Update Shonti" now leaves just one.
