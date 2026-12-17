@@ -477,19 +477,9 @@ fun HomeScreen(
         }
 
         // Shonti: the time in the top corner (switch on the Shonti settings page).
-        // With the top pill menu (now 8 items wide since the beta.6 calendar) the corner is taken, so the clock
-        // sits just below the pill instead of under the profile picture.
-        val pillNavOn = com.nuvio.tv.ui.reshaped.pillnav.rememberPillNavEnabled()
         ShontiHomeClockOverlay(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(
-                    top = if (pillNavOn) {
-                        com.nuvio.tv.ui.reshaped.pillnav.PillNavTokens.barTopGap +
-                            com.nuvio.tv.ui.reshaped.pillnav.PillNavTokens.barHeight + 8.dp
-                    } else 20.dp,
-                    end = 32.dp,
-                ),
+            pillNavOn = com.nuvio.tv.ui.reshaped.pillnav.rememberPillNavEnabled(),
+            modifier = Modifier.matchParentSize(),
         )
     }
 

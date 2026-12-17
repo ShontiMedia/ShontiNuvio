@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +60,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -107,6 +109,11 @@ internal object PillNavTokens {
 // lens edge that give it thickness, all cached draws with no sampling of what is behind the pill.
 private val GlassBaseColor = Color(0xFF1C1C1E)
 private val GlassFocusedColor = Color(0xFF2C2C30)
+
+/** Shonti: laid-out width of the pill, so the Home clock knows if there is room beside it. 0 until measured. */
+internal object PillNavMetrics {
+    var barWidthPx by mutableIntStateOf(0)
+}
 
 internal enum class PillNavEntryKind { Tab, Settings, Profile }
 
@@ -230,6 +237,7 @@ internal fun PillNavigationBar(
             modifier = Modifier
                 .height(PillNavTokens.barHeight)
                 .widthIn(max = 880.dp)
+                .onSizeChanged { PillNavMetrics.barWidthPx = it.width }
                 .graphicsLayer {
                     val h = hideFraction.value
                     translationY = -h * hideDistancePx
