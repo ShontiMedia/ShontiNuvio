@@ -432,6 +432,8 @@ internal object SeekThumbnails {
             /** Header and index reads that found no free connection before the session gives up. */
             const val START_SLOT_TRIES = 4
             const val INDEX_GATE_AHEAD_MS = 10_000L
+            /** Shonti: background thumbnail work waits this long after the session starts, so playback start-up gets the box. */
+            const val STARTUP_QUIET_MS = 20_000L
             const val DEFER_WAIT_PRIORITY_MS = 2_000L
             const val DEFER_WAIT_LATTICE_MS = 5_000L
             /** Arm the tap this long before a wanted keyframe's pts (decode order runs ahead of it). */
@@ -992,6 +994,8 @@ internal object SeekThumbnails {
          * The index read (up to a few MB) waits for a healthy buffer or a pause, unless the user scrubs first. On demand
          * nothing is read before the first scrub.
          */
+        private val sessionCreatedAt = SystemClock.elapsedRealtime()
+
         private suspend fun awaitIndexGate() {
             val bufferGate = PreviewBufferGate(INDEX_GATE_AHEAD_MS)
             var nextNoteAt = SystemClock.elapsedRealtime() + 10_000L
@@ -1004,6 +1008,10 @@ internal object SeekThumbnails {
                 }
                 val ps = sample() ?: return
                 val now = SystemClock.elapsedRealtime()
+                if (now - sessionCreatedAt < STARTUP_QUIET_MS) {
+                    delay(1_000L)
+                    continue
+                }
                 val ahead = ps.bufferedMs - ps.positionMs
                 if (bufferGate.ready(now, ps.isPlaying, ps.buffering, ps.loading, ahead,
                         ps.durationMs > 0 && ps.bufferedMs >= ps.durationMs - 1_000L)) return
