@@ -756,13 +756,18 @@ class SearchViewModel @Inject constructor(
     }
 
     /**
-     * ShontiNuvio: a confirmed search that found nothing is retried once with the nearest TMDB
+     * ShontiNuvio: a confirmed search that found nothing with the searched name is retried once with the nearest TMDB
      * title when the query looks like a typo of it (see [ShontiSearchSpell]). Live search while
      * typing never does this, so the text box is not rewritten under the user's fingers.
      */
     private fun maybeCorrectEmptySearch(query: String, generation: Long) {
         if (correctedTo != null) return
-        if (catalogsMap.values.any { row -> row.items.any { !it.id.startsWith("__placeholder_") } }) return
+        // Also when results came back but none carries the searched name (YouTube and the like answer anything).
+        val wanted = cleanSearchText(query)
+        if (wanted.isEmpty() || catalogsMap.values.any { row ->
+                row.items.any { !it.id.startsWith("__placeholder_") && cleanSearchText(it.name).contains(wanted) }
+            }
+        ) return
         spellJob?.cancel()
         spellJob = viewModelScope.launch {
             val corrected = ShontiSearchSpell.correct(tmdbApi, query) ?: return@launch
