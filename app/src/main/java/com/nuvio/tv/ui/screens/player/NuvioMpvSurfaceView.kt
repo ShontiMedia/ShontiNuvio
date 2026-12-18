@@ -357,11 +357,23 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         mpv.setPropertyDouble("speed", speed.toDouble())
     }
 
+    // Shonti live dubbing: the channel is turned down under the Hebrew voice (gain 0..1, on top of the amplification).
+    private var shontiDuckGain = 1.0
+    private var lastAmplificationDb = 0
+
+    fun setShontiDuck(gain: Float) {
+        val g = gain.toDouble().coerceIn(0.0, 1.0)
+        if (g == shontiDuckGain) return
+        shontiDuckGain = g
+        applyAudioAmplificationDb(lastAmplificationDb)
+    }
+
     fun applyAudioAmplificationDb(db: Int) {
+        lastAmplificationDb = db
         if (!initialized) return
         val clampedDb = db.coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
         // Nuvio RS: mpv volume is cubic (gain = (volume/100)^3), so +N dB is 10^(N/60), not 10^(N/20).
-        val linearScale = 10.0.pow(clampedDb / 60.0)
+        val linearScale = 10.0.pow(clampedDb / 60.0) * Math.cbrt(shontiDuckGain)
         val targetVolumePercent = (100.0 * linearScale).coerceIn(0.0, MPV_MAX_VOLUME_PERCENT)
         runCatching {
             mpv.setPropertyDouble("volume", targetVolumePercent)
