@@ -59,9 +59,9 @@ internal class PlaybackSpeedAwareAudioSink(
     @Volatile
     private var passthroughPolicy: AudioPassthroughPolicy = passthroughPolicy
 
-    // Shonti live TV AI subtitles listen to the decoded audio: while they run, the channel is decoded to PCM.
-    @Volatile
-    private var liveSubsForcePcm: Boolean = false
+    // Shonti features that work on the decoded audio (live AI subtitles, mute commentator): while any is on,
+    // the audio is decoded to PCM instead of going to the receiver encoded.
+    private val shontiPcmReasons = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     @Volatile
     private var currentInputFormat: Format? = null
@@ -120,16 +120,19 @@ internal class PlaybackSpeedAwareAudioSink(
     fun isBluetoothForcePcm(): Boolean = bluetoothForcePcm
 
     /**
-     * Decode to PCM while Shonti live subtitles listen (passthrough audio can't be read), and allow passthrough
-     * again when they stop. Call [notifyAudioProcessingRequirementChanged] after a change, as for Bluetooth.
+     * Decode to PCM while a Shonti feature named [reason] needs the decoded audio (passthrough audio can't be read
+     * or changed), and allow passthrough again once no feature needs it. Call
+     * [notifyAudioProcessingRequirementChanged] after a change, as for Bluetooth.
      *
-     * @return true when the value changed.
+     * @return true when decoding to PCM was switched on or off by this call.
      */
-    fun setLiveSubsForcePcm(enabled: Boolean): Boolean {
-        if (liveSubsForcePcm == enabled) return false
-        liveSubsForcePcm = enabled
-        return true
+    fun setShontiForcePcm(reason: String, enabled: Boolean): Boolean {
+        val before = shontiPcmReasons.isNotEmpty()
+        if (enabled) shontiPcmReasons.add(reason) else shontiPcmReasons.remove(reason)
+        return before != shontiPcmReasons.isNotEmpty()
     }
+
+    fun isShontiForcePcm(): Boolean = shontiPcmReasons.isNotEmpty()
 
     fun setPassthroughPolicy(policy: AudioPassthroughPolicy): Boolean {
         if (policy == passthroughPolicy) return false
@@ -318,7 +321,7 @@ internal class PlaybackSpeedAwareAudioSink(
             return false
         }
         // Bluetooth: always decode to PCM (Media3 DEFAULT_AUDIO_CAPABILITIES policy).
-        if (bluetoothForcePcm || forcePcmForCurrentSession || liveSubsForcePcm) {
+        if (bluetoothForcePcm || forcePcmForCurrentSession || shontiPcmReasons.isNotEmpty()) {
             return true
         }
         // Non-1x speed cannot be applied to bitstream passthrough tracks.

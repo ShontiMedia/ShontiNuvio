@@ -443,6 +443,58 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         }
     }
 
+    // Shonti "השתק שדרן": the centre channel silenced by an lavfi pan filter; passthrough is paused meanwhile.
+    private var commentatorFilter: String? = null
+    private var spdifBeforeCommentator: String? = null
+
+    /**
+     * Silences the front-centre channel (where sports commentary sits in 5.1) while [enabled]. Idempotent: called
+     * again as tracks change. Returns whether the current audio has a separate centre channel, or null when unknown.
+     */
+    fun applyCommentatorMute(enabled: Boolean): Boolean? {
+        if (!initialized) return null
+        return runCatching {
+            if (!enabled) {
+                if (commentatorFilter != null) {
+                    mpv.setPropertyString("af", "")
+                    commentatorFilter = null
+                }
+                spdifBeforeCommentator?.let { previous ->
+                    spdifBeforeCommentator = null
+                    if (previous.isNotEmpty()) {
+                        mpv.setPropertyString("audio-spdif", previous)
+                        reloadAudioOutput()
+                    }
+                }
+                return@runCatching null
+            }
+            if (spdifBeforeCommentator == null) {
+                val spdif = mpv.getPropertyString("audio-spdif").orEmpty()
+                spdifBeforeCommentator = spdif
+                if (spdif.isNotEmpty()) {
+                    mpv.setPropertyString("audio-spdif", "")
+                    reloadAudioOutput()
+                }
+            }
+            val count = mpv.getPropertyInt("audio-params/channel-count") ?: return@runCatching null
+            val layout = mpv.getPropertyString("audio-params/channels")?.trim()
+            val hasCentre = count == 3 || count >= 5
+            val filter = if (hasCentre && !layout.isNullOrEmpty()) {
+                val mapping = (0 until count).joinToString("|") { c -> if (c == 2) "c2=0*c2" else "c$c=c$c" }
+                "@shonticommentator:lavfi=[pan=$layout|$mapping]"
+            } else {
+                null
+            }
+            if (filter != commentatorFilter) {
+                mpv.setPropertyString("af", filter.orEmpty())
+                commentatorFilter = filter
+            }
+            hasCentre
+        }.onFailure {
+            Log.w(TAG, "Failed to apply commentator mute on mpv: ${it.message}")
+        }.getOrNull()
+    }
+
     private fun reloadAudioOutput() {
         val reloaded = runCatching {
             mpv.command("ao-reload")

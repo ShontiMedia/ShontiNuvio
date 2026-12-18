@@ -120,15 +120,22 @@ private fun PlayerRuntimeController.releaseShontiLiveSubsShadow() {
     shontiLiveSubsShadow = null
 }
 
-/** Decode to PCM ([enabled]) or allow passthrough again, in place, without rebuilding the player. */
-private fun PlayerRuntimeController.applyShontiLiveSubsPcm(enabled: Boolean) {
+private fun PlayerRuntimeController.applyShontiLiveSubsPcm(enabled: Boolean) =
+    setShontiDecodedAudio("live-subs", enabled)
+
+/**
+ * Decode to PCM while a Shonti feature named [reason] needs the decoded audio, or allow passthrough again once none
+ * does, in place, without rebuilding the player (like the Bluetooth route).
+ */
+internal fun PlayerRuntimeController.setShontiDecodedAudio(reason: String, enabled: Boolean) {
     val sink = playbackSpeedAwareAudioSink ?: return
-    if (!sink.setLiveSubsForcePcm(enabled)) return
-    Log.i(PlayerRuntimeController.TAG, "live subtitles: ${if (enabled) "decoding audio to PCM" else "passthrough allowed again"}")
+    if (!sink.setShontiForcePcm(reason, enabled)) return
+    val decoding = sink.isShontiForcePcm()
+    Log.i(PlayerRuntimeController.TAG, "shonti decoded audio ($reason): ${if (decoding) "decoding to PCM" else "passthrough allowed again"}")
     val settings = currentPlayerSettingsForReport
-    // Force AC-3 makes FFmpeg re-encode to AC-3 for the receiver, which can't be read either.
+    // Force AC-3 makes FFmpeg re-encode to AC-3 for the receiver, which can't be read or changed either.
     ffmpegAudioRenderer?.setForceOpticalPassthrough(
-        !enabled && !sink.isBluetoothForcePcm() && settings.forceOpticalPassthrough && settings.decoderPriority != 0
+        !decoding && !sink.isBluetoothForcePcm() && settings.forceOpticalPassthrough && settings.decoderPriority != 0
     )
     sink.notifyAudioProcessingRequirementChanged()
     _exoPlayer?.let { player ->

@@ -84,6 +84,9 @@ internal fun AudioSelectionOverlay(
     nightMode: NightMode,
     isNightModeAvailable: Boolean,
     persistAmplification: Boolean,
+    commentatorMute: Boolean,
+    commentatorMuteHasCentre: Boolean?,
+    onCommentatorMuteChange: (Boolean) -> Unit,
     onTrackSelected: (Int) -> Unit,
     onAudioDelayChange: (Int) -> Unit,
     onAmplificationChange: (Int) -> Unit,
@@ -101,6 +104,7 @@ internal fun AudioSelectionOverlay(
     val centerMinusFocusRequester = remember { FocusRequester() }
     val centerPlusFocusRequester = remember { FocusRequester() }
     val nightModeFocusRequester = remember { FocusRequester() }
+    val commentatorFocusRequester = remember { FocusRequester() }
     val persistFocusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
     val currentDelayMs = audioDelayMs.coerceIn(AUDIO_DELAY_MIN_MS, AUDIO_DELAY_MAX_MS)
@@ -225,6 +229,10 @@ internal fun AudioSelectionOverlay(
                         nightMode = nightMode,
                         isNightModeAvailable = isNightModeAvailable,
                         persistAmplification = persistAmplification,
+                        commentatorMute = commentatorMute,
+                        commentatorMuteHasCentre = commentatorMuteHasCentre,
+                        commentatorFocusRequester = commentatorFocusRequester,
+                        onCommentatorMuteChange = onCommentatorMuteChange,
                         delayMinusFocusRequester = delayMinusFocusRequester,
                         delayPlusFocusRequester = delayPlusFocusRequester,
                         ampMinusFocusRequester = ampMinusFocusRequester,
@@ -407,6 +415,10 @@ private fun AudioControlsContent(
     nightMode: NightMode,
     isNightModeAvailable: Boolean,
     persistAmplification: Boolean,
+    commentatorMute: Boolean,
+    commentatorMuteHasCentre: Boolean?,
+    commentatorFocusRequester: FocusRequester,
+    onCommentatorMuteChange: (Boolean) -> Unit,
     delayMinusFocusRequester: FocusRequester,
     delayPlusFocusRequester: FocusRequester,
     ampMinusFocusRequester: FocusRequester,
@@ -435,7 +447,7 @@ private fun AudioControlsContent(
     val belowCenterFocusRequester = if (isNightModeAvailable) {
         nightModeFocusRequester
     } else {
-        persistFocusRequester
+        commentatorFocusRequester
     }
     val firstDelayFocusRequester = if (canDecreaseDelay) {
         delayMinusFocusRequester
@@ -650,7 +662,7 @@ private fun AudioControlsContent(
                         .focusProperties {
                             start = persistLeftFocusRequester
                             up = persistUpFocusRequester
-                            down = persistFocusRequester
+                            down = commentatorFocusRequester
                         },
                     colors = CardDefaults.colors(
                         containerColor = if (nightModeOn) NuvioTheme.colors.Secondary else Color.Transparent,
@@ -678,6 +690,51 @@ private fun AudioControlsContent(
                 }
             }
 
+            // Shonti "השתק שדרן": silences the 5.1 centre channel for this playback.
+            val commentatorText = when {
+                !commentatorMute -> stringResource(R.string.shonti_commentator_mute_off)
+                commentatorMuteHasCentre == false -> stringResource(R.string.shonti_commentator_mute_no_centre)
+                else -> stringResource(R.string.shonti_commentator_mute_on)
+            }
+            Card(
+                onClick = { onCommentatorMuteChange(!commentatorMute) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(commentatorFocusRequester)
+                    .semantics {
+                        role = Role.Switch
+                        toggleableState = if (commentatorMute) ToggleableState.On else ToggleableState.Off
+                    }
+                    .focusProperties {
+                        start = persistLeftFocusRequester
+                        up = if (isNightModeAvailable) nightModeFocusRequester else persistUpFocusRequester
+                        down = persistFocusRequester
+                    },
+                colors = CardDefaults.colors(
+                    containerColor = if (commentatorMute) NuvioTheme.colors.Secondary else Color.Transparent,
+                    focusedContainerColor = if (commentatorMute) NuvioTheme.colors.Secondary else Color.Transparent
+                ),
+                shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+                border = CardDefaults.border(
+                    border = Border(
+                        border = BorderStroke(NuvioTheme.spacing.xxs, Color.White.copy(alpha = 0.18f)),
+                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                    ),
+                    focusedBorder = Border(
+                        border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                    )
+                ),
+                scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+            ) {
+                Text(
+                    text = commentatorText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (commentatorMute) NuvioTheme.colors.OnSecondary else Color.White,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                )
+            }
+
             Card(
                 onClick = { onPersistAmplificationChange(!persistAmplification) },
                 modifier = Modifier
@@ -693,7 +750,7 @@ private fun AudioControlsContent(
                     }
                     .focusProperties {
                         start = persistLeftFocusRequester
-                        up = if (isNightModeAvailable) nightModeFocusRequester else persistUpFocusRequester
+                        up = commentatorFocusRequester
                     },
                 colors = CardDefaults.colors(
                     containerColor = if (persistAmplification) NuvioTheme.colors.Secondary else Color.Transparent,

@@ -246,4 +246,7 @@
     <string name="shonti_sources_remember_sub">Keep this order and these filters for every film and series on this profile. Off: only this title.</string>
     <string name="shonti_sources_reset">Clear all</string>
     <string name="shonti_sources_show">Show %1$d</string>
+    <string name="shonti_commentator_mute_off">🎙️ Mute commentator: off (5.1 sound)</string>
+    <string name="shonti_commentator_mute_on">🔇 Mute commentator: on</string>
+    <string name="shonti_commentator_mute_no_centre">🔇 Mute commentator: this sound is stereo, no separate commentator channel</string>
 </resources>

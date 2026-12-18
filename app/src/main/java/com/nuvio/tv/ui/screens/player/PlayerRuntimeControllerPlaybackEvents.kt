@@ -1887,6 +1887,7 @@ fun PlayerRuntimeController.onEvent(
                 )
             }
         }
+        is PlayerEvent.OnSetCommentatorMute -> applyCommentatorMute(event.enabled)
         is PlayerEvent.OnSetNightMode -> {
             applyNightMode(event.mode)
             scope.launch {

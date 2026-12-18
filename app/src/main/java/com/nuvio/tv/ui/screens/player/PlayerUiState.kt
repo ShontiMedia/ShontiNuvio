@@ -129,6 +129,9 @@ data class PlayerUiState(
     val isCenterMixAvailable: Boolean = false,
     val nightMode: NightMode = NightMode.OFF,
     val isNightModeAvailable: Boolean = false,
+    // Shonti "השתק שדרן": on for this playback; hasCentre = the audio has a separate centre channel (null unknown).
+    val commentatorMute: Boolean = false,
+    val commentatorMuteHasCentre: Boolean? = null,
     val showAudioOverlay: Boolean = false,
     val showSubtitleOverlay: Boolean = false,
     val showSubtitleStylePanel: Boolean = false,
@@ -382,6 +385,7 @@ sealed class PlayerEvent {
     data class OnSetPersistAudioAmplification(val enabled: Boolean) : PlayerEvent()
     data class OnSetCenterMixLevelDb(val db: Int) : PlayerEvent()
     data class OnSetNightMode(val mode: NightMode) : PlayerEvent()
+    data class OnSetCommentatorMute(val enabled: Boolean) : PlayerEvent()
     data class OnSelectSubtitleTrack(val index: Int) : PlayerEvent()
     data object OnDisableSubtitles : PlayerEvent()
     data object OnToggleSubtitles : PlayerEvent()

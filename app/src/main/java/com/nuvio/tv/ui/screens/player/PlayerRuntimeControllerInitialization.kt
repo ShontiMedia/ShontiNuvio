@@ -1019,6 +1019,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 },
                 gainAudioProcessor = gainAudioProcessor,
                 nightModeAudioProcessor = nightModeAudioProcessor,
+                commentatorMuteAudioProcessor = commentatorMuteAudioProcessor,
                 downmixEnabled = formatsPlan.downmixEnabled,
                 audioOutputChannels = formatsPlan.audioOutputChannels,
                 downmixNormalizationEnabled = !playerSettings.maintainOriginalAudioOnDownmix,
@@ -1030,7 +1031,11 @@ internal fun PlayerRuntimeController.initializePlayer(
                 preferSoftwareAudioOnly = isBluetoothAudioOutput || formatsPlan.active,
                 mapDv7ToHevc = mapDv7ToHevcEnabled,
                 isInBackgroundProvider = { isInBackground },
-                onPlaybackSpeedAwareAudioSinkCreated = { playbackSpeedAwareAudioSink = it },
+                onPlaybackSpeedAwareAudioSinkCreated = {
+                    playbackSpeedAwareAudioSink = it
+                    // Muting the commentator works on decoded audio: keep this new sink on PCM too.
+                    if (commentatorMuteAudioProcessor.isEnabled()) it.setShontiForcePcm(COMMENTATOR_PCM_REASON, true)
+                },
                 onFfmpegAudioRendererChanged = { renderer ->
                     ffmpegAudioRenderer = renderer
                     renderer?.applyDownmixSettings(
@@ -1042,6 +1047,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         deniedTranscodeMimes = formatsPlan.deniedTranscodeMimes
                     )
                     applyCenterMixLevel(_uiState.value.centerMixLevelDb)
+                    applyCommentatorMuteToFfmpeg(renderer)
                     updateAudioControlAvailability()
                 },
                 onCuesShown = subtitleCueTracker::update,
@@ -2408,6 +2414,7 @@ private class SubtitleOffsetRenderersFactory(
     private val videoBoundsFractionProvider: () -> RectF?,
     private val gainAudioProcessor: GainAudioProcessor,
     private val nightModeAudioProcessor: NightModeAudioProcessor,
+    private val commentatorMuteAudioProcessor: CommentatorMuteAudioProcessor,
     private val downmixEnabled: Boolean,
     private val audioOutputChannels: com.nuvio.tv.data.local.AudioOutputChannels,
     private val downmixNormalizationEnabled: Boolean,
@@ -2502,7 +2509,7 @@ private class SubtitleOffsetRenderersFactory(
         }
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-            .setAudioProcessors(arrayOf(gainAudioProcessor, nightModeAudioProcessor))
+            .setAudioProcessors(arrayOf(commentatorMuteAudioProcessor, gainAudioProcessor, nightModeAudioProcessor))
         val baseAudioSink = builder.build()
         // Audio sync hook: tap the base sink so the returned sink stays a PlaybackSpeedAwareAudioSink
         // and buildAudioRenderers keeps installing PlaybackSpeedAwareAudioRenderer.
@@ -2546,7 +2553,7 @@ private class SubtitleOffsetRenderersFactory(
         })
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-            .setAudioProcessors(arrayOf(gainAudioProcessor))
+            .setAudioProcessors(arrayOf(commentatorMuteAudioProcessor, gainAudioProcessor))
             .setAudioTrackBufferSizeProvider(cappedPassthroughBufferSizeProvider)
         val baseAudioSink = builder.build()
         // Read-only capability snapshot for diagnostics; never opens an AudioTrack.
