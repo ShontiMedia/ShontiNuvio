@@ -41,3 +41,4 @@ What's new in this version:
 • 📊 Anonymous user count: once a day the app sends a random number made at install and the version number. No account, device details or address.
 • ✈️ Telegram search across all public channels: when the channels you joined have nothing, the app searches all public Telegram posts once, only within Telegram's free daily searches (no Stars).
 • 🔤 Hebrew subtitle fonts: the subtitle font picker now offers Heebo, Rubik, Assistant, Alef and Frank Ruhl in one tap.
+• 📰 Usenet, Hebrew-dubbed first (Android): if you set up Usenet, the app in Hebrew also searches "title + HEBREW" and the Foreign category, and Hebrew-dubbed releases come first in the Usenet list.

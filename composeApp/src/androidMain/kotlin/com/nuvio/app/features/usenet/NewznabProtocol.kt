@@ -33,7 +33,13 @@ internal data class UsenetSearchRequest(
     val votes: Int? = null,
     val season: Int? = null,
     val episode: Int? = null,
-    val series: Boolean = false
+    val series: Boolean = false,
+    /**
+     * ShontiNuvio: a word added to a title search's query only, such as HEBREW, so releases posted under the
+     * title plus that tag (Hebrew-dubbed ones, often filed under Foreign without IDs) come back too.
+     * Results are still checked against [title], never against this word.
+     */
+    val queryTag: String? = null,
 )
 
 /** Another series of a series' name: its first air year, origin countries and vote count. */
@@ -131,11 +137,12 @@ internal object NewznabProtocol {
                 if (!caps.searchAvailable) return null
                 builder.setQueryParameter("t", "search")
             }
+            val tagged = request.queryTag?.let { "$title $it" } ?: title
             val query = if (request.series) {
-                title + if (request.season != null && request.episode != null) {
+                tagged + if (request.season != null && request.episode != null) {
                     " S%02dE%02d".format(Locale.ROOT, request.season, request.episode)
                 } else ""
-            } else title
+            } else tagged
             builder.setQueryParameter("q", query)
             if (!request.series && request.year != null && "year" in params) {
                 builder.setQueryParameter("year", request.year.toString())
@@ -148,13 +155,24 @@ internal object NewznabProtocol {
             if ("season" in params) builder.setQueryParameter("season", request.season.toString())
             if ("ep" in params && !wholeSeason) builder.setQueryParameter("ep", request.episode.toString())
         }
-        return builder.setQueryParameter("cat", if (request.series) "5000" else "2000")
+        // ShontiNuvio: Foreign (2010 / 5020) named too, where Hebrew-dubbed releases are filed.
+        return builder.setQueryParameter("cat", if (request.series) TV_CATEGORIES else MOVIE_CATEGORIES)
             .setQueryParameter("limit", caps.limit.coerceIn(1, 100).toString())
             .setQueryParameter("offset", offset.toString()).build()
     }
 
     /** Whether [url] names the content by id rather than by title. */
     fun isIdSearch(url: HttpUrl) = ID_PARAMS.any { url.queryParameter(it) != null }
+
+    const val MOVIE_CATEGORIES = "2000,2010"
+    const val TV_CATEGORIES = "5000,5020"
+
+    // ShontiNuvio: Hebrew-dubbed by its name. Usenet follows scene naming, where a language tag names the
+    // audio (Movie.2026.HEBREW.1080p); Hebrew subtitles are tagged HebSub / Hebrew.Subs, left out here.
+    private val HEBREW_DUBBED = Regex("(?i)(מדובב|דיבוב|hebdub|heb[\\s._-]?dub|(?<![\\p{L}\\p{N}])hebrew(?![\\p{L}\\p{N}])(?![\\s._-]*sub))")
+
+    /** ShontiNuvio: whether [title] names a Hebrew-dubbed release. */
+    fun isHebrewDubbed(title: String): Boolean = HEBREW_DUBBED.containsMatchIn(title)
 
     private val ID_PARAMS = listOf("imdbid", "tvdbid", "tmdbid")
 
