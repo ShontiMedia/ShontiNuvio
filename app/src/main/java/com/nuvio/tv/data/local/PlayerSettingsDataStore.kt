@@ -723,6 +723,7 @@ class PlayerSettingsDataStore @Inject constructor(
     private val parentalGuideEnabledKey = booleanPreferencesKey("parental_guide_enabled")
     private val autoSkipSegmentTypesKey = stringSetPreferencesKey("auto_skip_segment_types")
     private val shontiHebrewPlaybackDefaultsSeededKey = booleanPreferencesKey("shonti_hebrew_playback_defaults_seeded")
+    private val shontiOwnerDefaultsV2SeededKey = booleanPreferencesKey("shonti_owner_defaults_v2_seeded")
 
     // DV Keys
     // NOTE: pref-key STRINGS retain the legacy `experimental_*` names so users upgrading
@@ -883,6 +884,29 @@ class PlayerSettingsDataStore @Inject constructor(
                         )
                     }
                     prefs[shontiHebrewPlaybackDefaultsSeededKey] = true
+                }
+
+                // ShontiNuvio defaults v2 (2026-12-18, from the owner's own TV setup): next episode
+                // plays by itself, last played link reused for 7 days, original audio then Hebrew.
+                // Only fills unset keys, so a user's or synced account's choice still wins.
+                if (prefs[shontiOwnerDefaultsV2SeededKey] != true) {
+                    val englishInstall = com.nuvio.tv.shonti.ShontiEdition.isEnglish(context)
+                    if (prefs[streamAutoPlayNextEpisodeEnabledKey] == null) {
+                        prefs[streamAutoPlayNextEpisodeEnabledKey] = true
+                    }
+                    if (prefs[streamReuseLastLinkEnabledKey] == null) {
+                        prefs[streamReuseLastLinkEnabledKey] = true
+                    }
+                    if (prefs[streamReuseLastLinkCacheHoursKey] == null) {
+                        prefs[streamReuseLastLinkCacheHoursKey] = 168
+                    }
+                    if (prefs[preferredAudioLanguageKey] == null) {
+                        prefs[preferredAudioLanguageKey] = AudioLanguageOption.ORIGINAL
+                        if (prefs[secondaryPreferredAudioLanguageKey] == null) {
+                            prefs[secondaryPreferredAudioLanguageKey] = if (englishInstall) "en" else "he"
+                        }
+                    }
+                    prefs[shontiOwnerDefaultsV2SeededKey] = true
                 }
 
                 val loadControlMigrated = prefs[migrationLoadControlDefaultsAlignedDoneKey] ?: false
