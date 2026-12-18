@@ -285,8 +285,12 @@ internal fun PlayerRuntimeController.pauseForLifecycle() {
  * the decoder it only turns a screensaver or a quick app switch into a full player rebuild.
  */
 internal fun PlayerRuntimeController.releaseForBackground() {
-    if (!releaseDecoderOnBackground || isUsingMpvEngine() || pendingBackgroundCrashRecovery) return
+    if (isUsingMpvEngine() || pendingBackgroundCrashRecovery) return
     val player = _exoPlayer ?: return
+    // Shonti: Dolby Vision and HDR films always go when the app leaves, as with the setting on (idea from
+    // AsafNuvio). A screensaver such as Aerial Views plays 4K HDR / Dolby Vision itself and takes the box's one
+    // Dolby Vision decoder; a player kept through that comes back with sound and a black picture until rebuilt.
+    if (!releaseDecoderOnBackground && !isHdrVideo(player.videoFormat)) return
     if (currentStreamUrl.isEmpty()) return
     backgroundCrashSavedPositionMs = if (_uiState.value.isLive) 0L else player.currentPosition.coerceAtLeast(0L)
     // Pausing while buffering fires no isPlaying change, so neither the pause save nor the pause
@@ -296,6 +300,15 @@ internal fun PlayerRuntimeController.releaseForBackground() {
     pendingBackgroundCrashRecovery = true
     errorRetryJob?.cancel()
     releasePlayer(flushPlaybackState = false)
+}
+
+/** Dolby Vision, or HDR10 / HDR10+ / HLG by the video's colour transfer. */
+internal fun isHdrVideo(format: androidx.media3.common.Format?): Boolean {
+    if (format == null) return false
+    if (format.sampleMimeType == androidx.media3.common.MimeTypes.VIDEO_DOLBY_VISION) return true
+    val transfer = format.colorInfo?.colorTransfer
+    return transfer == androidx.media3.common.C.COLOR_TRANSFER_ST2084 ||
+        transfer == androidx.media3.common.C.COLOR_TRANSFER_HLG
 }
 
 /** True when a player ON_STOP means the app left the foreground, not an in-app navigation or exit. */
