@@ -1508,7 +1508,8 @@ class StreamScreenViewModel @Inject constructor(
 
     /** Shonti (owner 2026-12-18): debrid files first in "הכול" even when their add-on also returns free files. */
     private fun tierOrder(streams: List<Stream>): List<Stream> =
-        if (maxQualityFirst) streams else com.nuvio.tv.shonti.ShontiSourceTiers.orderFlat(streams)
+        if (maxQualityFirst) streams else com.nuvio.tv.shonti.ShontiSourceTiers.orderFlat(
+            streams, com.nuvio.tv.shonti.ShontiHebrewBadge.isHebrewFirst(context))
 
     /** Shonti "max quality first" (owner 2026-12-18): the best file of the whole list first (below the dubbed pick / last played). */
     @Volatile private var maxQualityFirst = false
