@@ -337,15 +337,17 @@ public class InstallerActivity extends Activity {
     }
 
     /**
-     * True when the ShontiNuvio on the TV was put there by something other than a ShontiNuvio installer (Downloader,
-     * a browser, adb), on Android 13+ where that blocks its accessibility service. Unknown counts as ours, so the
-     * installer never pushes a removal it cannot justify.
+     * True when the ShontiNuvio on the TV was opened from a file (Downloader, a browser), on Android 13+ where that
+     * blocks its accessibility service. Anything else, or unknown, counts as fine, so the installer never pushes a
+     * removal it cannot justify.
      */
     private boolean installedFromFile() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false;
         try {
             String by = getPackageManager().getInstallSourceInfo(TARGET_PACKAGE).getInstallingPackageName();
-            return by == null || !by.startsWith("com.shontinuvio.installer");
+            // Opened from a file = handed to the system package installer (Downloader, a browser, a file manager).
+            // adb and app stores install through sessions and are not marked, so they are left alone.
+            return by != null && by.endsWith(".packageinstaller");
         } catch (Exception e) {
             return false;
         }
