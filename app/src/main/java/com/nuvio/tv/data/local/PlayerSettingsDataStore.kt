@@ -887,7 +887,8 @@ class PlayerSettingsDataStore @Inject constructor(
                 }
 
                 // ShontiNuvio defaults v2 (2026-12-18, from the owner's own TV setup): next episode
-                // plays by itself, last played link reused for 7 days, original audio then Hebrew.
+                // plays by itself, last played link reused for 7 days, original audio then Hebrew,
+                // subtitles 130%, next episode sources preloaded from the same release group.
                 // Only fills unset keys, so a user's or synced account's choice still wins.
                 if (prefs[shontiOwnerDefaultsV2SeededKey] != true) {
                     val englishInstall = com.nuvio.tv.shonti.ShontiEdition.isEnglish(context)
@@ -906,6 +907,11 @@ class PlayerSettingsDataStore @Inject constructor(
                             prefs[secondaryPreferredAudioLanguageKey] = if (englishInstall) "en" else "he"
                         }
                     }
+                    if (prefs[subtitleSizeKey] == null) prefs[subtitleSizeKey] = 130
+                    // Forced-only tracks off; preferred-language subtitles (Hebrew) still load by themselves.
+                    if (prefs[subtitleUseForcedSubtitlesKey] == null) prefs[subtitleUseForcedSubtitlesKey] = false
+                    if (prefs[preloadNextEpisodeSourcesKey] == null) prefs[preloadNextEpisodeSourcesKey] = true
+                    if (prefs[streamAutoPlayReuseBingeGroupKey] == null) prefs[streamAutoPlayReuseBingeGroupKey] = true
                     prefs[shontiOwnerDefaultsV2SeededKey] = true
                 }
 

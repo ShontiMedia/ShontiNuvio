@@ -360,9 +360,9 @@ class ShontiBuildService @Inject constructor(
 
     /**
      * The Gemini key and debrid are kept once per TV; this decides whether every profile's add-ons get them
-     * (re-applied when a profile opens) or only the profile they were linked on. Off by default (owner 2026-12-08).
+     * (re-applied when a profile opens) or only the profile they were linked on. On by default (owner 2026-12-18).
      */
-    val shareAllProfiles: Boolean get() = prefs.getBoolean(KEY_SHARE_ALL_PROFILES, false)
+    val shareAllProfiles: Boolean get() = prefs.getBoolean(KEY_SHARE_ALL_PROFILES, true)
 
     suspend fun setShareAllProfiles(on: Boolean): Boolean {
         prefs.edit().putBoolean(KEY_SHARE_ALL_PROFILES, on).apply()
