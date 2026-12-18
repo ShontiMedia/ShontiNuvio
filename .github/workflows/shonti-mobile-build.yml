@@ -185,7 +185,12 @@ jobs:
       # same key. A fresh install starts fully in English. Kept in their own artifact (not ShontiNuvio-Mobile-*) so
       # the promote never puts them in a mobile-v release, where the updater could pick them by ABI.
       - name: Make English install APKs
+        env:
+          NUVIO_RELEASE_KEY_ALIAS: androiddebugkey
+          NUVIO_RELEASE_KEY_PASSWORD: android
+          NUVIO_RELEASE_STORE_PASSWORD: android
         run: |
+          export NUVIO_RELEASE_STORE_FILE="$RUNNER_TEMP/shonti.jks"
           mkdir -p out-en
           for abi in arm64-v8a armeabi-v7a; do
             bash .github/scripts/shonti-english-apk.sh "out/ShontiNuvio-Mobile-$abi.apk" "out-en/ShontiNuvio-Mobile-English-$abi.apk"
