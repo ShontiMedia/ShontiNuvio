@@ -47,7 +47,9 @@ data class Stream(
     val debridResolved: Boolean = false,
     val declaredType: String? = null,
     val builtInUsenetRank: Int? = null,
-    val addonGroupNameOverride: String? = null
+    val addonGroupNameOverride: String? = null,
+    /** ShontiNuvio: audio languages a built-in Usenet release's indexer reported (Newznab language attr), e.g. "he". */
+    val usenetAudioLanguages: Set<String> = emptySet()
 ) {
     val addonGroupName: String get() = addonGroupNameOverride ?: addonName
 

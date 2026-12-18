@@ -10,7 +10,7 @@ What's new in ShontiNuvio
 
 • 🖥️ Fix: a Dolby Vision or HDR film you paused, with another app's screensaver over it, now comes back with picture, not only sound.
 
-• 📰 Usenet, Hebrew-dubbed first: if you set up Usenet (Settings, Integrations), the app in Hebrew also searches "title + HEBREW" and the Foreign category, so Hebrew-dubbed releases are found. In each source list, Hebrew-dubbed releases come first, then Hebrew subtitles, then the rest.
+• 📰 Usenet, Hebrew-dubbed first: if you set up Usenet (Settings, Integrations), the app in Hebrew also searches "title + HEBREW" and the Foreign category, so Hebrew-dubbed releases are found. In each source list, Hebrew-dubbed releases come first, then Hebrew subtitles, then the rest. MULTI releases whose indexer reports a Hebrew audio track count as dubbed too.
 
 • ⚙️ New defaults (only for settings you never changed): the next episode starts by itself, the last source is kept for 7 days, original audio first, subtitles at 130%, next episode sources preloaded from the same release, no titles under posters, debrid and Gemini shared by all profiles, and automatic trailers only on strong devices.
 

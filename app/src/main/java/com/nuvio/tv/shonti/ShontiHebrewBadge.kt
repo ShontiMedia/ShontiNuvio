@@ -23,6 +23,7 @@ object ShontiHebrewBadge {
     private val BADGE get() = if (ShontiLang.isHebrew) BADGE_HE else BADGE_EN
 
     fun hasHebrew(stream: Stream): Boolean {
+        if (hasHebrewAudio(stream)) return true
         val text = listOfNotNull(
             stream.name, stream.title, stream.description, stream.behaviorHints?.filename,
         ).joinToString(" ")
@@ -59,8 +60,14 @@ object ShontiHebrewBadge {
         val text = listOfNotNull(
             stream.name, stream.title, stream.description, stream.behaviorHints?.filename,
         ).joinToString(" ").replace(DUB_NOT_HEBREW, " ")
-        return DUBBED.containsMatchIn(text) || (stream.isUsenet() && SCENE_HEBREW_AUDIO.containsMatchIn(text))
+        return hasHebrewAudio(stream) || DUBBED.containsMatchIn(text) ||
+            (stream.isUsenet() && SCENE_HEBREW_AUDIO.containsMatchIn(text))
     }
+
+    // Idea from Edge14's HebDub v2 (2026-12-18): the Usenet indexer itself reports a Hebrew audio track
+    // (Newznab language attr), which also catches MULTI releases whose name doesn't say HEBREW.
+    private fun hasHebrewAudio(stream: Stream): Boolean =
+        stream.usenetAudioLanguages.any { it.equals("he", ignoreCase = true) || it.startsWith("he-", ignoreCase = true) }
 
     fun hebrewFirst(context: Context, groups: List<AddonStreams>): List<AddonStreams> {
         if (!isHebrewFirst(context)) return groups
