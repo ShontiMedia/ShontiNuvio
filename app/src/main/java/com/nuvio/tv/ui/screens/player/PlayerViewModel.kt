@@ -243,6 +243,9 @@ class PlayerViewModel @Inject constructor(
         return allocator.totalBytesAllocated.toLong().coerceAtLeast(0L)
     }
 
+    /** Shonti: true when a reused source failed before the first frame; it is forgotten (see the controller). */
+    fun takeReusedSourceFailure(): Boolean = controller.takeReusedSourceFailure()
+
     fun stopAndRelease() {
         postPlayRecommendationController.stop()
         controller.stopAndRelease()
