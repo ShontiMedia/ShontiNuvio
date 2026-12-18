@@ -146,6 +146,21 @@ internal fun PlaybackSubtitleSettings(
                     onCheckedChange = PlayerSettingsRepository::setAutoShowSubtitlesOnRewindEnabled,
                 )
                 SettingsGroupDivider(isTablet = isTablet)
+                var shontiRewindAfterPause by remember { mutableStateOf(com.nuvio.app.shonti.ShontiResumeRewind.isEnabled()) }
+                SettingsSwitchRow(
+                    title = com.nuvio.app.shonti.heEn("חזרה אחורה אחרי השהיה", "Rewind after a pause"),
+                    description = com.nuvio.app.shonti.heEn(
+                        "אחרי השהיה של חצי דקה ומעלה, ההפעלה חוזרת 5 שניות אחורה כדי לא לפספס משפט",
+                        "After a pause of half a minute or more, play goes back 5 seconds so you don't miss a line",
+                    ),
+                    checked = shontiRewindAfterPause,
+                    isTablet = isTablet,
+                    onCheckedChange = {
+                        shontiRewindAfterPause = it
+                        com.nuvio.app.shonti.ShontiResumeRewind.setEnabled(it)
+                    },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
                     title = stringResource(Res.string.settings_playback_auto_show_subtitles_on_mute),
                     description = stringResource(Res.string.settings_playback_auto_show_subtitles_on_mute_description),

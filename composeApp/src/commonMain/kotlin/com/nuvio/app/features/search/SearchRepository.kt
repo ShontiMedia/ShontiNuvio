@@ -218,6 +218,13 @@ object SearchRepository {
                 },
                 errorMessage = if (allFailed) firstFailure else null,
             )
+            // ShontiNuvio: nothing found, maybe a typo: offer the nearest TMDB title.
+            if (sections.isEmpty() && !allFailed && !hasPendingAddonManifests) {
+                val suggestion = ShontiSearchSpell.correct(normalizedQuery)
+                if (suggestion != null && lastRequestKey == requestKey) {
+                    _uiState.value = _uiState.value.copy(didYouMean = suggestion)
+                }
+            }
         }
     }
 

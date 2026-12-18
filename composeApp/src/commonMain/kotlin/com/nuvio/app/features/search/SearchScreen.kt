@@ -422,6 +422,19 @@ fun SearchScreen(
                                     modifier = Modifier.padding(horizontal = homeSectionPadding),
                                 )
                             }
+                            uiState.didYouMean?.let { suggestion ->
+                                item {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = { query = suggestion },
+                                        modifier = Modifier.padding(horizontal = homeSectionPadding),
+                                    ) {
+                                        Text(
+                                            text = com.nuvio.app.shonti.heEn("התכוונת ל: $suggestion?", "Did you mean: $suggestion?"),
+                                            style = MaterialTheme.typography.titleMedium,
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         else -> {
