@@ -22,9 +22,11 @@ cp "$IN" "$work/in.apk"
   --out "$OUT" "$work/aligned.apk"
 "$BT/apksigner" verify "$OUT"
 # Same signing certificate as the regular APK, or in-app updates between the two would fail.
-a=$("$BT/apksigner" verify --print-certs "$IN" | grep -m1 'SHA-256')
-b=$("$BT/apksigner" verify --print-certs "$OUT" | grep -m1 'SHA-256')
-[ "$a" = "$b" ] || { echo "::error::English APK signed with a different certificate"; exit 1; }
+# Compare only the signer certificate digests (labels such as source stamp lines differ between tools).
+certs() { "$BT/apksigner" verify --print-certs "$1" | grep -E '^Signer #[0-9]+ certificate SHA-256 digest' | sed 's/.*: //' | sort -u; }
+a=$(certs "$IN"); b=$(certs "$OUT")
+echo "regular APK signer: $a"; echo "English APK signer: $b"
+[ -n "$a" ] && [ "$a" = "$b" ] || { echo "::error::English APK signed with a different certificate"; "$BT/apksigner" verify --print-certs "$IN" | head -20; exit 1; }
 [ "$(unzip -p "$OUT" assets/shonti_edition.txt | tr -d '\r\n')" = "en" ] || { echo "::error::edition file missing"; exit 1; }
 ls -l "$OUT"
 rm -rf "$work"
