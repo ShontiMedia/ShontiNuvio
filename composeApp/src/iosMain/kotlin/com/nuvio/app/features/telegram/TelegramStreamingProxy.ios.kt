@@ -132,8 +132,11 @@ object TelegramStreamingProxy {
                 call.respond(HttpStatusCode.NotFound)
                 return@get
             }
-            val start = rangeStart ?: 0L
-            val end = rangeEnd ?: (totalSize - 1L)
+            val (start, end) = telegramByteRange(rangeStart, rangeEnd, totalSize) ?: run {
+                call.response.header(HttpHeaders.ContentRange, "bytes */$totalSize")
+                call.respond(HttpStatusCode.RequestedRangeNotSatisfiable)
+                return@get
+            }
             call.response.header(HttpHeaders.ContentLength, (end - start + 1).toString())
             call.response.header(HttpHeaders.AcceptRanges, "bytes")
             call.response.header(HttpHeaders.ContentRange, "bytes $start-$end/$totalSize")

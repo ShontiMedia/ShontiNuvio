@@ -37,3 +37,14 @@ iosApp/Configuration/DeviceSigning.local.json
 
 # Local MPVKit iOS build environment (sparse APFS image, see MPVKit docs)
 .mpvkit-build.sparseimage
+
+# Builds and signing material never go into git (code review 2026-12-18, same rules as the TV branch)
+*.apk
+*.apks
+*.aab
+*.ipa
+*.jks
+*.keystore
+*.p12
+keystore.properties
+.env
