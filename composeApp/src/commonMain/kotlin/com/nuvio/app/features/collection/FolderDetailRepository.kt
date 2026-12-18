@@ -25,6 +25,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -103,7 +104,11 @@ object FolderDetailRepository {
     private var activeFolderId: String? = null
     private var activeShowCatalogType: Boolean? = null
 
-    fun initialize(collectionId: String, folderId: String) {
+    private var addonWaitJob: Job? = null
+
+    fun initialize(collectionId: String, folderId: String) = initialize(collectionId, folderId, waitedForAddons = false)
+
+    private fun initialize(collectionId: String, folderId: String, waitedForAddons: Boolean) {
         val current = _uiState.value
         val showCatalogType = HomeCatalogSettingsRepository.snapshot().showCatalogType
         if (
@@ -136,6 +141,26 @@ object FolderDetailRepository {
         val sources = folder.resolvedSources
         val showAll = collection.showAllTab && sources.size > 1
         val addons = AddonRepository.uiState.value.addons
+
+        // Shonti (port of TV PR #71): right after start or an account sync the add-on list can still be empty or
+        // hold add-ons whose manifest isn't loaded yet, and the folder showed nothing. Wait up to 8 s for them.
+        val addonSources = sources.filter { !it.isTmdb && !it.isTrakt }.mapNotNull { it.addonCatalogSource() }
+        fun allResolved(list: List<com.nuvio.app.features.addons.ManagedAddon>) =
+            addonSources.all { list.findCollectionCatalog(it) != null }
+        if (!waitedForAddons && addonSources.isNotEmpty() && !allResolved(addons)) {
+            _uiState.value = FolderDetailUiState(folder = folder, collectionTitle = collection.title, isLoading = true)
+            addonWaitJob?.cancel()
+            addonWaitJob = scope.launch {
+                kotlinx.coroutines.withTimeoutOrNull(8_000) {
+                    AddonRepository.uiState.first { allResolved(it.addons) }
+                }
+                if (activeCollectionId == collectionId && activeFolderId == folderId) {
+                    addonWaitJob = null
+                    initialize(collectionId, folderId, waitedForAddons = true)
+                }
+            }
+            return
+        }
 
         val tabs = buildList {
             if (showAll) {
@@ -212,7 +237,7 @@ object FolderDetailRepository {
                             source = source,
                             sourceKey = source.catalogRouteKey(),
                             manifestUrl = addon?.manifestUrl,
-                            type = catalogSource.type,
+                            type = catalog?.type ?: catalogSource.type,
                             catalogId = catalogSource.catalogId,
                             genre = catalogSource.genre,
                             supportsPagination = catalog?.supportsPagination() == true,
@@ -264,6 +289,8 @@ object FolderDetailRepository {
     }
 
     fun clear() {
+        addonWaitJob?.cancel()
+        addonWaitJob = null
         loadJobs.values.forEach { it.cancel() }
         loadJobs.clear()
         activeCollectionId = null
