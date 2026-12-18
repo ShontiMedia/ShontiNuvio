@@ -1208,7 +1208,7 @@ class FolderDetailViewModel @Inject constructor(
         val typeLabel = when (source.type.lowercase()) {
             "movie" -> appContext.getString(R.string.type_movies)
             "series" -> appContext.getString(R.string.type_series_plural)
-            else -> source.type.replaceFirstChar { it.uppercase() }
+            else -> com.nuvio.tv.ui.util.formatAddonTypeLabel(source.type)
         }
         val baseName = if (!catalogName.isNullOrBlank()) {
             catalogName.replaceFirstChar { it.uppercase() }

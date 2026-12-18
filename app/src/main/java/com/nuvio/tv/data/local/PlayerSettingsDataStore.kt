@@ -867,11 +867,13 @@ class PlayerSettingsDataStore @Inject constructor(
                 // ShontiNuvio: one-time Hebrew defaults. Only fills settings the user (or a synced
                 // Nuvio account) never set, so the account still wins.
                 if (prefs[shontiHebrewPlaybackDefaultsSeededKey] != true) {
+                    // English install (ShontiEdition): English subtitles first, every other language still listed.
+                    val englishInstall = com.nuvio.tv.shonti.ShontiEdition.isEnglish(context)
                     if (prefs[subtitlePreferredLanguageKey] == null) {
-                        prefs[subtitlePreferredLanguageKey] = "he"
-                        if (prefs[subtitleSecondaryLanguageKey] == null) prefs[subtitleSecondaryLanguageKey] = "en"
+                        prefs[subtitlePreferredLanguageKey] = if (englishInstall) "en" else "he"
+                        if (!englishInstall && prefs[subtitleSecondaryLanguageKey] == null) prefs[subtitleSecondaryLanguageKey] = "en"
                     }
-                    if (prefs[subtitleShowOnlyPreferredLanguagesKey] == null) {
+                    if (!englishInstall && prefs[subtitleShowOnlyPreferredLanguagesKey] == null) {
                         prefs[subtitleShowOnlyPreferredLanguagesKey] = true
                     }
                     if (prefs[autoSkipSegmentTypesKey] == null) {

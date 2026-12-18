@@ -130,6 +130,11 @@ jobs:
             --stacktrace
           ls -l app/build/outputs/apk/full/release/
 
+      # English install (owner 2026-12-18): the same APK plus assets/shonti_edition.txt = "en", re-signed with the
+      # same key. A fresh install of it starts fully in English. Smoke-tested below with the others.
+      - name: Make English install APK
+        run: bash .github/scripts/shonti-english-apk.sh app/build/outputs/apk/full/release/app-full-universal-release.apk ShontiNuvio-English.apk
+
       # ShontiNuvio installer (installer/): the small app that installs ShontiNuvio the way a store does, so that on
       # Android 13+ the launcher's Home button (accessibility) can be turned on. Same signing key.
       - name: Build ShontiNuvio installer
@@ -170,6 +175,7 @@ jobs:
           script: |
             bash .github/scripts/shonti-smoke-test.sh app/build/outputs/apk/full/release/app-full-armeabi-v7a-release.apk com.shontinuvio.app 45 arm32
             bash .github/scripts/shonti-smoke-test.sh app/build/outputs/apk/full/release/app-full-arm64-v8a-release.apk com.shontinuvio.app 45 arm64
+            bash .github/scripts/shonti-smoke-test.sh ShontiNuvio-English.apk com.shontinuvio.app 45 english
             bash .github/scripts/shonti-smoke-test.sh ShontiNuvio-installer.apk com.shontinuvio.installer 8 installer
             bash .github/scripts/shonti-smoke-test.sh ShontiNuvio-installer-test.apk com.shontinuvio.installer.test 8 installer-test
 
@@ -210,7 +216,9 @@ jobs:
       # dev/ShontiNuvio-dev.apk (public Downloader code 7570088) and stable/ are written by shonti-promote.yml.
       - name: Rename test APK
         if: (startsWith(github.ref, 'refs/heads/claude/') || github.ref == 'refs/heads/main') && !contains(github.event.head_commit.message, '[no release]')
-        run: cp app/build/outputs/apk/full/release/app-full-universal-release.apk ShontiNuvio-test.apk
+        run: |
+          cp app/build/outputs/apk/full/release/app-full-universal-release.apk ShontiNuvio-test.apk
+          cp ShontiNuvio-English.apk ShontiNuvio-English-test.apk
 
       - name: Publish rolling test release
         if: (startsWith(github.ref, 'refs/heads/claude/') || github.ref == 'refs/heads/main') && !contains(github.event.head_commit.message, '[no release]')
@@ -221,7 +229,16 @@ jobs:
           prerelease: true
           files: |
             ShontiNuvio-test.apk
+            ShontiNuvio-English-test.apk
             ShontiNuvio-installer-test.apk
+
+      - name: Upload English APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShontiNuvio-English-${{ github.run_number }}
+          path: ShontiNuvio-English.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload installer APK
         uses: actions/upload-artifact@v4

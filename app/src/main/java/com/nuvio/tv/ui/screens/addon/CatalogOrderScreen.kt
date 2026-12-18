@@ -495,6 +495,7 @@ private fun CatalogOrderCard(
 }
 
 private fun String.toDisplayTypeLabel(): String {
+    com.nuvio.tv.ui.util.shontiEnglishTypeLabel(this)?.let { return it }
     return replaceFirstChar { ch ->
         if (ch.isLowerCase()) ch.titlecase() else ch.toString()
     }
