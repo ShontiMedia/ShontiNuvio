@@ -52,6 +52,7 @@ import com.nuvio.tv.reshaped.sync.GoogleSignInPhoneTexts
 import com.nuvio.tv.reshaped.sync.ReshapedSync
 import com.nuvio.tv.reshaped.sync.ReshapedSyncFailure
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.screens.ambient.AmbientHold
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -194,6 +195,7 @@ private fun GoogleSignInDialog(onDismiss: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                AmbientHold()
                 val qrUrl = rememberSignInPhoneUrl(current.code)
                 val qr = remember(qrUrl) { QrCodeGenerator.generate(qrUrl, 400).asImageBitmap() }
                 Image(bitmap = qr, contentDescription = null, modifier = Modifier.size(200.dp))

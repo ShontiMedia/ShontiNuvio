@@ -34,6 +34,7 @@ import com.nuvio.tv.core.qr.QrCodeGenerator
 import com.nuvio.tv.shonti.ShontiBuildEntryPoint
 import com.nuvio.tv.shonti.ShontiBuildService
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.screens.ambient.AmbientHold
 import com.nuvio.tv.ui.theme.NuvioTheme
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.delay
@@ -199,6 +200,7 @@ internal fun ShontiDebridQrDialog(
                     color = NuvioTheme.colors.TextSecondary,
                 )
                 current != null -> {
+                    AmbientHold()
                     val qr = remember(current.url) { QrCodeGenerator.generate(current.url, 400).asImageBitmap() }
                     Image(
                         bitmap = qr,

@@ -33,6 +33,7 @@ import com.nuvio.tv.core.qr.QrCodeGenerator
 import com.nuvio.tv.shonti.launcher.phonesetup.HomePhoneSetup
 import com.nuvio.tv.shonti.launcher.phonesetup.TvDebugging
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.screens.ambient.AmbientHold
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -64,6 +65,7 @@ internal fun ShontiHomePhoneSetupDialog(onDismiss: () -> Unit) {
         width = 640.dp,
         usePlatformDefaultWidth = false,
     ) {
+        AmbientHold()
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),

@@ -41,6 +41,7 @@ import com.nuvio.tv.features.telegram.TelegramAuthState
 import com.nuvio.tv.features.telegram.TelegramConfig
 import com.nuvio.tv.features.telegram.TelegramRepository
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.screens.ambient.AmbientHold
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 /**
@@ -111,6 +112,7 @@ internal fun ShontiTelegramDialog(authState: TelegramAuthState, onDismiss: () ->
         ) {
             when (authState) {
                 is TelegramAuthState.WaitQr -> {
+                    AmbientHold()
                     val qr = remember(authState.link) { QrCodeGenerator.generate(authState.link, 400).asImageBitmap() }
                     Image(
                         bitmap = qr,
