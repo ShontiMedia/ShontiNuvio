@@ -81,6 +81,7 @@ internal object AddonManifestParser {
                         )
                     }
                 },
+                showInHome = catalog["showInHome"]?.jsonPrimitive?.booleanOrNull,
             )
         }
 

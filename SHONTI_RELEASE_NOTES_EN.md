@@ -1,5 +1,6 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• 🏠 Cleaner Home: rows that belong in folders (Netflix top 10, "Shonti recommends", Telegram add-on catalogs like Stremiogram) no longer show on Home, and the Live folders (Israeli and World) load even while add-ons are still starting. A Telegram dub is put first only when it is the same film (by year), and the release-dates card shows once.
 • ⏭️ Skip intro, recap and credits in regular series too: until now the button showed only in anime. Now it shows in series as well (Android and iPhone).
 • 🎞️ Seek-bar thumbnails (Android): scrubbing through a film shows frames from it, faster and in the classic player layout too. Plus an update from Nuvio Enhanced: rebuilt Trakt sync, library statuses, a calendar, and player and subtitle fixes.
 • 📰 Usenet, Hebrew-dubbed first (Android): if you set up Usenet, the app in Hebrew also searches "title + HEBREW" and the Foreign category, and Hebrew-dubbed releases come first in the Usenet list.
