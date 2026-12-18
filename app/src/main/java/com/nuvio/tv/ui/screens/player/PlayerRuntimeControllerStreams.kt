@@ -270,9 +270,14 @@ internal fun PlayerRuntimeController.loadSourceStreams(forceRefresh: Boolean) {
                         }
                     }
                     val addonOrderedStreams = StreamAutoPlaySelector.orderAddonStreams(result.data, sourceOrder, preferredServerNames)
-                    val addonStreams = com.nuvio.tv.shonti.device.ShontiDeviceFilter.apply(
-                        context, connectionFit?.applyToGroups(addonOrderedStreams) ?: addonOrderedStreams,
+                    val maxQuality = com.nuvio.tv.shonti.ShontiMaxQuality.isEnabled(context)
+                    val deviceFiltered = com.nuvio.tv.shonti.device.ShontiDeviceFilter.apply(
+                        context, (if (maxQuality) null else connectionFit)?.applyToGroups(addonOrderedStreams) ?: addonOrderedStreams,
                     ) // Shonti: sources this device can't play
+                    // Shonti "max quality first" (owner 2026-12-18): best cached debrid first in each add-on, no connection fit.
+                    val addonStreams = if (maxQuality) {
+                        com.nuvio.tv.shonti.ShontiMaxQuality.sortGroups(deviceFiltered) { com.nuvio.tv.shonti.device.ShontiDeviceFilter.fits(context, it) }
+                    } else deviceFiltered
                     val allStreams = addonStreams.flattenInSearchOrder()
                     val availableAddons = addonStreams.map { it.addonName }
                     _uiState.update {
