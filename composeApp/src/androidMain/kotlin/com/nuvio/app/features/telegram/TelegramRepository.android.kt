@@ -152,7 +152,8 @@ object TelegramRepository {
         publicPostCache[key]?.let { return it }
         val limits = runCatching { TelegramClient.sendRequest(TdApi.GetPublicPostSearchLimits(query)) }
             .getOrNull() as? TdApi.PublicPostSearchLimits ?: return emptyList()
-        if (!limits.isCurrentQueryFree) return emptyList()
+        // Free when Telegram cached the query or a free search is left today; starCount 0 = never paid.
+        if (!limits.isCurrentQueryFree && limits.remainingFreeQueryCount <= 0) return emptyList()
         val found = runCatching { TelegramClient.sendRequest(TdApi.SearchPublicPosts(query, "", limit, 0L)) }
             .getOrNull() as? TdApi.FoundPublicPosts ?: return emptyList()
         val videos = found.messages.mapNotNull { toVideoMessage(it) }.distinctBy { it.fileName to it.fileSize }

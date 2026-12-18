@@ -121,7 +121,11 @@ object TelegramRepository {
             put("@type", "getPublicPostSearchLimits")
             put("query", query)
         }) ?: return emptyList()
-        if (limits.str("@type") != "publicPostSearchLimits" || limits.str("is_current_query_free") != "true") return emptyList()
+        // A query is free when Telegram cached it (is_current_query_free) or a free search is left today
+        // (remaining_free_query_count > 0). star_count stays 0, so nothing is ever paid.
+        if (limits.str("@type") != "publicPostSearchLimits") return emptyList()
+        val freeLeft = (limits.str("remaining_free_query_count")?.toIntOrNull() ?: 0) > 0
+        if (limits.str("is_current_query_free") != "true" && !freeLeft) return emptyList()
         val found = TelegramClient.sendRequest(buildJsonObject {
             put("@type", "searchPublicPosts")
             put("query", query)

@@ -116,6 +116,7 @@ open class MainActivity : AppCompatActivity() {
                 scrim = 0xFF020404.toInt(),
             ),
         )
+        com.nuvio.app.shonti.ShontiEdition.initialize(applicationContext) // English install: before the app language
         ThemeSettingsStorage.initialize(applicationContext)
         com.nuvio.app.core.ui.background.AppBackgroundStorage.initialize(applicationContext)
         AppIconPlatform.initialize(applicationContext)

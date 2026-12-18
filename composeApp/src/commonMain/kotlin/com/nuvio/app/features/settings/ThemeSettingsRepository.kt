@@ -161,8 +161,8 @@ object ThemeSettingsRepository {
             ThemeSettingsStorage.loadDynamicArtworkBackgroundEnabled() ?: false
         _showCatalogAccentEnabled.value =
             ThemeSettingsStorage.loadShowCatalogAccentEnabled() ?: false
-        // ShontiNuvio: Hebrew UI by default, even on an English phone (the user can still change it).
-        val appLanguage = AppLanguage.fromCode(ThemeSettingsStorage.loadSelectedAppLanguage() ?: AppLanguage.HEBREW.code)
+        // ShontiNuvio: Hebrew UI by default, even on an English phone (the user can still change it); English install: English.
+        val appLanguage = AppLanguage.fromCode(ThemeSettingsStorage.loadSelectedAppLanguage() ?: com.nuvio.app.shonti.shontiDefaultAppLanguageCode)
         ThemeSettingsStorage.applySelectedAppLanguage(appLanguage.code)
         _selectedAppLanguage.value = appLanguage
         _navBarGlowEnabled.value = ThemeSettingsStorage.loadNavBarGlowEnabled() ?: true
