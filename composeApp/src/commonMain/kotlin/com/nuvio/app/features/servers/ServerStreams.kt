@@ -1,8 +1,11 @@
 package com.nuvio.app.features.servers
 
+import com.nuvio.app.features.debrid.DebridSettings
+import com.nuvio.app.features.debrid.DebridStreamFormatter
 import com.nuvio.app.features.streams.AddonStreamGroup
 import com.nuvio.app.features.streams.StreamBehaviorHints
 import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.streams.StreamProxyHeaders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -43,14 +46,19 @@ internal object ServerStreams {
 
     fun isServerSourceId(addonId: String?): Boolean = addonId?.startsWith(GROUP_PREFIX) == true
 
+    /**
+     * [debridSettings] holds the stream templates, which name and describe the results when
+     * [DebridSettings.formatServerResults] is on; without it, or with them off, results keep their usual text.
+     */
     fun sources(
         type: String,
         videoId: String,
         season: Int?,
         episode: Int?,
         forceRefresh: Boolean = false,
+        debridSettings: DebridSettings? = null,
     ): List<ServerStreamSource> {
-        val servers = serverSources(type, videoId, season, episode, forceRefresh)
+        val servers = serverSources(type, videoId, season, episode, forceRefresh, debridSettings)
         // ShontiNuvio: the viewer's Telegram, when connected, is one more source.
         if (ServerItemRef.parse(videoId) != null) return servers
         return servers + com.nuvio.app.features.telegram.TelegramStreams.sources(type, videoId, season, episode)
@@ -62,10 +70,12 @@ internal object ServerStreams {
         season: Int?,
         episode: Int?,
         forceRefresh: Boolean,
+        debridSettings: DebridSettings?,
     ): List<ServerStreamSource> {
+        val templates = debridSettings?.takeIf { it.formatServerResults }
         ServerItemRef.parse(videoId)?.let { ref ->
             val connection = ServerRepository.connection(ref.connectionId) ?: return emptyList()
-            return listOf(source(connection, preferred = true) { candidates(ref) })
+            return listOf(source(connection, preferred = true) { candidates(ref, templates) })
         }
         val connections = ServerRepository.enabledConnections().ifEmpty { return emptyList() }
         val request = ServerMatcher.shared.request(type, videoId, season, episode) ?: return emptyList()
@@ -73,7 +83,7 @@ internal object ServerStreams {
             .filter { ServerMatcher.shared.supports(it, request.kind) }
             .map { connection ->
                 source(connection, preferred = connection.useCatalogMetadata) {
-                    ServerMatcher.shared.match(connection, request, forceRefresh).flatMap { candidates(it) }
+                    ServerMatcher.shared.match(connection, request, forceRefresh).flatMap { candidates(it, templates) }
                 }
             }
     }
@@ -90,14 +100,21 @@ internal object ServerStreams {
             loader = loader,
         )
 
-    suspend fun candidates(ref: ServerItemRef): List<StreamItem> {
+    /** With [templates], the stream formatter's, they name and describe each result. */
+    suspend fun candidates(ref: ServerItemRef, templates: DebridSettings? = null): List<StreamItem> {
         val connection = ServerRepository.connection(ref.connectionId) ?: throw ServerException(ServerFailure.NOT_FOUND)
         val label = ServerRepository.sourceLabel(connection)
+        val service = ServerRepository.provider(connection)?.displayName ?: connection.providerId
         return ServerRepository.call(ref.connectionId) { provider, session -> provider.candidates(session, ref.itemId) }
             .map { candidate ->
+                // With templates, they name and describe the result; either keeps the usual text when its
+                // template renders nothing.
+                val formatted = templates?.let {
+                    formatter.render(it, ServerResultValues.of(candidate, service, connection.name, label, formatter::languageEmoji))
+                }
                 StreamItem(
-                    name = candidate.title,
-                    description = candidate.description,
+                    name = formatted?.first?.ifBlank { null } ?: candidate.title,
+                    description = formatted?.second?.ifBlank { null } ?: candidate.description,
                     sourceName = label,
                     addonName = label,
                     addonId = groupId(connection.id),
@@ -110,7 +127,21 @@ internal object ServerStreams {
             }
     }
 
+    suspend fun prepareDownload(stream: StreamItem): StreamItem {
+        val target = stream.serverTarget ?: return stream
+        val download = ServerRepository.call(target.item.connectionId) { provider, session -> provider.download(session, target) }
+        return stream.copy(
+            url = download.url,
+            externalSubtitles = download.subtitles + stream.externalSubtitles,
+            behaviorHints = stream.behaviorHints.copy(
+                proxyHeaders = download.headers.takeIf { it.isNotEmpty() }?.let { StreamProxyHeaders(request = it) },
+            ),
+        )
+    }
+
     private fun groupId(connectionId: String) = "$GROUP_PREFIX$connectionId"
+
+    private val formatter by lazy { DebridStreamFormatter() }
 
     private const val GROUP_PREFIX = "server:"
 }

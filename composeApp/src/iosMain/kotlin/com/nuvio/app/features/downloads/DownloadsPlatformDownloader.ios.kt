@@ -1,5 +1,12 @@
 package com.nuvio.app.features.downloads
 
+import platform.UIKit.UIApplicationWillEnterForegroundNotification
+import platform.UIKit.UIApplicationDidEnterBackgroundNotification
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSLock
+import platform.UIKit.UIBackgroundTaskInvalid
+import kotlinx.atomicfu.locks.synchronized
+import kotlinx.atomicfu.locks.SynchronizedObject
 import com.nuvio.app.core.logging.InAppLogger
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.CPointer
@@ -70,6 +77,7 @@ import platform.darwin.dispatch_get_main_queue
 private const val BACKGROUND_SESSION_IDENTIFIER = "com.nuvio.app.downloads"
 private const val DOWNLOAD_RESOURCE_TIMEOUT_SECONDS = 24.0 * 60.0 * 60.0
 private const val LEGACY_DOWNLOAD_REQUEST_TIMEOUT_SECONDS = 60.0
+private const val TORRENT_DOWNLOAD_REQUEST_TIMEOUT_SECONDS = 5.0 * 60.0
 private const val PROGRESS_MIN_INTERVAL_SECONDS = 0.5
 private const val PROGRESS_MIN_BYTE_DELTA = 512L * 1024L
 
@@ -114,16 +122,99 @@ fun handleDownloadsBackgroundEvents(
     IosBackgroundDownloadCoordinator.ensureSessionCreated()
 }
 
+private val hybridHandlesLock = SynchronizedObject()
+private val hybridHandles = mutableMapOf<String, HybridDownloadsTaskHandle>()
+private var downloadsBackgroundTaskId: ULong = UIBackgroundTaskInvalid
+
+private fun registerHybridHandle(handle: HybridDownloadsTaskHandle) {
+    synchronized(hybridHandlesLock) { hybridHandles[handle.downloadId] = handle }
+}
+
+private fun unregisterHybridHandle(handle: HybridDownloadsTaskHandle) {
+    synchronized(hybridHandlesLock) {
+        if (hybridHandles[handle.downloadId] === handle) hybridHandles.remove(handle.downloadId)
+    }
+}
+
+private fun handlesRunningInApp(): List<HybridDownloadsTaskHandle> =
+    synchronized(hybridHandlesLock) { hybridHandles.values.filter { it.isRunningInApp } }
+
 fun pauseDownloadsForAppBackground() {
-    if (legacyDownloadsEnabled()) {
+    if (handlesRunningInApp().isEmpty()) return
+    if (backgroundDownloadsEnabled()) {
+        handOffInAppDownloadsNow()
+        return
+    }
+    if (downloadsBackgroundTaskId != UIBackgroundTaskInvalid) return
+    val application = UIApplication.sharedApplication
+    val taskId = application.beginBackgroundTaskWithName("NuvioDownloadsHandoff") {
+        moveInAppDownloadsOffForSuspension()
+        endDownloadsBackgroundTask()
+    }
+    if (taskId == UIBackgroundTaskInvalid) {
+        moveInAppDownloadsOffForSuspension()
+        return
+    }
+    downloadsBackgroundTaskId = taskId
+}
+
+private fun handOffInAppDownloadsNow() {
+    val application = UIApplication.sharedApplication
+    var taskId = UIBackgroundTaskInvalid
+    taskId = application.beginBackgroundTaskWithName("NuvioDownloadsHandoffNow") {
+        if (taskId != UIBackgroundTaskInvalid) application.endBackgroundTask(taskId)
+        taskId = UIBackgroundTaskInvalid
+    }
+    val handles = handlesRunningInApp()
+    InAppLogger.info("Downloads/iOS", "App entered background, handing off ${handles.size} in-app download(s)")
+    handles.forEach { it.handOffToBackgroundSession() }
+    if (taskId != UIBackgroundTaskInvalid) application.endBackgroundTask(taskId)
+    taskId = UIBackgroundTaskInvalid
+}
+
+private var appLifecycleObserversInstalled = false
+
+private fun ensureAppLifecycleObservers() {
+    if (appLifecycleObserversInstalled) return
+    appLifecycleObserversInstalled = true
+    val center = NSNotificationCenter.defaultCenter
+    center.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, NSOperationQueue.mainQueue) { _ ->
+        pauseDownloadsForAppBackground()
+    }
+    center.addObserverForName(UIApplicationWillEnterForegroundNotification, null, NSOperationQueue.mainQueue) { _ ->
+        resumeDownloadsForAppForeground()
+    }
+}
+
+fun resumeDownloadsForAppForeground() {
+    endDownloadsBackgroundTask()
+}
+
+private fun endDownloadsBackgroundTask() {
+    val taskId = downloadsBackgroundTaskId
+    if (taskId == UIBackgroundTaskInvalid) return
+    downloadsBackgroundTaskId = UIBackgroundTaskInvalid
+    UIApplication.sharedApplication.endBackgroundTask(taskId)
+}
+
+private fun moveInAppDownloadsOffForSuspension() {
+    val handles = handlesRunningInApp()
+    if (handles.isEmpty()) return
+    if (backgroundDownloadsEnabled()) {
+        handles.forEach { it.handOffToBackgroundSession() }
+    } else {
         DownloadsRepository.pauseActiveDownloads()
     }
 }
 
-private fun legacyDownloadsEnabled(): Boolean {
+private fun backgroundDownloadsEnabled(): Boolean {
     DownloadsSettingsRepository.ensureLoaded()
-    return DownloadsSettingsRepository.legacyDownloads.value
+    return DownloadsSettingsRepository.backgroundDownloads.value
 }
+
+private fun hasResumeData(fileName: String): Boolean =
+    NSFileManager.defaultManager.fileExistsAtPath(resumeDataPath(fileName, cellular = true)) ||
+        NSFileManager.defaultManager.fileExistsAtPath(resumeDataPath(fileName, cellular = false))
 
 @OptIn(ExperimentalForeignApi::class)
 internal actual object DownloadsPlatformDownloader {
@@ -131,7 +222,7 @@ internal actual object DownloadsPlatformDownloader {
     // So a transfer started under Wi-Fi-only stays Wi-Fi-only until it finishes, even after mobile
     // data is allowed; restarting it under the new rule would discard its progress.
     actual val restartKeepsProgress: Boolean
-        get() = legacyDownloadsEnabled()
+        get() = true
 
     actual fun start(
         request: DownloadPlatformRequest,
@@ -141,17 +232,35 @@ internal actual object DownloadsPlatformDownloader {
         onPaused: () -> Unit,
         onQueued: () -> Unit,
     ): DownloadsTaskHandle {
+        ensureAppLifecycleObservers()
         prepareDownloadSubtitles(request.item.id, request)
-        if (legacyDownloadsEnabled()) {
-            return startLegacyDownload(request, onProgress, onSuccess, onFailure)
-        }
-        IosBackgroundDownloadCoordinator.startOrResume(
-            downloadId = request.item.id,
-            request = request,
-            rangeStart = null,
-            callbacks = DownloadCallbacks(onProgress, onSuccess, onFailure),
+        lateinit var handle: HybridDownloadsTaskHandle
+        val callbacks = DownloadCallbacks(
+            onProgress = onProgress,
+            onSuccess = { uri, total ->
+                unregisterHybridHandle(handle)
+                onSuccess(uri, total)
+            },
+            onFailure = { message ->
+                unregisterHybridHandle(handle)
+                onFailure(message)
+            },
         )
-        return IosDownloadsTaskHandle(request.item.id)
+        handle = HybridDownloadsTaskHandle(request.item.id, request, callbacks)
+        registerHybridHandle(handle)
+        val continueInBackgroundSession = request.item.torrentSource == null &&
+            (IosBackgroundDownloadCoordinator.isTracking(request.item.id) || hasResumeData(request.destinationFileName))
+        if (continueInBackgroundSession) {
+            IosBackgroundDownloadCoordinator.startOrResume(
+                downloadId = request.item.id,
+                request = request,
+                rangeStart = null,
+                callbacks = callbacks,
+            )
+        } else {
+            handle.startInApp()
+        }
+        return handle
     }
 
     actual fun restoreItem(item: DownloadItem): DownloadItem =
@@ -225,11 +334,45 @@ internal actual object DownloadsPlatformDownloader {
         }
 }
 
-private class IosDownloadsTaskHandle(
-    private val downloadId: String,
+private class HybridDownloadsTaskHandle(
+    val downloadId: String,
+    private val request: DownloadPlatformRequest,
+    private val callbacks: DownloadCallbacks,
 ) : DownloadsTaskHandle {
+    private var inApp: LegacyDownloadsTaskHandle? = null
+
+    val isRunningInApp: Boolean
+        get() = inApp != null
+
+    val isTorrent: Boolean
+        get() = request.item.torrentSource != null
+
+    fun startInApp() {
+        inApp = startLegacyDownload(request, callbacks.onProgress, callbacks.onSuccess, callbacks.onFailure)
+    }
+
+    fun handOffToBackgroundSession() {
+        if (isTorrent) {
+            DownloadsRepository.pauseDownload(downloadId)
+            return
+        }
+        val current = inApp ?: return
+        inApp = null
+        current.stopForHandoff()
+        InAppLogger.info("Downloads/iOS", "Continuing download $downloadId in the background session")
+        IosBackgroundDownloadCoordinator.startOrResume(
+            downloadId = downloadId,
+            request = request,
+            rangeStart = null,
+            callbacks = callbacks,
+        )
+    }
+
     override fun cancel() {
+        unregisterHybridHandle(this)
         cancelDownloadSubtitles(downloadId)
+        inApp?.cancel()
+        inApp = null
         IosBackgroundDownloadCoordinator.cancelDownload(downloadId)
     }
 }
@@ -374,6 +517,9 @@ private class IosBackgroundDownloadCoordinatorImpl : NSObject(), NSURLSessionDow
             }
         }
     }
+
+    fun isTracking(downloadId: String): Boolean =
+        activeDownloads.containsKey(downloadId) || pendingPauses.containsKey(downloadId)
 
     fun discardResumeData(fileName: String) {
         pendingPauses.values
@@ -776,7 +922,7 @@ private fun startLegacyDownload(
     onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
     onSuccess: (localFileUri: String, totalBytes: Long?) -> Unit,
     onFailure: (message: String) -> Unit,
-): DownloadsTaskHandle {
+): LegacyDownloadsTaskHandle {
     val job = SupervisorJob()
     val scope = CoroutineScope(job + Dispatchers.Default)
     val handle = LegacyDownloadsTaskHandle(request.item.id, job)
@@ -787,8 +933,7 @@ private fun startLegacyDownload(
         val destinationPath = "${base.path}/${request.destinationFileName}"
         val tempPath = "$destinationPath.part"
 
-        try {
-            IosBackgroundDownloadCoordinator.discardResumeData(request.destinationFileName)
+        suspend fun fetch(request: DownloadPlatformRequest): Long? {
             var resumeFromBytes = fileSizeOrNull(tempPath)?.coerceAtLeast(0L) ?: 0L
             var attemptedRangeRequest = resumeFromBytes > 0L
             var result = performLegacyDownloadRequest(
@@ -831,6 +976,23 @@ private fun startLegacyDownload(
                 error(getString(Res.string.downloads_error_finalize_file_failed))
             }
 
+            return totalBytes
+        }
+
+        try {
+            IosBackgroundDownloadCoordinator.discardResumeData(request.destinationFileName)
+            val torrentSource = request.item.torrentSource
+            val totalBytes = if (torrentSource == null) {
+                fetch(request)
+            } else {
+                transferFromTorrentStream(
+                    item = request.item,
+                    source = torrentSource,
+                    partialBytes = { fileSizeOrNull(tempPath) ?: 0L },
+                ) { streamUrl ->
+                    fetch(DownloadPlatformRequest(request.item.copy(sourceUrl = streamUrl, sourceHeaders = emptyMap())))
+                }
+            }
             val localFileUri = NSURL.fileURLWithPath(destinationPath).absoluteString ?: "file://$destinationPath"
             onSuccess(localFileUri, totalBytes ?: fileSizeOrNull(destinationPath))
         } catch (_: CancellationException) {
@@ -852,10 +1014,18 @@ private class LegacyDownloadsTaskHandle(
 ) : DownloadsTaskHandle {
     private var task: NSURLSessionTask? = null
     private var session: NSURLSession? = null
+    private var delegate: IosDownloadDelegate? = null
 
-    fun attach(task: NSURLSessionTask, session: NSURLSession) {
+    fun attach(task: NSURLSessionTask, session: NSURLSession, delegate: IosDownloadDelegate) {
         this.task = task
         this.session = session
+        this.delegate = delegate
+    }
+
+    fun stopForHandoff() {
+        delegate?.stopWriting()
+        cancelNativeTask()
+        job.cancel()
     }
 
     override fun cancel() {
@@ -872,21 +1042,21 @@ private class LegacyDownloadsTaskHandle(
     }
 }
 
-private data class LegacyDownloadResult(
+internal data class IosDownloadResult(
     val statusCode: Int,
     val contentRange: String?,
     val contentLength: Long?,
 )
 
 @OptIn(ExperimentalForeignApi::class)
-private class LegacyDownloadDelegate(
+internal class IosDownloadDelegate(
     private val attemptedRangeRequest: Boolean,
     private val resumeFromBytes: Long,
     private val tempPath: String,
     private val onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
 ) : NSObject(), NSURLSessionDataDelegateProtocol {
-    private val completion = CompletableDeferred<LegacyDownloadResult>()
-    private var result: LegacyDownloadResult? = null
+    private val completion = CompletableDeferred<IosDownloadResult>()
+    private var result: IosDownloadResult? = null
     private var fileError: Throwable? = null
     private var outputFile: CPointer<FILE>? = null
     private var startingBytesForResponse = 0L
@@ -894,8 +1064,16 @@ private class LegacyDownloadDelegate(
     private var totalBytesForResponse: Long? = null
     private var lastProgressBytes = -1L
     private var lastProgressTimestampSeconds = 0.0
+    private val writeLock = NSLock()
+    private var writingStopped = false
 
-    suspend fun awaitCompletion(): LegacyDownloadResult = completion.await()
+    suspend fun awaitCompletion(): IosDownloadResult = completion.await()
+
+    fun stopWriting() {
+        writeLock.lock()
+        writingStopped = true
+        writeLock.unlock()
+    }
 
     override fun URLSession(
         session: NSURLSession,
@@ -903,7 +1081,7 @@ private class LegacyDownloadDelegate(
         didReceiveResponse: NSURLResponse,
         completionHandler: (Long) -> Unit,
     ) {
-        val nextResult = didReceiveResponse.toLegacyDownloadResult()
+        val nextResult = didReceiveResponse.toIosDownloadResult()
         result = nextResult
 
         if (nextResult.statusCode in 200..299) {
@@ -933,7 +1111,17 @@ private class LegacyDownloadDelegate(
         dataTask: NSURLSessionDataTask,
         didReceiveData: NSData,
     ) {
-        if (fileError != null) return
+        writeLock.lock()
+        try {
+            writeReceivedData(didReceiveData)
+        } finally {
+            writeLock.unlock()
+        }
+    }
+
+    private fun writeReceivedData(didReceiveData: NSData) {
+        val statusCode = result?.statusCode ?: return
+        if (statusCode !in 200..299 || fileError != null || writingStopped) return
 
         val file = outputFile ?: run {
             fileError = IllegalStateException(runBlocking { getString(Res.string.downloads_error_partial_file_not_open) })
@@ -978,7 +1166,17 @@ private class LegacyDownloadDelegate(
             return
         }
 
-        completion.complete(result ?: task.response.toLegacyDownloadResult())
+        val response = result ?: task.response.toIosDownloadResult()
+        if (attemptedRangeRequest && response.statusCode == 206) {
+            val expectedSize = parseContentRangeTotal(response.contentRange)
+            if (expectedSize == null || fileSizeOrNull(tempPath) != expectedSize) {
+                completion.completeExceptionally(
+                    IllegalStateException(runBlocking { getString(Res.string.downloads_error_finalize_file_failed) }),
+                )
+                return
+            }
+        }
+        completion.complete(response)
     }
 
     private fun closeOutputFile() {
@@ -1011,9 +1209,9 @@ private class LegacyDownloadDelegate(
     }
 }
 
-private fun NSURLResponse?.toLegacyDownloadResult(): LegacyDownloadResult {
+private fun NSURLResponse?.toIosDownloadResult(): IosDownloadResult {
     val httpResponse = this as? NSHTTPURLResponse
-    return LegacyDownloadResult(
+    return IosDownloadResult(
         statusCode = httpResponse?.statusCode?.toInt() ?: 200,
         contentRange = httpResponse?.valueForHTTPHeaderField("Content-Range"),
         contentLength = httpResponse
@@ -1031,11 +1229,16 @@ private suspend fun performLegacyDownloadRequest(
     tempPath: String,
     handle: LegacyDownloadsTaskHandle,
     onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
-): LegacyDownloadResult {
+): IosDownloadResult {
+    val requestTimeoutSeconds = if (request.item.torrentSource != null) {
+        TORRENT_DOWNLOAD_REQUEST_TIMEOUT_SECONDS
+    } else {
+        LEGACY_DOWNLOAD_REQUEST_TIMEOUT_SECONDS
+    }
     val nativeRequest = NSMutableURLRequest(
         uRL = NSURL(string = request.sourceUrl),
         cachePolicy = NSURLRequestReloadIgnoringLocalCacheData,
-        timeoutInterval = LEGACY_DOWNLOAD_REQUEST_TIMEOUT_SECONDS,
+        timeoutInterval = requestTimeoutSeconds,
     )
     nativeRequest.setHTTPMethod("GET")
     nativeRequest.setAllowsCellularAccess(mobileDataAllowed())
@@ -1046,14 +1249,14 @@ private suspend fun performLegacyDownloadRequest(
         nativeRequest.setValue("bytes=$rangeStart-", forHTTPHeaderField = "Range")
     }
 
-    val delegate = LegacyDownloadDelegate(
+    val delegate = IosDownloadDelegate(
         attemptedRangeRequest = rangeStart != null && rangeStart > 0L,
         resumeFromBytes = resumeFromBytes,
         tempPath = tempPath,
         onProgress = onProgress,
     )
     val configuration = NSURLSessionConfiguration.defaultSessionConfiguration().apply {
-        timeoutIntervalForRequest = LEGACY_DOWNLOAD_REQUEST_TIMEOUT_SECONDS
+        timeoutIntervalForRequest = requestTimeoutSeconds
         timeoutIntervalForResource = DOWNLOAD_RESOURCE_TIMEOUT_SECONDS
         waitsForConnectivity = true
     }
@@ -1064,7 +1267,7 @@ private suspend fun performLegacyDownloadRequest(
     )
     val task = session.dataTaskWithRequest(nativeRequest)
 
-    handle.attach(task, session)
+    handle.attach(task, session, delegate)
     onProgress(resumeFromBytes.coerceAtLeast(0L), null)
     task.resume()
 

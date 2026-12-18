@@ -53,7 +53,6 @@ internal fun PlayerScreenModalHosts(
     subtitleAutoSyncState: SubtitleAutoSyncUiState,
     onBuiltInSubtitleTrackSelected: (Int) -> Unit,
     onAddonSubtitleSelected: (AddonSubtitle) -> Unit,
-    onFetchAddonSubtitles: () -> Unit,
     onShontiHebrewSearch: (() -> Unit)? = null,
     onSubtitleStyleChanged: (SubtitleStyleState) -> Unit,
     onSubtitleDelayChanged: (Int) -> Unit,
@@ -187,7 +186,6 @@ internal fun PlayerScreenModalHosts(
         subtitleAutoSyncState = subtitleAutoSyncState,
         onBuiltInTrackSelected = onBuiltInSubtitleTrackSelected,
         onAddonSubtitleSelected = onAddonSubtitleSelected,
-        onFetchAddonSubtitles = onFetchAddonSubtitles,
         onShontiHebrewSearch = onShontiHebrewSearch,
         onStyleChanged = onSubtitleStyleChanged,
         onSubtitleDelayChanged = onSubtitleDelayChanged,
@@ -202,6 +200,7 @@ internal fun PlayerScreenModalHosts(
     IosVideoSettingsModal(
         visible = showVideoSettingsModal && isIos,
         settings = playerSettings,
+        animeStatus = animeEnhancementStatus,
         onSettingsChanged = onVideoSettingsChanged,
         onDismiss = onVideoSettingsModalDismissed,
     )
