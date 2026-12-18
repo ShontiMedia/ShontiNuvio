@@ -105,6 +105,16 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         com.nuvio.tv.core.network.ShontiDns.init(this) // Shonti: encrypted DNS by default (ISP DNS blocks)
         MemoryBudget.init(this)
         super.onCreate()
+        // Load locale synchronously so it's available before Activity.attachBaseContext (and before the Shonti
+        // build below asks for its language). SharedPreferences reads are fast (cached in memory after first access).
+        val localePrefs = getSharedPreferences("app_locale", Context.MODE_PRIVATE)
+        // ShontiNuvio: Hebrew UI unless the viewer picked a language (an explicit "System" choice is kept);
+        // the English install (ShontiEdition) starts in English.
+        if (!localePrefs.contains("locale_tag")) {
+            val first = if (com.nuvio.tv.shonti.ShontiEdition.isEnglish(this)) "en" else "he"
+            localePrefs.edit().putString("locale_tag", first).apply()
+        }
+        LocaleCache.localeTag = localePrefs.getString("locale_tag", null) ?: ""
         registerActivityLifecycleCallbacks(com.nuvio.tv.core.usenet.UsenetAppLifecycle())
         SentryInitializer.start(this, sentrySettingsDataStore)
         PluginRuntimeHooks.onApplicationCreate(this)
@@ -118,13 +128,6 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         com.nuvio.tv.shonti.music.MusicAudioEngine.initialize(this) // Shonti music: background player
         com.nuvio.tv.shonti.ShontiInstallPing.onAppStart(this) // ShontiNuvio hook: anonymous daily ping, unique-install count
         serverUserStateProjection.start()
-        // Load locale synchronously so it's available before Activity.attachBaseContext.
-        // SharedPreferences reads are fast (cached in memory after first access).
-        val localePrefs = getSharedPreferences("app_locale", Context.MODE_PRIVATE)
-        // ShontiNuvio: Hebrew UI unless the viewer picked a language (an explicit "System" choice is kept).
-        if (!localePrefs.contains("locale_tag")) localePrefs.edit().putString("locale_tag", "he").apply()
-        val tag = localePrefs.getString("locale_tag", null)
-        LocaleCache.localeTag = tag ?: ""
     }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)

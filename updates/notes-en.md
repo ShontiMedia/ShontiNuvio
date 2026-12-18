@@ -2,6 +2,8 @@
 What's new in ShontiNuvio
 • ▶️ Resume from the same source: on the sources screen, the source you last played for this movie or episode is marked "Last played" and shown first (after the release-dates card), so one press continues from it. Kept for 30 days per profile.
 
+• 🌐 English install: a new download, ShontiNuvio-English.apk. A fresh install opens fully in English: the app, Shonti titles and catalogs, Live TV and English subtitles first. It gets the same updates and stays in English. Hebrew catalog types (Anime, Israeli VOD) now show in English when the app is in English.
+
 • ⚡ Home no longer works in the background while you are not touching the remote: a bug redrew the rows about 60 times a second even on a still screen. The processor now rests and moving around is faster.
 
 • ⚡ Debrid plays right away: with autoplay on, a cached debrid source starts half a second after it arrives instead of waiting for the timer (10 seconds until now). On by default; turn it off in Settings, Playback, "Play debrid right away".

@@ -35,12 +35,13 @@ object ShontiHebrewBadge {
     }
 
     // "Hebrew first" (idea from Nuvio Cha1m, 2026-12-08): inside each add-on's list, releases with Hebrew
-    // subtitles or dubbing move to the top, keeping the add-on's own order otherwise. On by default.
+    // subtitles or dubbing move to the top, keeping the add-on's own order otherwise. On by default
+    // (off by default in the English install).
     private const val PREFS = "shonti_streams"
     private const val KEY_HEBREW_FIRST = "hebrew_first"
 
     fun isHebrewFirst(context: Context): Boolean =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HEBREW_FIRST, true)
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HEBREW_FIRST, !ShontiEdition.isEnglish(context))
 
     fun setHebrewFirst(context: Context, on: Boolean) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_HEBREW_FIRST, on).apply()
