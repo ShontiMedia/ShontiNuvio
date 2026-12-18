@@ -1434,6 +1434,7 @@ open class MainActivity : ComponentActivity() {
                                 if (!isTrailerPlaying) ambientIdleController.onInteraction()
                             }
                             com.nuvio.tv.shonti.ShontiCommunityListsHost()
+                            com.nuvio.tv.shonti.ShontiContentFilterHost()
                             // Shonti: Sports (reminders for your teams, scoring alerts, pinned scores) while Sports is on.
                             if (com.nuvio.tv.shonti.sports.rememberSportsEnabled()) {
                                 com.nuvio.tv.livetv.sports.SportsHost(navController)

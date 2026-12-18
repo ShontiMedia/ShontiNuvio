@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -215,6 +216,27 @@ class CatalogRepositoryImpl(
     )
 
     override fun getCatalog(
+        addonBaseUrl: String,
+        addonId: String,
+        addonName: String,
+        catalogId: String,
+        catalogName: String,
+        type: String,
+        skip: Int,
+        skipStep: Int,
+        extraArgs: Map<String, String>,
+        supportsSkip: Boolean,
+        posterScreen: com.nuvio.tv.core.poster.CustomPosterScreen,
+        bypassPrefetch: Boolean
+    ): Flow<NetworkResult<CatalogRow>> = catalogFlow(
+        addonBaseUrl, addonId, addonName, catalogId, catalogName, type, skip, skipStep, extraArgs,
+        supportsSkip, posterScreen, bypassPrefetch
+    ).map { result ->
+        // ShontiNuvio: the active profile's content filter (packs, blocked words, hidden titles).
+        if (result is NetworkResult.Success) NetworkResult.Success(com.nuvio.tv.shonti.ShontiContentFilter.apply(result.data)) else result
+    }
+
+    private fun catalogFlow(
         addonBaseUrl: String,
         addonId: String,
         addonName: String,

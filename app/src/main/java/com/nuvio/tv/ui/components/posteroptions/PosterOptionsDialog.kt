@@ -119,6 +119,7 @@ fun PosterOptionsDialog(
         // ShontiNuvio: community lists + 👍 / 👎
         if (shontiId != null) {
             com.nuvio.tv.shonti.ShontiPosterCommunityActions(id = shontiId, apiType = shontiType, name = title, onCloseMenu = onDismiss)
+            com.nuvio.tv.shonti.ShontiPosterHideAction(id = shontiId, name = title, onCloseMenu = onDismiss)
         }
     }
 }
