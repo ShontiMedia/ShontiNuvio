@@ -81,6 +81,27 @@ internal fun LazyListScope.shontiDeviceSupportItems() {
             },
         )
     }
+    item(key = "shonti_source_sort_bar") {
+        // Shonti (owner 2026-12-18, after AsafNuvio): the sort and filter bar on the sources page, per profile.
+        val context = LocalContext.current
+        val profileId = remember {
+            runCatching {
+                dagger.hilt.android.EntryPointAccessors.fromApplication(
+                    context.applicationContext, com.nuvio.tv.shonti.ShontiBuildEntryPoint::class.java
+                ).shontiBuildService().activeProfileIdNow()
+            }.getOrDefault(1)
+        }
+        var on by remember { mutableStateOf(com.nuvio.tv.shonti.ShontiSourceView.isEnabled(context, profileId)) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_sources_setting),
+            subtitle = stringResource(R.string.shonti_sources_setting_sub),
+            checked = on,
+            onToggle = {
+                on = !on
+                com.nuvio.tv.shonti.ShontiSourceView.setEnabled(context, profileId, on)
+            },
+        )
+    }
     item(key = "shonti_device_support") {
         var show by remember { mutableStateOf(false) }
         SettingsActionRow(
