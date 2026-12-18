@@ -1,5 +1,6 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• 🏠 Cleaner Home: rows that belong in folders (Netflix top 10, "Shonti recommends", Telegram add-on catalogs like Stremiogram) no longer show on Home, and the Live folders (Israeli and World) load even while add-ons are still starting. A Telegram dub is put first only when it is the same film (by year), and the release-dates card shows once.
 • 📰 Usenet, Hebrew-dubbed first (Android): if you set up Usenet, the app in Hebrew also searches "title + HEBREW" and the Foreign category, and Hebrew-dubbed releases come first in the Usenet list.
 • ⚙️ New defaults (only for settings you never changed): the next episode starts by itself, the last source is kept for 7 days, original audio first, and next episode sources are preloaded from the same release. Hebrew subtitles still turn on by themselves.
 • ▶️ Resume from the same source: on the sources screen, the source you last played for this movie or episode is marked "Last played" and shown first (after the release-dates card), so one tap continues from it. Kept for 30 days per profile.

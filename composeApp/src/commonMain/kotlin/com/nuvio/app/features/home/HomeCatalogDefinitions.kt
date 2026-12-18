@@ -49,6 +49,7 @@ fun buildHomeCatalogDefinitions(addons: List<ManagedAddon>): List<HomeCatalogDef
     }.flatMap { (addon, manifest) ->
         manifest.catalogs
             .filter { catalog -> catalog.extra.none { it.isRequired } }
+            .filterNot { catalog -> isShontiFolderOnly(addon, catalog) }
             .map { catalog ->
                 HomeCatalogDefinition(
                     key = "${manifest.id}:${catalog.type}:${catalog.id}",
@@ -69,6 +70,21 @@ fun buildHomeCatalogDefinitions(addons: List<ManagedAddon>): List<HomeCatalogDef
                 )
             }
     }.distinctBy(HomeCatalogDefinition::key) + ServerCatalog.homeDefinitions()
+
+/**
+ * Shonti (2026-12-18, owner: Home filled with folder rows): never a Home row, same as the TV app.
+ * - catalogs the add-on marks showInHome=false (Shonti Data's Netflix top 10 and other folder-only rows);
+ * - "שונטי ממליצה" rows (ids ending foryou_m1 / foryou_s1), which live in their own folder;
+ * - Telegram add-ons' catalogs (Stremiogram, StreamGram), which have the Telegram screen.
+ * They stay available inside folders.
+ */
+internal fun isShontiFolderOnly(addon: ManagedAddon, catalog: AddonCatalog): Boolean =
+    catalog.showInHome == false ||
+        shontiForYouId.containsMatchIn(catalog.id) ||
+        shontiTelegramAddon.containsMatchIn(addon.displayTitle + " " + (addon.manifest?.name.orEmpty()) + " " + (addon.manifest?.id.orEmpty()))
+
+private val shontiForYouId = Regex("(^|[._])foryou_(m1|s1)$")
+private val shontiTelegramAddon = Regex("(?i)stremiogram|stremio-?gram|streamgram|telegram")
 
 private fun buildHomeCatalogDescriptorSignature(
     addon: ManagedAddon,
