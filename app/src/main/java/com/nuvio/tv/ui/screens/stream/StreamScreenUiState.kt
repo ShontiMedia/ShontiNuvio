@@ -36,7 +36,9 @@ data class StreamScreenUiState(
     val autoPlayStream: Stream? = null,
     val autoPlayPlaybackInfo: StreamPlaybackInfo? = null,
     val error: String? = null,
-    val playbackErrorMessage: String? = null
+    val playbackErrorMessage: String? = null,
+    /** Shonti: the source last played for this title ("הופעל לאחרונה" on its card). */
+    val lastPlayed: com.nuvio.tv.data.local.CachedStreamLink? = null
 ) {
     val isEpisode: Boolean get() = season != null && episode != null
 }

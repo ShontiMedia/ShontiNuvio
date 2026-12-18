@@ -508,6 +508,7 @@ fun StreamScreen(
                     showAddonLogo = streamBadgeSettings.showAddonLogo,
                     badgePlacement = streamBadgeSettings.badgePlacement,
                     hasBadgeRules = streamBadgeSettings.rules.hasImport,
+                    lastPlayed = uiState.lastPlayed,
                     onAddonFilterSelected = { viewModel.onEvent(StreamScreenEvent.OnAddonFilterSelected(it)) },
                     onRefresh = { viewModel.onEvent(StreamScreenEvent.OnRefresh) },
                     sharedStream = sharedStream,
@@ -820,6 +821,7 @@ private fun RightStreamSection(
     showAddonLogo: Boolean,
     badgePlacement: StreamBadgePlacement,
     hasBadgeRules: Boolean = false,
+    lastPlayed: com.nuvio.tv.data.local.CachedStreamLink? = null,
     onAddonFilterSelected: (String?) -> Unit,
     onRefresh: () -> Unit,
     sharedStream: SharedStream?,
@@ -1041,6 +1043,7 @@ private fun RightStreamSection(
                                 showAddonLogo = showAddonLogo,
                                 badgePlacement = badgePlacement,
                                 hasBadgeRules = hasBadgeRules,
+                                lastPlayed = lastPlayed,
                                 onAddonFilterSelected = { onAddonFilterSelectedGuarded(it) },
                                 orderedAddonNames = orderedAddonNames,
                                 onRequestChipFocus = { requestChipFocus(it) },
@@ -1164,6 +1167,7 @@ private fun StreamsList(
     showAddonLogo: Boolean = true,
     badgePlacement: StreamBadgePlacement = StreamBadgePlacement.BOTTOM,
     hasBadgeRules: Boolean = false,
+    lastPlayed: com.nuvio.tv.data.local.CachedStreamLink? = null,
     onAddonFilterSelected: (String?) -> Unit = {},
     orderedAddonNames: List<String> = emptyList(),
     onRequestChipFocus: (Int) -> Unit = {},
@@ -1195,6 +1199,8 @@ private fun StreamsList(
     val sharedFocusRequester = remember { FocusRequester() }
     var sharedCardHasFocus by remember { mutableStateOf(false) }
     val partySourceLabel = stringResource(R.string.party_source)
+    val lastPlayedLabel = stringResource(R.string.shonti_last_played)
+    val lastPlayedIndex = remember(streams, lastPlayed) { com.nuvio.tv.shonti.ShontiLastPlayed.indexOf(streams, lastPlayed) }
 
     var focusedStreamKey by remember { mutableStateOf<String?>(null) }
     val prevStreamKeysRef = remember { mutableStateOf(streamKeys) }
@@ -1367,7 +1373,7 @@ private fun StreamsList(
                     showAddonLogo = showAddonLogo,
                     badgePlacement = badgePlacement,
                     reserveBadgeSpace = hasBadgeRules && stream.badges.isEmpty(),
-                    label = partySourceLabel.takeIf { isPartySource },
+                    label = partySourceLabel.takeIf { isPartySource } ?: lastPlayedLabel.takeIf { index == lastPlayedIndex },
                     onClick = { onStreamSelected(stream) },
                     focusRequester = when {
                         shouldRestoreFocusedStream && index == focusedStreamIndex.coerceIn(0, (streams.lastIndex).coerceAtLeast(0)) -> restoreFocusRequester

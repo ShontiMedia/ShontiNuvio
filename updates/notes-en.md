@@ -1,5 +1,7 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• ▶️ Resume from the same source: on the sources screen, the source you last played for this movie or episode is marked "Last played" and shown first (after the release-dates card), so one press continues from it. Kept for 30 days per profile.
+
 • ⚡ Home no longer works in the background while you are not touching the remote: a bug redrew the rows about 60 times a second even on a still screen. The processor now rests and moving around is faster.
 
 • ⚡ Debrid plays right away: with autoplay on, a cached debrid source starts half a second after it arrives instead of waiting for the timer (10 seconds until now). On by default; turn it off in Settings, Playback, "Play debrid right away".

@@ -200,4 +200,5 @@
     <string name="shonti_device_support_decoded">מפוענח במכשיר</string>
     <string name="shonti_music_title">מוזיקה</string>
     <string name="shonti_menu_tab_music_title">מוזיקה בתפריט של הפרופיל הזה</string>
+    <string name="shonti_last_played">הופעל לאחרונה</string>
 </resources>
