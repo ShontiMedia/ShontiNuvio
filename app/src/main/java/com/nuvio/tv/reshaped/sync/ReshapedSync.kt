@@ -131,6 +131,13 @@ internal object ReshapedSync {
     fun onSignedIn(context: Context) {
         driveFileId = null
         baseFile(context).delete()
+        ensureLoaded(context)
+        // ShontiNuvio: signing in is how the Live TV sources come back after a reinstall, so that sync starts on
+        // (unless the viewer already chose); the app settings' sync stays off until turned on.
+        if (!prefs(context).contains(KEY_LIVE_TV)) {
+            _syncLiveTv.value = true
+            prefs(context).edit().putBoolean(KEY_LIVE_TV, true).apply()
+        }
         syncNow(context)
     }
 
