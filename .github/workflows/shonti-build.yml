@@ -39,6 +39,8 @@ jobs:
           MDBLIST_CLIENT_ID: ${{ secrets.MDBLIST_CLIENT_ID || 'QgBv1FPMz70b9k10Lj3o1hmlzcLh4zm7hvMh7Wmz' }}
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
           TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
+          RESHAPED_GOOGLE_TV_CLIENT_ID: ${{ secrets.RESHAPED_GOOGLE_TV_CLIENT_ID }}
+          RESHAPED_GOOGLE_TV_CLIENT_SECRET: ${{ secrets.RESHAPED_GOOGLE_TV_CLIENT_SECRET }}
         run: |
           {
             printf '%s\n' 'NUVIO_SUPABASE_URL=https://api.nuvio.tv'
@@ -71,6 +73,12 @@ jobs:
           # Trakt apps made since 2026-10 have no secret (PKCE): the Client ID alone is enough.
           if [ -n "$TRAKT_CLIENT_ID" ]; then printf 'TRAKT_CLIENT_ID=%s\n' "$TRAKT_CLIENT_ID" >> local.properties; echo "Trakt client: set"; else echo "::warning::TRAKT_CLIENT_ID secret missing: Trakt sign-in disabled"; fi
           if [ -n "$TRAKT_CLIENT_SECRET" ]; then printf 'TRAKT_CLIENT_SECRET=%s\n' "$TRAKT_CLIENT_SECRET" >> local.properties; fi
+          # Google sync (Settings > Shonti sync: settings and Live TV sources in the viewer's own Drive): an OAuth
+          # client of type "TVs and Limited Input devices". Without both, the row says it isn't set up. Never printed.
+          if [ -n "$RESHAPED_GOOGLE_TV_CLIENT_ID" ] && [ -n "$RESHAPED_GOOGLE_TV_CLIENT_SECRET" ]; then
+            printf 'RESHAPED_GOOGLE_TV_CLIENT_ID=%s\nRESHAPED_GOOGLE_TV_CLIENT_SECRET=%s\n' "$RESHAPED_GOOGLE_TV_CLIENT_ID" "$RESHAPED_GOOGLE_TV_CLIENT_SECRET" >> local.properties
+            echo "Google sync client: set"
+          else echo "::warning::RESHAPED_GOOGLE_TV_CLIENT_ID/SECRET secrets missing: Google sync disabled"; fi
           echo "---- local.dev.properties ----"; cat local.dev.properties
 
       - name: Prepare CI signing config
