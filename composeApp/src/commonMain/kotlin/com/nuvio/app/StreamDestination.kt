@@ -215,7 +215,8 @@ internal fun StreamDestination(
     ) {
         val infoHash = stream.p2pInfoHash ?: return
         val sentinelUrl = p2pSentinelUrl(infoHash, stream.p2pFileIdx)
-        if (playerSettings.streamReuseLastLinkEnabled) {
+        // Shonti: always kept (the sources list marks the last played source); Reuse Last Link only decides auto-play.
+        run {
             val cacheKey = StreamLinkCacheRepository.contentKey(
                 type = launch.type,
                 videoId = effectiveVideoId,
@@ -644,7 +645,7 @@ internal fun StreamDestination(
         autoPlayHandled = true
         val serverResumeMs = serverResumePositionMs(stream)
         // An engine link ends with its session, so it is never kept for reuse.
-        if (playerSettings.streamReuseLastLinkEnabled && UsenetPlayback.isEngineUrl(sourceUrl)) {
+        if (UsenetPlayback.isEngineUrl(sourceUrl)) {
             // The release is kept instead, to open again with today's providers.
             val cacheKey = StreamLinkCacheRepository.contentKey(
                 type = launch.type,
@@ -655,7 +656,7 @@ internal fun StreamDestination(
             )
             UsenetPlayback.rememberForReuse(cacheKey, selectedStream, resolveLaunchContentLanguage())
         }
-        if (playerSettings.streamReuseLastLinkEnabled && stream.serverTarget == null && !UsenetPlayback.isEngineUrl(sourceUrl)) {
+        if (stream.serverTarget == null && !UsenetPlayback.isEngineUrl(sourceUrl)) {
             val cacheKey = StreamLinkCacheRepository.contentKey(
                 type = launch.type,
                 videoId = effectiveVideoId,
@@ -769,7 +770,7 @@ internal fun StreamDestination(
                     UsenetPlayback.prepareWithFallback(session, stream, launch.seasonNumber, launch.episodeNumber) { message ->
                         usenetFallbackMessage = message
                     }.also {
-                        if (saveForReuse && playerSettings.streamReuseLastLinkEnabled) {
+                        if (saveForReuse) {
                             // The release that opened, which fallback may have chosen in place of [stream].
                             val cacheKey = StreamLinkCacheRepository.contentKey(
                                 type = launch.type,
@@ -901,7 +902,7 @@ internal fun StreamDestination(
             return
         }
         val sourceUrl = stream.playableDirectUrl ?: return
-        if (saveForReuse && playerSettings.streamReuseLastLinkEnabled && stream.serverTarget == null && !stream.isLocalDownload) {
+        if (saveForReuse && stream.serverTarget == null && !stream.isLocalDownload) {
             val cacheKey = StreamLinkCacheRepository.contentKey(
                 type = launch.type,
                 videoId = effectiveVideoId,
@@ -993,6 +994,17 @@ internal fun StreamDestination(
         episode = launch.episodeNumber,
     )
     val partySource = party?.media?.takeIf { it.key == contentKey }?.source
+    // Shonti: the source last played for this title, marked "הופעל לאחרונה" and shown first.
+    val lastPlayedKey = StreamLinkCacheRepository.contentKey(
+        type = launch.type,
+        videoId = effectiveVideoId,
+        parentMetaId = launch.parentMetaId,
+        season = launch.seasonNumber,
+        episode = launch.episodeNumber,
+    )
+    val lastPlayedLink = remember(lastPlayedKey, screenStarted) { // read again when back from the player
+        StreamLinkCacheRepository.getValid(lastPlayedKey, com.nuvio.app.shonti.ShontiLastPlayed.MAX_AGE_MS)
+    }
     val partySourceLabel = stringResource(Res.string.party_source)
     val streamHighlight: (StreamItem) -> String? = remember(partySource, partySourceLabel) {
         { stream -> if (partySource?.matches(stream) == true) partySourceLabel else null }
@@ -1008,6 +1020,7 @@ internal fun StreamDestination(
     Box(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalStreamHighlight provides streamHighlight,
+            com.nuvio.app.shonti.LocalLastPlayedLink provides lastPlayedLink,
             LocalSharedStream provides sharedStream,
         ) {
             StreamsScreen(

@@ -819,6 +819,22 @@ internal fun StreamList(
         StreamBadgeSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
     val pinnedSourceIds by rememberPinnedStreamSourceIds()
+    // Shonti: the source last played for this title, marked and shown first (after release-dates cards).
+    val lastPlayedLink = com.nuvio.app.shonti.LocalLastPlayedLink.current
+    val orderedSmartStreams = remember(smartStreams, lastPlayedLink) {
+        smartStreams?.let { com.nuvio.app.shonti.ShontiLastPlayed.pinFirst(it, lastPlayedLink) }
+    }
+    val lastPlayedStream = remember(filteredGroups, smartStreams, lastPlayedLink) {
+        com.nuvio.app.shonti.ShontiLastPlayed.find(
+            smartStreams ?: filteredGroups.flatMap { it.streams },
+            lastPlayedLink,
+        )
+    }
+    val lastPlayedLabel = com.nuvio.app.shonti.heEn("הופעל לאחרונה", "Last played")
+    val outerHighlight = LocalStreamHighlight.current
+    val streamHighlight: (StreamItem) -> String? = remember(outerHighlight, lastPlayedStream, lastPlayedLabel) {
+        { stream -> outerHighlight(stream) ?: lastPlayedLabel.takeIf { lastPlayedStream != null && stream == lastPlayedStream } }
+    }
     val pinnedFirst = remember(filteredGroups, pinnedSourceIds, smartStreams) {
         if (smartStreams != null) {
             PinnedFirstStreamGroups(emptyList(), emptyList())
@@ -837,7 +853,10 @@ internal fun StreamList(
         listState.scrollToItem(0)
     }
 
-    CompositionLocalProvider(LocalStreamSizeLabelFormat provides formatStreamSize) {
+    CompositionLocalProvider(
+        LocalStreamSizeLabelFormat provides formatStreamSize,
+        LocalStreamHighlight provides streamHighlight,
+    ) {
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxWidth(),
@@ -891,6 +910,41 @@ internal fun StreamList(
             }
 
             else -> {
+                // Shonti: in the grouped view the last played source gets its own first section,
+                // below the group that holds the "מתי יגיע לרשת?" card when that group comes first.
+                val firstGroup = (pinnedFirst.pinnedGroups + pinnedFirst.remainingGroups).firstOrNull()
+                val releaseGroupFirst = firstGroup?.streams?.firstOrNull()?.let(ShontiReleaseCard::isReleaseCard) == true
+                var lastPlayedShown = smartStreams != null || lastPlayedStream == null
+                fun showLastPlayed() {
+                    if (lastPlayedShown) return
+                    lastPlayedShown = true
+                    val stream = lastPlayedStream ?: return
+                    item(key = "shonti_last_played", contentType = "shonti_last_played") {
+                        Column {
+                            StreamSectionHeader(
+                                group = AddonStreamGroup(
+                                    addonName = lastPlayedLabel,
+                                    addonId = "shonti-last-played",
+                                    streams = emptyList(),
+                                ),
+                                fetchingText = fetchingText,
+                            )
+                            StreamCard(
+                                stream = stream,
+                                enabled = true,
+                                appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
+                                showFileSizeBadges = streamBadgeSettings.showFileSizeBadges,
+                                showAddonLogo = streamBadgeSettings.showAddonLogo,
+                                badgePlacement = streamBadgeSettings.badgePlacement,
+                                onClick = { onStreamSelected(stream, resumePositionMs, resumeProgressFraction) },
+                                onLongClick = { onStreamLongPress(stream) },
+                                outlined = true,
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+                    }
+                }
+                if (!releaseGroupFirst) showLastPlayed()
                 pinnedFirst.pinnedGroups.forEachIndexed { pinnedIndex, group ->
                     streamSection(
                         sectionKey = "pinned:" + streamSectionRenderKey(groupIndex = pinnedIndex, group = group),
@@ -908,6 +962,7 @@ internal fun StreamList(
                         resumePositionMs = resumePositionMs,
                         resumeProgressFraction = resumeProgressFraction,
                     )
+                    showLastPlayed()
                 }
                 pinnedFirst.remainingGroups.forEachIndexed { groupIndex, group ->
                     streamSection(
@@ -926,10 +981,11 @@ internal fun StreamList(
                         resumePositionMs = resumePositionMs,
                         resumeProgressFraction = resumeProgressFraction,
                     )
+                    showLastPlayed()
                 }
-                if (smartStreams != null) {
+                if (orderedSmartStreams != null) {
                     smartSortedStreamSection(
-                        streams = smartStreams,
+                        streams = orderedSmartStreams,
                         bestStream = bestStream,
                         debridEnabled = debridEnabled,
                         appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,

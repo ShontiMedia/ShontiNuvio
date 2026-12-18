@@ -105,7 +105,16 @@ object StreamLinkCacheRepository {
         )
         val payload = json.encodeToString(CachedStreamLink.serializer(), entry)
         StreamLinkCacheStorage.saveEntry(hashedKey(contentKey), payload)
+        // Shonti: entries now outlive the reuse window (the sources list marks the last played
+        // source for 30 days), so links older than that are dropped here.
+        runCatching {
+            StreamLinkCacheStorage.pruneOlderThan(epochMs() - com.nuvio.app.shonti.ShontiLastPlayed.MAX_AGE_MS) { raw ->
+                CACHED_AT.find(raw)?.groupValues?.get(1)?.toLongOrNull()
+            }
+        }
     }
+
+    private val CACHED_AT = Regex("\"cachedAtMs\":(\\d+)")
 
     fun remove(contentKey: String) {
         StreamLinkCacheStorage.removeEntry(hashedKey(contentKey))
@@ -121,10 +130,13 @@ object StreamLinkCacheRepository {
             return null
         }
         val age = epochMs() - entry.cachedAtMs
-        if (entry.cachedAtMs <= 0L || age > maxAgeMs) {
+        // Shonti: an entry past this caller's age is kept (the last played mark reads it with a
+        // longer age); old entries are dropped in save().
+        if (entry.cachedAtMs <= 0L) {
             StreamLinkCacheStorage.removeEntry(hashedKey(contentKey))
             return null
         }
+        if (age > maxAgeMs) return null
         if (entry.url.isBlank() && entry.infoHash.isNullOrBlank() && entry.nzbUrl.isNullOrBlank()) {
             StreamLinkCacheStorage.removeEntry(hashedKey(contentKey))
             return null

@@ -29,4 +29,15 @@ actual object StreamLinkCacheStorage {
             ?.remove(ProfileScopedKey.of(hashedKey))
             ?.apply()
     }
+
+    actual fun pruneOlderThan(cutoffMs: Long, savedAt: (String) -> Long?) {
+        val prefs = preferences ?: return
+        val old = prefs.all.mapNotNull { (key, value) ->
+            val raw = (value as? String)?.takeIf { key.startsWith("stream_link_") } ?: return@mapNotNull null
+            val at = savedAt(raw) ?: return@mapNotNull null
+            key.takeIf { at < cutoffMs }
+        }
+        if (old.isEmpty()) return
+        prefs.edit().apply { old.forEach(::remove) }.apply()
+    }
 }
