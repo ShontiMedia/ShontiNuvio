@@ -1,5 +1,11 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 🔃 Sort and filter on the sources page: a new bar above the sources. Sort by "Best match" (what starts at once, in the resolution and HDR your screen shows), quality, resolution or size, and filter by 4K / 1080p / 720p, Dolby Vision / HDR / SDR, file size, and hide cinema copies. The default stays the build's order, and each profile keeps its own choice. Don't want the bar? Shonti settings, "Sort and filter on the sources page".
+
+• ⭐ Best for this screen: the source that best fits your TV and device is marked with a star in the list, and "Best for this screen" in the bar plays it in one press.
+
+• 🖥️ Fix: a Dolby Vision or HDR film you paused, with another app's screensaver over it, now comes back with picture, not only sound.
+
 • 📰 Usenet, Hebrew-dubbed first: if you set up Usenet (Settings, Integrations), the app in Hebrew also searches "title + HEBREW" and the Foreign category, so Hebrew-dubbed releases are found. In each source list, Hebrew-dubbed releases come first, then Hebrew subtitles, then the rest.
 
 • ⚙️ New defaults (only for settings you never changed): the next episode starts by itself, the last source is kept for 7 days, original audio first, subtitles at 130%, next episode sources preloaded from the same release, no titles under posters, debrid and Gemini shared by all profiles, and automatic trailers only on strong devices.

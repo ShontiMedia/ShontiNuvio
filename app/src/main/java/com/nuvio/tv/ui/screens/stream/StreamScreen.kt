@@ -152,6 +152,7 @@ fun StreamScreen(
     }
     val sharedStream by viewModel.sharedStream.collectAsStateWithLifecycle()
     val partySource by viewModel.partySource.collectAsStateWithLifecycle()
+    val bestForScreen by viewModel.bestForScreen.collectAsStateWithLifecycle()
     val playerPreference by viewModel.playerPreference.collectAsStateWithLifecycle(
         initialValue = null
     )
@@ -509,6 +510,8 @@ fun StreamScreen(
                     badgePlacement = streamBadgeSettings.badgePlacement,
                     hasBadgeRules = streamBadgeSettings.rules.hasImport,
                     lastPlayed = uiState.lastPlayed,
+                    bestStreamKey = bestForScreen?.first?.badgeMergeKey(),
+                    sourceSortBar = { onPlay -> ShontiSourceSortBar(viewModel = viewModel, onPlay = onPlay) },
                     onAddonFilterSelected = { viewModel.onEvent(StreamScreenEvent.OnAddonFilterSelected(it)) },
                     onRefresh = { viewModel.onEvent(StreamScreenEvent.OnRefresh) },
                     sharedStream = sharedStream,
@@ -822,6 +825,8 @@ private fun RightStreamSection(
     badgePlacement: StreamBadgePlacement,
     hasBadgeRules: Boolean = false,
     lastPlayed: com.nuvio.tv.data.local.CachedStreamLink? = null,
+    bestStreamKey: String? = null,
+    sourceSortBar: (@Composable (onPlay: (Stream) -> Unit) -> Unit)? = null,
     onAddonFilterSelected: (String?) -> Unit,
     onRefresh: () -> Unit,
     sharedStream: SharedStream?,
@@ -980,6 +985,9 @@ private fun RightStreamSection(
                     }
                 }
 
+                // Shonti: sort / filter / best-for-screen bar above the add-on chips
+                sourceSortBar?.invoke(onStreamSelected)
+
                 // Addon filter chips
                 Box(modifier = Modifier.height(NuvioTheme.spacing.huge)) {
                     androidx.compose.animation.AnimatedVisibility(
@@ -1044,6 +1052,7 @@ private fun RightStreamSection(
                                 badgePlacement = badgePlacement,
                                 hasBadgeRules = hasBadgeRules,
                                 lastPlayed = lastPlayed,
+                                bestStreamKey = bestStreamKey,
                                 onAddonFilterSelected = { onAddonFilterSelectedGuarded(it) },
                                 orderedAddonNames = orderedAddonNames,
                                 onRequestChipFocus = { requestChipFocus(it) },
@@ -1168,6 +1177,7 @@ private fun StreamsList(
     badgePlacement: StreamBadgePlacement = StreamBadgePlacement.BOTTOM,
     hasBadgeRules: Boolean = false,
     lastPlayed: com.nuvio.tv.data.local.CachedStreamLink? = null,
+    bestStreamKey: String? = null,
     onAddonFilterSelected: (String?) -> Unit = {},
     orderedAddonNames: List<String> = emptyList(),
     onRequestChipFocus: (Int) -> Unit = {},
@@ -1201,6 +1211,11 @@ private fun StreamsList(
     val partySourceLabel = stringResource(R.string.party_source)
     val lastPlayedLabel = stringResource(R.string.shonti_last_played)
     val lastPlayedIndex = remember(streams, lastPlayed) { com.nuvio.tv.shonti.ShontiLastPlayed.indexOf(streams, lastPlayed) }
+    // Shonti: the link "best for this screen" plays, marked on its card (after AsafNuvio's star).
+    val bestLabel = "⭐ " + stringResource(R.string.shonti_sources_best)
+    val bestIndex = remember(streams, bestStreamKey) {
+        bestStreamKey?.let { key -> streams.indexOfFirst { it.badgeMergeKey() == key } } ?: -1
+    }
 
     var focusedStreamKey by remember { mutableStateOf<String?>(null) }
     val prevStreamKeysRef = remember { mutableStateOf(streamKeys) }
@@ -1373,7 +1388,8 @@ private fun StreamsList(
                     showAddonLogo = showAddonLogo,
                     badgePlacement = badgePlacement,
                     reserveBadgeSpace = hasBadgeRules && stream.badges.isEmpty(),
-                    label = partySourceLabel.takeIf { isPartySource } ?: lastPlayedLabel.takeIf { index == lastPlayedIndex },
+                    label = partySourceLabel.takeIf { isPartySource } ?: lastPlayedLabel.takeIf { index == lastPlayedIndex }
+                        ?: bestLabel.takeIf { index == bestIndex },
                     onClick = { onStreamSelected(stream) },
                     focusRequester = when {
                         shouldRestoreFocusedStream && index == focusedStreamIndex.coerceIn(0, (streams.lastIndex).coerceAtLeast(0)) -> restoreFocusRequester

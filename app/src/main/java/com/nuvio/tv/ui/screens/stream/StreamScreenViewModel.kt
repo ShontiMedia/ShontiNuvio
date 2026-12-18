@@ -173,6 +173,15 @@ class StreamScreenViewModel @Inject constructor(
         ?.toBooleanStrictOrNull()
         ?: false
     private val streamCacheKey: String = "${contentType.lowercase()}|$videoId"
+
+    // Shonti (owner 2026-12-18, after AsafNuvio): sort and filter bar + "best for this screen" on the sources page.
+    // Untouched, the list is the build's order exactly as before. Kept per profile.
+    internal val sourceView = com.nuvio.tv.shonti.ShontiSourceView(
+        com.nuvio.tv.shonti.ShontiSourceView.prefs(context, playbackProfileId)
+    )
+    private val _bestForScreen = MutableStateFlow<Pair<Stream, String>?>(null)
+    /** The link "best for this screen" plays and its short line ("4K · Dolby Vision · 18.4 GB"); null hides the button. */
+    val bestForScreen: StateFlow<Pair<Stream, String>?> = _bestForScreen.asStateFlow()
     private val partyKey: String = com.nuvio.tv.core.party.partyMediaKey(
         metaType = contentType,
         metaId = contentId ?: videoId.substringBefore(":"),
@@ -1428,10 +1437,7 @@ class StreamScreenViewModel @Inject constructor(
                 unplayable::played, availableFirst, unplayable::sibling)
             if (groups == state.addonStreams) return@updateUiStateIfChanged state
             val allStreams = groups.flattenInSearchOrder()
-            val fullFiltered = com.nuvio.tv.shonti.ShontiLastPlayed.pinFirst(
-                dubbedPickFirst(maxQualityPick(state.selectedAddonFilter?.let { filter -> allStreams.filter { it.addonGroupName == filter } } ?: allStreams)),
-                lastPlayedLink
-            )
+            val fullFiltered = pinned(state.selectedAddonFilter?.let { filter -> allStreams.filter { it.addonGroupName == filter } } ?: allStreams)
             streamFilterFullList = fullFiltered
             val pageEnd = state.filteredStreams.size.coerceAtLeast(STREAM_FILTER_PAGE_SIZE.coerceAtMost(fullFiltered.size))
                 .coerceAtMost(fullFiltered.size)
@@ -1442,10 +1448,63 @@ class StreamScreenViewModel @Inject constructor(
 
     /** The list shown for [filter] (null = all): grouped by provider, last played source first (Shonti). */
     private fun sourcesListFor(allStreams: List<Stream>, filter: String?): List<Stream> =
-        com.nuvio.tv.shonti.ShontiLastPlayed.pinFirst(
-            dubbedPickFirst(maxQualityPick(groupStreamsByProvider(if (filter == null) allStreams else allStreams.filter { it.addonGroupName == filter }))),
-            lastPlayedLink
-        )
+        pinned(groupStreamsByProvider(if (filter == null) allStreams else allStreams.filter { it.addonGroupName == filter }))
+
+    /**
+     * Shonti: the page's sort and filters (when chosen), then "max quality first" (only in the build's order), the
+     * dubbed pick and the last played source on top.
+     */
+    private fun pinned(streams: List<Stream>): List<Stream> {
+        val viewed = sourceViewOf(streams)
+        val base = if (sourceView.sorting) viewed else maxQualityPick(viewed)
+        return com.nuvio.tv.shonti.ShontiLastPlayed.pinFirst(dubbedPickFirst(base), lastPlayedLink)
+    }
+
+    private fun sourceViewOf(streams: List<Stream>): List<Stream> {
+        if (!sourceView.enabled) return streams
+        sourceView.screen = screenForMatch
+        sourceView.runtimeSeconds = (_uiState.value.runtime ?: runtime)?.takeIf { it in 5..600 }?.times(60)
+            ?: if (season != null) 45 * 60 else 120 * 60
+        val startsAtOnce: (Stream) -> Boolean = { com.nuvio.tv.shonti.ShontiSourceTiers.isCachedDebrid(it) }
+        val playsWell: (Stream) -> Boolean = { com.nuvio.tv.shonti.device.ShontiDeviceFilter.fits(context, it) }
+        val out = sourceView.apply(streams, { it.badgeMergeKey() }, startsAtOnce, playsWell)
+        _bestForScreen.value = sourceView.bestForScreen(out, { it.badgeMergeKey() }, startsAtOnce, playsWell)
+        return out
+    }
+
+    private val screenForMatch: com.nuvio.tv.shonti.ShontiScreen by lazy {
+        runCatching { com.nuvio.tv.shonti.ShontiScreen.of(com.nuvio.tv.shonti.device.ShontiDeviceCaps.get(context)) }
+            .getOrDefault(com.nuvio.tv.shonti.ShontiScreen.UNKNOWN)
+    }
+
+    fun setSourceSort(sort: com.nuvio.tv.shonti.ShontiSort) {
+        sourceView.setSort(sort)
+        applySourceView()
+    }
+
+    fun setSourceFilters(filters: com.nuvio.tv.shonti.ShontiSourceFilters) {
+        sourceView.setFilters(filters)
+        applySourceView()
+    }
+
+    fun setSourceRememberForAll(on: Boolean) {
+        sourceView.setRememberForAll(on)
+    }
+
+    /** The build's order and no filters, on this page and for every title. */
+    fun resetSourceView() {
+        sourceView.reset()
+        applySourceView()
+    }
+
+    private fun applySourceView() {
+        streamFilterExpandJob?.cancel()
+        updateUiStateIfChanged { state ->
+            val full = sourcesListFor(state.allStreams, state.selectedAddonFilter)
+            streamFilterFullList = full
+            state.copy(filteredStreams = if (full.size > STREAM_FILTER_PAGE_SIZE) full.subList(0, STREAM_FILTER_PAGE_SIZE) else full)
+        }
+    }
 
     /** Shonti "max quality first" (owner 2026-12-18): the best file of the whole list first (below the dubbed pick / last played). */
     @Volatile private var maxQualityFirst = false
@@ -2682,7 +2741,7 @@ class StreamScreenViewModel @Inject constructor(
 
 }
 
-private fun Stream.badgeMergeKey(): String {
+internal fun Stream.badgeMergeKey(): String {
     infoHash?.lowercase()?.let { hash -> return "$addonName|$hash:${fileIdx ?: ""}" }
     // Use the playable URL as primary key - but for streams without a playable URL
     // (e.g. statistic/informational entries that only have externalUrl), fall back
