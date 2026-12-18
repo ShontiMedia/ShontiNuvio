@@ -33,10 +33,19 @@ object ShontiLocaleGuard {
         }
     }
 
+    /**
+     * Compose resources pick strings by Locale.getDefault() (Locale.current) on every recomposition, so a default
+     * locale reset by Android (app-level configuration change) turns strings English even when the layout is right.
+     */
+    fun fixDefaultLocale() {
+        val target = appLocale() ?: return
+        if (Locale.getDefault().language != target.language) Locale.setDefault(target)
+    }
+
     /** Re-applies the app language to the default locale and [resources] when a configuration change dropped it. */
     fun fix(resources: Resources, config: Configuration): Configuration {
         val target = appLocale() ?: return config
-        if (Locale.getDefault().language != target.language) Locale.setDefault(target)
+        fixDefaultLocale()
         val fixed = corrected(config) ?: return config
         @Suppress("DEPRECATION")
         resources.updateConfiguration(fixed, resources.displayMetrics)
@@ -49,11 +58,12 @@ object ShontiLocaleGuard {
 fun ShontiLocaleGuard(content: @Composable () -> Unit) {
     val configuration = LocalConfiguration.current
     val fixed = remember(configuration) { ShontiLocaleGuard.corrected(configuration) }
+    // Always, also when the configuration is already right: the default locale can be reset on its own.
+    ShontiLocaleGuard.fixDefaultLocale()
     if (fixed == null) {
         content()
         return
     }
-    ShontiLocaleGuard.appLocale()?.let { if (Locale.getDefault().language != it.language) Locale.setDefault(it) }
     val direction = if (fixed.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL) LayoutDirection.Rtl else LayoutDirection.Ltr
     CompositionLocalProvider(
         LocalConfiguration provides fixed,

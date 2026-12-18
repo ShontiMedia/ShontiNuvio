@@ -238,6 +238,7 @@ open class MainActivity : AppCompatActivity() {
     // put the app language back before anything reads it.
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(com.nuvio.app.shonti.ShontiLocaleGuard.fix(resources, newConfig))
+        com.nuvio.app.shonti.ShontiLocaleGuard.fixDefaultLocale()
     }
 
     override fun onResume() {

@@ -33,6 +33,14 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         DnsPlatform.initialize(this)
     }
 
+    // ShontiNuvio (test phone, build 52): leaving the player turns the screen back, and Android then applies the
+    // app-level configuration (device language) and resets the default locale AFTER the activity already fixed it,
+    // so Compose strings reloaded in English while the layout stayed RTL. Put the app language back here too.
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        com.nuvio.app.shonti.ShontiLocaleGuard.fixDefaultLocale()
+    }
+
     override fun newImageLoader(context: android.content.Context): ImageLoader {
         return ImageLoader.Builder(context)
             .crossfade(true)
