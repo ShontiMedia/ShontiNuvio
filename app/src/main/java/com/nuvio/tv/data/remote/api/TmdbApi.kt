@@ -282,7 +282,31 @@ interface TmdbApi {
         @Query("api_key") apiKey: String,
         @Query("query") query: String
     ): Response<TmdbTvSearchResponse>
+
+    /** Movies and shows whose names match [query]; used to correct a mistyped search. */
+    @GET("search/multi")
+    suspend fun searchMulti(
+        @Query("api_key") apiKey: String,
+        @Query("query") query: String,
+        @Query("language") language: String,
+        @Query("include_adult") includeAdult: Boolean = false
+    ): Response<TmdbMultiSearchResponse>
 }
+
+@JsonClass(generateAdapter = true)
+data class TmdbMultiSearchResponse(
+    @Json(name = "results") val results: List<TmdbMultiSearchResult>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbMultiSearchResult(
+    @Json(name = "media_type") val mediaType: String? = null,
+    @Json(name = "title") val title: String? = null,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "original_title") val originalTitle: String? = null,
+    @Json(name = "original_name") val originalName: String? = null,
+    @Json(name = "popularity") val popularity: Double? = null
+)
 
 @JsonClass(generateAdapter = true)
 data class TmdbTvSearchResponse(

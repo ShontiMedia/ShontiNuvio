@@ -1484,15 +1484,44 @@ private fun GameList(
         }
         if (sections.live.isNotEmpty()) {
             item(key = "live_label") { SectionHeader("LIVE NOW", live = true, count = sections.live.size, bottom = 0.dp) }
-            cardRows("live_", sections.live)
+            // Live games big, in their teams' colours, with the channel they're on.
+            sections.live.chunked(columns).forEachIndexed { ri, row ->
+                val rowFirst = if (ri == 0) firstMod() else Modifier
+                item(key = "live_" + row.first().id) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(SportsSpace.Card)) {
+                        row.forEachIndexed { i, ev ->
+                            LiveHeroCard(
+                                ev = ev,
+                                follows = follows,
+                                channel = matches[ev.id].orEmpty().firstOrNull()?.channel?.name ?: ev.broadcasts.firstOrNull(),
+                                now = now,
+                                use24h = use24h,
+                                hideScores = settings.hideScores,
+                                playing = playing(ev),
+                                modifier = Modifier.weight(1f).then(if (i == 0) rowFirst else Modifier).focusRequester(requesterFor(ev.id)),
+                                onClick = { onPlay(ev) },
+                                onLongClick = { onOpen(ev) }
+                            )
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
         }
         if (sections.upcoming.isNotEmpty()) {
             // A league's week: a heading per day ("SATURDAY 24 OCT"); a day: one heading.
+            // Several leagues in a day: one heading with its logo per league (in the order their
+            // first games start), so the rows don't each repeat the league's mark.
+            val byLeague = !byDate && sections.upcoming.distinctBy { it.leagueId }.size > 1
             val groups: List<Pair<String, List<SportsEvent>>> =
                 if (byDate) sections.upcoming.groupBy { dayWord(it.startMs, now) }.toList()
+                else if (byLeague) sections.upcoming.groupBy { it.leagueId }.toList()
                 else listOf((if (day == 0) "COMING UP" else if (day > 0) "SCHEDULE" else "DIDN'T START") to sections.upcoming)
             groups.forEach { (label, groupList) ->
-            item(key = "up_label_$label") { SectionHeader(label.uppercase(), count = groupList.size, bottom = 0.dp) }
+            item(key = "up_label_$label") {
+                if (byLeague) LeagueHeader(SportsCatalog.league(label), groupList.size)
+                else SectionHeader(label.uppercase(), count = groupList.size, bottom = 0.dp)
+            }
             groupList.chunked(columns).forEachIndexed { ri, row ->
                 val rowFirst = if (ri == 0) firstMod() else Modifier
                 item(key = "up_" + row.first().id) {
@@ -1506,6 +1535,7 @@ private fun GameList(
                                 reminded = follows.reminders.any { it.eventId == ev.id },
                                 use24h = use24h,
                                 playing = playing(ev),
+                                showLeague = !byLeague,
                                 modifier = Modifier.weight(1f).then(if (i == 0) rowFirst else Modifier).focusRequester(requesterFor(ev.id)),
                                 onClick = { onPlay(ev) },
                                 onLongClick = { onOpen(ev) }
@@ -1869,8 +1899,10 @@ private fun GamePage(
     val vodLooked = viewModel.repo.vodMatches.collectAsStateWithLifecycle().value[ev.id]
     // Official highlights and condensed games (ESPN, NHL, MLB, YouTube) go in the same list.
     val official = viewModel.repo.videoMatches.collectAsStateWithLifecycle().value[ev.id]
-    val replays = remember(vodLooked, official, settings.showHighlights, settings.showCondensed) {
+    val replays = remember(vodLooked, official, settings.showHighlights, settings.showCondensed, settings.hideScores) {
         SportsVideos.merge(vodLooked.orEmpty(), official.orEmpty(), settings.showHighlights, settings.showCondensed)
+            // ShontiNuvio: spoiler-free (Hide scores, an EasyVOD idea): replay titles like "Lakers 112, Celtics 108" lose the score.
+            .let { list -> if (settings.hideScores) list.map { m -> m.copy(channel = m.channel.copy(name = SportsSpoilers.mask(m.channel.name))) } else list }
     }
     val vodAddons = viewModel.repo.vodAddons.collectAsStateWithLifecycle().value[ev.id]
     val suggestNuvioSports by viewModel.repo.suggestNuvioSports.collectAsStateWithLifecycle()

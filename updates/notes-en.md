@@ -1,5 +1,25 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 🎵 New Music screen: the chart's number 1 big with a button to play the whole chart, colourful tiles for Search, Liked, Recently played and Add-ons, a top 10 with big numbers, a background in the cover's colours, and a small player along the bottom with a progress bar. Now Playing is new too: big cover, big buttons and "Up next" on the side.
+
+• ⚽ Sports restyled: live games in big cards in the teams' colours, with the score, the clock and the channel. The schedule is split by league with its logo, and each row has a strip in both teams' colours.
+
+• 🆕 Updated to the official Nuvio 1.2.0-beta.8: player, search, Home and translation fixes from the official app, with everything we built kept as it was (including our subtitle auto sync).
+
+• 🔤 Search forgives typos: a search that finds nothing (e.g. "brekaing bad") looks for the nearest title by itself and shows "Showing results for Breaking Bad".
+
+• 💬 Subtitles on rewind (new, off by default): with subtitles off, jumping back up to a minute turns them on just for that bit, then off again. Settings, Player, Subtitles.
+
+• 🧹 Cleaner subtitles: translator notes in curly braces {like this} and leftover styling codes no longer show on screen.
+
+• 🛡️ Content filter per profile: from the main profile, ShontiNuvio page, "Content filter" for each profile. Check what not to show (horror, graphic violence, drugs, sexual content and more) and add your own blocked words. A matching title won't show on that profile's Home, Search or folders.
+
+• 🙈 Hide a title from profiles: on the main profile, hold OK on a poster, "Hide from profiles…", and pick the profiles. Undo from the same place or from the content filter.
+
+• ⏪ Rewind after a pause: after a pause of half a minute or more, play goes back 5 seconds so you don't miss a line. Turn it off on the ShontiNuvio page.
+
+• ⚽ Spoiler-free sports: with "Hide scores" on in Sports, replay and highlight titles show without the score too.
+
 • ↩️ Saved source that no longer works: when Play reuses a source from the last days and it fails to start, the app forgets it and goes back to the sources list by itself instead of stopping on an error.
 
 • 🌐 Telegram results from the public search (when your channels have nothing) are now marked "🌐 Public channel" in the sources list, and with 🌐 next to the channel name on the Telegram screen.

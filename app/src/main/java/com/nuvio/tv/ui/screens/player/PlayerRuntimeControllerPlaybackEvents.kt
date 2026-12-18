@@ -1704,6 +1704,7 @@ fun PlayerRuntimeController.onEvent(
             if (usingMpv) {
                 if (canPause) {
                     userPausedManually = true
+                    com.nuvio.tv.shonti.ShontiResumeRewind.onPaused()
                     setPlaybackPaused(true)
                     stopProgressUpdates()
                     stopWatchProgressSaving()
@@ -1714,6 +1715,7 @@ fun PlayerRuntimeController.onEvent(
                 } else {
                     userPausedManually = false
                     cancelPauseOverlay()
+                    rewindAfterLongPause()
                     setPlaybackPaused(false)
                     startProgressUpdates()
                     startWatchProgressSaving()
@@ -1724,6 +1726,7 @@ fun PlayerRuntimeController.onEvent(
             } else if (player != null) {
                 if (canPause) {
                     userPausedManually = true
+                    com.nuvio.tv.shonti.ShontiResumeRewind.onPaused()
                     player.pause()
                     if (bufferingWithPlayIntent && hasRenderedFirstFrame) {
                         emitPauseScrobbleForCurrentProgress()
@@ -1733,6 +1736,7 @@ fun PlayerRuntimeController.onEvent(
                 } else {
                     userPausedManually = false
                     cancelPauseOverlay()
+                    rewindAfterLongPause()
                     player.play()
                 }
                 publishPartyPlayback(paused = !player.playWhenReady)
@@ -1756,6 +1760,7 @@ fun PlayerRuntimeController.onEvent(
                 .coerceAtLeast(0L)
                 .coerceAtMost(maxDuration)
             val target = if (isPartyControlLocked) ownSeekTarget(requested) ?: return else requested
+            maybeShowSubtitlesOnRewind(fromMs = current, toMs = target)
             val seekParameters = if (event.deltaMs < 0L) {
                 SeekParameters.PREVIOUS_SYNC
             } else {
@@ -1798,6 +1803,7 @@ fun PlayerRuntimeController.onEvent(
                     updatePlaybackTimeline(currentPosition = currentPlaybackPositionMs() ?: 0L)
                     return
                 }
+                currentPlaybackPositionMs()?.let { maybeShowSubtitlesOnRewind(fromMs = it, toMs = target) }
                 seekPlaybackTo(target, seekPreviewCommitSeekParameters())
                 updatePlaybackTimeline(currentPosition = target)
                 pendingPreviewSeekPosition = null
@@ -1814,6 +1820,7 @@ fun PlayerRuntimeController.onEvent(
             if (_playbackTimeline.value.isLive) return
             pendingPreviewSeekPosition = null
             val target = if (isPartyControlLocked) ownSeekTarget(event.position) ?: return else event.position
+            currentPlaybackPositionMs()?.let { maybeShowSubtitlesOnRewind(fromMs = it, toMs = target) }
             seekPlaybackTo(target, SeekParameters.CLOSEST_SYNC)
             updatePlaybackTimeline(currentPosition = target)
             scheduleProgressSyncAfterSeek()
@@ -1907,6 +1914,7 @@ fun PlayerRuntimeController.onEvent(
                 stage = "event-select-subtitle-internal",
                 message = "index=${event.index}"
             )
+            forgetRewindSubtitles()
             selectInternalSubtitleByUser(event.index)
             _uiState.update {
                 it.copy(
@@ -1924,6 +1932,7 @@ fun PlayerRuntimeController.onEvent(
                 stage = "event-disable-subtitles",
                 message = "selectedSubtitleIndex=${_uiState.value.selectedSubtitleTrackIndex}"
             )
+            forgetRewindSubtitles()
             disableSubtitlesByUser()
             _uiState.update {
                 it.copy(
@@ -1950,6 +1959,7 @@ fun PlayerRuntimeController.onEvent(
                 stage = "event-select-subtitle-addon",
                 message = "addonId=${event.subtitle.id} addonLang=${event.subtitle.lang} addonName=${event.subtitle.addonName}"
             )
+            forgetRewindSubtitles()
             selectAddonSubtitleByUser(event.subtitle)
             _uiState.update {
                 it.copy(
@@ -2578,4 +2588,13 @@ private fun formatTorrentSpeed(context: android.content.Context, bytesPerSec: Lo
         bytesPerSec >= 1_024 -> context.getString(R.string.unit_speed_kb_s, String.format("%.0f", bytesPerSec / 1_024.0))
         else -> context.getString(R.string.unit_speed_b_s, bytesPerSec)
     }
+}
+
+/** ShontiNuvio: back a few seconds when play follows a long pause (see ShontiResumeRewind). Not on live streams. */
+private fun PlayerRuntimeController.rewindAfterLongPause() {
+    val back = com.nuvio.tv.shonti.ShontiResumeRewind.rewindOnResume(context)
+    if (back <= 0L || _playbackTimeline.value.isLive) return
+    val current = currentPlaybackPositionMs() ?: return
+    if (current < back) return
+    onEvent(PlayerEvent.OnSeekTo(current - back))
 }

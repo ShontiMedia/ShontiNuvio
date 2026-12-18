@@ -145,8 +145,8 @@ android {
         minSdk = 24
         targetSdk = 36
         // ShontiNuvio: CI stamps each build (SHONTI_BUILD_NUMBER = run number) so the in-app
-        // updater sees 1.2.0-beta.6-autosync.N as newer than the installed build.
-        val shontiBaseVersion = "1.2.0-beta.6"
+        // updater sees 1.2.0-beta.8-autosync.N as newer than the installed build.
+        val shontiBaseVersion = "1.2.0-beta.8"
         val shontiBuildNumber = System.getenv("SHONTI_BUILD_NUMBER")?.trim()?.toIntOrNull()
         versionCode = if (shontiBuildNumber != null) 1100 + shontiBuildNumber else 1085
         versionName = if (shontiBuildNumber != null) "$shontiBaseVersion-autosync.$shontiBuildNumber" else shontiBaseVersion
@@ -495,6 +495,7 @@ dependencies {
     baselineProfile(project(":baselineprofile"))
     implementation(libs.androidx.core.ktx)
     implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation("com.airbnb.android:lottie:6.7.1")
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.profileinstaller)
     implementation("androidx.recyclerview:recyclerview:1.4.0")
@@ -581,7 +582,7 @@ dependencies {
         "libs/lib-decoder-mpegh-release.aar"
     ))
     add("fullImplementation", files("libs/lib-decoder-iamf-release.aar"))
-    implementation(files("libs/lib-nuvio-engine-android-0.1.7.aar"))
+    implementation(files("libs/lib-nuvio-engine-android-0.1.9.aar"))
     if (useLocalFfmpegDecoder) {
         implementation(project(":ffmpeg-decoder-downmix"))
     } else {
