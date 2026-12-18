@@ -1456,7 +1456,7 @@ class StreamScreenViewModel @Inject constructor(
      */
     private fun pinned(streams: List<Stream>): List<Stream> {
         val viewed = sourceViewOf(streams)
-        val base = if (sourceView.sorting) viewed else maxQualityPick(viewed)
+        val base = if (sourceView.sorting) viewed else maxQualityPick(tierOrder(viewed))
         return com.nuvio.tv.shonti.ShontiLastPlayed.pinFirst(dubbedPickFirst(base), lastPlayedLink)
     }
 
@@ -1505,6 +1505,10 @@ class StreamScreenViewModel @Inject constructor(
             state.copy(filteredStreams = if (full.size > STREAM_FILTER_PAGE_SIZE) full.subList(0, STREAM_FILTER_PAGE_SIZE) else full)
         }
     }
+
+    /** Shonti (owner 2026-12-18): debrid files first in "הכול" even when their add-on also returns free files. */
+    private fun tierOrder(streams: List<Stream>): List<Stream> =
+        if (maxQualityFirst) streams else com.nuvio.tv.shonti.ShontiSourceTiers.orderFlat(streams)
 
     /** Shonti "max quality first" (owner 2026-12-18): the best file of the whole list first (below the dubbed pick / last played). */
     @Volatile private var maxQualityFirst = false
