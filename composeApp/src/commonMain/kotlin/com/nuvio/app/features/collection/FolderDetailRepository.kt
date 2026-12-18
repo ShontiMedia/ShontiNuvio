@@ -217,7 +217,22 @@ object FolderDetailRepository {
                         ),
                     )
                 } else {
-                    val catalogSource = source.addonCatalogSource() ?: return@forEachIndexed
+                    val catalogSource = source.addonCatalogSource()
+                    if (catalogSource == null) {
+                        // Shonti: a source without add-on / type / catalog id shows as a tab with an error
+                        // instead of being dropped (a folder of only such sources was a blank page).
+                        add(
+                            FolderTab(
+                                label = source.title?.takeIf { it.isNotBlank() } ?: source.catalogId.orEmpty().ifBlank { "?" },
+                                source = source,
+                                isLoading = false,
+                                error = runBlocking {
+                                    getString(Res.string.collections_folder_addon_not_found, source.addonId.orEmpty())
+                                },
+                            ),
+                        )
+                        return@forEachIndexed
+                    }
                     val resolvedCatalog = addons.findCollectionCatalog(catalogSource)
                     val addon = resolvedCatalog?.addon
                     val catalog = resolvedCatalog?.catalog

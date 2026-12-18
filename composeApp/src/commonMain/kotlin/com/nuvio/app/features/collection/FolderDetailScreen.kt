@@ -281,7 +281,11 @@ private fun TabbedGridContent(
         Spacer(modifier = Modifier.height(8.dp))
 
         val selectedTab = uiState.tabs.getOrNull(uiState.selectedTabIndex)
-        if (selectedTab == null) return
+        if (selectedTab == null) {
+            // Shonti: no tab yet (add-ons still loading) or none could be built: never a blank page.
+            if (uiState.isLoading) LoadingIndicator() else EmptyMessage()
+            return
+        }
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val columns = rememberPosterGridColumnCount(maxWidth)
