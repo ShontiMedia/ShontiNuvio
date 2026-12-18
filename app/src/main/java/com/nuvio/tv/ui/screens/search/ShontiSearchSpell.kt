@@ -30,12 +30,20 @@ internal object ShontiSearchSpell {
         val lookups = LinkedHashSet<String>()
         lookups += query
         val tokens = tokenizeSearchText(query)
+        // The query without each of its words: a typo sits in one word, so one of these is clean
+        // ("תעתוע של סיפור" finds "צעצוע של סיפור" through "של סיפור").
+        if (tokens.size >= 2) {
+            for (skip in tokens.indices.sortedByDescending { tokens[it].length }) {
+                val rest = tokens.filterIndexed { index, _ -> index != skip }.joinToString(" ")
+                if (rest.length >= 3) lookups += rest
+            }
+        }
         tokens.firstOrNull()?.let { lookups += prefixOf(it) }
         tokens.maxByOrNull { it.length }?.let { lookups += prefixOf(it) }
 
         var best: Pair<String, Int>? = null
         var bestPopularity = -1.0
-        for (lookup in lookups.take(3)) {
+        for (lookup in lookups.take(6)) {
             if (lookup.length < 2) continue
             val results = fetch(tmdbApi, apiKey, lookup, language) ?: continue
             for (result in results) {
@@ -52,8 +60,8 @@ internal object ShontiSearchSpell {
                     }
                 }
             }
-            // One typo away is as good as it gets; save the remaining lookups.
-            if (best?.second == 1) break
+            // A near title is found; save the remaining lookups.
+            if ((best?.second ?: Int.MAX_VALUE) <= 2) break
         }
         return best?.first?.trim()?.takeIf { cleanSearchText(it) != queryClean }
     }

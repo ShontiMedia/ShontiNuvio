@@ -10,7 +10,7 @@ What's new in ShontiNuvio
 
 • 🆕 Updated to the official Nuvio 1.2.0-beta.8: player, search, Home and translation fixes from the official app, with everything we built kept as it was (including our subtitle auto sync).
 
-• 🔤 Search forgives typos: a search that finds nothing (e.g. "brekaing bad") looks for the nearest title by itself and shows "Showing results for Breaking Bad".
+• 🔤 Search forgives typos: a search that does not find the name you typed (e.g. "brekaing bad", even when only YouTube results came back) looks for the nearest title by itself and shows "Showing results for Breaking Bad".
 
 • 💬 Subtitles on rewind (new, off by default): with subtitles off, jumping back up to a minute turns them on just for that bit, then off again. Settings, Player, Subtitles.
 
