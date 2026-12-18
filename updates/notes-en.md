@@ -1,4 +1,8 @@
-<!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
+<!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• ☁️ Your private IPTV is kept in your own Google account: in Settings, under "Sync with Google", sign in once with your phone and your Live TV sources are saved in your Google Drive. After a reinstall, or on another TV, sign in again and they come back.
+
+• 🏠 Turn on the Home button with a phone, no computer needed: in the Shonti settings, under "ShontiNuvio as the home screen", scan a code with your phone and follow three short steps.
+
+• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
 • ↩️ Saved source that no longer works: when Play reuses a source from the last days and it fails to start, the app forgets it and goes back to the sources list by itself instead of stopping on an error.
 
