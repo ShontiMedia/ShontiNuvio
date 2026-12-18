@@ -1,5 +1,8 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• 🔤 Search forgives typos: when a search finds nothing (e.g. "brekaing bad"), "Did you mean: Breaking Bad?" shows up and a tap searches it.
+• ⏪ Rewind after a pause: after a pause of half a minute or more, play goes back 5 seconds so you don't miss a line. Turn it off in subtitle settings.
+• 🧹 Cleaner subtitles (Android): translator notes in curly braces {like this} and leftover styling codes no longer show on screen.
 • 🏠 Cleaner Home: rows that belong in folders (Netflix top 10, "Shonti recommends", Telegram add-on catalogs like Stremiogram) no longer show on Home, and the Live folders (Israeli and World) load even while add-ons are still starting. A Telegram dub is put first only when it is the same film (by year), and the release-dates card shows once.
 • ✈️ Steadier Telegram playback: seeking and the end of a Telegram file no longer get stuck, and every build checks the Telegram component is the expected one.
 • ⏭️ Skip intro, recap and credits in regular series too: until now the button showed only in anime. Now it shows in series as well (Android and iPhone).

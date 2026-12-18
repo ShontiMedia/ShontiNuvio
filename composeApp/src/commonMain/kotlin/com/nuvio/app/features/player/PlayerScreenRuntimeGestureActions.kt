@@ -182,10 +182,16 @@ internal fun PlayerScreenRuntime.togglePlayback() {
     }
     if (playbackSnapshot.isPlaying) {
         shouldPlay = false
+        com.nuvio.app.shonti.ShontiResumeRewind.onPaused()
         playerController?.pause()
     } else {
         if (playbackSnapshot.isEnded) {
             playerController?.seekTo(0L)
+        } else {
+            // ShontiNuvio: back a few seconds after a long pause (EasyVOD idea); not on live streams.
+            val back = com.nuvio.app.shonti.ShontiResumeRewind.rewindOnResume()
+            val position = currentPlaybackPositionMs()
+            if (back > 0L && playbackSnapshot.durationMs > 0L && position > back) playerController?.seekTo(position - back)
         }
         shouldPlay = true
         playerController?.play()

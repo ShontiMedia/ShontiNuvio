@@ -5419,7 +5419,8 @@ private class CueNormalizingTextOutput(
     }
 
     private fun processCue(cue: Cue): Cue? {
-        var processed = cue
+        // ShontiNuvio: {translator notes} and ASS leftovers off the screen (ported from Notflix).
+        var processed = SubtitleBraceCommentSanitizer.sanitizeCue(cue) ?: return null
         if (shouldStripSdhProvider()) {
             val text = processed.text?.toString() ?: return processed
             val filtered = SubtitleSdhFilter.filter(text) ?: return null
