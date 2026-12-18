@@ -205,7 +205,7 @@
     <string name="shonti_last_played">הופעל לאחרונה</string>
     <!-- Sources page sort and filter bar (owner 2026-12-18, after AsafNuvio) -->
     <string name="shonti_sources_setting">מיון וסינון בדף המקורות</string>
-    <string name="shonti_sources_setting_sub">סרגל מעל המקורות: מיון (ההתאמה הכי טובה, איכות, רזולוציה, גודל), סינון (4K / 1080p / 720p, Dolby Vision / HDR / SDR, גודל קובץ, הסתרת עותקים מהקולנוע) וכפתור "▶ הכי טוב למסך". ברירת המחדל נשארת הסדר של הבילד. לכל פרופיל בנפרד.</string>
+    <string name="shonti_sources_setting_sub">סרגל מעל המקורות: מיון (ההתאמה הכי טובה, איכות, רזולוציה, גודל), סינון (4K / 1080p / 720p, Dolby Vision / HDR / SDR, גודל קובץ, הסתרת עותקים מהקולנוע) וכפתור "⭐ הכי טוב למסך". ברירת המחדל נשארת הסדר של הבילד. לכל פרופיל בנפרד.</string>
     <string name="shonti_sources_filter">סינון</string>
     <string name="shonti_sources_filter_count">סינון (%1$d)</string>
     <string name="shonti_sources_best">הכי טוב למסך</string>

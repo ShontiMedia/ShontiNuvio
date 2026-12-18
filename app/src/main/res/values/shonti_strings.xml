@@ -205,7 +205,7 @@
     <string name="shonti_last_played">Last played</string>
     <!-- Sources page sort and filter bar (owner 2026-12-18, after AsafNuvio) -->
     <string name="shonti_sources_setting">Sort and filter on the sources page</string>
-    <string name="shonti_sources_setting_sub">A bar above the sources: sort (best match, quality, resolution, size), filters (4K / 1080p / 720p, Dolby Vision / HDR / SDR, file size, hide cinema copies) and "▶ Best for this screen". The default stays the build's order. Per profile.</string>
+    <string name="shonti_sources_setting_sub">A bar above the sources: sort (best match, quality, resolution, size), filters (4K / 1080p / 720p, Dolby Vision / HDR / SDR, file size, hide cinema copies) and "⭐ Best for this screen". The default stays the build's order. Per profile.</string>
     <string name="shonti_sources_filter">Filter</string>
     <string name="shonti_sources_filter_count">Filters (%1$d)</string>
     <string name="shonti_sources_best">Best for this screen</string>
