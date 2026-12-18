@@ -97,6 +97,13 @@ jobs:
           {
             echo "NUVIO_SUPABASE_URL=https://api.nuvio.tv"
             echo "NUVIO_SUPABASE_ANON_KEY=sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN"
+            # Public service URLs the upstream builds set (same as the TV build). Without INTRODB_API_URL
+            # skip intro/recap/credits only works for anime (AniSkip); SIMKL maps anime ids for AniSkip.
+            echo "INTRODB_API_URL=https://api.introdb.app/"
+            echo "SIMKL_CLIENT_ID=dc20e0db975583b15096267cee79cd23b1f56d4bd301ce3c51e4a96a49c834a6"
+            echo "SIMKL_APP_NAME=nuvio"
+            echo "IMDB_RATINGS_API_BASE_URL=https://seriesgraph.com/"
+            echo "IMDB_TAPFRAME_API_BASE_URL=https://imdb.tapframe.space/"
             echo "NUVIO_ANDROID_DISTRIBUTION=full"
             echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/shonti.jks"
             echo "NUVIO_RELEASE_KEY_ALIAS=androiddebugkey"
@@ -309,6 +316,13 @@ jobs:
           {
             echo "NUVIO_SUPABASE_URL=https://api.nuvio.tv"
             echo "NUVIO_SUPABASE_ANON_KEY=sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN"
+            # Public service URLs the upstream builds set (same as the TV build). Without INTRODB_API_URL
+            # skip intro/recap/credits only works for anime (AniSkip); SIMKL maps anime ids for AniSkip.
+            echo "INTRODB_API_URL=https://api.introdb.app/"
+            echo "SIMKL_CLIENT_ID=dc20e0db975583b15096267cee79cd23b1f56d4bd301ce3c51e4a96a49c834a6"
+            echo "SIMKL_APP_NAME=nuvio"
+            echo "IMDB_RATINGS_API_BASE_URL=https://seriesgraph.com/"
+            echo "IMDB_TAPFRAME_API_BASE_URL=https://imdb.tapframe.space/"
             if [ -n "$TELEGRAM_API_ID" ] && [ -n "$TELEGRAM_API_HASH" ]; then
               echo "TELEGRAM_API_ID=$TELEGRAM_API_ID"
               echo "TELEGRAM_API_HASH=$TELEGRAM_API_HASH"

@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LiveTv
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VideoSettings
+import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.AccountCircle
@@ -218,6 +220,11 @@ internal enum class SettingsPage(
         category = SettingsCategory.Watch,
         parentPage = MediaServers,
     ),
+    Catalogs(
+        titleRes = Res.string.compose_settings_page_catalogs,
+        category = SettingsCategory.Watch,
+        parentPage = ContentDiscovery,
+    ),
     Homescreen(
         titleRes = Res.string.compose_settings_page_homescreen,
         category = SettingsCategory.Look,
@@ -270,6 +277,11 @@ internal enum class SettingsPage(
     ),
     DiscordRpc(
         titleRes = Res.string.compose_settings_page_discord_rpc,
+        category = SettingsCategory.Services,
+        parentPage = Integrations,
+    ),
+    WebDav(
+        titleRes = Res.string.compose_settings_page_webdav,
         category = SettingsCategory.Services,
         parentPage = Integrations,
     ),
@@ -332,6 +344,7 @@ internal val SettingsPage.icon: ImageVector
         SettingsPage.Plugins -> Icons.Default.Power
         SettingsPage.MediaServers -> Icons.Default.Dns
         SettingsPage.MediaServer -> Icons.Default.Dns
+        SettingsPage.Catalogs -> Icons.Default.ViewModule
         SettingsPage.Usenet -> Icons.Default.Dns
         SettingsPage.UsenetSorting -> Icons.Default.Dns
         SettingsPage.UsenetDiagnostics -> Icons.Default.Dns
@@ -361,5 +374,6 @@ internal val SettingsPage.icon: ImageVector
         SettingsPage.Omdb -> Icons.Default.Link
         SettingsPage.LiveTv -> Icons.Default.LiveTv
         SettingsPage.Telegram -> Icons.Default.Link
+        SettingsPage.WebDav -> Icons.Default.FolderShared
         SettingsPage.DiscordRpc -> Icons.Default.Link
     }
