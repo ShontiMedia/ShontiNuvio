@@ -3676,4 +3676,5 @@
     <string name="library_empty_simkl_title">No %1$s in this status</string>
     <string name="library_empty_simkl_subtitle">Use + in details to add items to a Simkl status</string>
     <string name="autosync_toast_no_fit">Sync failed: these subtitles don\'t match this version of the video.</string>
+    <string name="search_corrected_note">Showing results for \"%1$s\". Nothing was found for \"%2$s\".</string>
 </resources>

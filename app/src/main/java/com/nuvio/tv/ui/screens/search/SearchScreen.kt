@@ -833,6 +833,16 @@ fun SearchScreen(
                     }
 
                     else -> {
+                        uiState.correctedFrom?.let { typed ->
+                            item(key = "shonti_search_corrected", contentType = "search_corrected") {
+                                Text(
+                                    text = stringResource(R.string.search_corrected_note, uiState.submittedQuery, typed),
+                                    style = androidx.tv.material3.MaterialTheme.typography.bodyMedium,
+                                    color = NuvioTheme.colors.TextSecondary,
+                                    modifier = Modifier.padding(start = 52.dp, end = 52.dp, bottom = 12.dp)
+                                )
+                            }
+                        }
                         itemsIndexed(
                             items = visibleCatalogRows,
                             key = { index, item ->
