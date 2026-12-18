@@ -15,6 +15,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.player.LastPlaybackDiagnostics
 import com.nuvio.tv.core.streams.ranking.RankedRegexSettingsCodec
+import com.nuvio.tv.core.player.SubtitleFontStore
 import com.nuvio.tv.core.player.SubtitleFonts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -155,6 +156,8 @@ data class SubtitleStyleSettings(
     val secondaryPreferredLanguage: String? = null,
     val useForcedSubtitles: Boolean = true,
     val showOnlyPreferredLanguages: Boolean = false,
+    /** Shonti (idea from Notflix): a short rewind with subtitles off shows them just for that bit. */
+    val subtitlesOnRewind: Boolean = false,
     val stripSdh: Boolean = true,
     val size: Int = 120, // Percentage (50-200)
     val verticalOffset: Int = 5, // Percentage from bottom (-20 to 50)
@@ -797,6 +800,7 @@ class PlayerSettingsDataStore @Inject constructor(
     // Subtitle style keys
     private val subtitlePreferredLanguageKey = stringPreferencesKey("subtitle_preferred_language")
     private val subtitleSecondaryLanguageKey = stringPreferencesKey("subtitle_secondary_language")
+    private val subtitlesOnRewindKey = booleanPreferencesKey("subtitles_on_rewind")
     private val subtitleUseForcedSubtitlesKey = booleanPreferencesKey("subtitle_use_forced_subtitles")
     private val subtitleShowOnlyPreferredLanguagesKey = booleanPreferencesKey("subtitle_show_only_preferred_languages")
     private val subtitleStripSdhKey = booleanPreferencesKey("subtitle_strip_sdh")
@@ -1332,6 +1336,7 @@ class PlayerSettingsDataStore @Inject constructor(
                             prefs[subtitlePreferredLanguageKey]?.let(::normalizeSelectableLanguageCode) == SUBTITLE_LANGUAGE_FORCED ||
                             prefs[subtitleSecondaryLanguageKey]?.let(::normalizeSelectableLanguageCode) == SUBTITLE_LANGUAGE_FORCED,
                         showOnlyPreferredLanguages = prefs[subtitleShowOnlyPreferredLanguagesKey] ?: false,
+                        subtitlesOnRewind = prefs[subtitlesOnRewindKey] ?: false,
                         stripSdh = prefs[subtitleStripSdhKey] ?: false,
                         size = prefs[subtitleSizeKey] ?: 100,
                         verticalOffset = prefs[subtitleVerticalOffsetKey] ?: 5,
@@ -1346,7 +1351,7 @@ class PlayerSettingsDataStore @Inject constructor(
                         hdrTextColor = prefs[subtitleHdrTextColorKey] ?: Color.White.toArgb(),
                         hdrBrightness = prefs[subtitleHdrBrightnessKey] ?: SubtitleStyleSettings.HDR_BRIGHTNESS_DEFAULT,
                         hdrDimPlayerControls = prefs[subtitleHdrDimPlayerControlsKey] ?: false,
-                        fontId = prefs[subtitleFontIdKey] ?: SubtitleFonts.DEFAULT,
+                        fontId = SubtitleFontStore.get(context).currentId(prefs[subtitleFontIdKey] ?: SubtitleFonts.DEFAULT),
                         backgroundRadius = (prefs[subtitleBackgroundRadiusKey] ?: 0)
                             .coerceIn(0, SubtitleStyleSettings.BACKGROUND_RADIUS_MAX),
                         shadowEnabled = prefs[subtitleShadowEnabledKey] ?: false,
@@ -1970,6 +1975,10 @@ class PlayerSettingsDataStore @Inject constructor(
             clearShowOnlyPreferredWithoutLanguage(prefs)
         }
     }
+    suspend fun setSubtitlesOnRewind(enabled: Boolean) {
+        store().edit { it[subtitlesOnRewindKey] = enabled }
+    }
+
     suspend fun setSubtitleSecondaryLanguage(language: String?) {
         store().edit { prefs ->
             val normalizedLanguage = language?.takeIf { it.isNotBlank() }?.let(::normalizeSelectableLanguageCode)
@@ -2108,7 +2117,7 @@ class PlayerSettingsDataStore @Inject constructor(
                 outlineColor = prefs[assSubtitleOutlineColorKey] ?: defaults.outlineColor,
                 outlineWidth = (prefs[assSubtitleOutlineWidthKey] ?: defaults.outlineWidth)
                     .coerceIn(SubtitleStyleSettings.OUTLINE_WIDTH_MIN, SubtitleStyleSettings.OUTLINE_WIDTH_MAX),
-                fontId = prefs[assSubtitleFontIdKey] ?: defaults.fontId,
+                fontId = SubtitleFontStore.get(context).currentId(prefs[assSubtitleFontIdKey] ?: defaults.fontId),
                 backgroundRadius = (prefs[assSubtitleBackgroundRadiusKey] ?: defaults.backgroundRadius)
                     .coerceIn(0, SubtitleStyleSettings.BACKGROUND_RADIUS_MAX),
                 shadowEnabled = prefs[assSubtitleShadowEnabledKey] ?: defaults.shadowEnabled,

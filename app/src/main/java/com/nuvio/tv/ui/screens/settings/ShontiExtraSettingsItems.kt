@@ -30,6 +30,22 @@ import kotlinx.coroutines.launch
  * own Gemini key for our AI subtitles (QR, like the site, sharing opt-in), and autoplay of the first source.
  */
 internal fun LazyListScope.shontiExtraSettingsItems() {
+    item(key = "shonti_rewind_after_pause") {
+        val context = LocalContext.current
+        var on by remember { mutableStateOf(com.nuvio.tv.shonti.ShontiResumeRewind.isEnabled(context)) }
+        SettingsToggleRow(
+            title = com.nuvio.tv.shonti.heEn("חזרה אחורה אחרי השהיה", "Rewind after a pause"),
+            subtitle = com.nuvio.tv.shonti.heEn(
+                "אחרי השהיה של חצי דקה ומעלה, ההפעלה חוזרת 5 שניות אחורה כדי לא לפספס משפט",
+                "After a pause of half a minute or more, play goes back 5 seconds so you don't miss a line"
+            ),
+            checked = on,
+            onToggle = {
+                on = !on
+                com.nuvio.tv.shonti.ShontiResumeRewind.setEnabled(context, on)
+            },
+        )
+    }
     item(key = "shonti_anime") {
         val context = LocalContext.current
         val service = remember {

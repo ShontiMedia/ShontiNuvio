@@ -219,6 +219,7 @@
     <string name="detail_added_to_library">Added to library</string>
     <string name="cd_in_library">In library</string>
     <string name="detail_removed_from_library">Removed from library</string>
+    <string name="library_added_to_status">Added to %1$s</string>
     <string name="detail_episode_marked_watched">Episode marked as watched</string>
     <string name="detail_episode_marked_unwatched">Episode marked as unwatched</string>
     <string name="detail_episode_marked_rewatched">Episode marked as rewatched</string>
@@ -490,7 +491,9 @@
     <string name="settings_layout">Layout</string>
     <string name="settings_content_discovery">Content &amp; Discovery</string>
     <string name="settings_content_discovery_subtitle">Add-ons, plugins, catalogs, and discovery sources</string>
-    <string name="settings_content_discovery_addons_subtitle">Manage add-ons, catalog order, and collections</string>
+    <string name="settings_content_discovery_addons_list_subtitle">Install, remove, and order your add-ons</string>
+    <string name="settings_content_discovery_section_sources">Sources</string>
+    <string name="settings_content_discovery_section_home">Home</string>
     <string name="settings_content_discovery_plugins_subtitle">Manage repositories and stream providers</string>
     <string name="settings_plugins">Plugins</string>
     <string name="settings_plugins_subtitle">Repositories and providers</string>
@@ -972,6 +975,8 @@
     <string name="sub_show_only_preferred_languages_desc">Hide all other subtitles languages from selection list</string>
     <string name="sub_show_only_preferred_languages_needs_language">Choose a preferred or secondary subtitle language first</string>
     <string name="sub_strip_sdh">Strip SDH subtitles</string>
+    <string name="sub_on_rewind">Subtitles on rewind</string>
+    <string name="sub_on_rewind_desc">With subtitles off, jumping back up to a minute turns them on just for that bit, then off again</string>
     <string name="sub_strip_sdh_desc">Hide sound descriptions and speaker labels from text subtitles</string>
     <string name="sub_organization">Subtitle Organization</string>
     <string name="sub_size">Size</string>
@@ -3620,6 +3625,7 @@
     <string name="autosync_label_synced">Auto synced</string>
     <string name="autosync_status_title">Auto Sync Status</string>
     <string name="autosync_status_synced">Synced</string>
+    <string name="autosync_status_partial">Partially synced</string>
     <string name="autosync_status_not_needed">Not needed</string>
     <string name="autosync_status_in_progress">In progress</string>
     <string name="autosync_status_no_fit">May not match</string>
@@ -3670,4 +3676,5 @@
     <string name="library_empty_simkl_title">No %1$s in this status</string>
     <string name="library_empty_simkl_subtitle">Use + in details to add items to a Simkl status</string>
     <string name="autosync_toast_no_fit">Sync failed: these subtitles don\'t match this version of the video.</string>
+    <string name="search_corrected_note">Showing results for \"%1$s\". Nothing was found for \"%2$s\".</string>
 </resources>

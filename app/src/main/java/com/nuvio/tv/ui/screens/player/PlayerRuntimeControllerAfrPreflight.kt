@@ -195,10 +195,12 @@ internal suspend fun PlayerRuntimeController.runAfrPreflightIfEnabled(
                     )
                     withTimeoutOrNull(fallbackBudget) {
                         withContext(Dispatchers.IO) {
+                            val probeJob = coroutineContext[Job]
                             FrameRateUtils.detectFrameRateFromExtractor(
                                 context = context,
                                 sourceUrl = url,
-                                headers = probeHeaders
+                                headers = probeHeaders,
+                                isCancelled = { probeJob?.isActive != true || isStale() }
                             )
                         }
                     }
