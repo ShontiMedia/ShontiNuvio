@@ -16,6 +16,8 @@ What's new in ShontiNuvio
 
 • ⚽ Spoiler-free sports: with "Hide scores" on in Sports, replay and highlight titles show without the score too.
 
+• ↩️ Saved source that no longer works: when Play reuses a source from the last days and it fails to start, the app forgets it and goes back to the sources list by itself instead of stopping on an error.
+
 • 🌐 Telegram results from the public search (when your channels have nothing) are now marked "🌐 Public channel" in the sources list, and with 🌐 next to the channel name on the Telegram screen.
 
 • 🥇 In "All", debrid files come first even when an add-on also returns free files (for example Shonti Data with your own TorBox). Its free files move below debrid, then Telegram.

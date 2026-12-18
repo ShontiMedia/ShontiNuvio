@@ -305,6 +305,18 @@ class PlayerRuntimeController(
     internal var liveTvEngineFailoverJob: Job? = null
 
     fun getCurrentStreamUrl(): String = currentStreamUrl
+
+    /**
+     * Shonti (2026-12-18): Play reused the source from the last days (the list was skipped) and it failed before showing
+     * a picture. The saved source is forgotten, and the caller goes back to the sources list instead of ending on the
+     * error with only "Go back".
+     */
+    fun takeReusedSourceFailure(): Boolean {
+        if (!navigationArgs.fromLinkCache) return false
+        if (hasRenderedFirstFrame && !tunneledFirstFrameAssumed) return false
+        streamCacheKey?.let { key -> scope.launch { streamLinkCacheDataStore.remove(key) } }
+        return true
+    }
     fun getCurrentHeaders(): Map<String, String> = currentHeaders
 
     fun stopAndRelease() {

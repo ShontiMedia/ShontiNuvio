@@ -312,6 +312,13 @@ fun PlayerScreen(
     val dismissStreamInfoOverlay = {
         viewModel.onEvent(PlayerEvent.OnDismissStreamInfo)
     }
+    // Shonti: a reused source that failed returns to the sources list on its own, after the message shows briefly.
+    LaunchedEffect(uiState.error) {
+        if (uiState.error != null && viewModel.takeReusedSourceFailure()) {
+            kotlinx.coroutines.delay(2_500)
+            exitPlayerFromError()
+        }
+    }
     val returnToPlayerFromPostPlay = {
         viewModel.returnToPlayerFromPostPlay()
     }
