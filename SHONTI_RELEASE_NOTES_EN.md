@@ -1,6 +1,6 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
-• 🗣️ Hebrew-dubbed first: when Telegram (ours, Stremiogram, StreamGram) has a Hebrew-dubbed file, it is first in the sources list and the "Best match", and "Play best for this device" plays it. Only the "When is it out?" card stays above it.
+• 🗣️ Hebrew dub first: when Telegram (ours, Stremiogram, StreamGram) has a Hebrew-dubbed file, the dubbed file that best fits this device is the "Best match", first in the list (after the release-dates card), and "Play best for this device" plays it. Then the usual order: debrid, free, and the other Telegram files last.
 • 🌐 English install: new Android and iPhone files (ShontiNuvio-Mobile-English) that open fully in English on a fresh install, with Shonti titles and catalogs in English and English subtitles first, and stay in English after updates.
 • 🎞️ Animated folders: Streaming, Discover, Themes and Decades folders move again, like regular Nuvio. Signed in to a Nuvio account? You can now tap "Build status" in Shonti settings to refresh Shonti's add-ons and folders.
 • ✈️ Telegram search across all public channels: when the channels you joined have nothing, the app searches all public Telegram posts once, only within Telegram's free daily searches (no Stars). Results from that search are marked "🌐 Public channel".
