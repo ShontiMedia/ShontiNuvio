@@ -22,6 +22,8 @@
     <string name="reshaped_sync_settings_description">AutoSync, seek previews and other Shonti options. Buffer sizes and channel previews stay per device</string>
     <string name="reshaped_sync_live_tv_title">Sync Live TV</string>
     <string name="reshaped_sync_live_tv_description">Sources with their logins, favourites, categories and the last channel</string>
+    <string name="reshaped_sync_personal_title">Sync library and progress</string>
+    <string name="reshaped_sync_personal_description">Library, watch progress, watched marks and your own add-ons. Only without a Nuvio account, which already keeps them</string>
     <string name="reshaped_sync_now_title">Sync now</string>
     <string name="reshaped_sync_never">Not synced yet</string>
     <string name="reshaped_sync_last">Last synced %1$s</string>

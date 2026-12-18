@@ -139,6 +139,8 @@
     <string name="reshaped_sync_settings_description">AutoSync, תצוגות דילוג ואפשרויות שונטי אחרות. גודלי חוצץ ותצוגות מקדימות של ערוצים נשארים לכל מכשיר בנפרד</string>
     <string name="reshaped_sync_live_tv_title">סנכרון הטלוויזיה החיה</string>
     <string name="reshaped_sync_live_tv_description">מקורות עם פרטי ההתחברות, מועדפים, קטגוריות והערוץ האחרון</string>
+    <string name="reshaped_sync_personal_title">סנכרון הספרייה וההתקדמות</string>
+    <string name="reshaped_sync_personal_description">ספרייה, התקדמות בצפייה, סימוני נצפה ותוספים שהוספתם. רק בלי חשבון נוביו, כי הוא כבר שומר אותם</string>
     <string name="reshaped_sync_now_title">סנכרון עכשיו</string>
     <string name="reshaped_sync_never">עדיין לא סונכרן</string>
     <string name="reshaped_sync_last">סונכרן לאחרונה %1$s</string>

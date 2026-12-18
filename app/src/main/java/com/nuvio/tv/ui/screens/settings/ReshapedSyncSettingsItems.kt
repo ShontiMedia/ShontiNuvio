@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +70,7 @@ internal fun LazyListScope.reshapedSyncSettingsItems(onFocused: () -> Unit = {})
         val email by GoogleAccount.email.collectAsStateWithLifecycle()
         val syncSettings by ReshapedSync.syncSettings.collectAsStateWithLifecycle()
         val syncLiveTv by ReshapedSync.syncLiveTv.collectAsStateWithLifecycle()
+        val syncPersonal by ReshapedSync.syncPersonal.collectAsStateWithLifecycle()
         val status by ReshapedSync.status.collectAsStateWithLifecycle()
         var showSignIn by remember { mutableStateOf(false) }
         var showSignOut by remember { mutableStateOf(false) }
@@ -111,7 +113,15 @@ internal fun LazyListScope.reshapedSyncSettingsItems(onFocused: () -> Unit = {})
                     onCheckedChange = { ReshapedSync.setSyncLiveTv(context, it) },
                     onFocused = onFocused,
                 )
-                if (syncSettings || syncLiveTv) {
+                ToggleSettingsItem(
+                    icon = Icons.Default.VideoLibrary,
+                    title = stringResource(R.string.reshaped_sync_personal_title),
+                    subtitle = stringResource(R.string.reshaped_sync_personal_description),
+                    isChecked = syncPersonal,
+                    onCheckedChange = { ReshapedSync.setSyncPersonal(context, it) },
+                    onFocused = onFocused,
+                )
+                if (syncSettings || syncLiveTv || syncPersonal) {
                     NavigationSettingsItem(
                         icon = Icons.Default.Sync,
                         title = stringResource(R.string.reshaped_sync_now_title),

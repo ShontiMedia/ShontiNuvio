@@ -52,6 +52,9 @@ internal object ReshapedSync {
     private const val PREFS = "nuvio_reshaped_sync"
     private const val KEY_SETTINGS = "sync_settings"
     private const val KEY_LIVE_TV = "sync_live_tv"
+    private const val KEY_PERSONAL = "sync_personal"
+    /** The personal sections this device has synced (see [PersonalSections]). */
+    private const val KEY_JOINED = "personal_joined"
     private const val KEY_LAST_SYNC = "last_sync_ms"
     /** Per Live TV profile: where in the file it synced last (an earlier version moved some profiles). */
     private const val KEY_SECTION = "live_tv_section_"
@@ -74,6 +77,8 @@ internal object ReshapedSync {
     val syncSettings: StateFlow<Boolean> = _syncSettings.asStateFlow()
     private val _syncLiveTv = MutableStateFlow(false)
     val syncLiveTv: StateFlow<Boolean> = _syncLiveTv.asStateFlow()
+    private val _syncPersonal = MutableStateFlow(false)
+    val syncPersonal: StateFlow<Boolean> = _syncPersonal.asStateFlow()
     private val _status = MutableStateFlow(ReshapedSyncStatus())
     val status: StateFlow<ReshapedSyncStatus> = _status.asStateFlow()
 
@@ -85,6 +90,11 @@ internal object ReshapedSync {
     /** Nuvio RS hook in NuvioApplication.onCreate: syncs as the app comes and goes. */
     fun onAppStart(application: Application) {
         appContext = application.applicationContext
+        // A Nuvio account holds the library and progress itself, and signing out of it empties them here:
+        // that must never look like the viewer deleted everything.
+        scope.launch {
+            PersonalStore.watchAccount(appContext) { prefs(appContext).edit().remove(KEY_JOINED).apply() }
+        }
         application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             private var started = 0
             override fun onActivityStarted(activity: Activity) {
@@ -108,6 +118,7 @@ internal object ReshapedSync {
             val prefs = prefs(context)
             _syncSettings.value = prefs.getBoolean(KEY_SETTINGS, false)
             _syncLiveTv.value = prefs.getBoolean(KEY_LIVE_TV, false)
+            _syncPersonal.value = prefs.getBoolean(KEY_PERSONAL, false)
             _status.value = ReshapedSyncStatus(lastSyncedAtMs = prefs.getLong(KEY_LAST_SYNC, 0L))
             loaded = true
         }
@@ -127,16 +138,29 @@ internal object ReshapedSync {
         if (enabled) syncNow(context)
     }
 
+    fun setSyncPersonal(context: Context, enabled: Boolean) {
+        ensureLoaded(context)
+        _syncPersonal.value = enabled
+        prefs(context).edit().putBoolean(KEY_PERSONAL, enabled).apply()
+        if (enabled) syncNow(context)
+    }
+
     /** A new Google account starts from its own file: forget what the last one had. */
     fun onSignedIn(context: Context) {
         driveFileId = null
         baseFile(context).delete()
+        prefs(context).edit().remove(KEY_JOINED).apply()
         ensureLoaded(context)
         // ShontiNuvio: signing in is how the Live TV sources come back after a reinstall, so that sync starts on
         // (unless the viewer already chose); the app settings' sync stays off until turned on.
         if (!prefs(context).contains(KEY_LIVE_TV)) {
             _syncLiveTv.value = true
             prefs(context).edit().putBoolean(KEY_LIVE_TV, true).apply()
+        }
+        // The same for what a viewer without a Nuvio account would lose.
+        if (!prefs(context).contains(KEY_PERSONAL)) {
+            _syncPersonal.value = true
+            prefs(context).edit().putBoolean(KEY_PERSONAL, true).apply()
         }
         syncNow(context)
     }
@@ -199,7 +223,8 @@ internal object ReshapedSync {
         ensureLoaded(context)
         val settingsOn = _syncSettings.value
         val liveTvOn = _syncLiveTv.value
-        if (!settingsOn && !liveTvOn) return
+        val personalOn = _syncPersonal.value && PersonalStore.withoutAccount(context)
+        if (!settingsOn && !liveTvOn && !personalOn) return
         if (!GoogleAccount.isConfigured || !GoogleAccount.isSignedIn(context)) return
         mutex.withLock {
             val profileId = if (liveTvOn) activeProfileId(context) else null
@@ -210,11 +235,12 @@ internal object ReshapedSync {
             val savedBase = withContext(Dispatchers.IO) { readBase(context) }
             // A profile syncing into another place than before (it now shares the main profile's)
             // joins what is there: nothing it lacks counts as deleted, what it has is added.
-            val base = if (sectionId != null && lastSection != sectionId) {
+            val joined = prefs(context).getStringSet(KEY_JOINED, null).orEmpty().toSet()
+            val base = (if (sectionId != null && lastSection != sectionId) {
                 savedBase.filterKeys { !it.startsWith(LiveTvSections.prefix(sectionId)) }
             } else {
                 savedBase
-            }
+            }).filterKeys { !PersonalSections.isPersonal(it) || it in joined }
             // Settings are read and set on the main thread, as their screens do.
             val settings = if (settingsOn) withContext(Dispatchers.Main) { ReshapedSyncedSettings.current(context) } else emptyMap()
             val liveTv = profileId?.let { LiveTvRepository.syncSnapshot(context, it) }
@@ -222,7 +248,14 @@ internal object ReshapedSync {
             // Imported playlists changed here go up first, so the file can name their copies.
             val uploads = if (profileId != null && liveTv != null) SyncedPlaylists.uploaded(context, profileId, liveTv.sources) else null
             val playlists = uploads?.refs.orEmpty()
-            val current = settings + (
+            val personalId = if (personalOn) activeProfileId(context) else null
+            val personal = personalId?.let { PersonalStore.read(context, it) }
+            val personalSections = if (personalId != null && personal != null) {
+                PersonalSections.toSections(personalId, personal, base)
+            } else {
+                emptyMap()
+            }
+            val current = settings + personalSections + (
                 if (sectionId != null && liveTv != null) LiveTvSections.toSections(sectionId, liveTv, base, playlists, removed) else emptyMap()
             )
             if (onlyIfChanged && SyncDoc.stamp(base, current, 0L) == base) return
@@ -231,12 +264,20 @@ internal object ReshapedSync {
                 val remoteFile = DriveAppFolder.read(context)
                 val remote = remoteFile.others.fold(SyncDoc.decode(remoteFile.text)) { doc, (_, text) -> SyncDoc.merge(SyncDoc.decode(text), doc) }
                 val now = SyncDoc.stampTime(System.currentTimeMillis(), base, remote)
-                val local = withRemovals(SyncDoc.stamp(base, current, now), sectionId, removed, now)
+                val local = PersonalSections.settle(
+                    withRemovals(SyncDoc.stamp(base, current, now), sectionId, removed, now),
+                    remote, personalSections.keys, joined, now,
+                )
                 val merged = SyncDoc.prune(
                     keepLocalSources(SyncDoc.merge(local, remote), sectionId, liveTv, base, local, removed),
                     now,
                 )
 
+                // Signed in to Nuvio while the file was read: the account's data is not this file's to change.
+                val personalApplied = personalId != null && personal != null && PersonalStore.withoutAccount(context)
+                if (personalId != null && personal != null && personalApplied) {
+                    PersonalStore.apply(context, personalId, PersonalSections.changes(personalId, personal, merged))
+                }
                 if (settingsOn) {
                     withContext(Dispatchers.Main) { ReshapedSyncedSettings.apply(context, settings, merged) }
                 }
@@ -287,7 +328,9 @@ internal object ReshapedSync {
                 // so changes it never applied are never taken for deletions here later.
                 val nextBase = HashMap<String, Map<String, SyncEntry>>()
                 (merged.keys + savedBase.keys).forEach { name ->
-                    val applied = if (name.startsWith("live_tv/")) {
+                    val applied = if (PersonalSections.isPersonal(name)) {
+                        personalApplied && name in personalSections
+                    } else if (name.startsWith("live_tv/")) {
                         sectionId != null && liveTv != null && name.startsWith(LiveTvSections.prefix(sectionId))
                     } else {
                         settingsOn
@@ -298,6 +341,14 @@ internal object ReshapedSync {
                 val syncedAt = System.currentTimeMillis()
                 val edit = prefs(context).edit().putLong(KEY_LAST_SYNC, syncedAt)
                 if (profileId != null && sectionId != null) edit.putInt(KEY_SECTION + profileId, sectionId)
+                if (personalApplied && personalId != null) {
+                    // A part a tracking service holds now starts over when it comes back here.
+                    val mine = setOf(
+                        PersonalSections.library(personalId), PersonalSections.progress(personalId),
+                        PersonalSections.watched(personalId), PersonalSections.addons(personalId),
+                    )
+                    edit.putStringSet(KEY_JOINED, joined - mine + personalSections.keys)
+                }
                 edit.apply()
                 // Removals the file now has (no source section lists them any more) are done.
                 if (profileId != null && sectionId != null) {

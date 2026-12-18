@@ -589,6 +589,13 @@ class ShontiBuildService @Inject constructor(
         else -> 2
     }
 
+    /** An add-on the build brings to every device, or one a fresh install starts with: never the viewer's own. */
+    fun managesAddon(url: String): Boolean {
+        val plain = canonical(url)
+        return isOurs(plain) || (STOCK_DEFAULTS + readList(scopedKey(KEY_APPLIED)) + listOfNotNull(debridManifestUrl))
+            .any { canonical(it).equals(plain, true) }
+    }
+
     /** Hosted on our site. */
     private fun isOurs(url: String): Boolean =
         runCatching { java.net.URI(url).host }.getOrNull()?.let { it.equals(SITE_HOST, true) || it.endsWith(".$SITE_HOST", true) } == true
