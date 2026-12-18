@@ -259,11 +259,21 @@ internal object SmartStreamRanking {
      * (CAM / screener only if nothing else) is the Best match; everything else keeps the usual order.
      */
     private fun dubbedPick(ranked: List<SmartRankedStream>): SmartRankedStream? {
-        val dubbed = ranked.filter { !ShontiReleaseCard.isReleaseCard(it.stream) && ShontiSourceTiers.isDubbedTelegram(it.stream) }
+        val dubbed0 = ranked.filter { !ShontiReleaseCard.isReleaseCard(it.stream) && ShontiSourceTiers.isDubbedTelegram(it.stream) }
+        if (dubbed0.isEmpty()) return null
+        // Not another film of the same name: the file's year must match the year the other sources agree on.
+        val expected = com.nuvio.app.shonti.ShontiYearGuard.expectedYear(
+            ranked.filter { !ShontiReleaseCard.isReleaseCard(it.stream) && !ShontiSourceTiers.isTelegram(it.stream) }
+                .map { yearText(it.stream) },
+        )
+        val dubbed = dubbed0.filterNot { com.nuvio.app.shonti.ShontiYearGuard.isOtherFilm(yearText(it.stream), expected) }
         if (dubbed.isEmpty()) return null
         return dubbed.filterNot { it.info.isLowQuality }.ifEmpty { dubbed }
             .minWithOrNull(compareByDescending<SmartRankedStream> { it.score }.thenBy { it.index })
     }
+
+    private fun yearText(stream: StreamItem): String =
+        listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints.filename).joinToString(" ")
 
     private fun withDubbedFirst(sorted: List<SmartRankedStream>): List<SmartRankedStream> {
         val pick = dubbedPick(sorted) ?: return sorted

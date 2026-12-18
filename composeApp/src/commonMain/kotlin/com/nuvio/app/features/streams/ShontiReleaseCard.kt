@@ -49,11 +49,14 @@ internal object ShontiReleaseCard {
         )
     }
 
-    /** Release cards first, everything else in its order. Same list when nothing moves. */
+    /**
+     * Release cards first, everything else in its order. Same list when nothing moves. Two Shonti debrid add-ons
+     * (e.g. "Shonti Debrid" and "Shonti Debrid (1080p Max)") each send the card, so the "All" list keeps only one.
+     */
     fun pinFirst(streams: List<StreamItem>): List<StreamItem> {
         if (streams.size < 2) return streams
         val (cards, rest) = streams.partition(::isReleaseCard)
-        if (cards.isEmpty() || streams.subList(0, cards.size) == cards) return streams
-        return cards + rest
+        if (cards.isEmpty() || (cards.size == 1 && streams.first() === cards.first())) return streams
+        return cards.take(1) + rest
     }
 }
