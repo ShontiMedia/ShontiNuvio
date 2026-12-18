@@ -1,5 +1,6 @@
 package com.nuvio.tv.shonti.launcher
 
+import android.app.AppOpsManager
 import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
@@ -123,6 +124,40 @@ object ShontiLauncher {
             .map { pkg ->
                 runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
             }
+    }
+
+    /** The ShontiNuvio installer apps (store and test), see installer/ in this repo. */
+    private val INSTALLER_PACKAGES = listOf("com.shontinuvio.installer", "com.shontinuvio.installer.test")
+
+    /**
+     * Android 13+ "restricted setting": ShontiNuvio was once installed from a file (Downloader, a browser, a USB
+     * stick), so the TV refuses to turn on its accessibility service. Android keeps this mark through every update,
+     * also an update made by the ShontiNuvio installer; only removing the app and installing it again through the
+     * installer clears it.
+     */
+    fun isRestrictedByInstallSource(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        return runCatching {
+            val ops = context.getSystemService(AppOpsManager::class.java) ?: return@runCatching false
+            ops.unsafeCheckOpNoThrow(
+                "android:access_restricted_settings",
+                context.applicationInfo.uid,
+                context.packageName
+            ) == AppOpsManager.MODE_ERRORED
+        }.getOrDefault(false)
+    }
+
+    /** The installed ShontiNuvio installer, or null. */
+    fun installerPackage(context: Context): String? = INSTALLER_PACKAGES.firstOrNull { pkg ->
+        runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
+    }
+
+    /** Opens the ShontiNuvio installer. False when it is not on the TV. */
+    fun openInstaller(context: Context): Boolean {
+        val pkg = installerPackage(context) ?: return false
+        val pm = context.packageManager
+        val launch = pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg) ?: return false
+        return runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
 
     /** Opens Android's accessibility page (this service's own page on Android 14+). */

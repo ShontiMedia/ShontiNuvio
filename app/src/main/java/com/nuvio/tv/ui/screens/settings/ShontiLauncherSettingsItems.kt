@@ -50,6 +50,8 @@ private fun ShontiLauncherSettings() {
     val homeWorks = isOn && (nativeHome || (serviceOn && operational))
     val competing = remember(refresh, isOn) { if (isOn) ShontiLauncher.competingLaunchers(context) else emptyList() }
     val roleRequest = remember(refresh, isOn) { if (isOn && !nativeHome) ShontiLauncher.createHomeRoleRequest(context) else null }
+    val restricted = remember(refresh, isOn) { isOn && !nativeHome && ShontiLauncher.isRestrictedByInstallSource(context) }
+    val hasInstaller = remember(refresh, restricted) { restricted && ShontiLauncher.installerPackage(context) != null }
     var appsRow by remember { androidx.compose.runtime.mutableStateOf(ShontiLauncher.appsRowEnabled(context)) }
 
     Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
@@ -71,6 +73,28 @@ private fun ShontiLauncherSettings() {
         if (isOn) {
             if (homeWorks) {
                 SettingsNote(text = stringResource(R.string.shonti_launcher_status_ok))
+            } else if (restricted && !serviceOn) {
+                // The TV will not let the switch turn on (installed from a file once): say so instead of steps
+                // that cannot work, and send the user to the installer to remove and install again.
+                SettingsNote(
+                    text = stringResource(R.string.shonti_launcher_restricted),
+                    tone = SettingsNoteTone.Warning
+                )
+                if (hasInstaller) {
+                    SettingsActionRow(
+                        title = stringResource(R.string.shonti_launcher_open_installer),
+                        subtitle = stringResource(R.string.shonti_launcher_open_installer_hint),
+                        onClick = { ShontiLauncher.openInstaller(context) }
+                    )
+                } else {
+                    SettingsNote(text = stringResource(R.string.shonti_launcher_get_installer))
+                }
+                SettingsActionRow(
+                    title = stringResource(R.string.shonti_launcher_open_accessibility),
+                    subtitle = stringResource(R.string.shonti_launcher_open_accessibility_hint),
+                    onClick = { ShontiLauncher.openAccessibilitySettings(context) }
+                )
+                SettingsNote(text = stringResource(R.string.shonti_launcher_blocked_help))
             } else {
                 SettingsNote(
                     text = stringResource(R.string.shonti_launcher_steps),
