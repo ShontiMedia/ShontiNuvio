@@ -40,6 +40,7 @@ import com.nuvio.app.features.downloads.DownloadsStoragePlatform
 import com.nuvio.app.features.library.LibraryDisplaySettingsStorage
 import com.nuvio.app.features.library.LibraryReleaseScheduleStorage
 import com.nuvio.app.features.membership.MemberAssetStorage
+import com.nuvio.app.features.calendar.CalendarStorage
 import com.nuvio.app.features.library.LibraryStorage
 import com.nuvio.app.core.storage.AppFileCache
 import com.nuvio.app.features.livetv.LiveTvStorage
@@ -74,6 +75,7 @@ import com.nuvio.app.features.settings.ThemeSettingsStorage
 import com.nuvio.app.features.trakt.TraktAuthStorage
 import com.nuvio.app.features.trakt.TraktCommentsStorage
 import com.nuvio.app.features.trakt.TraktLibraryStorage
+import com.nuvio.app.features.trakt.TraktSyncStorage
 import com.nuvio.app.features.trakt.TraktSettingsStorage
 import com.nuvio.app.features.mdblist.PlatformMdbListAuthPersistence
 import com.nuvio.app.features.mdblist.PlatformMdbListSyncStorage
@@ -106,8 +108,7 @@ open class MainActivity : AppCompatActivity() {
     private val startupScope = MainScope()
     private var contentReady = false
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen().setKeepOnScreenCondition { !contentReady }
+    private fun applyEdgeToEdge() {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(
                 scrim = android.graphics.Color.TRANSPARENT,
@@ -116,11 +117,18 @@ open class MainActivity : AppCompatActivity() {
                 scrim = 0xFF020404.toInt(),
             ),
         )
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
+        applyEdgeToEdge()
         com.nuvio.app.shonti.ShontiEdition.initialize(applicationContext) // English install: before the app language
         ThemeSettingsStorage.initialize(applicationContext)
         com.nuvio.app.core.ui.background.AppBackgroundStorage.initialize(applicationContext)
         AppIconPlatform.initialize(applicationContext)
         SentrySettingsStorage.initialize(applicationContext)
+        com.nuvio.app.features.plugins.PluginScrapingStorage.initialize(applicationContext)
+        com.nuvio.app.features.cloud.WebDavStorage.initialize(applicationContext)
         SentryInitializer.start(application)
         super.onCreate(savedInstanceState)
         ProfileBiometricAuth.initialize(this)
@@ -167,6 +175,7 @@ open class MainActivity : AppCompatActivity() {
         TraktCommentsStorage.initialize(applicationContext)
         TraktLibraryStorage.initialize(applicationContext)
         TraktSettingsStorage.initialize(applicationContext)
+        TraktSyncStorage.initialize(applicationContext)
         PlatformMdbListAuthPersistence.initialize(applicationContext)
         ServerStorage.initialize(applicationContext)
         PlatformMdbListSyncStorage.initialize(applicationContext)
@@ -185,6 +194,7 @@ open class MainActivity : AppCompatActivity() {
         ResumePromptStorage.initialize(applicationContext)
         ContinueWatchingEnrichmentStorage.initialize(applicationContext)
         EpisodeReleaseNotificationsStorage.initialize(applicationContext)
+        CalendarStorage.initialize(applicationContext)
         WatchProgressStorage.initialize(applicationContext)
         StreamLinkCacheStorage.initialize(applicationContext)
         SmartStreamSettingsStorage.initialize(applicationContext)
@@ -208,6 +218,11 @@ open class MainActivity : AppCompatActivity() {
         PlatformLocalAccountDataCleaner.initialize(applicationContext)
         EpisodeReleaseNotificationPlatform.initialize(applicationContext)
         EpisodeReleaseNotificationPlatform.bindActivity(this)
+        splashScreen.setKeepOnScreenCondition { !contentReady }
+        splashScreen.setOnExitAnimationListener {
+            it.remove()
+            applyEdgeToEdge()
+        }
 
         if (StartupPreloader.isComplete) {
             showContent()

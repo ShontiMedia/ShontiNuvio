@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
@@ -58,10 +57,12 @@ import com.nuvio.app.core.ui.LocalScreenActive
 import com.nuvio.app.core.ui.ScreenActivityEffect
 import com.nuvio.app.core.ui.AppTheme
 import com.nuvio.app.core.ui.LocalNuvioBottomNavigationOverlayPadding
+import com.nuvio.app.core.ui.NuvioReorderableLazyColumn
 import com.nuvio.app.core.ui.NuvioScreen
 import com.nuvio.app.core.ui.NuvioScreenHeader
 import com.nuvio.app.core.ui.PlatformBackHandler
 import com.nuvio.app.core.ui.isLiquidGlassNativeTabBarSupported
+import com.nuvio.app.features.addons.AddonListRow
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.details.MetaScreenSettingsUiState
@@ -72,6 +73,7 @@ import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.addons.firstEnabledManifestError
 import com.nuvio.app.features.addons.hasPendingEnabledManifests
 import com.nuvio.app.features.addons.isWaitingForFirstEnabledManifest
+import com.nuvio.app.features.addons.rememberAddonListRows
 import com.nuvio.app.features.debrid.DebridSettings
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.home.HomeCatalogSettingsItem
@@ -156,6 +158,7 @@ fun SettingsScreen(
     onEditProfile: (() -> Unit)? = null,
     onPosterClick: ((MetaPreview) -> Unit)? = null,
     onHomescreenClick: () -> Unit = {},
+    onCatalogsClick: () -> Unit = {},
     onMetaScreenClick: () -> Unit = {},
     onContinueWatchingClick: () -> Unit = {},
     onAddonsClick: () -> Unit = {},
@@ -242,6 +245,7 @@ fun SettingsScreen(
             HomeCatalogSettingsRepository.uiState
         }.collectAsStateWithLifecycle()
         val collections by CollectionRepository.collections.collectAsStateWithLifecycle()
+        val addonListRows = rememberAddonListRows()
         val metaScreenSettingsUiState by remember {
             MetaScreenSettingsRepository.ensureLoaded()
             MetaScreenSettingsRepository.uiState
@@ -328,6 +332,11 @@ fun SettingsScreen(
             { openPage(SettingsPage.Homescreen) }
         } else {
             onHomescreenClick
+        }
+        val openCatalogs = if (onNavigatePage != null) {
+            { openPage(SettingsPage.Catalogs) }
+        } else {
+            onCatalogsClick
         }
         val openMetaScreen = if (onNavigatePage != null) {
             { openPage(SettingsPage.MetaScreen) }
@@ -442,9 +451,11 @@ fun SettingsScreen(
                         homescreenHeroTrailerStartUnmuted = homescreenSettingsUiState.heroTrailerStartUnmuted,
                         homescreenShowCatalogType = homescreenSettingsUiState.showCatalogType,
                         homescreenHideUnreleasedContent = homescreenSettingsUiState.hideUnreleasedContent,
+                        homescreenFollowAddonsOrder = homescreenSettingsUiState.followAddonsOrder,
                         homescreenItems = homescreenSettingsUiState.items,
                         homescreenCatalogLoading = addonManifestsLoading,
                         homescreenCatalogErrorMessage = addonManifestErrorMessage,
+                        addonListRows = addonListRows,
                         metaScreenSettingsUiState = metaScreenSettingsUiState,
                         continueWatchingPreferencesUiState = continueWatchingPreferencesUiState,
                         posterCardStyleUiState = posterCardStyleUiState,
@@ -494,9 +505,11 @@ fun SettingsScreen(
                         homescreenHeroTrailerStartUnmuted = homescreenSettingsUiState.heroTrailerStartUnmuted,
                         homescreenShowCatalogType = homescreenSettingsUiState.showCatalogType,
                         homescreenHideUnreleasedContent = homescreenSettingsUiState.hideUnreleasedContent,
+                        homescreenFollowAddonsOrder = homescreenSettingsUiState.followAddonsOrder,
                         homescreenItems = homescreenSettingsUiState.items,
                         homescreenCatalogLoading = addonManifestsLoading,
                         homescreenCatalogErrorMessage = addonManifestErrorMessage,
+                        addonListRows = addonListRows,
                         metaScreenSettingsUiState = metaScreenSettingsUiState,
                         continueWatchingPreferencesUiState = continueWatchingPreferencesUiState,
                         posterCardStyleUiState = posterCardStyleUiState,
@@ -504,6 +517,7 @@ fun SettingsScreen(
                         onEditProfile = onEditProfile,
                         onPosterClick = onPosterClick,
                         onHomescreenClick = openHomescreen,
+                        onCatalogsClick = openCatalogs,
                         onMetaScreenClick = openMetaScreen,
                         onContinueWatchingClick = openContinueWatching,
                         onAddonsClick = openAddons,
@@ -558,9 +572,11 @@ private fun MobileSettingsScreen(
     homescreenHeroTrailerStartUnmuted: Boolean,
     homescreenShowCatalogType: Boolean,
     homescreenHideUnreleasedContent: Boolean,
+    homescreenFollowAddonsOrder: Boolean,
     homescreenItems: List<HomeCatalogSettingsItem>,
     homescreenCatalogLoading: Boolean,
     homescreenCatalogErrorMessage: String?,
+    addonListRows: List<AddonListRow>,
     metaScreenSettingsUiState: MetaScreenSettingsUiState,
     continueWatchingPreferencesUiState: ContinueWatchingPreferencesUiState,
     posterCardStyleUiState: PosterCardStyleUiState,
@@ -568,6 +584,7 @@ private fun MobileSettingsScreen(
     onEditProfile: (() -> Unit)? = null,
     onPosterClick: ((MetaPreview) -> Unit)? = null,
     onHomescreenClick: () -> Unit = {},
+    onCatalogsClick: () -> Unit = {},
     onMetaScreenClick: () -> Unit = {},
     onContinueWatchingClick: () -> Unit = {},
     onAddonsClick: () -> Unit = {},
@@ -627,6 +644,7 @@ private fun MobileSettingsScreen(
                         }
                     }
                     SettingsPage.Homescreen -> onHomescreenClick()
+                    SettingsPage.Catalogs -> onCatalogsClick()
                     SettingsPage.MetaScreen -> onMetaScreenClick()
                     SettingsPage.Downloads -> onPageChange(SettingsPage.Downloads)
                     else -> onPageChange(target.page)
@@ -658,6 +676,7 @@ private fun MobileSettingsScreen(
             listState = listState,
             autoHidesNativeTabBar = true,
             topPadding = if (page == SettingsPage.Profile) 0.dp else null,
+            onReorder = ::moveSettingsListRow,
         ) {
             if (profileDrawsOwnChrome) {
             } else if (showInternalHeader) {
@@ -762,7 +781,6 @@ private fun MobileSettingsScreen(
                     onHomescreenClick = onHomescreenClick,
                     onMetaScreenClick = onMetaScreenClick,
                     onStreamsClick = { onPageChange(SettingsPage.Streams) },
-                    onCollectionsClick = onCollectionsClick,
                     onContinueWatchingClick = onContinueWatchingClick,
                     onPosterCustomizationClick = { onPageChange(SettingsPage.PosterCustomization) },
                 )
@@ -797,6 +815,7 @@ private fun MobileSettingsScreen(
                     upNextFromFurthestEpisode = continueWatchingPreferencesUiState.upNextFromFurthestEpisode,
                     useEpisodeThumbnails = continueWatchingPreferencesUiState.useEpisodeThumbnails,
                     showUnairedNextUp = continueWatchingPreferencesUiState.showUnairedNextUp,
+                    showPremieresInCw = continueWatchingPreferencesUiState.showPremieresInCw,
                     blurNextUp = continueWatchingPreferencesUiState.blurNextUp,
                     showResumePromptOnLaunch = continueWatchingPreferencesUiState.showResumePromptOnLaunch,
                     sortMode = continueWatchingPreferencesUiState.sortMode,
@@ -812,6 +831,8 @@ private fun MobileSettingsScreen(
                     onAddonsClick = onAddonsClick,
                     onPluginsClick = onPluginsClick,
                     onMediaServersClick = { onPageChange(SettingsPage.MediaServers) },
+                    onCatalogsClick = onCatalogsClick,
+                    onCollectionsClick = onCollectionsClick,
                 )
                 SettingsPage.Usenet -> usenetSettingsContent(
                     isTablet = false,
@@ -822,7 +843,7 @@ private fun MobileSettingsScreen(
                 SettingsPage.UsenetSorting -> usenetSortingContent(isTablet = false)
                 SettingsPage.UsenetDiagnostics -> usenetDiagnosticsContent(isTablet = false)
                 SettingsPage.UsenetStats -> usenetStatsContent(isTablet = false)
-                SettingsPage.Addons -> addonsSettingsContent()
+                SettingsPage.Addons -> addonsSettingsContent(addonListRows)
                 SettingsPage.MediaServers -> mediaServersSettingsContent(
                     isTablet = false,
                     onServerClick = { onPageChange(SettingsPage.MediaServer) },
@@ -831,7 +852,7 @@ private fun MobileSettingsScreen(
                     isTablet = false,
                     onBack = onNavigateBack,
                 )
-                SettingsPage.Plugins -> if (AppFeaturePolicy.pluginsEnabled) pluginsSettingsContent() else addonsSettingsContent()
+                SettingsPage.Plugins -> if (AppFeaturePolicy.pluginsEnabled) pluginsSettingsContent() else addonsSettingsContent(addonListRows)
                 SettingsPage.Homescreen -> homescreenSettingsContent(
                     isTablet = false,
                     heroEnabled = homescreenHeroEnabled,
@@ -840,6 +861,11 @@ private fun MobileSettingsScreen(
                     heroTrailerStartUnmuted = homescreenHeroTrailerStartUnmuted,
                     showCatalogType = homescreenShowCatalogType,
                     hideUnreleasedContent = homescreenHideUnreleasedContent,
+                    items = homescreenItems,
+                )
+                SettingsPage.Catalogs -> catalogsSettingsContent(
+                    isTablet = false,
+                    followAddonsOrder = homescreenFollowAddonsOrder,
                     items = homescreenItems,
                     isCatalogLoading = homescreenCatalogLoading,
                     catalogErrorMessage = homescreenCatalogErrorMessage,
@@ -859,6 +885,7 @@ private fun MobileSettingsScreen(
                     onDiscordClick = { onPageChange(SettingsPage.DiscordRpc) },
                     onUsenetClick = { onPageChange(SettingsPage.Usenet) },
                     onTelegramClick = { onPageChange(SettingsPage.Telegram) },
+                    onWebDavClick = { onPageChange(SettingsPage.WebDav) },
                 )
                 SettingsPage.Telegram -> item {
                     TelegramSettingsPage(
@@ -898,6 +925,7 @@ private fun MobileSettingsScreen(
                 SettingsPage.DiscordRpc -> discordRpcSettingsContent(
                     isTablet = false,
                 )
+                SettingsPage.WebDav -> webDavSettingsContent(isTablet = false)
             }
         }
         }
@@ -982,9 +1010,11 @@ private fun TabletSettingsScreen(
     homescreenHeroTrailerStartUnmuted: Boolean,
     homescreenShowCatalogType: Boolean,
     homescreenHideUnreleasedContent: Boolean,
+    homescreenFollowAddonsOrder: Boolean,
     homescreenItems: List<HomeCatalogSettingsItem>,
     homescreenCatalogLoading: Boolean,
     homescreenCatalogErrorMessage: String?,
+    addonListRows: List<AddonListRow>,
     metaScreenSettingsUiState: MetaScreenSettingsUiState,
     continueWatchingPreferencesUiState: ContinueWatchingPreferencesUiState,
     posterCardStyleUiState: PosterCardStyleUiState,
@@ -1118,8 +1148,10 @@ private fun TabletSettingsScreen(
             }
             val watchPartyRowClick = watchPartyRow(onWatchPartyClick)
             ProfileInsightsPullToRefresh(enabled = page == SettingsPage.Profile) {
-            LazyColumn(
+            NuvioReorderableLazyColumn(
                 state = listState,
+                onReorder = ::moveSettingsListRow,
+                itemSpacing = 18.dp,
                 modifier = Modifier
                     .fillMaxSize()
                     .nestedScroll(rootSearchRevealConnection),
@@ -1129,7 +1161,7 @@ private fun TabletSettingsScreen(
                     end = 40.dp,
                     bottom = 40.dp + bottomOverlayPadding,
                 ),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                scrollThresholdPadding = PaddingValues(top = topOffset, bottom = bottomOverlayPadding),
             ) {
                 if (showInternalHeader) {
                     item {
@@ -1239,7 +1271,6 @@ private fun TabletSettingsScreen(
                         onHomescreenClick = { openInlinePage(SettingsPage.Homescreen) },
                         onMetaScreenClick = { openInlinePage(SettingsPage.MetaScreen) },
                         onStreamsClick = { openInlinePage(SettingsPage.Streams) },
-                        onCollectionsClick = onCollectionsClick,
                         onContinueWatchingClick = { openInlinePage(SettingsPage.ContinueWatching) },
                         onPosterCustomizationClick = { openInlinePage(SettingsPage.PosterCustomization) },
                     )
@@ -1274,6 +1305,7 @@ private fun TabletSettingsScreen(
                         upNextFromFurthestEpisode = continueWatchingPreferencesUiState.upNextFromFurthestEpisode,
                         useEpisodeThumbnails = continueWatchingPreferencesUiState.useEpisodeThumbnails,
                         showUnairedNextUp = continueWatchingPreferencesUiState.showUnairedNextUp,
+                        showPremieresInCw = continueWatchingPreferencesUiState.showPremieresInCw,
                         blurNextUp = continueWatchingPreferencesUiState.blurNextUp,
                         showResumePromptOnLaunch = continueWatchingPreferencesUiState.showResumePromptOnLaunch,
                         sortMode = continueWatchingPreferencesUiState.sortMode,
@@ -1289,6 +1321,8 @@ private fun TabletSettingsScreen(
                         onAddonsClick = { openInlinePage(SettingsPage.Addons) },
                         onPluginsClick = { openInlinePage(SettingsPage.Plugins) },
                         onMediaServersClick = { openInlinePage(SettingsPage.MediaServers) },
+                        onCatalogsClick = { openInlinePage(SettingsPage.Catalogs) },
+                        onCollectionsClick = onCollectionsClick,
                     )
                     SettingsPage.Usenet -> usenetSettingsContent(
                         isTablet = true,
@@ -1299,7 +1333,7 @@ private fun TabletSettingsScreen(
                     SettingsPage.UsenetSorting -> usenetSortingContent(isTablet = true)
                     SettingsPage.UsenetDiagnostics -> usenetDiagnosticsContent(isTablet = true)
                     SettingsPage.UsenetStats -> usenetStatsContent(isTablet = true)
-                    SettingsPage.Addons -> addonsSettingsContent()
+                    SettingsPage.Addons -> addonsSettingsContent(addonListRows)
                     SettingsPage.MediaServers -> mediaServersSettingsContent(
                         isTablet = true,
                         onServerClick = { openInlinePage(SettingsPage.MediaServer) },
@@ -1308,7 +1342,7 @@ private fun TabletSettingsScreen(
                         isTablet = true,
                         onBack = onNavigateBack,
                     )
-                    SettingsPage.Plugins -> if (AppFeaturePolicy.pluginsEnabled) pluginsSettingsContent() else addonsSettingsContent()
+                    SettingsPage.Plugins -> if (AppFeaturePolicy.pluginsEnabled) pluginsSettingsContent() else addonsSettingsContent(addonListRows)
                     SettingsPage.Homescreen -> homescreenSettingsContent(
                         isTablet = true,
                         heroEnabled = homescreenHeroEnabled,
@@ -1317,6 +1351,11 @@ private fun TabletSettingsScreen(
                         heroTrailerStartUnmuted = homescreenHeroTrailerStartUnmuted,
                         showCatalogType = homescreenShowCatalogType,
                         hideUnreleasedContent = homescreenHideUnreleasedContent,
+                        items = homescreenItems,
+                    )
+                    SettingsPage.Catalogs -> catalogsSettingsContent(
+                        isTablet = true,
+                        followAddonsOrder = homescreenFollowAddonsOrder,
                         items = homescreenItems,
                         isCatalogLoading = homescreenCatalogLoading,
                         catalogErrorMessage = homescreenCatalogErrorMessage,
@@ -1336,6 +1375,7 @@ private fun TabletSettingsScreen(
                         onDiscordClick = { onPageChange(SettingsPage.DiscordRpc) },
                         onUsenetClick = { onPageChange(SettingsPage.Usenet) },
                         onTelegramClick = { onPageChange(SettingsPage.Telegram) },
+                        onWebDavClick = { onPageChange(SettingsPage.WebDav) },
                     )
                     SettingsPage.Telegram -> item {
                         TelegramSettingsPage(
@@ -1375,6 +1415,7 @@ private fun TabletSettingsScreen(
                     SettingsPage.DiscordRpc -> discordRpcSettingsContent(
                         isTablet = true,
                     )
+                    SettingsPage.WebDav -> webDavSettingsContent(isTablet = true)
                 }
             }
             }
