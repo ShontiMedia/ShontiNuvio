@@ -225,10 +225,24 @@ open class MainActivity : AppCompatActivity() {
             val sheetBackdropSource = rememberNuvioBackdrop()
             val sheetBackdrop = remember(sheetBackdropSource) { NuvioSheetBackdrop(sheetBackdropSource) }
             NuvioSheetBackdropHost(sheetBackdrop = sheetBackdrop) {
-                App()
+                // ShontiNuvio: stay in the app language after rotation / deep links (see ShontiLocaleGuard).
+                com.nuvio.app.shonti.ShontiLocaleGuard {
+                    App()
+                }
             }
         }
         contentReady = true
+    }
+
+    // ShontiNuvio: an in-place configuration change (the player turns the screen) brings the device locale back;
+    // put the app language back before anything reads it.
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(com.nuvio.app.shonti.ShontiLocaleGuard.fix(resources, newConfig))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        com.nuvio.app.shonti.ShontiLocaleGuard.fix(resources, resources.configuration)
     }
 
     override fun onNewIntent(intent: Intent) {
