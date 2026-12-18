@@ -160,9 +160,14 @@ object ShontiLauncher {
         return runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
 
+    /** The service opens ShontiNuvio's Home as soon as it starts, if that is in the next ten minutes. */
+    internal fun expectReturnFromSettings(context: Context) {
+        prefs(context).edit().putLong(KEY_AWAITING_SETTINGS_AT, System.currentTimeMillis()).apply()
+    }
+
     /** Opens Android's accessibility page (this service's own page on Android 14+). */
     fun openAccessibilitySettings(context: Context) {
-        prefs(context).edit().putLong(KEY_AWAITING_SETTINGS_AT, System.currentTimeMillis()).apply()
+        expectReturnFromSettings(context)
         val service = ComponentName(context, ShontiLauncherService::class.java)
         val opened = Build.VERSION.SDK_INT >= 34 && runCatching {
             context.startActivity(

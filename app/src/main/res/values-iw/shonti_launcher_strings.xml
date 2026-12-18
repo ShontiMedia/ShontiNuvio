@@ -14,7 +14,7 @@
     <string name="shonti_launcher_open_accessibility">פתיחת המסך של כפתור הבית</string>
     <string name="shonti_launcher_open_accessibility_hint">בתפריט \"נגישות\" גללו עד למטה והדליקו את \"כפתור הבית של שונטי\".</string>
     <string name="shonti_launcher_service_not_running">המתג דלוק, אבל הטלוויזיה עוד לא הפעילה אותו. כבו והדליקו את הטלוויזיה, או כבו והדליקו שוב את המתג.</string>
-    <string name="shonti_launcher_blocked_help">המתג אפור, או שהוא נכבה לבד? יש טלוויזיות שחוסמות את זה לאפליקציות שלא הגיעו מהחנות. בקשו ממי שהתקין לכם את שונטי: הוא יכול להדליק את זה בדקה מהמחשב.</string>
+    <string name="shonti_launcher_blocked_help">המתג אפור, או שהוא נכבה לבד? יש טלוויזיות שחוסמות את זה לאפליקציות שלא הגיעו מהחנות. לחצו למעלה על \"הדלקת כפתור הבית מהטלפון\": זה עוקף את החסימה.</string>
     <string name="shonti_launcher_choose_home_app">בחירת שונטי כאפליקציית הבית</string>
     <string name="shonti_launcher_choose_home_app_hint">הטלוויזיה שלכם מאפשרת להחליף את אפליקציית הבית. בחרו בשונטי ברשימה.</string>
     <string name="shonti_launcher_competing">עוד אפליקציה תופסת את כפתור הבית: %1$s. כבו אותה באותו מסך של הטלוויזיה, אחרת השתיים יריבו עליו.</string>
@@ -35,8 +35,36 @@
     <string name="shonti_launcher_app_show_on_home">הצגה בשורת הבית</string>
     <string name="shonti_launcher_app_info">פרטי האפליקציה (הסרה, עצירה)</string>
     <string name="shonti_launcher_move_hint">הזיזו את האפליקציה עם ימינה ושמאלה, ואז לחצו OK.</string>
-    <string name="shonti_launcher_restricted">הטלוויזיה חוסמת את \"כפתור הבית של שונטי\".\n\nזה קורה כששונטי הותקנה פעם מקובץ (דרך Downloader). הטלוויזיה זוכרת את זה גם אחרי עדכון, גם עדכון דרך \"מתקין שונטי\".\n\nכדי לתקן, פעם אחת:\n\n1. פתחו את \"מתקין שונטי\" (הכפתור כאן למטה).\n\n2. לחצו \"מחיקת שונטי\" ואשרו.\n\n3. במתקין, לחצו \"התקנת שונטי\".\n\n4. פתחו את שונטי, הכניסו את החשבון, והדליקו כאן שוב את \"שונטי כמסך הבית\".\n\nהמחיקה מוחקת את ההגדרות של שונטי בטלוויזיה הזו בלבד. מה שבחשבון שלכם חוזר אחרי הכניסה.</string>
+    <string name="shonti_launcher_restricted">הטלוויזיה חוסמת את \"כפתור הבית של שונטי\".\n\nזה קורה כששונטי הותקנה פעם מקובץ (דרך Downloader). הטלוויזיה זוכרת את זה גם אחרי עדכון, גם עדכון דרך \"מתקין שונטי\".\n\nהכי פשוט: לחצו למעלה על \"הדלקת כפתור הבית מהטלפון\".\n\nאפשר גם להתקין מחדש, פעם אחת:\n\n1. פתחו את \"מתקין שונטי\" (הכפתור כאן למטה).\n\n2. לחצו \"מחיקת שונטי\" ואשרו.\n\n3. במתקין, לחצו \"התקנת שונטי\".\n\n4. פתחו את שונטי, הכניסו את החשבון, והדליקו כאן שוב את \"שונטי כמסך הבית\".\n\nהמחיקה מוחקת את ההגדרות של שונטי בטלוויזיה הזו בלבד. מה שבחשבון שלכם חוזר אחרי הכניסה.</string>
     <string name="shonti_launcher_open_installer">פתיחת מתקין שונטי</string>
     <string name="shonti_launcher_open_installer_hint">שם מוחקים את שונטי ומתקינים אותה מחדש</string>
     <string name="shonti_launcher_get_installer">\"מתקין שונטי\" עוד לא מותקן בטלוויזיה. התקינו אותו דרך Downloader עם הקוד 4428389, ואז עשו את הצעדים למעלה.</string>
+
+    <string name="shonti_phone_setup_title">הדלקת כפתור הבית מהטלפון</string>
+    <string name="shonti_phone_setup_row_hint">בלי מחשב. סורקים קוד בטלפון ועושים שלושה צעדים. עובד גם כשהטלוויזיה חוסמת את המתג.</string>
+    <string name="shonti_phone_setup_dialog">סרקו את הקוד עם טלפון שמחובר לאותו Wi-Fi של הטלוויזיה.</string>
+    <string name="shonti_phone_setup_dialog_steps">הטלפון מראה מה לעשות, צעד אחרי צעד. כשצריך את הגדרות הטלוויזיה, לחצו על הכפתור כאן.</string>
+    <string name="shonti_phone_setup_open_tv">פתיחת הגדרות הטלוויזיה</string>
+    <string name="shonti_phone_setup_intro">שלושה צעדים, רק פעם אחת. השאירו את הדף הזה פתוח: כל צעד מסומן לבד כשהוא נעשה בטלוויזיה.</string>
+    <string name="shonti_phone_setup_step1">1. הדליקו \"אפשרויות מפתח\" בטלוויזיה</string>
+    <string name="shonti_phone_setup_step1_hint">בטלוויזיה, לחצו בשונטי על \"פתיחת הגדרות הטלוויזיה\". נפתח המסך \"מידע כללי\". רדו לשורה שכתוב בה build ולחצו עליה OK שבע פעמים.</string>
+    <string name="shonti_phone_setup_step2_wireless">2. הדליקו \"ניפוי באגים אלחוטי\"</string>
+    <string name="shonti_phone_setup_step2_wireless_hint">בהגדרות הטלוויזיה: מערכת, אחר כך אפשרויות מפתח, אחר כך ניפוי באגים אלחוטי (Wireless debugging). הדליקו ואשרו.</string>
+    <string name="shonti_phone_setup_step2_network">2. הדליקו ניפוי באגים</string>
+    <string name="shonti_phone_setup_step2_network_hint">בהגדרות הטלוויזיה, באפשרויות מפתח, הדליקו \"ניפוי באגים ברשת\" (Network debugging). ב-Fire TV זה נקרא ADB debugging.</string>
+    <string name="shonti_phone_setup_step3_code">3. הקלידו את הקוד מהטלוויזיה</string>
+    <string name="shonti_phone_setup_step3_code_hint">בטלוויזיה, בתוך \"ניפוי באגים אלחוטי\", בחרו התאמה באמצעות קוד (Pair device with pairing code). השאירו את החלון פתוח והקלידו כאן את 6 הספרות.</string>
+    <string name="shonti_phone_setup_step3_allow">3. אשרו בטלוויזיה</string>
+    <string name="shonti_phone_setup_step3_allow_hint">לחצו על הכפתור כאן. הטלוויזיה תשאל אם לאשר ניפוי באגים: בחרו \"אישור\" בשלט.</string>
+    <string name="shonti_phone_setup_go">הדלקת כפתור הבית</string>
+    <string name="shonti_phone_setup_working">עובד על זה… זה יכול לקחת עד דקה. אם הטלוויזיה שואלת, בחרו \"אישור\".</string>
+    <string name="shonti_phone_setup_done">✓ כפתור הבית דלוק</string>
+    <string name="shonti_phone_setup_done_hint">לחצו על כפתור הבית בשלט: שונטי נפתחת.\n\nאפשר עכשיו לכבות את ניפוי הבאגים בהגדרות הטלוויזיה. כפתור הבית ימשיך לעבוד.</string>
+    <string name="shonti_phone_setup_lost">אין חיבור לטלוויזיה. בדקו שהטלפון באותו Wi-Fi, חזרו לשונטי בטלוויזיה וסרקו שוב את הקוד.</string>
+    <string name="shonti_phone_setup_error_window">חלון הקוד לא פתוח בטלוויזיה. בחרו שם התאמה באמצעות קוד, השאירו את החלון פתוח והקלידו את הקוד החדש.</string>
+    <string name="shonti_phone_setup_error_code">הקוד לא התאים. פתחו קוד חדש בטלוויזיה והקלידו אותו כאן.</string>
+    <string name="shonti_phone_setup_error_debugging">לא הצלחתי להתחבר לטלוויזיה. בדקו שניפוי הבאגים עדיין דלוק ונסו שוב.</string>
+    <string name="shonti_phone_setup_error_allow">הטלוויזיה לא קיבלה תשובה. לחצו שוב על הכפתור ובחרו \"אישור\" בטלוויזיה.</string>
+    <string name="shonti_phone_setup_error_refused">הטלוויזיה לא קיבלה את השינוי. נסו שוב. אם זה חוזר, כבו והדליקו את הטלוויזיה קודם.</string>
+    <string name="shonti_phone_setup_error_restart">המתג דלוק, אבל הטלוויזיה עוד לא הפעילה אותו. כבו והדליקו את הטלוויזיה, ואז לחצו על כפתור הבית.</string>
 </resources>

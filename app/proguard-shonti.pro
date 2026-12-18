@@ -36,3 +36,10 @@
 # Keep the bundled classes untouched so call sites keep the plain signatures the framework has.
 -keep class org.json.** { *; }
 -keepclassmembers class org.json.** { *; }
+
+# Phone setup of the Home button: adb to this TV itself. libadb finds Conscrypt by name, its pairing calls into
+# native code, and BouncyCastle's ciphers are looked up at run time.
+-keep class io.github.muntashirakon.** { *; }
+-keep class org.conscrypt.** { *; }
+-keep class org.bouncycastle.crypto.** { *; }
+-dontwarn org.bouncycastle.**

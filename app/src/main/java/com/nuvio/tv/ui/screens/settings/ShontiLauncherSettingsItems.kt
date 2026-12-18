@@ -19,6 +19,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nuvio.tv.R
 import com.nuvio.tv.shonti.launcher.ShontiLauncher
+import com.nuvio.tv.shonti.launcher.phonesetup.HomePhoneSetup
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 /**
@@ -52,6 +53,9 @@ private fun ShontiLauncherSettings() {
     val roleRequest = remember(refresh, isOn) { if (isOn && !nativeHome) ShontiLauncher.createHomeRoleRequest(context) else null }
     val restricted = remember(refresh, isOn) { isOn && !nativeHome && ShontiLauncher.isRestrictedByInstallSource(context) }
     val hasInstaller = remember(refresh, restricted) { restricted && ShontiLauncher.installerPackage(context) != null }
+    val canSetUpFromPhone = remember { HomePhoneSetup.available(context) }
+    var phoneSetupOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (phoneSetupOpen) ShontiHomePhoneSetupDialog(onDismiss = { phoneSetupOpen = false; refresh++ })
     var appsRow by remember { androidx.compose.runtime.mutableStateOf(ShontiLauncher.appsRowEnabled(context)) }
 
     Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
@@ -71,6 +75,13 @@ private fun ShontiLauncherSettings() {
             }
         )
         if (isOn) {
+            if (!homeWorks && canSetUpFromPhone) {
+                SettingsActionRow(
+                    title = stringResource(R.string.shonti_phone_setup_title),
+                    subtitle = stringResource(R.string.shonti_phone_setup_row_hint),
+                    onClick = { phoneSetupOpen = true }
+                )
+            }
             if (homeWorks) {
                 SettingsNote(text = stringResource(R.string.shonti_launcher_status_ok))
             } else if (restricted && !serviceOn) {

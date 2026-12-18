@@ -40,6 +40,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <uses-feature
         android:name="android.hardware.touchscreen"
@@ -260,6 +261,16 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/shonti_launcher_accessibility" />
+        </service>
+
+        <!-- Phone setup of the Home button: keeps its page answering while the TV's settings are in front. -->
+        <service
+            android:name=".shonti.launcher.phonesetup.HomePhoneSetupService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Setup page on the home network, open only while the person sets up the Home button" />
         </service>
 
         <profileable android:shell="true" />

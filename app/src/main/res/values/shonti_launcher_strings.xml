@@ -14,7 +14,7 @@
     <string name="shonti_launcher_open_accessibility">Open the TV screen for the Home button</string>
     <string name="shonti_launcher_open_accessibility_hint">In \"Accessibility\", scroll to the bottom and turn on \"ShontiNuvio Home button\".</string>
     <string name="shonti_launcher_service_not_running">The switch is on, but the TV has not started it yet. Turn the TV off and on, or turn the switch off and on again.</string>
-    <string name="shonti_launcher_blocked_help">Is the switch grey, or does it turn itself off? Some TVs block this for apps that did not come from the store. Ask whoever installed ShontiNuvio for you: they can turn it on in a minute from a computer.</string>
+    <string name="shonti_launcher_blocked_help">Is the switch grey, or does it turn itself off? Some TVs block this for apps that did not come from the store. Use \"Turn on the Home button with a phone\" above: it gets past the block.</string>
     <string name="shonti_launcher_choose_home_app">Choose ShontiNuvio as the Home app</string>
     <string name="shonti_launcher_choose_home_app_hint">Your TV allows changing the Home app. Pick ShontiNuvio in the list.</string>
     <string name="shonti_launcher_competing">Another app also takes the Home button: %1$s. Turn it off on the same TV screen, or the two will fight over it.</string>
@@ -35,8 +35,36 @@
     <string name="shonti_launcher_app_show_on_home">Show on the Home row</string>
     <string name="shonti_launcher_app_info">App info (uninstall, force stop)</string>
     <string name="shonti_launcher_move_hint">Use left and right to move the app, then press OK.</string>
-    <string name="shonti_launcher_restricted">The TV is blocking the \"ShontiNuvio Home button\".\n\nThis happens when ShontiNuvio was once installed from a file (through Downloader). The TV remembers it after every update, also an update through the ShontiNuvio installer.\n\nTo fix it, once:\n\n1. Open the ShontiNuvio installer (button below).\n\n2. Choose \"Remove ShontiNuvio\" and confirm.\n\n3. In the installer, choose \"Install ShontiNuvio\".\n\n4. Open ShontiNuvio, sign in, and turn \"ShontiNuvio as the home screen\" on again here.\n\nRemoving clears ShontiNuvio\'s settings on this TV only. What is in your account comes back after signing in.</string>
+    <string name="shonti_launcher_restricted">The TV is blocking the \"ShontiNuvio Home button\".\n\nThis happens when ShontiNuvio was once installed from a file (through Downloader). The TV remembers it after every update, also an update through the ShontiNuvio installer.\n\nThe easy way: press \"Turn on the Home button with a phone\" above.\n\nYou can also install again, once:\n\n1. Open the ShontiNuvio installer (button below).\n\n2. Choose \"Remove ShontiNuvio\" and confirm.\n\n3. In the installer, choose \"Install ShontiNuvio\".\n\n4. Open ShontiNuvio, sign in, and turn \"ShontiNuvio as the home screen\" on again here.\n\nRemoving clears ShontiNuvio\'s settings on this TV only. What is in your account comes back after signing in.</string>
     <string name="shonti_launcher_open_installer">Open the ShontiNuvio installer</string>
     <string name="shonti_launcher_open_installer_hint">There you remove ShontiNuvio and install it again</string>
     <string name="shonti_launcher_get_installer">The ShontiNuvio installer is not on this TV yet. Install it with Downloader, code 4428389, then follow the steps above.</string>
+
+    <string name="shonti_phone_setup_title">Turn on the Home button with a phone</string>
+    <string name="shonti_phone_setup_row_hint">No computer needed. Scan a code with your phone and follow three steps. Also works when the TV blocks the switch.</string>
+    <string name="shonti_phone_setup_dialog">Scan the code with a phone on the same Wi-Fi as the TV.</string>
+    <string name="shonti_phone_setup_dialog_steps">The phone shows what to do, step by step. When it asks for the TV\'s settings, press the button here.</string>
+    <string name="shonti_phone_setup_open_tv">Open the TV\'s settings</string>
+    <string name="shonti_phone_setup_intro">Three steps, once only. Keep this page open: each step ticks itself off when it is done on the TV.</string>
+    <string name="shonti_phone_setup_step1">1. Turn on \"Developer options\" on the TV</string>
+    <string name="shonti_phone_setup_step1_hint">On the TV, press \"Open the TV\'s settings\" in ShontiNuvio. The \"About\" page opens. Go down to the line with \"build\" and press OK on it 7 times.</string>
+    <string name="shonti_phone_setup_step2_wireless">2. Turn on \"Wireless debugging\"</string>
+    <string name="shonti_phone_setup_step2_wireless_hint">In the TV\'s settings: System, then Developer options, then Wireless debugging. Turn it on and agree.</string>
+    <string name="shonti_phone_setup_step2_network">2. Turn on debugging</string>
+    <string name="shonti_phone_setup_step2_network_hint">In the TV\'s settings, under Developer options, turn on \"Network debugging\" (on Fire TV: \"ADB debugging\").</string>
+    <string name="shonti_phone_setup_step3_code">3. Type the code from the TV</string>
+    <string name="shonti_phone_setup_step3_code_hint">In \"Wireless debugging\" on the TV, choose \"Pair device with pairing code\". Leave that window open and type its 6 digits here.</string>
+    <string name="shonti_phone_setup_step3_allow">3. Allow it on the TV</string>
+    <string name="shonti_phone_setup_step3_allow_hint">Press the button here. The TV asks whether to allow debugging: choose \"Allow\" with the remote.</string>
+    <string name="shonti_phone_setup_go">Turn on the Home button</string>
+    <string name="shonti_phone_setup_working">Working on it… this can take up to a minute. If the TV asks, choose \"Allow\".</string>
+    <string name="shonti_phone_setup_done">✓ The Home button is on</string>
+    <string name="shonti_phone_setup_done_hint">Press Home on the remote: ShontiNuvio opens.\n\nYou can now turn \"Wireless debugging\" or \"Network debugging\" off again in the TV\'s settings. The Home button keeps working.</string>
+    <string name="shonti_phone_setup_lost">No connection to the TV. Check that the phone is on the same Wi-Fi, go back to ShontiNuvio on the TV, and scan the code again.</string>
+    <string name="shonti_phone_setup_error_window">The code window is not open on the TV. Choose \"Pair device with pairing code\", leave it open, and type the new code.</string>
+    <string name="shonti_phone_setup_error_code">The code did not match. Open a new code on the TV and type it here.</string>
+    <string name="shonti_phone_setup_error_debugging">Could not connect to the TV. Check that debugging is still on, and try again.</string>
+    <string name="shonti_phone_setup_error_allow">The TV did not get an answer. Press the button again and choose \"Allow\" on the TV.</string>
+    <string name="shonti_phone_setup_error_refused">The TV did not accept the change. Try again. If it happens again, turn the TV off and on first.</string>
+    <string name="shonti_phone_setup_error_restart">The switch is on, but the TV has not started it yet. Turn the TV off and on, then press Home.</string>
 </resources>

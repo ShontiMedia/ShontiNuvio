@@ -606,6 +606,10 @@ dependencies {
     add("fullImplementation", "com.fasterxml.jackson.module:jackson-module-kotlin:2.17.0")
     add("fullImplementation", libs.nicehttp)
     add("fullImplementation", libs.conscrypt.android)
+    // ShontiNuvio: the phone setup of the Home button talks to this TV's own adb (shonti/launcher/phonesetup).
+    add("fullImplementation", "com.github.MuntashirAkon:libadb-android:3.0.0")
+    // The classes that make adb's identity certificate; libadb-android itself only brings them at run time.
+    add("fullImplementation", "org.bouncycastle:bcprov-jdk15to18:1.78")
     add("fullImplementation", "com.github.recloudstream.cloudstream:library:${libs.versions.cloudstream.get()}") {
         exclude(group = "org.mozilla", module = "rhino")
         exclude(group = "com.github.AmarullisVFX", module = "newpipeextractor")
