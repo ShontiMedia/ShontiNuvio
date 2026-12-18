@@ -438,6 +438,19 @@ fun SearchScreen(
                         }
 
                         else -> {
+                            uiState.didYouMean?.let { suggestion ->
+                                item(key = "search_did_you_mean") {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = { query = suggestion },
+                                        modifier = Modifier.padding(horizontal = homeSectionPadding),
+                                    ) {
+                                        Text(
+                                            text = com.nuvio.app.shonti.heEn("התכוונת ל: $suggestion?", "Did you mean: $suggestion?"),
+                                            style = MaterialTheme.typography.titleMedium,
+                                        )
+                                    }
+                                }
+                            }
                             items(
                                 items = uiState.sections.withDuplicateSafeLazyKeys { section -> section.key },
                                 key = { section -> section.lazyKey },

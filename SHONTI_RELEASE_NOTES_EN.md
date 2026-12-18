@@ -1,6 +1,6 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
-• 🔤 Search forgives typos: when a search finds nothing (e.g. "brekaing bad"), "Did you mean: Breaking Bad?" shows up and a tap searches it.
+• 🔤 Search forgives typos: when a search does not find the name you typed (e.g. "brekaing bad"), "Did you mean: Breaking Bad?" shows above the results and a tap searches it. Works even when only YouTube results came back.
 • 📂 Folders: a folder that is still loading shows a spinner, and one that can't load shows a message, instead of a blank page.
 • ⏪ Rewind after a pause: after a pause of half a minute or more, play goes back 5 seconds so you don't miss a line. Turn it off in subtitle settings.
 • 🧹 Cleaner subtitles (Android): translator notes in curly braces {like this} and leftover styling codes no longer show on screen.
