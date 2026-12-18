@@ -1,5 +1,8 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• 📰 Usenet, Hebrew-dubbed first (Android): if you set up Usenet, the app in Hebrew also searches "title + HEBREW" and the Foreign category, and Hebrew-dubbed releases come first in the Usenet list.
+• ⚙️ New defaults (only for settings you never changed): the next episode starts by itself, the last source is kept for 7 days, original audio first, and next episode sources are preloaded from the same release. Hebrew subtitles still turn on by themselves.
+• ▶️ Resume from the same source: on the sources screen, the source you last played for this movie or episode is marked "Last played" and shown first (after the release-dates card), so one tap continues from it. Kept for 30 days per profile.
 • 🏆 Max quality first (new, off by default): for home-cinema setups. When on, the best cached debrid file this device plays is the "Best match": 4K, then REMUX and BluRay, then Dolby Vision and HDR, then TrueHD Atmos or DTS-HD MA sound, IMAX, and the bigger file. Turn it on in Shonti settings, "Sources".
 • 🗣️ Hebrew dub first: when Telegram (ours, Stremiogram, StreamGram) has a Hebrew-dubbed file, the dubbed file that best fits this device is the "Best match", first in the list (after the release-dates card), and "Play best for this device" plays it. Then the usual order: debrid, free, and the other Telegram files last.
 • 🌐 English install: new Android and iPhone files (ShontiNuvio-Mobile-English) that open fully in English on a fresh install, with Shonti titles and catalogs in English and English subtitles first, and stay in English after updates.
@@ -39,6 +42,3 @@ What's new in this version:
 • Hebrew subtitles and auto-skip: if you never changed these settings, Hebrew subtitles turn on automatically (English as backup), and intros and recaps are skipped. Your saved settings stay.
 • Live TV on Android: more cable and satellite channels play, and live channels play in the mpv player.
 • 📊 Anonymous user count: once a day the app sends a random number made at install and the version number. No account, device details or address.
-• ✈️ Telegram search across all public channels: when the channels you joined have nothing, the app searches all public Telegram posts once, only within Telegram's free daily searches (no Stars).
-• 🔤 Hebrew subtitle fonts: the subtitle font picker now offers Heebo, Rubik, Assistant, Alef and Frank Ruhl in one tap.
-• 📰 Usenet, Hebrew-dubbed first (Android): if you set up Usenet, the app in Hebrew also searches "title + HEBREW" and the Foreign category, and Hebrew-dubbed releases come first in the Usenet list.
