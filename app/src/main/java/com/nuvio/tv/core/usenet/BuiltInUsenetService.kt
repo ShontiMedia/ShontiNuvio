@@ -641,7 +641,7 @@ class BuiltInUsenetService @Inject constructor(
     private suspend fun searchIndexer(indexer: UsenetIndexer, request: UsenetSearchRequest, caps: NewznabCapabilities,
         limit: Int, metadata: Deferred<UsenetSearchRequest?>, titleMetadata: Deferred<UsenetSearchRequest?>,
         seriesCheck: suspend (List<UsenetRelease>) -> List<UsenetRelease>): List<UsenetRelease> = coroutineScope {
-        val hebrew = if (!com.nuvio.tv.shonti.ShontiLang.isHebrew) null else async {
+        val hebrew: Deferred<List<UsenetRelease>>? = if (!com.nuvio.tv.shonti.ShontiLang.isHebrew) null else async {
             try {
                 val title = titleMetadata.await() ?: return@async emptyList()
                 val found = searchByTitle(indexer, title.copy(queryTag = HEBREW_QUERY_TAG), caps, limit)
