@@ -1,5 +1,11 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 🗣️ Dubbed debrid first: in "All", files with Hebrew audio go to the top of the debrid group.
+
+• 🏷️ A Telegram file whose name says "no built-in subtitles" is no longer labelled as having built-in subtitles.
+
+• 💬 Cleaner subtitle list: duplicate subtitles are removed, and the player picks the subtitle that matches the file's release first (WEB, BluRay and release group).
+
 • 🔇 Mute commentator: a new button in the player's audio menu silences the commentator in sports broadcasts and keeps the crowd and the pitch. Works with 5.1 sound (the commentator sits in the centre channel), in the regular player and in mpv, until you close the player. Stereo sound has no separate commentator channel, and the button says so.
 
 • 🎙️ Live AI subtitles now also work on channels that play in mpv (the Live TV default): a silent, sound-only copy of the channel is listened to and translated. A single-link IPTV channel moves to the regular player by itself while the subtitles run (and back to mpv if it shows no picture). In the regular player, while the subtitles run the sound is decoded on the TV instead of passthrough (it still plays, just not bitstreamed to the receiver) and passthrough comes back when you turn them off. If there is still no sound to listen to, the message says why and what to do, and goes away after a few seconds.

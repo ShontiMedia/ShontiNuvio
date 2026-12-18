@@ -68,4 +68,12 @@ class ShontiSourceTiersTest {
         val out = ShontiSourceTiers.orderFlat(listOf(animeFree, animeTb, tg, debrid))
         assertEquals(listOf(animeTb, debrid, animeFree, tg), out)
     }
+
+    @Test fun hebrewAudioDebridFirstInsideDebrid() {
+        val foreign = s("TB Instant 1080p", "Shonti-Heb-Anime-Data", "Divertida.Mente.2.1080p")
+        val hebrew = s("🏆 מאוחסן • 1080p • RD", "Shonti Debrid", "Inside.Out.2.FuryX\n🗣️ 🇬🇧,🇮🇱")
+        val free = s("Shonti Data 1080p", "Shonti-Heb-Anime-Data", "🌐 P2P")
+        assertEquals(listOf(hebrew, foreign, free), ShontiSourceTiers.orderFlat(listOf(foreign, free, hebrew)))
+        assertEquals(listOf(foreign, hebrew, free), ShontiSourceTiers.orderFlat(listOf(foreign, free, hebrew), hebrewDubFirst = false))
+    }
 }

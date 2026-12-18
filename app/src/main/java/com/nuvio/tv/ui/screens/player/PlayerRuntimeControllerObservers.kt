@@ -143,7 +143,7 @@ internal fun PlayerRuntimeController.fetchAddonSubtitles() {
             val subtitles = fetchAddonSubtitlesNow(
                 onSubtitlesEmitted = { currentList ->
                     com.nuvio.tv.ui.screens.player.audiosync.AudioSyncFallback.offerSubtitles(this@fetchAddonSubtitles, currentList) // Nuvio RS hook: audio sync references
-                    _uiState.update { it.copy(addonSubtitles = currentList) }
+                    _uiState.update { it.copy(addonSubtitles = ShontiSubtitleArrange.arrange(currentList, currentFilename)) }
                 }
             )
             com.nuvio.tv.ui.screens.player.audiosync.AudioSyncFallback.offerSubtitles(this@fetchAddonSubtitles, subtitles) // Nuvio RS hook: audio sync references
@@ -240,6 +240,10 @@ internal fun PlayerRuntimeController.withStreamSidecarSubtitles(addonSubtitles: 
 }
 
 internal fun PlayerRuntimeController.filterToVisibleAddonSubtitles(
+    subtitles: List<Subtitle>
+): List<Subtitle> = ShontiSubtitleArrange.arrange(filterToPreferredSubtitleLanguages(subtitles), currentFilename)
+
+private fun PlayerRuntimeController.filterToPreferredSubtitleLanguages(
     subtitles: List<Subtitle>
 ): List<Subtitle> {
     val style = _uiState.value.subtitleStyle

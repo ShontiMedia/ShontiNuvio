@@ -62,10 +62,27 @@ object ShontiSourceTiers {
      * a few debrid ones (Shonti Data / Anime Data with a user's own "TB Instant") must not pull its free files above
      * Shonti Debrid. Release card stays first, YouTube last; files in the same tier keep their order.
      */
-    fun orderFlat(streams: List<Stream>): List<Stream> =
+    fun orderFlat(streams: List<Stream>, hebrewDubFirst: Boolean = true): List<Stream> =
         streams.withIndex()
-            .sortedWith(compareBy<IndexedValue<Stream>> { flatTier(it.value) }.thenBy { it.index })
+            .sortedWith(
+                compareBy<IndexedValue<Stream>> { flatTier(it.value) }
+                    // Owner 2026-12-18: inside debrid / free, Hebrew-audio files first, across add-ons (a Hebrew
+                    // debrid file of Shonti Debrid was below 14 foreign files of another add-on). Telegram keeps its
+                    // order: its dubbed file is pinned by ShontiDubbedPick.
+                    .thenBy { if (hebrewDubFirst && flatTier(it.value) in 0..1 && hasHebrewAudio(it.value)) 0 else 1 }
+                    .thenBy { it.index },
+            )
             .map { it.value }
+
+    /**
+     * Hebrew audio: a Hebrew-dub name (מדובב, HebDub, ...) or our AIOStreams card's audio line ("🗣️" with 🇮🇱,
+     * e.g. "🗣️ 🇬🇧,🇮🇱"), which a MULTI release with a Hebrew track shows though its name doesn't say so.
+     */
+    fun hasHebrewAudio(stream: Stream): Boolean {
+        if (ShontiHebrewBadge.isDubbed(stream)) return true
+        val text = listOfNotNull(stream.name, stream.title, stream.description).joinToString("\n")
+        return text.lineSequence().any { line -> line.contains("🗣") && line.contains("🇮🇱") }
+    }
 
     private fun flatTier(stream: Stream): Int = when {
         ShontiReleaseCard.isReleaseCard(stream) -> -1
