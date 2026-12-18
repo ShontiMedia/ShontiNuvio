@@ -208,9 +208,25 @@ internal object SmartStreamRanking {
             .thenByDescending { it.score }
             .thenBy { it.index }
 
+    /**
+     * Shonti (owner rule 2026-12-18): when Telegram has Hebrew-dubbed files, the ONE that scores best for this device
+     * (CAM / screener only if nothing else) is the Best match; everything else keeps the usual order.
+     */
+    private fun dubbedPick(ranked: List<SmartRankedStream>): SmartRankedStream? {
+        val dubbed = ranked.filter { !ShontiReleaseCard.isReleaseCard(it.stream) && ShontiSourceTiers.isDubbedTelegram(it.stream) }
+        if (dubbed.isEmpty()) return null
+        return dubbed.filterNot { it.info.isLowQuality }.ifEmpty { dubbed }
+            .minWithOrNull(compareByDescending<SmartRankedStream> { it.score }.thenBy { it.index })
+    }
+
+    private fun withDubbedFirst(sorted: List<SmartRankedStream>): List<SmartRankedStream> {
+        val pick = dubbedPick(sorted) ?: return sorted
+        return listOf(pick) + sorted.filterNot { it === pick }
+    }
+
     private fun sorted(ranked: List<SmartRankedStream>, mode: SmartSortMode): List<SmartRankedStream> = when (mode) {
-        // Shonti (owner rule 2026-12-12): Best match = debrid, our Telegram, other Telegram add-ons, free.
-        SmartSortMode.BEST_MATCH, SmartSortMode.ADDON_ORDER -> ranked.sortedWith(bestMatchOrder)
+        // Shonti (owner rule 2026-12-13): Best match = one dubbed Telegram file, then debrid, free, our Telegram, other Telegram.
+        SmartSortMode.BEST_MATCH, SmartSortMode.ADDON_ORDER -> withDubbedFirst(ranked.sortedWith(bestMatchOrder))
         SmartSortMode.HIGHEST_QUALITY -> ranked.sortedWith(
             compareByDescending<SmartRankedStream> { it.info.resolution?.lines ?: 0 }
                 .thenByDescending { it.info.hdr?.rank ?: 0 }
@@ -299,6 +315,7 @@ internal object SmartStreamRanking {
             .filter { matches(it.info, settings.filters.copy(hideLowQuality = true)) }
             .sortedWith(bestMatchOrder)
             .let { all -> all.filter { it.info.instant != SmartInstant.NO }.ifEmpty { all } }
+            .let(::withDubbedFirst)
         val best = ranked.firstOrNull()
         val goodEnough = best != null &&
             best.info.instant == SmartInstant.YES &&
@@ -325,7 +342,7 @@ internal object SmartStreamRanking {
                 SmartRankedStream(stream, info, score(info, device, target, runtime), index)
             }
         val decent = candidates.filterNot { it.info.isLowQuality }.ifEmpty { candidates }
-        val top = decent.minWithOrNull(bestMatchOrder)
+        val top = dubbedPick(decent) ?: decent.minWithOrNull(bestMatchOrder)
         val best = top?.let { SmartPick(it.stream, it.info, reasons(it.info, device, target)) }
 
         val filters = settings.filters

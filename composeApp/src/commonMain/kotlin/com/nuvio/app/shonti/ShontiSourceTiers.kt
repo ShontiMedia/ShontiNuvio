@@ -36,11 +36,10 @@ object ShontiSourceTiers {
     /**
      * "Best match" order (owner rule 2026-12-13, replaces 2026-12-12): 0 cached debrid, 1 free (and uncached debrid "⏳"),
      * 2 our in-app Telegram, 3 any other Telegram add-on (Stremiogram, StreamGram, ...). YouTube is pinned last by ShontiYoutubeLast.
-     * Owner rule 2026-12-18: a Hebrew-dubbed Telegram file (any Telegram source) comes before all of them (-1), so it is
-     * the "Best match" and "Play best" pick; only the "מתי יגיע לרשת?" card stays above it.
+     * Owner rule 2026-12-18: ONE Hebrew-dubbed Telegram file (the best for this device) is put above all of these by
+     * SmartStreamRanking (Best match, Play best, auto-play); the other Telegram files keep their place at the end.
      */
     fun bestMatchTier(stream: StreamItem): Int = when {
-        isDubbedTelegram(stream) -> -1
         isInAppTelegram(stream) -> 2
         isTelegram(stream) -> 3
         isCachedDebrid(stream) -> 0
