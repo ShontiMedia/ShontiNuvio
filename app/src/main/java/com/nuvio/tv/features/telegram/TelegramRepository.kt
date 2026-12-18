@@ -14,7 +14,9 @@ data class TelegramVideoMessage(
     val fileSize: Long,
     val duration: Int,
     val mimeType: String,
-    val caption: String
+    val caption: String,
+    /** Unix seconds the post was sent (0 = unknown). */
+    val date: Int = 0,
 )
 
 object TelegramRepository {
@@ -200,7 +202,8 @@ object TelegramRepository {
                 fileSize = content.document.document.size,
                 duration = 0,
                 mimeType = mime,
-                caption = content.caption.text
+                caption = content.caption.text,
+                date = msg.date,
             )
         }
         is TdApi.MessageVideo -> TelegramVideoMessage(
@@ -211,9 +214,20 @@ object TelegramRepository {
             fileSize = content.video.video.size,
             duration = content.video.duration,
             mimeType = content.video.mimeType,
-            caption = content.caption.text
+            caption = content.caption.text,
+            date = msg.date,
         )
         else -> null
+    }
+
+    private val chatTitleCache = java.util.concurrent.ConcurrentHashMap<Long, String>()
+
+    /** The chat's or channel's name, for the stream card (cached for the run; blank when unknown). */
+    suspend fun chatTitle(chatId: Long): String {
+        chatTitleCache[chatId]?.let { return it }
+        val title = (tryRequest(TdApi.GetChat(chatId)) as? TdApi.Chat)?.title.orEmpty()
+        if (title.isNotBlank()) chatTitleCache[chatId] = title
+        return title
     }
 
     /** Chats and channels the user is in (and public ones) whose name contains [query]: id to title. */

@@ -57,6 +57,22 @@ object ShontiSourceTiers {
             .sortedWith(compareBy<IndexedValue<AddonStreams>> { groupTier(it.value) }.thenBy { it.index })
             .map { it.value }
 
+    /**
+     * The flat "הכול" list in the same tiers, one file at a time (owner 2026-12-18): an add-on that mixes free files with
+     * a few debrid ones (Shonti Data / Anime Data with a user's own "TB Instant") must not pull its free files above
+     * Shonti Debrid. Release card stays first, YouTube last; files in the same tier keep their order.
+     */
+    fun orderFlat(streams: List<Stream>): List<Stream> =
+        streams.withIndex()
+            .sortedWith(compareBy<IndexedValue<Stream>> { flatTier(it.value) }.thenBy { it.index })
+            .map { it.value }
+
+    private fun flatTier(stream: Stream): Int = when {
+        ShontiReleaseCard.isReleaseCard(stream) -> -1
+        ShontiYoutubeLast.isYoutube(stream) -> 9
+        else -> bestMatchTier(stream)
+    }
+
     /** A Telegram source (ours, Stremiogram, StreamGram, ...) whose file name / caption / label says Hebrew dub. */
     fun isDubbedTelegram(stream: Stream): Boolean {
         if (!isTelegram(stream)) return false

@@ -59,4 +59,13 @@ class ShontiSourceTiersTest {
         val noDub = listOf(card, debrid, tgPlain)
         assertEquals(noDub, ShontiDubbedPick.pinFirst(noDub, 1080) { true })
     }
+
+    @Test fun flatListPutsDebridAboveFreeFilesOfAMixedAddon() {
+        val animeFree = s("Shonti Data 1080p", "Shonti-Heb-Anime-Data", "🌐 P2P")
+        val animeTb = s("TB Instant 1080p", "Shonti-Heb-Anime-Data")
+        val debrid = s("🏆 מאוחסן • 1080p • RD", "Shonti Debrid")
+        val tg = s("Telegram", "Telegram")
+        val out = ShontiSourceTiers.orderFlat(listOf(animeFree, animeTb, tg, debrid))
+        assertEquals(listOf(animeTb, debrid, animeFree, tg), out)
+    }
 }
