@@ -605,6 +605,16 @@ internal class LiveTvPlayerState(
         return true
     }
 
+    /** The guide's programme on now on the channel playing, "title: description" (short), or "" when unknown. */
+    internal fun nowProgrammeText(): String {
+        val channel = currentChannel() ?: return ""
+        val now = LiveTvClock.nowEpochMs()
+        val programme = LiveTvRepository.uiState.value.currentProgrammes[channel.guideKey]
+            ?.takeIf { it.startEpochMs <= now && now < it.stopEpochMs } ?: return ""
+        val description = programme.description?.trim().orEmpty()
+        return (if (description.isEmpty()) programme.title.trim() else "${programme.title.trim()}: $description").take(300)
+    }
+
     /** What is on now on [channel], when its provider can play it from the start; null otherwise. */
     internal fun startOverProgramme(channel: LiveTvChannel): LiveTvProgramme? {
         val now = LiveTvClock.nowEpochMs()
