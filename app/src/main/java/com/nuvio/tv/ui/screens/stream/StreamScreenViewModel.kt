@@ -634,14 +634,19 @@ class StreamScreenViewModel @Inject constructor(
                 val addonOrderedStreams = com.nuvio.tv.shonti.ShontiSourceTiers.orderGroups(
                     StreamAutoPlaySelector.orderAddonStreams(addonStreamGroups, sourceOrder, preferredServerNames)
                 )
-                val orderedAddonStreams = com.nuvio.tv.shonti.ShontiYoutubeLast.pinLast(com.nuvio.tv.shonti.ShontiReleaseCard.pinFirst(
-                    com.nuvio.tv.shonti.device.ShontiDeviceFilter.apply(
+                val maxQuality = com.nuvio.tv.shonti.ShontiMaxQuality.isEnabled(context).also { maxQualityFirst = it }
+                val deviceFiltered = com.nuvio.tv.shonti.device.ShontiDeviceFilter.apply(
+                    context,
+                    com.nuvio.tv.shonti.ShontiHebrewBadge.hebrewFirst(
                         context,
-                        com.nuvio.tv.shonti.ShontiHebrewBadge.hebrewFirst(
-                            context,
-                            connectionFit?.applyToGroups(addonOrderedStreams) ?: addonOrderedStreams,
-                        ), // Shonti: Hebrew subtitles/dubbing first inside each add-on
-                    ), // Shonti: hide / lower sources this device can't play
+                        // Shonti "max quality first" (owner 2026-12-18) overrides the connection fit.
+                        (if (maxQuality) null else connectionFit)?.applyToGroups(addonOrderedStreams) ?: addonOrderedStreams,
+                    ), // Shonti: Hebrew subtitles/dubbing first inside each add-on
+                ) // Shonti: hide / lower sources this device can't play
+                val orderedAddonStreams = com.nuvio.tv.shonti.ShontiYoutubeLast.pinLast(com.nuvio.tv.shonti.ShontiReleaseCard.pinFirst(
+                    if (maxQuality) {
+                        com.nuvio.tv.shonti.ShontiMaxQuality.sortGroups(deviceFiltered) { com.nuvio.tv.shonti.device.ShontiDeviceFilter.fits(context, it) }
+                    } else deviceFiltered,
                 )) // Shonti: "מתי יגיע לרשת?" card always first, YouTube (from Shonti Data) always last (owner rules 2026-12-12)
 
                 // Preserve badges already computed by prior badge jobs so they
@@ -740,7 +745,7 @@ class StreamScreenViewModel @Inject constructor(
                     null
                 } else {
                     StreamAutoPlaySelector.selectAutoPlayStreamAsync(
-                        streams = allStreams,
+                        streams = maxQualityPick(allStreams), // Shonti: max quality first, when on
                         mode = playerSettings.streamAutoPlayMode,
                         regexPattern = playerSettings.streamAutoPlayRegex,
                         rankedRegexPatterns = playerSettings.streamAutoPlayRankedRegex,
@@ -929,7 +934,7 @@ class StreamScreenViewModel @Inject constructor(
                                     // Same rules as the regular pick (allowed add-ons, regex), only among cached debrid,
                                     // in the order the list shows them (device filter, Hebrew first).
                                     val pick = StreamAutoPlaySelector.selectAutoPlayStreamAsync(
-                                        streams = _uiState.value.allStreams.filter(::isImmediateDebridCandidate),
+                                        streams = maxQualityPick(_uiState.value.allStreams.filter(::isImmediateDebridCandidate)),
                                         mode = playerSettings.streamAutoPlayMode,
                                         regexPattern = playerSettings.streamAutoPlayRegex,
                                         rankedRegexPatterns = playerSettings.streamAutoPlayRankedRegex,
@@ -1424,7 +1429,7 @@ class StreamScreenViewModel @Inject constructor(
             if (groups == state.addonStreams) return@updateUiStateIfChanged state
             val allStreams = groups.flattenInSearchOrder()
             val fullFiltered = com.nuvio.tv.shonti.ShontiLastPlayed.pinFirst(
-                dubbedPickFirst(state.selectedAddonFilter?.let { filter -> allStreams.filter { it.addonGroupName == filter } } ?: allStreams),
+                dubbedPickFirst(maxQualityPick(state.selectedAddonFilter?.let { filter -> allStreams.filter { it.addonGroupName == filter } } ?: allStreams)),
                 lastPlayedLink
             )
             streamFilterFullList = fullFiltered
@@ -1438,9 +1443,16 @@ class StreamScreenViewModel @Inject constructor(
     /** The list shown for [filter] (null = all): grouped by provider, last played source first (Shonti). */
     private fun sourcesListFor(allStreams: List<Stream>, filter: String?): List<Stream> =
         com.nuvio.tv.shonti.ShontiLastPlayed.pinFirst(
-            dubbedPickFirst(groupStreamsByProvider(if (filter == null) allStreams else allStreams.filter { it.addonGroupName == filter })),
+            dubbedPickFirst(maxQualityPick(groupStreamsByProvider(if (filter == null) allStreams else allStreams.filter { it.addonGroupName == filter }))),
             lastPlayedLink
         )
+
+    /** Shonti "max quality first" (owner 2026-12-18): the best file of the whole list first (below the dubbed pick / last played). */
+    @Volatile private var maxQualityFirst = false
+
+    private fun maxQualityPick(streams: List<Stream>): List<Stream> =
+        if (!maxQualityFirst) streams
+        else com.nuvio.tv.shonti.ShontiMaxQuality.pinBestFirst(streams) { com.nuvio.tv.shonti.device.ShontiDeviceFilter.fits(context, it) }
 
     /** Shonti (owner rule 2026-12-18): the one Hebrew-dubbed Telegram file that best fits this device goes first. */
     private fun dubbedPickFirst(streams: List<Stream>): List<Stream> =

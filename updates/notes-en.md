@@ -1,5 +1,7 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 🏆 Max quality first (new, off by default): for home-cinema setups. When on, the best cached debrid file this device plays comes first: 4K, then REMUX and BluRay, then Dolby Vision and HDR, then TrueHD Atmos or DTS-HD MA sound, IMAX, and the bigger file. Overrides "Match streams to connection". Turn it on in Settings, ShontiNuvio, next to "Smart filter for this device".
+
 • 🗣️ Hebrew dub first: when Telegram (ours, Stremiogram, StreamGram) has a Hebrew-dubbed file, the dubbed file that best fits this device is first in the sources list (after the release-dates card). Then the usual order: debrid, free, and the other Telegram files last.
 
 • ▶️ Resume from the same source: on the sources screen, the source you last played for this movie or episode is marked "Last played" and shown first (after the release-dates card), so one press continues from it. Kept for 30 days per profile.
