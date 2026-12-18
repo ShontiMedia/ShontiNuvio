@@ -1424,7 +1424,7 @@ class StreamScreenViewModel @Inject constructor(
             if (groups == state.addonStreams) return@updateUiStateIfChanged state
             val allStreams = groups.flattenInSearchOrder()
             val fullFiltered = com.nuvio.tv.shonti.ShontiLastPlayed.pinFirst(
-                state.selectedAddonFilter?.let { filter -> allStreams.filter { it.addonGroupName == filter } } ?: allStreams,
+                dubbedPickFirst(state.selectedAddonFilter?.let { filter -> allStreams.filter { it.addonGroupName == filter } } ?: allStreams),
                 lastPlayedLink
             )
             streamFilterFullList = fullFiltered
@@ -1438,9 +1438,16 @@ class StreamScreenViewModel @Inject constructor(
     /** The list shown for [filter] (null = all): grouped by provider, last played source first (Shonti). */
     private fun sourcesListFor(allStreams: List<Stream>, filter: String?): List<Stream> =
         com.nuvio.tv.shonti.ShontiLastPlayed.pinFirst(
-            groupStreamsByProvider(if (filter == null) allStreams else allStreams.filter { it.addonGroupName == filter }),
+            dubbedPickFirst(groupStreamsByProvider(if (filter == null) allStreams else allStreams.filter { it.addonGroupName == filter })),
             lastPlayedLink
         )
+
+    /** Shonti (owner rule 2026-12-18): the one Hebrew-dubbed Telegram file that best fits this device goes first. */
+    private fun dubbedPickFirst(streams: List<Stream>): List<Stream> =
+        com.nuvio.tv.shonti.ShontiDubbedPick.pinFirst(
+            streams,
+            com.nuvio.tv.shonti.device.ShontiDeviceFilter.screenLines(context),
+        ) { com.nuvio.tv.shonti.device.ShontiDeviceFilter.fits(context, it) }
 
     /** Shonti: read the last played source again (after playback) and move it up in the list. */
     private fun refreshLastPlayed() {

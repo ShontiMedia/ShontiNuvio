@@ -38,18 +38,25 @@ class ShontiSourceTiersTest {
         assertEquals(listOf("A", "B"), ShontiSourceTiers.orderGroups(listOf(a, b)).map { it.addonName })
     }
 
-    @Test fun dubbedTelegramGoesFirstEvenBeforeCachedDebrid() {
-        val debrid = group("Shonti Debrid", s("🏆 מאוחסן • 1080p • TB", "Shonti Debrid"))
-        val free = group("Shonti Free", s("Shonti Free 1080p", "Shonti Free", "Toy Story 5 מדובב"))
-        val stremiogram = group(
-            "Stremiogram",
-            s("1080p", "Stremiogram", "Toy.Story.5.2026.1080p.WEB.mkv"),
-            s("1080p", "Stremiogram", "צעצוע_של_סיפור_5_מדובב_1080p.mp4"),
+    @Test fun oneDubbedTelegramFileFitForTheDeviceGoesFirst() {
+        val card = Stream(
+            name = "מתי יגיע לרשת?", title = "x", description = null, url = null, ytId = null, infoHash = null, fileIdx = null,
+            externalUrl = "https://t.me/MoviesOnlineDates", behaviorHints = null, addonName = "TWILIGHT", addonLogo = null,
         )
-        val out = ShontiSourceTiers.orderGroups(listOf(debrid, free, stremiogram))
-        assertEquals(listOf("Stremiogram", "Shonti Debrid", "Shonti Free"), out.map { it.addonName })
-        assertEquals("צעצוע_של_סיפור_5_מדובב_1080p.mp4", out.first().streams.first().description)
-        assertEquals(-1, ShontiSourceTiers.bestMatchTier(s("Telegram", "Telegram", "x HebDub 1080p")))
-        assertEquals(2, ShontiSourceTiers.bestMatchTier(s("Telegram", "Telegram", "סרטים מדובבים בערוץ")))
+        val debrid = s("🏆 מאוחסן • 1080p • TB", "Shonti Debrid")
+        val tgPlain = s("Telegram", "Telegram", "Toy.Story.5.2026.1080p.WEB.mp4")
+        val dub4k = s("Telegram", "Telegram", "צעצוע_של_סיפור_5_מדובב_2160p.mkv")
+        val dub1080 = s("Telegram", "Telegram", "צעצוע_של_סיפור_5_מדובב_1080p.mp4")
+        val dub720 = s("1080p", "Stremiogram", "Toy.Story.5.HebDub.720p.mkv")
+        val list = listOf(card, debrid, tgPlain, dub4k, dub1080, dub720)
+        val out = ShontiDubbedPick.pinFirst(list, maxLines = 1080) { true }
+        assertEquals(listOf(card, dub1080, debrid, tgPlain, dub4k, dub720), out)
+        // a 4K screen takes the 4K dub; a file the device can't play is skipped
+        assertEquals(dub4k, ShontiDubbedPick.best(list, 2160) { true })
+        assertEquals(dub720, ShontiDubbedPick.best(list, 1080) { it === dub720 })
+        // only the dub moves; the release-dates card stays first, Telegram tiers unchanged
+        assertEquals(2, ShontiSourceTiers.bestMatchTier(dub1080))
+        val noDub = listOf(card, debrid, tgPlain)
+        assertEquals(noDub, ShontiDubbedPick.pinFirst(noDub, 1080) { true })
     }
 }

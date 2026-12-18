@@ -157,6 +157,16 @@ object ShontiDeviceFilter {
     private val BADGE_EN = BADGE_HE.copy(name = "Heavy for this device")
     private val BADGE get() = if (ShontiLang.isHebrew) BADGE_HE else BADGE_EN
 
+    /** True when this device plays [stream] without trouble (whether or not the filter setting is on). */
+    fun fits(context: Context, stream: Stream): Boolean {
+        val caps = runCatching { ShontiDeviceCaps.get(context) }.getOrNull() ?: return true
+        return verdict(caps, parse(stream)) == Verdict.OK
+    }
+
+    /** Tallest picture the connected screen shows (1080 on a Full HD TV), 0 when unknown. */
+    fun screenLines(context: Context): Int =
+        runCatching { ShontiDeviceCaps.get(context).displayMaxHeight }.getOrDefault(0)
+
     /** Adds the "כבד למכשיר" badge to a source this device plays badly (render time, no context needed). */
     fun badge(stream: Stream): Stream {
         if (enabledCache != true) return stream
