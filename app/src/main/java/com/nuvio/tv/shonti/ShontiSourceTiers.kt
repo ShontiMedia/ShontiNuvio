@@ -38,8 +38,11 @@ object ShontiSourceTiers {
      * Sources list order, same as the phone's "Best match" (owner rule 2026-12-13, replaces 2026-12-12):
      * 0 cached debrid, 1 free (and uncached debrid "⏳"), 2 our in-app Telegram,
      * 3 any other Telegram add-on (Stremiogram, StreamGram, ...). YouTube is pinned last by [ShontiYoutubeLast].
+     * Owner rule 2026-12-18: a Hebrew-dubbed Telegram file (any Telegram source) comes before all of them (-1);
+     * only the "מתי יגיע לרשת?" card stays above it.
      */
     fun bestMatchTier(stream: Stream): Int = when {
+        isDubbedTelegram(stream) -> -1
         isInAppTelegram(stream) -> 2
         isTelegram(stream) -> 3
         isCachedDebrid(stream) -> 0
@@ -54,6 +57,20 @@ object ShontiSourceTiers {
         groups.withIndex()
             .sortedWith(compareBy<IndexedValue<AddonStreams>> { groupTier(it.value) }.thenBy { it.index })
             .map { it.value }
+            .map(::dubbedFirst)
+
+    /** Inside a Telegram add-on, Hebrew-dubbed files go first (stable), so auto-play and the top row pick them. */
+    private fun dubbedFirst(group: AddonStreams): AddonStreams {
+        val (dubbed, rest) = group.streams.partition(::isDubbedTelegram)
+        return if (dubbed.isEmpty() || rest.isEmpty()) group else group.copy(streams = dubbed + rest)
+    }
+
+    /** A Telegram source (ours, Stremiogram, StreamGram, ...) whose file name / caption / label says Hebrew dub. */
+    fun isDubbedTelegram(stream: Stream): Boolean {
+        if (!isTelegram(stream)) return false
+        val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename).joinToString(" ")
+        return com.nuvio.tv.features.telegram.TelegramSearchMatcher.isDubbed(text, "")
+    }
 
     private fun groupTier(group: AddonStreams): Int =
         group.streams

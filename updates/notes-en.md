@@ -1,5 +1,7 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 🗣️ Hebrew-dubbed first: when Telegram (ours, Stremiogram, StreamGram) has a Hebrew-dubbed file, it is first in the sources list and auto-play picks it. Only the release-dates card stays above it.
+
 • ▶️ Resume from the same source: on the sources screen, the source you last played for this movie or episode is marked "Last played" and shown first (after the release-dates card), so one press continues from it. Kept for 30 days per profile.
 
 • 🌐 English install: a new download, ShontiNuvio-English.apk. A fresh install opens fully in English: the app, Shonti titles and catalogs, Live TV and English subtitles first. It gets the same updates and stays in English. Hebrew catalog types (Anime, Israeli VOD) now show in English when the app is in English.
