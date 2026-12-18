@@ -122,15 +122,19 @@ internal class ShontiLiveSubsShadow(
 
         private val SINGLE_STREAM_EXTENSIONS = listOf(".ts", ".m2ts", ".mp4", ".mkv", ".flv", ".aac", ".mp3")
 
+        fun isSingleStreamUrl(url: String): Boolean {
+            val path = Uri.parse(url).path.orEmpty().lowercase(Locale.US)
+            return SINGLE_STREAM_EXTENSIONS.any { path.endsWith(it) }
+        }
+
         /** What [url] is, from its name or else its first bytes, and the url after redirects. Call off the main thread. */
         fun probe(url: String, headers: Map<String, String>): Pair<Kind, String> {
             when (PlayerMediaSourceFactory.inferMimeType(url, null)) {
                 MimeTypes.APPLICATION_M3U8 -> return Kind.Hls to url
                 MimeTypes.APPLICATION_MPD -> return Kind.Dash to url
             }
-            val path = Uri.parse(url).path.orEmpty().lowercase(Locale.US)
             // Don't even open a plain stream for a look: a one-connection IPTV account could drop the picture.
-            if (SINGLE_STREAM_EXTENSIONS.any { path.endsWith(it) }) return Kind.SingleStream to url
+            if (isSingleStreamUrl(url)) return Kind.SingleStream to url
             return runCatching {
                 val request = Request.Builder().url(url).apply {
                     headers.forEach { (k, v) -> header(k, v) }

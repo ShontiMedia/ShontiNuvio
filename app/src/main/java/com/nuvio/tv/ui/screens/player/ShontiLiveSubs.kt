@@ -553,12 +553,14 @@ internal fun ShontiLiveSubsHost(active: Boolean, channelName: String) {
     val status by ShontiLiveSubs.status.collectAsState()
     var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
     var noAudio by remember { mutableStateOf(false) }
+    var route by remember { mutableStateOf(ShontiLiveSubs.audioRoute) }
     // Wake only when a line has to appear or go (else once a second for the status), not 7 times a second.
     LaunchedEffect(cues) {
         while (true) {
             val t = SystemClock.elapsedRealtime()
             now = t
             noAudio = ShontiLiveSubs.silentForMs() > 15_000L
+            route = ShontiLiveSubs.audioRoute
             val nextChange = cues.minOfOrNull { cue ->
                 when {
                     cue.showAtMs > t -> cue.showAtMs
@@ -569,13 +571,15 @@ internal fun ShontiLiveSubsHost(active: Boolean, channelName: String) {
             delay((nextChange - t).coerceIn(30L, 1_000L))
         }
     }
-    // The status line shows for a few seconds when it changes, and stays while something is wrong.
+    // The status line shows for a few seconds when it changes (owner 2026-12-18: a line that never goes away
+    // covers the match), then hides until something else changes.
     var statusShownAt by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(status, noAudio) { statusShownAt = SystemClock.elapsedRealtime() }
-    val statusText: String? = when {
+    LaunchedEffect(status, noAudio, route) { statusShownAt = SystemClock.elapsedRealtime() }
+    val statusFresh = now - statusShownAt < 8_000L
+    val statusText: String? = if (!statusFresh) null else when {
         token == null -> context.getString(R.string.shonti_live_subs_need_key)
         noAudio -> context.getString(
-            when (ShontiLiveSubs.audioRoute) {
+            when (route) {
                 ShontiLiveSubs.AudioRoute.Passthrough -> R.string.shonti_live_subs_no_audio_passthrough
                 ShontiLiveSubs.AudioRoute.MpvSingleStream -> R.string.shonti_live_subs_no_audio_mpv
                 ShontiLiveSubs.AudioRoute.ShadowFailed -> R.string.shonti_live_subs_no_audio_copy_failed

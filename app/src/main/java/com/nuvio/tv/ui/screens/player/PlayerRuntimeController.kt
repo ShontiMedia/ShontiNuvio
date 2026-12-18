@@ -719,6 +719,8 @@ class PlayerRuntimeController(
     internal var shontiLiveSubsShadow: ShontiLiveSubsShadow? = null
     internal var shontiLiveSubsProbe: Job? = null
     internal var shontiLiveSubsShadowStarts = 0
+    // The channel url already reopened in ExoPlayer for live subtitles, so a failover back to mpv doesn't loop.
+    internal var shontiLiveSubsExoTriedUrl: String? = null
     internal var mpvView: NuvioMpvSurfaceView? = null
     internal val subtitleCueTracker = SubtitleCueTracker()
     internal val styledSubtitles = StyledSubtitlePresenter()

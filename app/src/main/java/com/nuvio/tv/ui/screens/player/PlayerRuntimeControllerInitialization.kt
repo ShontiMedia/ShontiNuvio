@@ -3307,5 +3307,12 @@ private fun PlayerRuntimeController.liveTvMpvEngineFor(url: String): InternalPla
     // Not yet: on the test TV, HLS channels forced into ExoPlayer for live AI subtitles showed no picture and fell
     // back to mpv after 10 s, so the user's Live TV engine choice stays in charge.
     com.nuvio.tv.reshaped.livetv.LiveTvPreferences.ensureLoaded(context)
-    return if (com.nuvio.tv.reshaped.livetv.LiveTvPreferences.useMpv.value) InternalPlayerEngine.MVP_PLAYER else null
+    if (!com.nuvio.tv.reshaped.livetv.LiveTvPreferences.useMpv.value) return null
+    // Live AI subtitles on a plain single stream (an IPTV .ts link): mpv gives no audio and a second connection
+    // could cut the picture, so the channel opens in ExoPlayer; the first-frame failover still returns to mpv.
+    if (ShontiLiveSubs.active.value && ShontiLiveSubsShadow.isSingleStreamUrl(url) && shontiLiveSubsExoTriedUrl != url) {
+        shontiLiveSubsExoTriedUrl = url
+        return InternalPlayerEngine.EXOPLAYER
+    }
+    return InternalPlayerEngine.MVP_PLAYER
 }

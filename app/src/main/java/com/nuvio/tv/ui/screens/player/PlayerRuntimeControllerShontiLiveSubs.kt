@@ -12,7 +12,9 @@ import kotlinx.coroutines.withContext
  * - ExoPlayer: the channel is decoded to PCM instead of going to the receiver encoded (passthrough), switched in
  *   place like the Bluetooth route, and passthrough comes back when the subtitles stop.
  * - mpv (the Live TV default): mpv gives the app no audio, so a silent audio-only copy of an HLS/DASH channel plays
- *   next to it ([ShontiLiveSubsShadow]); a plain single stream gets a clear message instead of a second connection.
+ *   next to it ([ShontiLiveSubsShadow]). A plain single stream is not opened twice (one-connection IPTV accounts):
+ *   that channel is reopened in ExoPlayer once instead, and if ExoPlayer can't show it the Live TV failover goes
+ *   back to mpv and the message says why.
  */
 internal fun PlayerRuntimeController.observeShontiLiveSubsAudio() {
     scope.launch {
@@ -59,6 +61,7 @@ private fun PlayerRuntimeController.tickShontiLiveSubsAudio() {
                 startShontiLiveSubsShadow(url)
             } else {
                 ShontiLiveSubs.audioRoute = ShontiLiveSubs.AudioRoute.ShadowFailed
+                reopenInExoPlayerForLiveSubs(url)
             }
         }
         else -> ShontiLiveSubs.audioRoute = ShontiLiveSubs.AudioRoute.Shadow
@@ -85,10 +88,29 @@ private fun PlayerRuntimeController.startShontiLiveSubsShadow(url: String) {
                 shontiLiveSubsShadow = shadow
                 ShontiLiveSubs.audioRoute = ShontiLiveSubs.AudioRoute.Shadow
             }
-            ShontiLiveSubsShadow.Kind.SingleStream -> ShontiLiveSubs.audioRoute = ShontiLiveSubs.AudioRoute.MpvSingleStream
-            ShontiLiveSubsShadow.Kind.Unknown -> ShontiLiveSubs.audioRoute = ShontiLiveSubs.AudioRoute.ShadowFailed
+            ShontiLiveSubsShadow.Kind.SingleStream -> {
+                ShontiLiveSubs.audioRoute = ShontiLiveSubs.AudioRoute.MpvSingleStream
+                reopenInExoPlayerForLiveSubs(url)
+            }
+            ShontiLiveSubsShadow.Kind.Unknown -> {
+                ShontiLiveSubs.audioRoute = ShontiLiveSubs.AudioRoute.ShadowFailed
+                reopenInExoPlayerForLiveSubs(url)
+            }
         }
     }
+}
+
+/**
+ * Plays [url] in ExoPlayer, where the subtitles can hear it, once per channel. ExoPlayer reads the channel's own
+ * connection (no second one), and the Live TV failover returns to mpv if it shows no picture; then the "turn off mpv"
+ * message stays the answer for that channel.
+ */
+private fun PlayerRuntimeController.reopenInExoPlayerForLiveSubs(url: String) {
+    if (shontiLiveSubsExoTriedUrl == url || currentStreamUrl != url || !isUsingMpvEngine()) return
+    shontiLiveSubsExoTriedUrl = url
+    Log.i(PlayerRuntimeController.TAG, "live subtitles: reopening this channel in ExoPlayer to hear it")
+    releaseShontiLiveSubsShadow()
+    switchToInternalPlayerEngine(com.nuvio.tv.data.local.InternalPlayerEngine.EXOPLAYER, reason = "live-subs")
 }
 
 private fun PlayerRuntimeController.releaseShontiLiveSubsShadow() {
