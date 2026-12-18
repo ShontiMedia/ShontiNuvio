@@ -24,6 +24,7 @@ class TrailerSettingsDataStore @Inject constructor(
     }
 
     private val default4kTrailers = TrailerVideoPolicy.default4kTrailers(context)
+    private val defaultTrailersEnabled = TrailerVideoPolicy.defaultTrailersEnabled(context)
 
     private fun store(profileId: Int = profileManager.activeProfileId.value) =
         factory.get(profileId, FEATURE)
@@ -38,7 +39,7 @@ class TrailerSettingsDataStore @Inject constructor(
     val settings: Flow<TrailerSettings> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
             TrailerSettings(
-                enabled = prefs[enabledKey] ?: false, // ShontiNuvio: trailers off by default (speed)
+                enabled = prefs[enabledKey] ?: defaultTrailersEnabled, // ShontiNuvio: on for strong devices only (speed)
                 delaySeconds = prefs[delaySecondsKey] ?: 7,
                 playInBackground = prefs[playInBackgroundKey] ?: false,
                 pauseOnScroll = prefs[pauseOnScrollKey] ?: true,

@@ -283,7 +283,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     }
 
     val posterLabelsEnabled: Flow<Boolean> = profileFlow { prefs ->
-        prefs[posterLabelsEnabledKey] ?: true
+        prefs[posterLabelsEnabledKey] ?: false // ShontiNuvio default off (owner 2026-12-18)
     }
 
     val modernPosterLabelsEnabled: Flow<Boolean> = profileFlow { prefs ->
@@ -295,7 +295,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     }
 
     val catalogTypeSuffixEnabled: Flow<Boolean> = profileFlow { prefs ->
-        prefs[catalogTypeSuffixEnabledKey] ?: true
+        prefs[catalogTypeSuffixEnabledKey] ?: false // ShontiNuvio default off (owner 2026-12-18)
     }
 
     val classicFocusGradientEnabled: Flow<Boolean> = profileFlow { prefs ->

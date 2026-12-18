@@ -21,6 +21,19 @@ object TrailerVideoPolicy {
         return totalRam !in 1 until UP_TO_2GB_THRESHOLD_BYTES
     }
 
+    // ShontiNuvio: "strong device" for trailer defaults = 64-bit CPU and more than ~3 GB of RAM.
+    private const val STRONG_DEVICE_RAM_BYTES = 3_300L * 1024L * 1024L
+
+    /**
+     * Default for automatic trailers (owner decision 2026-12-18): on for strong devices, off on weak
+     * sticks where trailers slow the home and details screens. Unknown RAM counts as weak.
+     */
+    fun defaultTrailersEnabled(context: Context): Boolean {
+        val totalRam = NuvioExoPlayerPerformanceHelper.getDevicePhysicalRamBytes(context)
+        val is64Bit = android.os.Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()
+        return is64Bit && totalRam >= STRONG_DEVICE_RAM_BYTES
+    }
+
     /** Tallest trailer video to play; [Int.MAX_VALUE] means no cap. */
     fun maxTrailerVideoHeight(allow4k: Boolean): Int =
         if (allow4k) Int.MAX_VALUE else MAX_TRAILER_HEIGHT_WITHOUT_4K
