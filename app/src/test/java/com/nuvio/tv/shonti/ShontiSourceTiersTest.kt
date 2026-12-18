@@ -37,4 +37,19 @@ class ShontiSourceTiersTest {
         val b = group("B", s("RD ⚡", "B"))
         assertEquals(listOf("A", "B"), ShontiSourceTiers.orderGroups(listOf(a, b)).map { it.addonName })
     }
+
+    @Test fun dubbedTelegramGoesFirstEvenBeforeCachedDebrid() {
+        val debrid = group("Shonti Debrid", s("🏆 מאוחסן • 1080p • TB", "Shonti Debrid"))
+        val free = group("Shonti Free", s("Shonti Free 1080p", "Shonti Free", "Toy Story 5 מדובב"))
+        val stremiogram = group(
+            "Stremiogram",
+            s("1080p", "Stremiogram", "Toy.Story.5.2026.1080p.WEB.mkv"),
+            s("1080p", "Stremiogram", "צעצוע_של_סיפור_5_מדובב_1080p.mp4"),
+        )
+        val out = ShontiSourceTiers.orderGroups(listOf(debrid, free, stremiogram))
+        assertEquals(listOf("Stremiogram", "Shonti Debrid", "Shonti Free"), out.map { it.addonName })
+        assertEquals("צעצוע_של_סיפור_5_מדובב_1080p.mp4", out.first().streams.first().description)
+        assertEquals(-1, ShontiSourceTiers.bestMatchTier(s("Telegram", "Telegram", "x HebDub 1080p")))
+        assertEquals(2, ShontiSourceTiers.bestMatchTier(s("Telegram", "Telegram", "סרטים מדובבים בערוץ")))
+    }
 }
