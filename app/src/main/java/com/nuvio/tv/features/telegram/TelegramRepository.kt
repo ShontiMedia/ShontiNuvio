@@ -164,7 +164,7 @@ object TelegramRepository {
     /**
      * ShontiNuvio: video posts from ALL public Telegram channels, not only the chats the user joined
      * (Telegram's "search public posts"). Telegram gives a few free searches a day; this only runs when
-     * the current query is free and never pays Stars (starCount = 0). Each query is sent once per run.
+     * a free search is left (or the query is cached) and never pays Stars (starCount = 0). Each query is sent once per run.
      */
     suspend fun searchPublicVideoPosts(query: String, limit: Int = 50): List<TelegramVideoMessage> {
         if (!isAuthenticated()) return emptyList()
@@ -173,7 +173,9 @@ object TelegramRepository {
         publicPostCache[key]?.let { return it }
         val limits = tryRequest(TdApi.GetPublicPostSearchLimits(query)) as? TdApi.PublicPostSearchLimits
             ?: return emptyList()
-        if (!limits.isCurrentQueryFree) {
+        // Free when Telegram cached the query (isCurrentQueryFree) or a free search is left today
+        // (remainingFreeQueryCount > 0). starCount stays 0, so nothing is ever paid.
+        if (!limits.isCurrentQueryFree && limits.remainingFreeQueryCount <= 0) {
             Log.d(TAG, "Public post search skipped: no free query left (next in ${limits.nextFreeQueryIn}s)")
             return emptyList()
         }
