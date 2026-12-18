@@ -236,7 +236,7 @@ internal class BuiltInUsenetService(
                             // ShontiNuvio (2026-12-18, idea from Edge14's HebDub add-on): with the app in Hebrew,
                             // also ask by title + HEBREW alongside. Hebrew-dubbed releases are often posted without
                             // IDs (under Foreign), so an ID search never returns them. Its failure changes nothing.
-                            val hebrew = if (!com.nuvio.app.shonti.ShontiLang.isHebrew) null else async {
+                            val hebrew: kotlinx.coroutines.Deferred<List<UsenetRelease>>? = if (!com.nuvio.app.shonti.ShontiLang.isHebrew) null else async {
                                 try {
                                     val tagged = titleLookup.await()?.copy(imdbId = null, tmdbId = null, tvdbId = null,
                                         queryTag = HEBREW_QUERY_TAG)
