@@ -514,7 +514,7 @@ internal fun buildCatalogItem(
         contentTypeText = when (item.apiType.lowercase()) {
             "movie" -> strTypeMovie.ifBlank { item.apiType.replaceFirstChar { ch -> ch.uppercase() } }
             "series" -> strTypeSeries.ifBlank { item.apiType.replaceFirstChar { ch -> ch.uppercase() } }
-            else -> item.apiType.replaceFirstChar { ch -> ch.uppercase() }
+            else -> com.nuvio.tv.ui.util.formatAddonTypeLabel(item.apiType)
         },
         isSeries = isSeriesType(item.apiType),
         yearText = extractYearText(item.type, item.releaseInfo, item.released, showFullReleaseDate),
@@ -634,7 +634,7 @@ internal fun catalogRowTitle(
     val typeLabel = when (row.apiType.lowercase()) {
         "movie" -> strTypeMovie.ifBlank { row.apiType.replaceFirstChar { it.uppercase() } }
         "series" -> strTypeSeries.ifBlank { row.apiType.replaceFirstChar { it.uppercase() } }
-        else -> row.apiType.replaceFirstChar { it.uppercase() }
+        else -> com.nuvio.tv.ui.util.formatAddonTypeLabel(row.apiType)
     }
     return "$catalogName - $typeLabel"
 }

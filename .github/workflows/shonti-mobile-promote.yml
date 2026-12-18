@@ -83,6 +83,27 @@ jobs:
             dl/*
             notes-en.md
 
+      # English install (owner 2026-12-18): English phone APKs + IPA from the same run, on their own tag
+      # (releases/download/english-phone/...), never in the mobile-v release the updater reads.
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          pattern: ShontiNuvio-English-phone-*
+          path: dl-en
+          merge-multiple: true
+
+      - name: Publish English phone install
+        if: hashFiles('dl-en/*') != ''
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: english-phone
+          target_commitish: main
+          name: ShontiNuvio Mobile English (starts fully set up in English)
+          prerelease: true
+          files: dl-en/*
+
       - name: Update feed (phone releases only)
         run: |
           gh api "repos/${{ github.repository }}/releases?per_page=100" \

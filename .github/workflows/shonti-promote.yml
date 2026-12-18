@@ -108,6 +108,18 @@ jobs:
           prerelease: true
           files: ShontiNuvio-stable.apk
 
+      # English install (owner 2026-12-18): releases/download/english/ShontiNuvio-English.apk, the link for
+      # English-speaking users (Reddit post). Its own tag, so the updater never offers it in place of the regular APK
+      # (both are the same build; an English install keeps English after updating to the regular APK).
+      - name: Publish English install
+        if: hashFiles('dl/ShontiNuvio-English.apk') != ''
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: english
+          name: ShontiNuvio English (starts fully set up in English)
+          prerelease: true
+          files: dl/ShontiNuvio-English.apk
+
       - name: Release feed for the in-app updater
         # releases-app.json: read by com.shontinuvio.app builds from 2026-12-05 on. releases.json: read by every
         # earlier build, including the old com.nuviodebug.com app, which treats every release as an update for
