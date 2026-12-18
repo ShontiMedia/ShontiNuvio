@@ -26,8 +26,17 @@ object ShontiDubbedPick {
         }
     }
 
+    private fun yearText(stream: Stream): String =
+        listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename).joinToString(" ")
+
     fun best(streams: List<Stream>, maxLines: Int, fits: (Stream) -> Boolean): Stream? {
-        val dubbed = streams.filter { !ShontiReleaseCard.isReleaseCard(it) && ShontiSourceTiers.isDubbedTelegram(it) }
+        val dubbed0 = streams.filter { !ShontiReleaseCard.isReleaseCard(it) && ShontiSourceTiers.isDubbedTelegram(it) }
+        if (dubbed0.isEmpty()) return null
+        // Not another film of the same name: the file's year must match the year the other sources agree on.
+        val expected = ShontiYearGuard.expectedYear(
+            streams.filter { !ShontiReleaseCard.isReleaseCard(it) && !ShontiSourceTiers.isTelegram(it) }.map(::yearText),
+        )
+        val dubbed = dubbed0.filterNot { ShontiYearGuard.isOtherFilm(yearText(it), expected) }
         if (dubbed.isEmpty()) return null
         val pool = dubbed.filter(fits).ifEmpty { dubbed }
         val limit = if (maxLines > 0) maxLines else 1080
