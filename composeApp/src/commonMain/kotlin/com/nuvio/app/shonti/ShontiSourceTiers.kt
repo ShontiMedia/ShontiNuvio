@@ -36,12 +36,22 @@ object ShontiSourceTiers {
     /**
      * "Best match" order (owner rule 2026-12-13, replaces 2026-12-12): 0 cached debrid, 1 free (and uncached debrid "⏳"),
      * 2 our in-app Telegram, 3 any other Telegram add-on (Stremiogram, StreamGram, ...). YouTube is pinned last by ShontiYoutubeLast.
+     * Owner rule 2026-12-18: a Hebrew-dubbed Telegram file (any Telegram source) comes before all of them (-1), so it is
+     * the "Best match" and "Play best" pick; only the "מתי יגיע לרשת?" card stays above it.
      */
     fun bestMatchTier(stream: StreamItem): Int = when {
+        isDubbedTelegram(stream) -> -1
         isInAppTelegram(stream) -> 2
         isTelegram(stream) -> 3
         isCachedDebrid(stream) -> 0
         else -> 1
+    }
+
+    /** A Telegram source (ours, Stremiogram, StreamGram, ...) whose file name / caption / label says Hebrew dub. */
+    fun isDubbedTelegram(stream: StreamItem): Boolean {
+        if (!isTelegram(stream)) return false
+        val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints.filename).joinToString(" ")
+        return com.nuvio.app.features.telegram.TelegramSearchMatcher.isDubbed(text, "")
     }
 
     fun isInAppTelegram(stream: StreamItem): Boolean =
