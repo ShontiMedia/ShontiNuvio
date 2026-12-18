@@ -61,7 +61,9 @@ internal data class UsenetRelease(
     val publishedAt: Long = 0,
     val indexerId: String = "",
     val indexerName: String = "",
-    val passworded: Boolean = false
+    val passworded: Boolean = false,
+    /** ShontiNuvio: the indexer reports a Hebrew audio track (Newznab language attr, needs extended=1). */
+    val hebrewAudio: Boolean = false
 ) {
     // Read from the title once: filtering and sorting read these thousands of times per search.
     val resolution: Int = RESOLUTION.find(title)?.groupValues?.get(1)?.toInt()
@@ -160,7 +162,9 @@ internal object NewznabProtocol {
             if ("ep" in params && !wholeSeason) builder.setQueryParameter("ep", request.episode.toString())
         }
         // ShontiNuvio: Foreign (2010 / 5020) named too, where Hebrew-dubbed releases are filed.
-        return builder.setQueryParameter("cat", if (request.series) TV_CATEGORIES else MOVIE_CATEGORIES)
+        // ShontiNuvio: extended=1 so indexers send each release's language attrs (Hebrew audio first).
+        return builder.setQueryParameter("extended", "1")
+            .setQueryParameter("cat", if (request.series) TV_CATEGORIES else MOVIE_CATEGORIES)
             .setQueryParameter("limit", caps.limit.coerceIn(1, 100).toString())
             .setQueryParameter("offset", offset.toString()).build()
     }
@@ -177,6 +181,12 @@ internal object NewznabProtocol {
 
     /** ShontiNuvio: whether [title] names a Hebrew-dubbed release. */
     fun isHebrewDubbed(title: String): Boolean = HEBREW_DUBBED.containsMatchIn(title)
+
+    // Idea from Edge14's HebDub v2 (2026-12-18): the indexer's own audio-language report also catches MULTI
+    // releases whose name doesn't say HEBREW. Values look like "English, Hebrew" or "he".
+    private val HEBREW_AUDIO_LANGUAGE = Regex("(?i)(?<![\\p{L}])(hebrew|heb|he|iw)(?![\\p{L}])")
+
+    fun isHebrewDubbed(release: UsenetRelease): Boolean = release.hebrewAudio || isHebrewDubbed(release.title)
 
     private val ID_PARAMS = listOf("imdbid", "tvdbid", "tmdbid")
 
@@ -214,7 +224,11 @@ internal object NewznabProtocol {
             val published = listOfNotNull(attributes["usenetdate"], text("pubDate")).firstNotNullOfOrNull(NewznabDates::parse) ?: 0
             UsenetRelease(title, url,
                 (attributes["size"]?.toLongOrNull() ?: enclosure?.attribute("length")?.toLongOrNull() ?: 0).coerceAtLeast(0),
-                published, indexer.id, indexer.name, attributes["password"]?.lowercase() in setOf("1", "2", "true", "yes"))
+                published, indexer.id, indexer.name, attributes["password"]?.lowercase() in setOf("1", "2", "true", "yes"),
+                hebrewAudio = item.elementsLocallyNamed("attr").any { attr ->
+                    attr.attribute("name").equals("language", ignoreCase = true) &&
+                        HEBREW_AUDIO_LANGUAGE.containsMatchIn(attr.attribute("value"))
+                })
         }
         val response = root.elementsLocallyNamed("response").firstOrNull()
         return NewznabPage(results, response?.attribute("total")?.toIntOrNull(), items.size)

@@ -300,7 +300,7 @@ internal class BuiltInUsenetService(
                     // ShontiNuvio (owner 2026-12-18): with the app in Hebrew, Hebrew-dubbed releases first.
                     val arranged = arranged(outcomes).let { list ->
                         if (!com.nuvio.app.shonti.ShontiLang.isHebrew) list
-                        else list.partition { NewznabProtocol.isHebrewDubbed(it.title) }.let { (dubbed, rest) -> dubbed + rest }
+                        else list.partition { NewznabProtocol.isHebrewDubbed(it) }.let { (dubbed, rest) -> dubbed + rest }
                     }
                     log("show ${arranged.size} results")
                     val minutes = if (arranged.any { it.size > 0 }) runtime() else null
