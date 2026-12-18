@@ -75,7 +75,7 @@ class NewznabClientTest {
             assertEquals("The.Show.S02E03.1080p", group.streams.single().title)
             assertEquals(listOf("caps", "search"), asked.map { it.queryParameter("t") })
             val query = asked.last()
-            assertEquals("5000", query.queryParameter("cat"))
+            assertEquals("5000,5020", query.queryParameter("cat"))
             assertFalse(NewznabProtocol.isIdSearch(query))
             coVerify(exactly = 0) { tmdb.tmdbToImdb(any(), any()) }
             coVerify(exactly = 0) { api.getTvExternalIds(any(), any()) }
@@ -112,7 +112,7 @@ class NewznabClientTest {
             assertEquals(listOf("caps", "search"), asked.map { it.queryParameter("t") })
             val query = asked.last()
             assertEquals("Dune", query.queryParameter("q"))
-            assertEquals("2000", query.queryParameter("cat"))
+            assertEquals("2000,2010", query.queryParameter("cat"))
             assertNull(query.queryParameter("year"))
             assertFalse(NewznabProtocol.isIdSearch(query))
             coVerify(exactly = 0) { metas.getMetaFromAllAddons(any(), any(), any()) }

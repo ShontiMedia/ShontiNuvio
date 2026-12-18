@@ -633,7 +633,34 @@ class BuiltInUsenetService @Inject constructor(
         }
     }
 
+    /**
+     * ShontiNuvio (2026-12-18, idea from Edge14's HebDub add-on): with the app in Hebrew, each indexer is also
+     * asked by title + HEBREW, alongside its usual search. Hebrew-dubbed releases are often posted without IDs
+     * (under Foreign), so an ID search never returns them. A failure of this extra search changes nothing.
+     */
     private suspend fun searchIndexer(indexer: UsenetIndexer, request: UsenetSearchRequest, caps: NewznabCapabilities,
+        limit: Int, metadata: Deferred<UsenetSearchRequest?>, titleMetadata: Deferred<UsenetSearchRequest?>,
+        seriesCheck: suspend (List<UsenetRelease>) -> List<UsenetRelease>): List<UsenetRelease> = coroutineScope {
+        val hebrew = if (!com.nuvio.tv.shonti.ShontiLang.isHebrew) null else async {
+            try {
+                val title = titleMetadata.await() ?: return@async emptyList()
+                val found = searchByTitle(indexer, title.copy(queryTag = HEBREW_QUERY_TAG), caps, limit)
+                if (request.series) seriesCheck(found) else found
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { emptyList() }
+        }
+        val found = try {
+            searchIndexerUsual(indexer, request, caps, limit, metadata, titleMetadata, seriesCheck)
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            // The usual search failed: what the Hebrew search found still shows.
+            return@coroutineScope hebrew?.await()?.takeIf { it.isNotEmpty() } ?: throw e
+        }
+        val extra = hebrew?.await().orEmpty()
+        if (extra.isEmpty()) found else (found + extra).distinctBy { it.nzbUrl }
+    }
+
+    private suspend fun searchIndexerUsual(indexer: UsenetIndexer, request: UsenetSearchRequest, caps: NewznabCapabilities,
         limit: Int, metadata: Deferred<UsenetSearchRequest?>, titleMetadata: Deferred<UsenetSearchRequest?>,
         seriesCheck: suspend (List<UsenetRelease>) -> List<UsenetRelease>): List<UsenetRelease> {
         val mode = indexer.searchMode
@@ -980,6 +1007,8 @@ class BuiltInUsenetService @Inject constructor(
          * how long a series' list may change once its metadata comes.
          */
         private const val ID_CHECK_WAIT_MS = 3_000L
+        /** ShontiNuvio: the word added to the extra title search for Hebrew-dubbed releases. */
+        private const val HEBREW_QUERY_TAG = "HEBREW"
         /** How many of a series' namesakes, the best known first, have their episode looked up. */
         private const val MAX_NAMESAKE_EPISODES = 3
         /** How long a series' metadata waits for its namesakes' episodes, within [ID_CHECK_WAIT_MS]. */
