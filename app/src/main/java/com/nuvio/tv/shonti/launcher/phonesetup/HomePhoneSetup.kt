@@ -85,7 +85,11 @@ internal object HomePhoneSetup {
         watcher = if (TvDebugging.pairsWithCode) TvAdbWatcher(app).also { it.start() } else null
         HomePhoneSetupService.start(app)
         idleJob = scope.launch {
-            while (stateFlow.value == State.Working || System.currentTimeMillis() - lastRequestAt < IDLE_TIMEOUT_MS) delay(15_000)
+            // Once the Home button is on, ShontiNuvio comes to the front and the window is gone: nothing left to serve.
+            while (stateFlow.value != State.Done &&
+                (stateFlow.value == State.Working || System.currentTimeMillis() - lastRequestAt < IDLE_TIMEOUT_MS)
+            ) delay(5_000)
+            if (stateFlow.value == State.Done) delay(RESULT_GRACE_MS)
             close(app)
         }
         return started.url(ip)
