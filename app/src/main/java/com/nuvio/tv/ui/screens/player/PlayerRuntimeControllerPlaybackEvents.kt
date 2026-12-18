@@ -1704,6 +1704,7 @@ fun PlayerRuntimeController.onEvent(
             if (usingMpv) {
                 if (canPause) {
                     userPausedManually = true
+                    com.nuvio.tv.shonti.ShontiResumeRewind.onPaused()
                     setPlaybackPaused(true)
                     stopProgressUpdates()
                     stopWatchProgressSaving()
@@ -1714,6 +1715,7 @@ fun PlayerRuntimeController.onEvent(
                 } else {
                     userPausedManually = false
                     cancelPauseOverlay()
+                    rewindAfterLongPause()
                     setPlaybackPaused(false)
                     startProgressUpdates()
                     startWatchProgressSaving()
@@ -1724,6 +1726,7 @@ fun PlayerRuntimeController.onEvent(
             } else if (player != null) {
                 if (canPause) {
                     userPausedManually = true
+                    com.nuvio.tv.shonti.ShontiResumeRewind.onPaused()
                     player.pause()
                     if (bufferingWithPlayIntent && hasRenderedFirstFrame) {
                         emitPauseScrobbleForCurrentProgress()
@@ -1733,6 +1736,7 @@ fun PlayerRuntimeController.onEvent(
                 } else {
                     userPausedManually = false
                     cancelPauseOverlay()
+                    rewindAfterLongPause()
                     player.play()
                 }
                 publishPartyPlayback(paused = !player.playWhenReady)
@@ -2584,4 +2588,13 @@ private fun formatTorrentSpeed(context: android.content.Context, bytesPerSec: Lo
         bytesPerSec >= 1_024 -> context.getString(R.string.unit_speed_kb_s, String.format("%.0f", bytesPerSec / 1_024.0))
         else -> context.getString(R.string.unit_speed_b_s, bytesPerSec)
     }
+}
+
+/** ShontiNuvio: back a few seconds when play follows a long pause (see ShontiResumeRewind). Not on live streams. */
+private fun PlayerRuntimeController.rewindAfterLongPause() {
+    val back = com.nuvio.tv.shonti.ShontiResumeRewind.rewindOnResume(context)
+    if (back <= 0L || _playbackTimeline.value.isLive) return
+    val current = currentPlaybackPositionMs() ?: return
+    if (current < back) return
+    onEvent(PlayerEvent.OnSeekTo(current - back))
 }

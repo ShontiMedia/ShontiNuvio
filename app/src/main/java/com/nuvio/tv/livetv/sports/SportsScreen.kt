@@ -1869,8 +1869,10 @@ private fun GamePage(
     val vodLooked = viewModel.repo.vodMatches.collectAsStateWithLifecycle().value[ev.id]
     // Official highlights and condensed games (ESPN, NHL, MLB, YouTube) go in the same list.
     val official = viewModel.repo.videoMatches.collectAsStateWithLifecycle().value[ev.id]
-    val replays = remember(vodLooked, official, settings.showHighlights, settings.showCondensed) {
+    val replays = remember(vodLooked, official, settings.showHighlights, settings.showCondensed, settings.hideScores) {
         SportsVideos.merge(vodLooked.orEmpty(), official.orEmpty(), settings.showHighlights, settings.showCondensed)
+            // ShontiNuvio: spoiler-free (Hide scores, an EasyVOD idea): replay titles like "Lakers 112, Celtics 108" lose the score.
+            .let { list -> if (settings.hideScores) list.map { m -> m.copy(channel = m.channel.copy(name = SportsSpoilers.mask(m.channel.name))) } else list }
     }
     val vodAddons = viewModel.repo.vodAddons.collectAsStateWithLifecycle().value[ev.id]
     val suggestNuvioSports by viewModel.repo.suggestNuvioSports.collectAsStateWithLifecycle()
