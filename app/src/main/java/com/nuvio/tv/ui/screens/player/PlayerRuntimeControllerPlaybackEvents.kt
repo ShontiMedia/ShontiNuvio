@@ -1756,6 +1756,7 @@ fun PlayerRuntimeController.onEvent(
                 .coerceAtLeast(0L)
                 .coerceAtMost(maxDuration)
             val target = if (isPartyControlLocked) ownSeekTarget(requested) ?: return else requested
+            maybeShowSubtitlesOnRewind(fromMs = current, toMs = target)
             val seekParameters = if (event.deltaMs < 0L) {
                 SeekParameters.PREVIOUS_SYNC
             } else {
@@ -1798,6 +1799,7 @@ fun PlayerRuntimeController.onEvent(
                     updatePlaybackTimeline(currentPosition = currentPlaybackPositionMs() ?: 0L)
                     return
                 }
+                currentPlaybackPositionMs()?.let { maybeShowSubtitlesOnRewind(fromMs = it, toMs = target) }
                 seekPlaybackTo(target, seekPreviewCommitSeekParameters())
                 updatePlaybackTimeline(currentPosition = target)
                 pendingPreviewSeekPosition = null
@@ -1814,6 +1816,7 @@ fun PlayerRuntimeController.onEvent(
             if (_playbackTimeline.value.isLive) return
             pendingPreviewSeekPosition = null
             val target = if (isPartyControlLocked) ownSeekTarget(event.position) ?: return else event.position
+            currentPlaybackPositionMs()?.let { maybeShowSubtitlesOnRewind(fromMs = it, toMs = target) }
             seekPlaybackTo(target, SeekParameters.CLOSEST_SYNC)
             updatePlaybackTimeline(currentPosition = target)
             scheduleProgressSyncAfterSeek()
@@ -1907,6 +1910,7 @@ fun PlayerRuntimeController.onEvent(
                 stage = "event-select-subtitle-internal",
                 message = "index=${event.index}"
             )
+            forgetRewindSubtitles()
             selectInternalSubtitleByUser(event.index)
             _uiState.update {
                 it.copy(
@@ -1924,6 +1928,7 @@ fun PlayerRuntimeController.onEvent(
                 stage = "event-disable-subtitles",
                 message = "selectedSubtitleIndex=${_uiState.value.selectedSubtitleTrackIndex}"
             )
+            forgetRewindSubtitles()
             disableSubtitlesByUser()
             _uiState.update {
                 it.copy(
@@ -1950,6 +1955,7 @@ fun PlayerRuntimeController.onEvent(
                 stage = "event-select-subtitle-addon",
                 message = "addonId=${event.subtitle.id} addonLang=${event.subtitle.lang} addonName=${event.subtitle.addonName}"
             )
+            forgetRewindSubtitles()
             selectAddonSubtitleByUser(event.subtitle)
             _uiState.update {
                 it.copy(

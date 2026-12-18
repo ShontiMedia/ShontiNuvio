@@ -304,6 +304,10 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setSubtitleShowOnlyPreferredLanguages(enabled)
     }
 
+    suspend fun setSubtitlesOnRewind(enabled: Boolean) {
+        playerSettingsDataStore.setSubtitlesOnRewind(enabled)
+    }
+
     suspend fun setSubtitleStripSdh(enabled: Boolean) {
         playerSettingsDataStore.setSubtitleStripSdh(enabled)
     }

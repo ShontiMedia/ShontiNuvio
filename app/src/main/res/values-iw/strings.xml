@@ -493,7 +493,6 @@
     <string name="settings_layout">תצוגה</string>
     <string name="settings_content_discovery">תוכן וגילוי</string>
     <string name="settings_content_discovery_subtitle">תוספים, פלאגינים, קטלוגים ומקורות גילוי</string>
-    <string name="settings_content_discovery_addons_subtitle">ניהול תוספים, סדר קטלוג ואוספים</string>
     <string name="settings_content_discovery_plugins_subtitle">ניהול מאגרים וספקי מקורות</string>
     <string name="settings_plugins">פלאגינים</string>
     <string name="settings_plugins_subtitle">מאגרים וספקים</string>
@@ -974,6 +973,8 @@
     <string name="sub_show_only_preferred_languages_desc">הסתרת כל שאר שפות הכתוביות מרשימת הבחירה</string>
     <string name="sub_show_only_preferred_languages_needs_language">יש לבחור תחילה שפת כתוביות מועדפת או משנית</string>
     <string name="sub_strip_sdh">הסרת כתוביות SDH</string>
+    <string name="sub_on_rewind">כתוביות בהרצה אחורה</string>
+    <string name="sub_on_rewind_desc">כשהכתוביות כבויות, קפיצה אחורה של עד דקה מדליקה אותן רק לקטע הזה ואז מכבה שוב</string>
     <string name="sub_strip_sdh_desc">הסתרת תיאורי קול ותוויות דוברים מכתוביות טקסט</string>
     <string name="sub_organization">ארגון כתוביות</string>
     <string name="sub_size">גודל</string>

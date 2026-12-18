@@ -184,8 +184,7 @@ object NewznabProtocol {
             if (!wholeSeason) builder.setQueryParameter("ep", request.episode.toString())
         }
         return builder.setQueryParameter("extended", "1")
-            // ShontiNuvio: Foreign (2010 / 5020) named too, where Hebrew-dubbed releases are filed.
-            .setQueryParameter("cat", if (request.series) TV_CATEGORIES else MOVIE_CATEGORIES)
+            .setQueryParameter("cat", indexer.categories(request.series))
             .setQueryParameter("limit", caps.limit.coerceIn(1, 100).toString())
             .setQueryParameter("offset", offset.toString()).build()
     }
