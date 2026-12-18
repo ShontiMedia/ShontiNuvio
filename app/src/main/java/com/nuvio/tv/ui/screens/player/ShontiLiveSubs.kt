@@ -103,6 +103,29 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
         data object Offline : Status
     }
 
+    /**
+     * Where the session hears the channel from, set by the player (PlayerRuntimeControllerShontiLiveSubs), so the
+     * "no audio" line can say what is really wrong instead of guessing.
+     */
+    enum class AudioRoute {
+        /** The player's own audio (ExoPlayer), decoded to PCM while the subtitles run. */
+        Player,
+        /** mpv plays the picture; a silent audio-only copy of the channel is decoded for listening. */
+        Shadow,
+        /** mpv plays a channel that is one plain stream (not HLS/DASH): a second connection could cut it off. */
+        MpvSingleStream,
+        /** The silent copy could not open the channel. */
+        ShadowFailed,
+        /** The player still sends the sound to the receiver encoded (passthrough) after asking for PCM. */
+        Passthrough,
+    }
+
+    @Volatile var audioRoute: AudioRoute = AudioRoute.Player
+
+    private val _active = MutableStateFlow(false)
+    /** True while a session runs: the player decodes the audio for it (no passthrough) and, under mpv, a copy plays. */
+    val active = _active.asStateFlow()
+
     private val _cues = MutableStateFlow<List<Cue>>(emptyList())
     val cues = _cues.asStateFlow()
     private val _status = MutableStateFlow<Status>(Status.Off)
@@ -117,6 +140,7 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
         session = started
         _cues.value = emptyList()
         _status.value = Status.Listening
+        _active.value = true
         return started
     }
 
@@ -130,6 +154,7 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
         session = null
         _cues.value = emptyList()
         _status.value = Status.Off
+        _active.value = false
     }
 
     fun setChannel(channel: String) {
@@ -549,7 +574,14 @@ internal fun ShontiLiveSubsHost(active: Boolean, channelName: String) {
     LaunchedEffect(status, noAudio) { statusShownAt = SystemClock.elapsedRealtime() }
     val statusText: String? = when {
         token == null -> context.getString(R.string.shonti_live_subs_need_key)
-        noAudio -> context.getString(R.string.shonti_live_subs_no_audio)
+        noAudio -> context.getString(
+            when (ShontiLiveSubs.audioRoute) {
+                ShontiLiveSubs.AudioRoute.Passthrough -> R.string.shonti_live_subs_no_audio_passthrough
+                ShontiLiveSubs.AudioRoute.MpvSingleStream -> R.string.shonti_live_subs_no_audio_mpv
+                ShontiLiveSubs.AudioRoute.ShadowFailed -> R.string.shonti_live_subs_no_audio_copy_failed
+                else -> R.string.shonti_live_subs_no_audio
+            }
+        )
         status == ShontiLiveSubs.Status.NoKey -> context.getString(R.string.shonti_live_subs_need_key)
         status == ShontiLiveSubs.Status.KeyInvalid -> context.getString(R.string.shonti_live_subs_key_invalid)
         status == ShontiLiveSubs.Status.Quota -> context.getString(R.string.shonti_live_subs_quota)

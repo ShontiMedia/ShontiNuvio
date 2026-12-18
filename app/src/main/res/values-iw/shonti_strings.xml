@@ -126,7 +126,10 @@
     <string name="shonti_live_subs_key_invalid">כתוביות לייב: מפתח ה-Gemini נדחה, חברו אותו מחדש</string>
     <string name="shonti_live_subs_quota">כתוביות לייב: נגמרה המכסה היומית של מפתח ה-Gemini שלכם</string>
     <string name="shonti_live_subs_offline">כתוביות לייב: אין חיבור לשרת, מנסה שוב</string>
-    <string name="shonti_live_subs_no_audio">כתוביות לייב: לא מגיע אודיו להאזנה (אודיו בפאסת\'רו לא ניתן לקריאה)</string>
+    <string name="shonti_live_subs_no_audio">כתוביות לייב: לא מגיע אודיו מהערוץ להאזנה</string>
+    <string name="shonti_live_subs_no_audio_passthrough">כתוביות לייב: הסאונד יוצא ישר למקלט (פאסת\'רו) ולא ניתן לקריאה. כבו פאסת\'רו בהגדרות השמע ונסו שוב</string>
+    <string name="shonti_live_subs_no_audio_mpv">כתוביות לייב: בערוץ הזה אי אפשר להאזין כשהוא מנוגן ב-mpv. כבו "ניגון ערוצים ב-mpv" בתפריט של לייב TV</string>
+    <string name="shonti_live_subs_no_audio_copy_failed">כתוביות לייב: לא הצלחנו לפתוח עותק שקט של הערוץ להאזנה. כבו "ניגון ערוצים ב-mpv" בתפריט של לייב TV ונסו שוב</string>
     <string name="shonti_dns_title">DNS מוצפן</string>
     <string name="shonti_dns_description">התוספים, הדבריד והכתוביות נמצאים דרך Cloudflare, כך שספק או ראוטר שחוסמים אותם (למשל הגנת הסייבר של בזק) לא עוצרים אותם. כבוי = ה-DNS של הרשת שלך.</string>
     <string name="shonti_dns_unreachable">אין כרגע גישה ל-Cloudflare, אז בינתיים משתמשים ב-DNS של הרשת.</string>

@@ -715,6 +715,10 @@ class PlayerRuntimeController(
     internal var currentMediaSession: MediaSession? = null
     internal var mpvMediaSessionPlayer: MpvMediaSessionPlayer? = null
     internal var ffmpegAudioRenderer: FfmpegAudioRenderer? = null
+    // Shonti live TV AI subtitles under mpv: the silent audio-only copy they listen to (PlayerRuntimeControllerShontiLiveSubs).
+    internal var shontiLiveSubsShadow: ShontiLiveSubsShadow? = null
+    internal var shontiLiveSubsProbe: Job? = null
+    internal var shontiLiveSubsShadowStarts = 0
     internal var mpvView: NuvioMpvSurfaceView? = null
     internal val subtitleCueTracker = SubtitleCueTracker()
     internal val styledSubtitles = StyledSubtitlePresenter()
@@ -917,6 +921,7 @@ class PlayerRuntimeController(
         observeDeviceLocalReleaseDecoderOnBackground()
         observePlayerStatsHud()
         observeStreamDelayTrackSelection()
+        observeShontiLiveSubsAudio()
     }
 
     // The stream delay hint can be scoped to a language: re-apply it whenever the selected tracks change.
@@ -965,6 +970,7 @@ class PlayerRuntimeController(
     }
 
     fun onCleared() {
+        stopShontiLiveSubsAudio()
         autoSourceRecovery?.cancel()
         playerInitializationJob?.cancel()
         playerSession.close()

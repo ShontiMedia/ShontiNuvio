@@ -126,7 +126,10 @@
     <string name="shonti_live_subs_key_invalid">Live subtitles: your Gemini key was refused, link it again</string>
     <string name="shonti_live_subs_quota">Live subtitles: your Gemini key\'s daily quota is used up</string>
     <string name="shonti_live_subs_offline">Live subtitles: no connection to the server, trying again</string>
-    <string name="shonti_live_subs_no_audio">Live subtitles: no audio to listen to (passthrough audio cannot be read)</string>
+    <string name="shonti_live_subs_no_audio">Live subtitles: no audio is coming from this channel to listen to</string>
+    <string name="shonti_live_subs_no_audio_passthrough">Live subtitles: the sound goes straight to the receiver (passthrough) and can\'t be read. Turn passthrough off in the audio settings and try again</string>
+    <string name="shonti_live_subs_no_audio_mpv">Live subtitles: this channel can\'t be listened to while it plays in mpv. Turn off "Play channels with mpv" in the Live TV menu</string>
+    <string name="shonti_live_subs_no_audio_copy_failed">Live subtitles: a silent copy of the channel for listening could not be opened. Turn off "Play channels with mpv" in the Live TV menu and try again</string>
     <string name="shonti_dns_title">Encrypted DNS</string>
     <string name="shonti_dns_description">Looks up add-on, debrid and subtitle servers through Cloudflare, so a provider or router that blocks them at its DNS can\'t. Turn off to use your network\'s DNS.</string>
     <string name="shonti_dns_unreachable">Cloudflare can\'t be reached right now, so your network\'s DNS is used until it can.</string>

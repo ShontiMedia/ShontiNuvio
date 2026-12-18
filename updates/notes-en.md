@@ -1,5 +1,7 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 🎙️ Live AI subtitles now also work on channels that play in mpv (the Live TV default): a silent, sound-only copy of the channel is listened to and translated. In the regular player, while the subtitles run the sound is decoded on the TV instead of passthrough (it still plays, just not bitstreamed to the receiver) and passthrough comes back when you turn them off. If there is still no sound to listen to, the message says why and what to do.
+
 • 🌐 Telegram results from the public search (when your channels have nothing) are now marked "🌐 Public channel" in the sources list, and with 🌐 next to the channel name on the Telegram screen.
 
 • 🥇 In "All", debrid files come first even when an add-on also returns free files (for example Shonti Data with your own TorBox). Its free files move below debrid, then Telegram.

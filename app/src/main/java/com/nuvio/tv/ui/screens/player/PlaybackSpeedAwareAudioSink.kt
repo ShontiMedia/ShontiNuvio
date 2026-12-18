@@ -59,6 +59,10 @@ internal class PlaybackSpeedAwareAudioSink(
     @Volatile
     private var passthroughPolicy: AudioPassthroughPolicy = passthroughPolicy
 
+    // Shonti live TV AI subtitles listen to the decoded audio: while they run, the channel is decoded to PCM.
+    @Volatile
+    private var liveSubsForcePcm: Boolean = false
+
     @Volatile
     private var currentInputFormat: Format? = null
 
@@ -114,6 +118,18 @@ internal class PlaybackSpeedAwareAudioSink(
     }
 
     fun isBluetoothForcePcm(): Boolean = bluetoothForcePcm
+
+    /**
+     * Decode to PCM while Shonti live subtitles listen (passthrough audio can't be read), and allow passthrough
+     * again when they stop. Call [notifyAudioProcessingRequirementChanged] after a change, as for Bluetooth.
+     *
+     * @return true when the value changed.
+     */
+    fun setLiveSubsForcePcm(enabled: Boolean): Boolean {
+        if (liveSubsForcePcm == enabled) return false
+        liveSubsForcePcm = enabled
+        return true
+    }
 
     fun setPassthroughPolicy(policy: AudioPassthroughPolicy): Boolean {
         if (policy == passthroughPolicy) return false
@@ -302,7 +318,7 @@ internal class PlaybackSpeedAwareAudioSink(
             return false
         }
         // Bluetooth: always decode to PCM (Media3 DEFAULT_AUDIO_CAPABILITIES policy).
-        if (bluetoothForcePcm || forcePcmForCurrentSession) {
+        if (bluetoothForcePcm || forcePcmForCurrentSession || liveSubsForcePcm) {
             return true
         }
         // Non-1x speed cannot be applied to bitstream passthrough tracks.
