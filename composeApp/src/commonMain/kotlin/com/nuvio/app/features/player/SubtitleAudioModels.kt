@@ -130,7 +130,7 @@ data class SubtitleStyleState(
     val fontSizeSp: Int = 18,
     val bottomOffset: Int = 20,
     val stripSdh: Boolean = false,
-    val useForcedSubtitles: Boolean = true,
+    val useForcedSubtitles: Boolean = false, // ShontiNuvio default 2026-12-18 (preferred-language subs still auto-load)
     val showOnlyPreferredLanguages: Boolean = false,
     val appearance: SubtitleAppearance = SubtitleAppearance(),
 ) {
