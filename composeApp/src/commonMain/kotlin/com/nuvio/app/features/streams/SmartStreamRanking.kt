@@ -209,6 +209,52 @@ internal object SmartStreamRanking {
             .thenBy { it.index }
 
     /**
+     * Shonti "max quality first" (owner 2026-12-18, off by default): inside the cached debrid tier, the sources this
+     * device plays smoothly go first in [ShontiMaxQuality.ORDER] (resolution, source, HDR, sound, IMAX, size)
+     * instead of the device/connection score. Everything else keeps [bestMatchOrder].
+     */
+    private fun fitsDevice(info: SmartStreamInfo, device: SmartDeviceProfile): Boolean {
+        val lines = info.resolution?.lines
+        if (lines != null && lines > device.maxComfortableLines) return false
+        return when (info.codec) {
+            SmartCodec.AV1 -> device.screen.av1Hardware
+            SmartCodec.HEVC -> device.screen.hevcHardware
+            else -> true
+        }
+    }
+
+    internal fun maxQualityOrder(device: SmartDeviceProfile): Comparator<SmartRankedStream> {
+        val ranks = HashMap<SmartRankedStream, com.nuvio.app.shonti.ShontiMaxQuality.Rank?>()
+        fun shows(picture: Int): Boolean = when (picture) {
+            3 -> SmartHdr.DOLBY_VISION in device.screen.hdrFormats
+            2 -> SmartHdr.HDR10_PLUS in device.screen.hdrFormats || SmartHdr.HDR10 in device.screen.hdrFormats
+            else -> device.screen.hdr
+        }
+        fun rankOf(r: SmartRankedStream) = ranks.getOrPut(r) {
+            val eligible = !r.info.isLowQuality &&
+                r.info.instant != SmartInstant.NO &&
+                !ShontiReleaseCard.isReleaseCard(r.stream) &&
+                r.stream.ytId == null &&
+                ShontiSourceTiers.bestMatchTier(r.stream) == 0 &&
+                fitsDevice(r.info, device)
+            if (eligible) com.nuvio.app.shonti.ShontiMaxQuality.rank(r.stream, r.info.sizeBytes, ::shows) else null
+        }
+        return compareBy<SmartRankedStream> { it.info.isLowQuality }
+            .thenBy { ShontiSourceTiers.bestMatchTier(it.stream) }
+            .thenBy { if (rankOf(it) != null) 0 else 1 }
+            .then(Comparator { a, b ->
+                val ra = rankOf(a)
+                val rb = rankOf(b)
+                if (ra != null && rb != null) com.nuvio.app.shonti.ShontiMaxQuality.ORDER.compare(ra, rb) else 0
+            })
+            .thenByDescending { it.score }
+            .thenBy { it.index }
+    }
+
+    private fun orderFor(settings: SmartStreamSettings, device: SmartDeviceProfile): Comparator<SmartRankedStream> =
+        if (settings.maxQualityFirst) maxQualityOrder(device) else bestMatchOrder
+
+    /**
      * Shonti (owner rule 2026-12-18): when Telegram has Hebrew-dubbed files, the ONE that scores best for this device
      * (CAM / screener only if nothing else) is the Best match; everything else keeps the usual order.
      */
@@ -224,9 +270,13 @@ internal object SmartStreamRanking {
         return listOf(pick) + sorted.filterNot { it === pick }
     }
 
-    private fun sorted(ranked: List<SmartRankedStream>, mode: SmartSortMode): List<SmartRankedStream> = when (mode) {
+    private fun sorted(
+        ranked: List<SmartRankedStream>,
+        mode: SmartSortMode,
+        order: Comparator<SmartRankedStream> = bestMatchOrder,
+    ): List<SmartRankedStream> = when (mode) {
         // Shonti (owner rule 2026-12-13): Best match = one dubbed Telegram file, then debrid, free, our Telegram, other Telegram.
-        SmartSortMode.BEST_MATCH, SmartSortMode.ADDON_ORDER -> withDubbedFirst(ranked.sortedWith(bestMatchOrder))
+        SmartSortMode.BEST_MATCH, SmartSortMode.ADDON_ORDER -> withDubbedFirst(ranked.sortedWith(order))
         SmartSortMode.HIGHEST_QUALITY -> ranked.sortedWith(
             compareByDescending<SmartRankedStream> { it.info.resolution?.lines ?: 0 }
                 .thenByDescending { it.info.hdr?.rank ?: 0 }
@@ -313,7 +363,7 @@ internal object SmartStreamRanking {
                 SmartRankedStream(stream, info, score(info, device, target, runtime) + bingeBonus, index)
             }
             .filter { matches(it.info, settings.filters.copy(hideLowQuality = true)) }
-            .sortedWith(bestMatchOrder)
+            .sortedWith(orderFor(settings, device))
             .let { all -> all.filter { it.info.instant != SmartInstant.NO }.ifEmpty { all } }
             .let(::withDubbedFirst)
         val best = ranked.firstOrNull()
@@ -342,7 +392,8 @@ internal object SmartStreamRanking {
                 SmartRankedStream(stream, info, score(info, device, target, runtime), index)
             }
         val decent = candidates.filterNot { it.info.isLowQuality }.ifEmpty { candidates }
-        val top = dubbedPick(decent) ?: decent.minWithOrNull(bestMatchOrder)
+        val order = orderFor(settings, device)
+        val top = dubbedPick(decent) ?: decent.minWithOrNull(order)
         val best = top?.let { SmartPick(it.stream, it.info, reasons(it.info, device, target)) }
 
         val filters = settings.filters
@@ -362,7 +413,7 @@ internal object SmartStreamRanking {
                 val info = infoOf(stream)
                 SmartRankedStream(stream, info, score(info, device, target, runtime), index)
             }
-            ShontiReleaseCard.pinFirst(ShontiYoutubeLast.pinLast(sorted(ranked, settings.sortMode).map { it.stream }))
+            ShontiReleaseCard.pinFirst(ShontiYoutubeLast.pinLast(sorted(ranked, settings.sortMode, order).map { it.stream }))
         }
 
         return SmartStreamsResult(

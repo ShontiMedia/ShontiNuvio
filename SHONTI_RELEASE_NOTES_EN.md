@@ -1,5 +1,6 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• 🏆 Max quality first (new, off by default): for home-cinema setups. When on, the best cached debrid file this device plays is the "Best match": 4K, then REMUX and BluRay, then Dolby Vision and HDR, then TrueHD Atmos or DTS-HD MA sound, IMAX, and the bigger file. Turn it on in Shonti settings, "Sources".
 • 🗣️ Hebrew dub first: when Telegram (ours, Stremiogram, StreamGram) has a Hebrew-dubbed file, the dubbed file that best fits this device is the "Best match", first in the list (after the release-dates card), and "Play best for this device" plays it. Then the usual order: debrid, free, and the other Telegram files last.
 • 🌐 English install: new Android and iPhone files (ShontiNuvio-Mobile-English) that open fully in English on a fresh install, with Shonti titles and catalogs in English and English subtitles first, and stay in English after updates.
 • 🎞️ Animated folders: Streaming, Discover, Themes and Decades folders move again, like regular Nuvio. Signed in to a Nuvio account? You can now tap "Build status" in Shonti settings to refresh Shonti's add-ons and folders.

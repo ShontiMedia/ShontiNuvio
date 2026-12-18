@@ -256,6 +256,24 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
             }
         }
 
+        SettingsSection(title = heEn("מקורות", "Sources"), isTablet = isTablet) {
+            SettingsGroup(isTablet = isTablet) {
+                val smartSettings by com.nuvio.app.features.streams.SmartStreamSettingsRepository.state.collectAsState()
+                SettingsSwitchRow(
+                    title = heEn("איכות מקסימלית קודם", "Max quality first"),
+                    description = heEn(
+                        "למערכות קולנוע ביתי. הקובץ הכי איכותי מהדבריד שהמכשיר מנגן יופיע ראשון: 4K, אחריו REMUX / BluRay, אחריו Dolby Vision / HDR, אחריו סאונד TrueHD Atmos / DTS-HD MA, IMAX, והקובץ הגדול יותר. משפיע גם על \"ההתאמה הטובה ביותר\" ועל ניגון אוטומטי. כבוי כברירת מחדל.",
+                        "For home-cinema setups. The best cached debrid file this device plays comes first: 4K, then REMUX / BluRay, then Dolby Vision / HDR, then TrueHD Atmos / DTS-HD MA sound, IMAX, and the bigger file. Also used by Best match and auto-play. Off by default.",
+                    ),
+                    checked = smartSettings.maxQualityFirst,
+                    isTablet = isTablet,
+                    onCheckedChange = { on ->
+                        com.nuvio.app.features.streams.SmartStreamSettingsRepository.update { it.copy(maxQualityFirst = on) }
+                    },
+                )
+            }
+        }
+
         SettingsSection(title = heEn("תוכן", "Content"), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
                 SettingsSwitchRow(
