@@ -49,7 +49,7 @@ actual object ThemeSettingsStorage {
 
     fun initialize(context: Context) {
         preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
-        applySelectedAppLanguage(loadSelectedAppLanguage() ?: AppLanguage.HEBREW.code)
+        applySelectedAppLanguage(loadSelectedAppLanguage() ?: com.nuvio.app.shonti.shontiDefaultAppLanguageCode)
     }
 
     actual fun loadSelectedTheme(): String? =
@@ -276,6 +276,6 @@ actual object ThemeSettingsStorage {
         payload.decodeSyncBoolean(liquidGlassNativeTabBarEnabledKey)?.let(::saveLiquidGlassNativeTabBarEnabled)
         payload.decodeSyncString(NAV_BAR_STYLE_KEY)?.let { saveRawString(NAV_BAR_STYLE_KEY, it) }
         payload.decodeSyncString(NAV_BAR_POSITION_KEY)?.let { saveRawString(NAV_BAR_POSITION_KEY, it) }
-        applySelectedAppLanguage(loadSelectedAppLanguage() ?: AppLanguage.HEBREW.code)
+        applySelectedAppLanguage(loadSelectedAppLanguage() ?: com.nuvio.app.shonti.shontiDefaultAppLanguageCode)
     }
 }

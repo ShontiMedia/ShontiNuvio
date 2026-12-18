@@ -425,7 +425,11 @@ object PlayerSettingsRepository {
         hasLoaded = true
         // ShontiNuvio: Hebrew defaults for settings the user (or a synced Nuvio account) never set.
         val seedShontiSubtitleDefaults = PlayerSettingsStorage.loadPreferredSubtitleLanguage() == null
-        if (seedShontiSubtitleDefaults) {
+        // English install (ShontiEdition): English subtitles first, every other language still listed.
+        val englishInstall = com.nuvio.app.shonti.ShontiEdition.isEnglish
+        if (seedShontiSubtitleDefaults && englishInstall) {
+            PlayerSettingsStorage.savePreferredSubtitleLanguage("en")
+        } else if (seedShontiSubtitleDefaults) {
             PlayerSettingsStorage.savePreferredSubtitleLanguage("he")
             if (PlayerSettingsStorage.loadSecondaryPreferredSubtitleLanguage() == null) {
                 PlayerSettingsStorage.saveSecondaryPreferredSubtitleLanguage("en")

@@ -181,6 +181,16 @@ jobs:
           done
           ls -lh out
 
+      # English install (owner 2026-12-18): the same APKs plus assets/shonti_edition.txt = "en", re-signed with the
+      # same key. A fresh install starts fully in English. Kept in their own artifact (not ShontiNuvio-Mobile-*) so
+      # the promote never puts them in a mobile-v release, where the updater could pick them by ABI.
+      - name: Make English install APKs
+        run: |
+          mkdir -p out-en
+          for abi in arm64-v8a armeabi-v7a; do
+            bash .github/scripts/shonti-english-apk.sh "out/ShontiNuvio-Mobile-$abi.apk" "out-en/ShontiNuvio-Mobile-English-$abi.apk"
+          done
+
       # Owner rule 2026-12-05 (no build reaches anyone unless it opens): install + open both phone APKs on an
       # emulator before they are uploaded/published. API 30 x86_64 runs arm32 and arm64 through ARM translation.
       # If the app crashes or is not running after 45 s, this job fails and no Android APK is published.
@@ -207,6 +217,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
           script: |
             bash .github/scripts/shonti-smoke-test.sh out/ShontiNuvio-Mobile-arm64-v8a.apk com.shonti.nuvio.mobile 45 phone-arm64
+            bash .github/scripts/shonti-smoke-test.sh out-en/ShontiNuvio-Mobile-English-arm64-v8a.apk com.shonti.nuvio.mobile 45 phone-english
             # arm32 (owner decision 2026-12-12): reported, not blocking. The emulator's ARM translator (libndk_translation)
             # crashes on start for the released shonti.23 arm32 APK too (diag run 48998250938), while arm64 opens.
             # The 32-bit APK is checked on the real armeabi-v7a test streamer instead.
@@ -227,6 +238,13 @@ jobs:
         with:
           name: ShontiNuvio-Mobile-android-${{ needs.version.outputs.version }}
           path: out/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShontiNuvio-English-phone-android-${{ needs.version.outputs.version }}
+          path: out-en/*.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -347,10 +365,29 @@ jobs:
       - name: Rename IPA
         run: mkdir -p out && cp build/ios-ipa/*.ipa out/ShontiNuvio-Mobile.ipa && ls -lh out
 
+      # English install (owner 2026-12-18): the same IPA with Info.plist ShontiEdition = "en" (unsigned anyway;
+      # SideStore/AltStore/Feather sign it on the phone).
+      - name: Make English install IPA
+        run: |
+          set -e
+          w=$(mktemp -d); (cd "$w" && unzip -q "$GITHUB_WORKSPACE/out/ShontiNuvio-Mobile.ipa")
+          plist=$(ls -d "$w"/Payload/*.app)/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :ShontiEdition string en" "$plist" 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :ShontiEdition en" "$plist"
+          /usr/libexec/PlistBuddy -c "Print :ShontiEdition" "$plist"
+          mkdir -p out-en && (cd "$w" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/out-en/ShontiNuvio-Mobile-English.ipa" Payload)
+          unzip -tq out-en/ShontiNuvio-Mobile-English.ipa && ls -lh out-en
+
       - uses: actions/upload-artifact@v4
         with:
           name: ShontiNuvio-Mobile-ios-${{ needs.version.outputs.version }}
           path: out/ShontiNuvio-Mobile.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShontiNuvio-English-phone-ios-${{ needs.version.outputs.version }}
+          path: out-en/ShontiNuvio-Mobile-English.ipa
           if-no-files-found: error
           retention-days: 14
 

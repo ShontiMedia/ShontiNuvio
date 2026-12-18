@@ -1,5 +1,6 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• 🌐 English install: new Android and iPhone files (ShontiNuvio-Mobile-English) that open fully in English on a fresh install, with Shonti titles and catalogs in English and English subtitles first, and stay in English after updates.
 • 🎞️ Animated folders: Streaming, Discover, Themes and Decades folders move again, like regular Nuvio. Signed in to a Nuvio account? You can now tap "Build status" in Shonti settings to refresh Shonti's add-ons and folders.
 • ✈️ Telegram search across all public channels: when the channels you joined have nothing, the app searches all public Telegram posts once, only within Telegram's free daily searches (no Stars).
 • 🔤 Hebrew subtitle fonts: subtitle settings now offer Heebo, Rubik, Assistant, Alef and Frank Ruhl in one tap.
