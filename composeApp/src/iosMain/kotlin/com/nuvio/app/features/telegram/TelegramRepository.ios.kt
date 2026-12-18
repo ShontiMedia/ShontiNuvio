@@ -133,6 +133,7 @@ object TelegramRepository {
         val seen = mutableSetOf<Pair<String, Long>>()
         val videos = messages.mapNotNull { element ->
             parseVideo(element as? JsonObject ?: return@mapNotNull null)?.takeIf { seen.add(it.fileName to it.fileSize) }
+                ?.copy(isPublicPost = true)
         }
         publicPostCache[key] = videos
         return videos

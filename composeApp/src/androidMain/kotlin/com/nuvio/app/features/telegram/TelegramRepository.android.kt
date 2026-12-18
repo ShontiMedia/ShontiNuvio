@@ -156,6 +156,7 @@ object TelegramRepository {
         val found = runCatching { TelegramClient.sendRequest(TdApi.SearchPublicPosts(query, "", limit, 0L)) }
             .getOrNull() as? TdApi.FoundPublicPosts ?: return emptyList()
         val videos = found.messages.mapNotNull { toVideoMessage(it) }.distinctBy { it.fileName to it.fileSize }
+            .map { it.copy(isPublicPost = true) }
         publicPostCache[key] = videos
         return videos
     }

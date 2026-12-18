@@ -152,7 +152,8 @@ internal actual object TelegramSourceResolver {
                     msg.fileName
                 }
                 val language = TelegramSearchMatcher.languageLabel(msg.fileName, msg.caption)
-                val details = listOf(TelegramSearchMatcher.quality(msg.fileName, msg.caption), formatBytes(msg.fileSize), language)
+                val details = listOf(TelegramSearchMatcher.quality(msg.fileName, msg.caption), formatBytes(msg.fileSize), language,
+                    if (msg.isPublicPost) com.nuvio.app.shonti.heEn("🌐 ערוץ ציבורי", "🌐 Public channel") else "")
                     .filter { it.isNotBlank() }
                     .joinToString(" · ")
                 StreamItem(

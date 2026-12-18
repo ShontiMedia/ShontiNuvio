@@ -60,7 +60,7 @@ internal actual object TelegramHubPlatform {
             val chatTitle = titles.getOrPut(message.chatId) { chat(message.chatId)?.title.orEmpty() }
             TelegramHub.HubVideo(
                 chatId = message.chatId,
-                chatTitle = chatTitle,
+                chatTitle = if (message.isPublicPost) "🌐 " + chatTitle.ifBlank { com.nuvio.app.shonti.heEn("ערוץ ציבורי", "Public channel") } else chatTitle,
                 messageId = message.messageId,
                 title = TelegramHub.titleOf(message.fileName, message.caption),
                 fileName = message.fileName,

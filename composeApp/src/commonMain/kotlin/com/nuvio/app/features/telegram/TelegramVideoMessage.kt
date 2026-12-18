@@ -12,4 +12,6 @@ data class TelegramVideoMessage(
     val caption: String,
     /** The file's lasting remote id (file ids change between launches). */
     val remoteId: String = "",
+    /** Found by the search across all public Telegram channels, not in the viewer's own chats. */
+    val isPublicPost: Boolean = false,
 )
