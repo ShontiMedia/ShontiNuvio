@@ -161,6 +161,11 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
         session?.channel = channel
     }
 
+    /** What the guide says is on now (title, and the description when it has one), sent as context for names. */
+    fun setProgramme(programme: String) {
+        session?.programme = programme
+    }
+
     override fun wantsPlaybackPcm(mediaTimeUs: Long, durationUs: Long): Boolean = session != null
 
     override fun onPlaybackPcm(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
@@ -196,6 +201,7 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
     }
 
     private class Session(val token: String, @Volatile var channel: String) {
+        @Volatile var programme: String = ""
         private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "shonti-live-subs").apply { isDaemon = true } }
         private val inFlight = AtomicInteger(0)
         @Volatile private var closed = false
@@ -379,6 +385,7 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
                 .put("seconds", seconds)
                 .put("prev", JSONArray(prev))
                 .put("channel", channel)
+                .put("programme", programme)
                 .toString()
                 .toRequestBody("application/json".toMediaType())
             val sentAt = SystemClock.elapsedRealtime()
@@ -537,7 +544,7 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
  * [active] is true only on Live TV (not catch-up of a film, not VOD).
  */
 @Composable
-internal fun ShontiLiveSubsHost(active: Boolean, channelName: String) {
+internal fun ShontiLiveSubsHost(active: Boolean, channelName: String, programme: String = "") {
     val context = LocalContext.current
     val enabled = remember { ShontiLiveSubs.isEnabled(context) }
     val token = remember { ShontiLiveSubs.token(context) }
@@ -547,6 +554,7 @@ internal fun ShontiLiveSubsHost(active: Boolean, channelName: String) {
         onDispose { ShontiLiveSubs.stop(handle) }
     }
     LaunchedEffect(channelName) { ShontiLiveSubs.setChannel(channelName) }
+    LaunchedEffect(programme, running) { ShontiLiveSubs.setProgramme(programme) }
     if (!running) return
 
     val cues by ShontiLiveSubs.cues.collectAsState()
