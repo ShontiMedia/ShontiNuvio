@@ -88,7 +88,20 @@ public class InstallerActivity extends Activity {
         screen = SCREEN_START;
         progress.setVisibility(View.GONE);
         boolean installed = isTargetInstalled();
-        message.setText(installed ? R.string.intro_installed : R.string.intro);
+        if (installed && installedFromFile()) {
+            // Android 13+ keeps the "installed from a file" mark through updates, ours too: an update here would
+            // not unblock the Home button. Removing comes first, so the big button is the removal.
+            message.setText(R.string.intro_installed);
+            primary.setText(R.string.uninstall);
+            primary.setVisibility(View.VISIBLE);
+            primary.setOnClickListener(v -> uninstallTarget());
+            secondary.setText(R.string.update_keep);
+            secondary.setVisibility(View.VISIBLE);
+            secondary.setOnClickListener(v -> startInstall());
+            primary.requestFocus();
+            return;
+        }
+        message.setText(installed ? R.string.intro_installed_ours : R.string.intro);
         primary.setText(installed ? R.string.update : R.string.install);
         primary.setVisibility(View.VISIBLE);
         primary.setOnClickListener(v -> startInstall());
@@ -319,6 +332,21 @@ public class InstallerActivity extends Activity {
             PackageInfo info = getPackageManager().getPackageInfo(TARGET_PACKAGE, 0);
             return info != null;
         } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    /**
+     * True when the ShontiNuvio on the TV was put there by something other than a ShontiNuvio installer (Downloader,
+     * a browser, adb), on Android 13+ where that blocks its accessibility service. Unknown counts as ours, so the
+     * installer never pushes a removal it cannot justify.
+     */
+    private boolean installedFromFile() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false;
+        try {
+            String by = getPackageManager().getInstallSourceInfo(TARGET_PACKAGE).getInstallingPackageName();
+            return by == null || !by.startsWith("com.shontinuvio.installer");
+        } catch (Exception e) {
             return false;
         }
     }

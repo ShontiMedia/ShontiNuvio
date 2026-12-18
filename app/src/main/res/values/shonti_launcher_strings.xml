@@ -35,4 +35,8 @@
     <string name="shonti_launcher_app_show_on_home">Show on the Home row</string>
     <string name="shonti_launcher_app_info">App info (uninstall, force stop)</string>
     <string name="shonti_launcher_move_hint">Use left and right to move the app, then press OK.</string>
+    <string name="shonti_launcher_restricted">The TV is blocking the \"ShontiNuvio Home button\".\n\nThis happens when ShontiNuvio was once installed from a file (through Downloader). The TV remembers it after every update, also an update through the ShontiNuvio installer.\n\nTo fix it, once:\n\n1. Open the ShontiNuvio installer (button below).\n\n2. Choose \"Remove ShontiNuvio\" and confirm.\n\n3. In the installer, choose \"Install ShontiNuvio\".\n\n4. Open ShontiNuvio, sign in, and turn \"ShontiNuvio as the home screen\" on again here.\n\nRemoving clears ShontiNuvio\'s settings on this TV only. What is in your account comes back after signing in.</string>
+    <string name="shonti_launcher_open_installer">Open the ShontiNuvio installer</string>
+    <string name="shonti_launcher_open_installer_hint">There you remove ShontiNuvio and install it again</string>
+    <string name="shonti_launcher_get_installer">The ShontiNuvio installer is not on this TV yet. Install it with Downloader, code 4428389, then follow the steps above.</string>
 </resources>

@@ -35,4 +35,8 @@
     <string name="shonti_launcher_app_show_on_home">הצגה בשורת הבית</string>
     <string name="shonti_launcher_app_info">פרטי האפליקציה (הסרה, עצירה)</string>
     <string name="shonti_launcher_move_hint">הזיזו את האפליקציה עם ימינה ושמאלה, ואז לחצו OK.</string>
+    <string name="shonti_launcher_restricted">הטלוויזיה חוסמת את \"כפתור הבית של שונטי\".\n\nזה קורה כששונטי הותקנה פעם מקובץ (דרך Downloader). הטלוויזיה זוכרת את זה גם אחרי עדכון, גם עדכון דרך \"מתקין שונטי\".\n\nכדי לתקן, פעם אחת:\n\n1. פתחו את \"מתקין שונטי\" (הכפתור כאן למטה).\n\n2. לחצו \"מחיקת שונטי\" ואשרו.\n\n3. במתקין, לחצו \"התקנת שונטי\".\n\n4. פתחו את שונטי, הכניסו את החשבון, והדליקו כאן שוב את \"שונטי כמסך הבית\".\n\nהמחיקה מוחקת את ההגדרות של שונטי בטלוויזיה הזו בלבד. מה שבחשבון שלכם חוזר אחרי הכניסה.</string>
+    <string name="shonti_launcher_open_installer">פתיחת מתקין שונטי</string>
+    <string name="shonti_launcher_open_installer_hint">שם מוחקים את שונטי ומתקינים אותה מחדש</string>
+    <string name="shonti_launcher_get_installer">\"מתקין שונטי\" עוד לא מותקן בטלוויזיה. התקינו אותו דרך Downloader עם הקוד 4428389, ואז עשו את הצעדים למעלה.</string>
 </resources>
