@@ -61,10 +61,16 @@ object ShontiSourceTiers {
      * The flat "הכול" list in the same tiers, one file at a time (owner 2026-12-18): an add-on that mixes free files with
      * a few debrid ones (Shonti Data / Anime Data with a user's own "TB Instant") must not pull its free files above
      * Shonti Debrid. Release card stays first, YouTube last; files in the same tier keep their order.
+     * With [hebrewFirst] (the "Hebrew first" setting), cached debrid files with a Hebrew dub lead the debrid tier,
+     * whichever add-on they come from (2026-12-19: a Portuguese dub was first, the Hebrew one in row 15).
      */
-    fun orderFlat(streams: List<Stream>): List<Stream> =
+    fun orderFlat(streams: List<Stream>, hebrewFirst: Boolean = false): List<Stream> =
         streams.withIndex()
-            .sortedWith(compareBy<IndexedValue<Stream>> { flatTier(it.value) }.thenBy { it.index })
+            .sortedWith(
+                compareBy<IndexedValue<Stream>> { flatTier(it.value) }
+                    .thenBy { if (hebrewFirst && flatTier(it.value) == 0 && ShontiHebrewBadge.isDubbed(it.value)) 0 else 1 }
+                    .thenBy { it.index }
+            )
             .map { it.value }
 
     private fun flatTier(stream: Stream): Int = when {

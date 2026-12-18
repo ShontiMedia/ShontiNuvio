@@ -68,4 +68,17 @@ class ShontiSourceTiersTest {
         val out = ShontiSourceTiers.orderFlat(listOf(animeFree, animeTb, tg, debrid))
         assertEquals(listOf(animeTb, debrid, animeFree, tg), out)
     }
+
+    @Test fun hebrewDubLeadsTheDebridTierAcrossAddons() {
+        val portuguese = s("FHD TB Instant", "Shonti-Heb-Anime-Data", "Ready (TB)\nDivertida.Mente.2.2024.1080p.WEB-DL.DUAL.5.1.mkv")
+        val english = s("💎 4K • TB • 🏆 מאוחסן", "Shonti Debrid", "🗣️ 🇬🇧\n⏱️ 1h:36m")
+        val hebrew = s("🔹 1080p • TB • 🏆 מאוחסן", "Shonti Debrid", "🧩 FuryX\n🗣️ 🇬🇧,🇮🇱\n⏱️ 1h:36m")
+        val hebSub = s("🔹 1080p • TB • 🏆 מאוחסן", "Shonti Debrid", "Movie.2024.HebSub.mkv\n🗣️ 🇬🇧,🇮🇱")
+        val free = s("Shonti Data 1080p", "Shonti-Heb-Anime-Data", "🌐 P2P Movie.HebDub.mkv")
+        val tg = s("Telegram", "Telegram", "מדובב")
+        val list = listOf(portuguese, free, english, hebSub, tg, hebrew)
+        assertEquals(listOf(hebrew, portuguese, english, hebSub, free, tg), ShontiSourceTiers.orderFlat(list, hebrewFirst = true))
+        // setting off: the add-ons' own order
+        assertEquals(listOf(portuguese, english, hebSub, hebrew, free, tg), ShontiSourceTiers.orderFlat(list))
+    }
 }

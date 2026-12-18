@@ -51,12 +51,15 @@ object TelegramSearchMatcher {
 
     /** The language part of the stream line: dub, then one subtitle kind. */
     fun languageLabel(fileName: String, caption: String): String {
-        val text = "$fileName $caption"
+        // "ללא תרגום מובנה" holds the words "תרגום מובנה", so "no subtitles" is taken out before looking for a kind.
+        // A file name that says "no subtitles" wins over the caption.
+        val text = "$fileName $caption".replace(NOT_SUBBED, " ")
         val dubbed = isDubbed(fileName, caption)
         val subs = when {
+            NOT_SUBBED.containsMatchIn(fileName) -> "ללא תרגום מובנה"
             MACHINE_TRANSLATED.containsMatchIn(text) -> "🤖 תרגום מכונה"
             BURNED_IN.containsMatchIn(text) -> "תרגום מובנה"
-            NOT_SUBBED.containsMatchIn(text) -> "ללא תרגום מובנה"
+            NOT_SUBBED.containsMatchIn(caption) -> "ללא תרגום מובנה"
             !dubbed && hasHebrewTag(fileName, caption) -> "עברית"
             else -> ""
         }

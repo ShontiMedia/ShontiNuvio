@@ -55,12 +55,18 @@ object ShontiHebrewBadge {
     // is Hebrew audio. Hebrew subtitles are tagged HebSub / Hebrew.Subs, which this leaves out.
     private val SCENE_HEBREW_AUDIO = Regex("""(?i)(?<![\p{L}\p{N}])hebrew(?![\p{L}\p{N}])(?![\s._-]*sub)""")
 
+    // Our debrid formatter lists a file's languages as "🗣️ 🇬🇧,🇮🇱". The list can come from the release name, so a
+    // release tagged HebSub is left out.
+    private val HEBREW_AUDIO_LINE = Regex("""🗣[^\n]*🇮🇱""")
+    private val HEBREW_SUBS = Regex("""(?i)(?:hebsub|heb[\s._-]+sub|hebrew[\s._-]*sub)""")
+
     /** Whether [stream] is a Hebrew-dubbed release (Usenet: also a scene HEBREW tag). */
     fun isDubbed(stream: Stream): Boolean {
         val text = listOfNotNull(
             stream.name, stream.title, stream.description, stream.behaviorHints?.filename,
         ).joinToString(" ").replace(DUB_NOT_HEBREW, " ")
         return hasHebrewAudio(stream) || DUBBED.containsMatchIn(text) ||
+            (HEBREW_AUDIO_LINE.containsMatchIn(text) && !HEBREW_SUBS.containsMatchIn(text)) ||
             (stream.isUsenet() && SCENE_HEBREW_AUDIO.containsMatchIn(text))
     }
 
