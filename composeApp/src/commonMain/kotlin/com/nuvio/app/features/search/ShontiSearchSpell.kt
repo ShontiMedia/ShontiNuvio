@@ -10,13 +10,14 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * ShontiNuvio: "did you mean" for a search that found nothing. Add-on catalogs match titles literally, so one wrong
+ * ShontiNuvio: "did you mean" for a search that found nothing, or nothing with the searched name. Add-on catalogs match titles literally, so one wrong
  * letter ("brekaing bad") ends in No results. This asks TMDB for titles near the query (the query itself, then the
  * first letters of its words, which a typo later in the word does not touch) and returns the closest title when it is
  * only a typo or two away. Distance rules from Notflix's smart search (DaoeZ/notflix, GPL-3.0).
  */
 internal object ShontiSearchSpell {
     private const val LOOKUP_TIMEOUT_MS = 4_000L
+    private const val MAX_LOOKUPS = 6
     private val json = Json { ignoreUnknownKeys = true }
 
     @Serializable
@@ -40,9 +41,17 @@ internal object ShontiSearchSpell {
         if (queryClean.length < 3) return null
         val language = if (query.any { it in '\u0590'..'\u05FF' }) "he-IL" else "en-US"
 
+        // The query, then the query without each of its words (a typo sits in one word, so one of these is clean:
+        // "תעתוע של סיפור" finds "צעצוע של סיפור" through "של סיפור"), then the first letters of the words.
         val lookups = LinkedHashSet<String>()
         lookups += query
         val words = queryClean.split(' ').filter { it.isNotEmpty() }
+        if (words.size >= 2) {
+            for (skip in words.indices.sortedByDescending { words[it].length }) {
+                val rest = words.filterIndexed { index, _ -> index != skip }.joinToString(" ")
+                if (rest.length >= 3) lookups += rest
+            }
+        }
         words.firstOrNull()?.let { lookups += prefixOf(it) }
         words.maxByOrNull { it.length }?.let { lookups += prefixOf(it) }
 
@@ -54,7 +63,7 @@ internal object ShontiSearchSpell {
             queryClean.length >= 7 -> 2
             else -> 1
         }
-        for (lookup in lookups.take(3)) {
+        for (lookup in lookups.take(MAX_LOOKUPS)) {
             if (lookup.length < 2) continue
             val hits = fetch(apiKey, lookup, language) ?: continue
             for (hit in hits) {
@@ -71,7 +80,7 @@ internal object ShontiSearchSpell {
                     }
                 }
             }
-            if (bestDistance == 1) break
+            if (bestDistance <= 2) break
         }
         return best
     }

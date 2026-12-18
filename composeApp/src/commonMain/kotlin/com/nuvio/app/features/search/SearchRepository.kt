@@ -218,11 +218,18 @@ object SearchRepository {
                 },
                 errorMessage = if (allFailed) firstFailure else null,
             )
-            // ShontiNuvio: nothing found, maybe a typo: offer the nearest TMDB title.
-            if (sections.isEmpty() && !allFailed && !hasPendingAddonManifests) {
-                val suggestion = ShontiSearchSpell.correct(normalizedQuery)
-                if (suggestion != null && lastRequestKey == requestKey) {
-                    _uiState.value = _uiState.value.copy(didYouMean = suggestion)
+            // ShontiNuvio: nothing found, or only results that don't carry the searched name (YouTube and the like
+            // answer anything): maybe a typo, offer the nearest TMDB title.
+            if (!allFailed && !hasPendingAddonManifests) {
+                val wanted = ShontiSearchSpell.clean(normalizedQuery)
+                val named = wanted.isNotEmpty() && sections.any { section ->
+                    section.items.any { ShontiSearchSpell.clean(it.name).contains(wanted) }
+                }
+                if (!named) {
+                    val suggestion = ShontiSearchSpell.correct(normalizedQuery)
+                    if (suggestion != null && lastRequestKey == requestKey) {
+                        _uiState.value = _uiState.value.copy(didYouMean = suggestion)
+                    }
                 }
             }
         }
