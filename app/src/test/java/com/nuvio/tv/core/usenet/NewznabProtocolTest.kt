@@ -9,6 +9,23 @@ import org.junit.Test
 class NewznabProtocolTest {
     private val indexer = UsenetIndexer(id = "one", name = "Indexer", apiUrl = "https://indexer.test/api?custom=value", apiKey = "secret &+key")
 
+    @Test
+    fun hebrewQueryTagGoesIntoTheQueryOnly() {
+        val caps = NewznabCapabilities(movieParams = setOf("q"), tvParams = setOf("q"))
+        val movie = NewznabProtocol.searchUrl(indexer,
+            UsenetSearchRequest(title = "Swapped", year = 2026, queryTag = "HEBREW"), caps)!!
+        assertEquals("search", movie.queryParameter("t"))
+        assertEquals("Swapped HEBREW", movie.queryParameter("q"))
+        assertEquals("2000,2010", movie.queryParameter("cat"))
+        val episode = NewznabProtocol.searchUrl(indexer, UsenetSearchRequest(title = "Guller ve Gunahlar",
+            series = true, season = 2, episode = 3, queryTag = "HEBREW"), caps)!!
+        assertEquals("Guller ve Gunahlar HEBREW S02E03", episode.queryParameter("q"))
+        assertEquals("5000,5020", episode.queryParameter("cat"))
+        // Results are matched against the title, never the tag.
+        val release = UsenetRelease("Swapped.2026.HEBREW.1080p.NF.WEB-DL.DDP5.1.H.264-ILSTREAM", "https://indexer.test/get/1")
+        assertTrue(NewznabProtocol.matches(release, UsenetSearchRequest(title = "Swapped", year = 2026, queryTag = "HEBREW"), idSearch = false))
+    }
+
     @Test fun `season packs are told from episodes`() {
         assertEquals(listOf(1), NewznabProtocol.packSeasons("Slow.Horses.S01.1080p.ATVP.WEB-DL-NTb"))
         assertEquals(listOf(2), NewznabProtocol.packSeasons("Show Season 2 Complete 2160p"))

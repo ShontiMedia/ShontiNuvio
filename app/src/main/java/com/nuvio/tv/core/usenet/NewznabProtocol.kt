@@ -44,7 +44,13 @@ data class UsenetSearchRequest(
     val season: Int? = null,
     val episode: Int? = null,
     val series: Boolean = false,
-    val originalLanguage: String? = null
+    val originalLanguage: String? = null,
+    /**
+     * ShontiNuvio: a word added to a title search's query only, such as HEBREW, so releases posted under the
+     * title plus that tag (Hebrew-dubbed ones, often filed under Foreign without IDs) come back too.
+     * Results are still checked against [title], never against this word.
+     */
+    val queryTag: String? = null
 )
 
 /**
@@ -164,9 +170,10 @@ object NewznabProtocol {
             if (genericSearch) builder.setQueryParameter("t", "search")
             else if ("q" !in params) return null
             // Generic search matches release names. A structured TV search adds its own episode fields.
+            val tagged = request.queryTag?.let { "$title $it" } ?: title
             val query = if (request.series && !episodeFields)
-                "%s S%02dE%02d".format(Locale.ROOT, title, request.season, request.episode)
-            else title
+                "%s S%02dE%02d".format(Locale.ROOT, tagged, request.season, request.episode)
+            else tagged
             builder.setQueryParameter("q", query)
             if (!genericSearch && !request.series && request.year != null && "year" in params) {
                 builder.setQueryParameter("year", request.year.toString())
@@ -177,13 +184,17 @@ object NewznabProtocol {
             if (!wholeSeason) builder.setQueryParameter("ep", request.episode.toString())
         }
         return builder.setQueryParameter("extended", "1")
-            .setQueryParameter("cat", if (request.series) "5000" else "2000")
+            // ShontiNuvio: Foreign (2010 / 5020) named too, where Hebrew-dubbed releases are filed.
+            .setQueryParameter("cat", if (request.series) TV_CATEGORIES else MOVIE_CATEGORIES)
             .setQueryParameter("limit", caps.limit.coerceIn(1, 100).toString())
             .setQueryParameter("offset", offset.toString()).build()
     }
 
     /** Whether [url] names the content by id rather than by title. */
     fun isIdSearch(url: HttpUrl) = ID_PARAMS.any { url.queryParameter(it) != null }
+
+    const val MOVIE_CATEGORIES = "2000,2010"
+    const val TV_CATEGORIES = "5000,5020"
 
     private val ID_PARAMS = listOf("imdbid", "tvdbid", "tmdbid")
     private val SEARCH_PARAMS = ID_PARAMS + listOf("q", "year", "season", "ep")

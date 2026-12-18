@@ -1,5 +1,7 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 📰 Usenet, Hebrew-dubbed first: if you set up Usenet (Settings, Integrations), the app in Hebrew also searches "title + HEBREW" and the Foreign category, so Hebrew-dubbed releases are found. In each source list, Hebrew-dubbed releases come first, then Hebrew subtitles, then the rest.
+
 • ⚙️ New defaults (only for settings you never changed): the next episode starts by itself, the last source is kept for 7 days, original audio first, subtitles at 130%, next episode sources preloaded from the same release, no titles under posters, debrid and Gemini shared by all profiles, and automatic trailers only on strong devices.
 
 • 🏆 Max quality first (new, off by default): for home-cinema setups. When on, the best cached debrid file this device plays comes first: 4K, then REMUX and BluRay, then Dolby Vision and HDR, then TrueHD Atmos or DTS-HD MA sound, IMAX, and the bigger file. Overrides "Match streams to connection". Turn it on in Settings, ShontiNuvio, next to "Smart filter for this device".
