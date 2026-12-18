@@ -35,4 +35,13 @@ if [ -n "$crash" ] || [ -n "$native" ] || [ -n "$linkerr" ] || [ -z "$pid" ]; th
   exit 1
 fi
 adb shell screencap -p /sdcard/smoke.png && adb pull /sdcard/smoke.png smoke-$TAG.png >/dev/null
+# Owner ask 2026-12-18: watch start-up time and idle redraws (the Home "redraw every frame" lag of build 262).
+# Start-up: the system's own "Displayed" line. Idle: frames drawn in 10 s with nobody touching the remote; a still
+# screen should draw close to none. Report only (the emulator has no GPU, so this never blocks a release).
+displayed=$(grep -E "Displayed $PKG/" smoke-$TAG-logcat.txt | tail -1 | sed 's/.*Displayed //')
+adb shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1
+sleep 10
+idle=$(adb shell dumpsys gfxinfo "$PKG" | tr -d '\r' | grep -m1 "Total frames rendered" | grep -oE "[0-9]+")
+echo "start-up: ${displayed:-unknown}; idle frames in 10 s: ${idle:-unknown}" | tee smoke-$TAG-frames.txt
+if [ -n "${idle:-}" ] && [ "$idle" -gt 200 ]; then echo "::warning::$TAG drew $idle frames in 10 idle seconds (a still screen should be near 0)"; fi
 echo "App is running after ${WAIT}s (pid $pid). Smoke test passed ($TAG)."
