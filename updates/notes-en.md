@@ -1,5 +1,7 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 🌐 Telegram results from the public search (when your channels have nothing) are now marked "🌐 Public channel" in the sources list, and with 🌐 next to the channel name on the Telegram screen.
+
 • 🥇 In "All", debrid files come first even when an add-on also returns free files (for example Shonti Data with your own TorBox). Its free files move below debrid, then Telegram.
 
 • ✈️ Fuller Telegram card: sources from our Telegram now show quality and language in the title (e.g. 1080p | dubbed), the file name, size and upload date, the channel name and the post text, like Stremiogram. Also: a Telegram dub goes first only when it is the same film (by year).

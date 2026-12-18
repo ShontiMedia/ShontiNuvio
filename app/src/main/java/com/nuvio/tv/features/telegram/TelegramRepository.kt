@@ -17,6 +17,8 @@ data class TelegramVideoMessage(
     val caption: String,
     /** Unix seconds the post was sent (0 = unknown). */
     val date: Int = 0,
+    /** Found by the search across all public Telegram channels, not in the viewer's own chats. */
+    val isPublicPost: Boolean = false,
 )
 
 object TelegramRepository {
@@ -185,6 +187,7 @@ object TelegramRepository {
             ?: return emptyList()
         val videos = found.messages.mapNotNull { toVideoMessage(it) }
             .distinctBy { it.fileName to it.fileSize }
+            .map { it.copy(isPublicPost = true) }
         publicPostCache[key] = videos
         Log.d(TAG, "Public post search '$query': ${found.messages.size} posts, ${videos.size} videos")
         return videos

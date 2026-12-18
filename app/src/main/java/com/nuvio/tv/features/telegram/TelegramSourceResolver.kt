@@ -135,7 +135,8 @@ internal object TelegramSourceResolver {
                 val language = TelegramSearchMatcher.languageLabel(msg.fileName, msg.caption)
                 // Shonti (owner 2026-12-18): a fuller card, like Stremiogram's: quality | language, file, size + date,
                 // the channel's name and the post's text.
-                val headline = listOf(quality, language).filter { it.isNotBlank() }.joinToString(" | ")
+                val publicTag = if (msg.isPublicPost) com.nuvio.tv.shonti.heEn("🌐 ערוץ ציבורי", "🌐 Public channel") else ""
+                val headline = listOf(quality, language, publicTag).filter { it.isNotBlank() }.joinToString(" | ")
                 val sizeDate = listOfNotNull(
                     formatBytes(msg.fileSize).takeIf { it.isNotBlank() }?.let { "💾 $it" },
                     msg.date.takeIf { it > 0 }?.let { "📅 " + postDate.format(java.util.Date(it * 1000L)) },
