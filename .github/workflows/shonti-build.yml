@@ -111,6 +111,12 @@ jobs:
             curl -L --fail --retry 3 "$base/src/androidMain/jniLibs/$abi/libtdjni.so" -o "app/src/main/jniLibs/$abi/libtdjni.so"
           done
           ls -lh app/libs/tdlib.jar app/src/main/jniLibs/*/libtdjni.so
+          # Pinned bytes (code review 2026-12-18): a changed file at that address fails the build instead of shipping.
+          sha256sum -c - <<'SUMS'
+          e041b2903501ad7d57c2660c3d8e2d5f7ee7b760b02cf11053918ed4c0a88993  app/libs/tdlib.jar
+          fd0509edd49107af27e4799caac226f3cc365b273f56df79bf4d7708c6dfa879  app/src/main/jniLibs/arm64-v8a/libtdjni.so
+          971d7abafa0e6a6c1cae31397d6b2c4255064938b7472874b88633b5bde58b5e  app/src/main/jniLibs/armeabi-v7a/libtdjni.so
+          SUMS
 
       - name: Build fullRelease APK
         env:
