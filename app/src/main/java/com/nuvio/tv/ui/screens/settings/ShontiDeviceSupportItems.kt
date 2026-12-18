@@ -68,6 +68,19 @@ internal fun LazyListScope.shontiDeviceSupportItems() {
             },
         )
     }
+    item(key = "shonti_max_quality_first") {
+        val context = LocalContext.current
+        var on by remember { mutableStateOf(com.nuvio.tv.shonti.ShontiMaxQuality.isEnabled(context)) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_max_quality_title),
+            subtitle = stringResource(R.string.shonti_max_quality_description),
+            checked = on,
+            onToggle = {
+                on = !on
+                com.nuvio.tv.shonti.ShontiMaxQuality.setEnabled(context, on)
+            },
+        )
+    }
     item(key = "shonti_device_support") {
         var show by remember { mutableStateOf(false) }
         SettingsActionRow(

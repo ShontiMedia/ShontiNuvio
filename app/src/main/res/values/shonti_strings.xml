@@ -165,6 +165,8 @@
     <!-- Device format support + smart filter (2026-12-12) -->
     <string name="shonti_device_filter_title">Smart filter for this device</string>
     <string name="shonti_device_filter_description">Sources this device can\'t play (e.g. Dolby Vision profile 5 without support, or 4K without a matching decoder) are hidden, and sources too heavy for it move to the end of the list with a \"Heavy for this device\" tag. If no source is left, everything is shown.</string>
+    <string name="shonti_max_quality_title">Max quality first</string>
+    <string name="shonti_max_quality_description">For home-cinema setups (4K TV, receiver or soundbar with passthrough). The best cached debrid file this device plays goes first: 4K, then REMUX / BluRay, then Dolby Vision / HDR, then lossless sound (TrueHD Atmos, DTS-HD MA), IMAX, and the bigger file. Overrides \"Match streams to connection\". Off by default.</string>
     <string name="shonti_device_support_title">Video and audio support</string>
     <string name="shonti_device_support_description">What this device can play: Dolby Vision, HDR, video and audio decoders. Includes a format test.</string>
     <string name="shonti_device_support_note">Based on what the device reports; a real file can still fail. The format test plays short samples, and its results feed the smart filter.</string>

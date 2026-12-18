@@ -165,6 +165,8 @@
     <!-- Device format support + smart filter (2026-12-12) -->
     <string name="shonti_device_filter_title">סינון חכם לפי המכשיר</string>
     <string name="shonti_device_filter_description">מקורות שהמכשיר הזה לא יכול לנגן (למשל Dolby Vision פרופיל 5 בלי תמיכה, או 4K בלי מפענח מתאים) מוסתרים, ומקורות כבדים מדי עבורו יורדים לסוף הרשימה עם תגית \"כבד למכשיר\". אם לא נשאר אף מקור, הכול מוצג.</string>
+    <string name="shonti_max_quality_title">איכות מקסימלית קודם</string>
+    <string name="shonti_max_quality_description">למערכות קולנוע ביתי (טלוויזיה 4K, רסיבר או מקרן קול עם passthrough). הקובץ הכי איכותי מהדבריד שהמכשיר מנגן יופיע ראשון: 4K, אחריו REMUX / BluRay, אחריו Dolby Vision / HDR, אחריו סאונד ללא דחיסה (TrueHD Atmos, DTS-HD MA), IMAX, והקובץ הגדול יותר. גובר על \"התאמת מקורות לחיבור\". כבוי כברירת מחדל.</string>
     <string name="shonti_device_support_title">תמיכה בווידאו ובאודיו</string>
     <string name="shonti_device_support_description">מה המכשיר הזה מסוגל לנגן: Dolby Vision, HDR, מפענחי וידאו ושמע. כולל בדיקת פורמטים.</string>
     <string name="shonti_device_support_note">לפי מה שהמכשיר מדווח; קובץ אמיתי עדיין יכול להיכשל. בדיקת הפורמטים מנגנת דגימות קצרות, והתוצאות שלה משמשות את הסינון החכם.</string>
