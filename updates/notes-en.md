@@ -1,5 +1,7 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• ✈️ Fuller Telegram card: sources from our Telegram now show quality and language in the title (e.g. 1080p | dubbed), the file name, size and upload date, the channel name and the post text, like Stremiogram. Also: a Telegram dub goes first only when it is the same film (by year).
+
 • 🔃 Sort and filter on the sources page: a new bar above the sources. Sort by "Best match" (what starts at once, in the resolution and HDR your screen shows), quality, resolution or size, and filter by 4K / 1080p / 720p, Dolby Vision / HDR / SDR, file size, and hide cinema copies. The default stays the build's order, and each profile keeps its own choice. Don't want the bar? Shonti settings, "Sort and filter on the sources page".
 
 • ⭐ Best for this screen: the source that best fits your TV and device is marked with a star in the list, and "Best for this screen" in the bar plays it in one press.

@@ -114,7 +114,7 @@ internal object TelegramSourceResolver {
             }
     }
 
-    private fun buildStreams(scored: List<Pair<TelegramVideoMessage, Int>>): List<Stream> {
+    private suspend fun buildStreams(scored: List<Pair<TelegramVideoMessage, Int>>): List<Stream> {
         return scored
             // Hebrew-dubbed files first (the 15-file cap never drops them), then Hebrew releases,
             // then best match, then quality (4K..480p, CAM/SCR low), then the bigger file.
@@ -133,13 +133,22 @@ internal object TelegramSourceResolver {
                 else msg.fileName
                 val quality = TelegramSearchMatcher.quality(msg.fileName, msg.caption)
                 val language = TelegramSearchMatcher.languageLabel(msg.fileName, msg.caption)
-                val details = listOf(quality, formatBytes(msg.fileSize), language)
-                    .filter { it.isNotBlank() }.joinToString(" · ")
+                // Shonti (owner 2026-12-18): a fuller card, like Stremiogram's: quality | language, file, size + date,
+                // the channel's name and the post's text.
+                val headline = listOf(quality, language).filter { it.isNotBlank() }.joinToString(" | ")
+                val sizeDate = listOfNotNull(
+                    formatBytes(msg.fileSize).takeIf { it.isNotBlank() }?.let { "💾 $it" },
+                    msg.date.takeIf { it > 0 }?.let { "📅 " + postDate.format(java.util.Date(it * 1000L)) },
+                ).joinToString("  ")
+                val channel = TelegramRepository.chatTitle(msg.chatId).takeIf { it.isNotBlank() }?.let { "📣 $it" }
+                val captionLines = msg.caption.lines().map { it.trim() }.filter { it.isNotEmpty() && it != displayName }.take(3)
+                val card = (listOf("📁 $displayName", sizeDate, channel.orEmpty()) + captionLines)
+                    .filter { it.isNotBlank() }.joinToString("\n")
 
                 Stream(
-                    name = "Telegram",
+                    name = if (headline.isBlank()) "Telegram" else "Telegram\n$headline",
                     title = displayName,
-                    description = "$displayName\n$details",
+                    description = card,
                     url = streamUrl,
                     ytId = null,
                     infoHash = null,
@@ -204,6 +213,8 @@ internal object TelegramSourceResolver {
         Log.d(TAG, "Series channel fallback: ${channels.size} channels, ${found.size} files")
         return found
     }
+
+    private val postDate get() = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.US)
 
     private fun formatBytes(bytes: Long): String = when {
         bytes <= 0 -> ""
