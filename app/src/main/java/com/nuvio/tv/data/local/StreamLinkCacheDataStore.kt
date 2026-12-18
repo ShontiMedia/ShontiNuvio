@@ -48,6 +48,7 @@ class StreamLinkCacheDataStore @Inject constructor(
     companion object {
         private const val FEATURE = "stream_link_cache"
         private const val PREF_PREFIX = "stream_link_"
+        private val CACHED_AT = Regex("\"cachedAtMs\":(\\d+)")
     }
 
     private fun store(profileId: Int = profileManager.activeProfileId.value) =
@@ -110,6 +111,14 @@ class StreamLinkCacheDataStore @Inject constructor(
 
         store().edit { prefs ->
             prefs[cachePrefKey(contentKey)] = payload
+            // Shonti: entries now stay after the reuse window (the sources list marks the last
+            // played source for 30 days), so links older than that are dropped here instead.
+            val cutoff = System.currentTimeMillis() - com.nuvio.tv.shonti.ShontiLastPlayed.MAX_AGE_MS
+            prefs.asMap().entries.toList().forEach { (key, value) ->
+                val raw = (value as? String)?.takeIf { key.name.startsWith(PREF_PREFIX) } ?: return@forEach
+                val savedAt = CACHED_AT.find(raw)?.groupValues?.get(1)?.toLongOrNull() ?: return@forEach
+                if (savedAt < cutoff) prefs.remove(stringPreferencesKey(key.name))
+            }
         }
     }
 
@@ -125,10 +134,12 @@ class StreamLinkCacheDataStore @Inject constructor(
         val key = cachePrefKey(contentKey)
         val raw = store().data.first()[key] ?: return null
 
+        var tooOld = false
         val parsed = runCatching {
             val json = JSONObject(raw)
             val cachedAtMs = json.optLong("cachedAtMs", 0L)
             val age = System.currentTimeMillis() - cachedAtMs
+            if (cachedAtMs > 0L && age > maxAgeMs) tooOld = true
             if (cachedAtMs <= 0L || age > maxAgeMs) return@runCatching null
 
             val headersJson = json.optJSONObject("headers")
@@ -181,7 +192,9 @@ class StreamLinkCacheDataStore @Inject constructor(
             )
         }.getOrNull()
 
-        if (parsed == null) {
+        // Shonti: an entry past this caller's age is kept (another caller reads it with a longer
+        // age); only a broken one is removed. Old entries are dropped in save().
+        if (parsed == null && !tooOld) {
             store().edit { mutablePrefs ->
                 mutablePrefs.remove(key)
             }

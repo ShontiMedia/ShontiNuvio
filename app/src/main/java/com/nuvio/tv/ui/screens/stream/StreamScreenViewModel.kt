@@ -139,6 +139,8 @@ class StreamScreenViewModel @Inject constructor(
     private var streamBadgePresentationJob: Job? = null
     private var streamFilterExpandJob: Job? = null
     private var streamFilterFullList: List<Stream> = emptyList()
+    /** Shonti: the source last played for this title, marked and shown first in the list. */
+    private var lastPlayedLink: com.nuvio.tv.data.local.CachedStreamLink? = null
     private var streamBadgePresentationRequestId = 0L
     private var badgedAddonNames: Set<String> = emptySet()
     private var playbackMetaVideos: List<Video>? = null
@@ -281,11 +283,7 @@ class StreamScreenViewModel @Inject constructor(
                         }
                         val updatedAllStreams = updatedAddonStreams.flattenInSearchOrder()
                         val currentFilter = state.selectedAddonFilter
-                        val fullFiltered = groupStreamsByProvider(if (currentFilter == null) {
-                            updatedAllStreams
-                        } else {
-                            updatedAllStreams.filter { it.addonGroupName == currentFilter }
-                        })
+                        val fullFiltered = sourcesListFor(updatedAllStreams, currentFilter)
                         streamFilterFullList = fullFiltered
                         val pageEnd = state.filteredStreams.size
                             .coerceAtLeast(STREAM_FILTER_PAGE_SIZE.coerceAtMost(fullFiltered.size))
@@ -398,6 +396,7 @@ class StreamScreenViewModel @Inject constructor(
             StreamScreenEvent.OnBackPress -> { /* Handle in screen */ }
             StreamScreenEvent.OnResume -> {
                 hostInForeground.value = true
+                refreshLastPlayed()
                 usenetSelectionStarted = false
                 prefetchTopUsenet()
                 if (!externalPlaybackTracker.isTracking) {
@@ -448,6 +447,10 @@ class StreamScreenViewModel @Inject constructor(
             streamLoadCompleted = false
             val playerSettings = playerSettingsDataStore.playerSettings.first()
             autoRecoverySettings = playerSettings
+            // Shonti: read before the reuse-last-link check below; marked + pinned in the list.
+            val lastPlayed = streamLinkCacheDataStore.getValid(streamCacheKey, com.nuvio.tv.shonti.ShontiLastPlayed.MAX_AGE_MS)
+            lastPlayedLink = lastPlayed
+            updateUiStateIfChanged { it.copy(lastPlayed = lastPlayed) }
             if (manualSelection) {
                 directAutoPlayModeInitializedForSession = true
                 directAutoPlayFlowEnabledForSession = false
@@ -756,11 +759,7 @@ class StreamScreenViewModel @Inject constructor(
                 }
 
                 val currentFilter = _uiState.value.selectedAddonFilter?.takeIf { it in availableAddons }
-                val fullFiltered = groupStreamsByProvider(if (currentFilter == null) {
-                    allStreams
-                } else {
-                    allStreams.filter { it.addonGroupName == currentFilter }
-                })
+                val fullFiltered = sourcesListFor(allStreams, currentFilter)
                 streamFilterFullList = fullFiltered
                 val currentPageSize = _uiState.value.filteredStreams.size
                 val isFirstLoad = currentPageSize == 0
@@ -885,11 +884,7 @@ class StreamScreenViewModel @Inject constructor(
                                     addonStreams.streams
                                 }
                                 val currentFilter = state.selectedAddonFilter
-                                val fullFiltered = groupStreamsByProvider(if (currentFilter == null) {
-                                    updatedAllStreams
-                                } else {
-                                    updatedAllStreams.filter { it.addonGroupName == currentFilter }
-                                })
+                                val fullFiltered = sourcesListFor(updatedAllStreams, currentFilter)
                                 streamFilterFullList = fullFiltered
                                 val pageEnd = state.filteredStreams.size
                                     .coerceAtLeast(STREAM_FILTER_PAGE_SIZE.coerceAtMost(fullFiltered.size))
@@ -1428,12 +1423,40 @@ class StreamScreenViewModel @Inject constructor(
                 unplayable::played, availableFirst, unplayable::sibling)
             if (groups == state.addonStreams) return@updateUiStateIfChanged state
             val allStreams = groups.flattenInSearchOrder()
-            val fullFiltered = state.selectedAddonFilter?.let { filter -> allStreams.filter { it.addonGroupName == filter } } ?: allStreams
+            val fullFiltered = com.nuvio.tv.shonti.ShontiLastPlayed.pinFirst(
+                state.selectedAddonFilter?.let { filter -> allStreams.filter { it.addonGroupName == filter } } ?: allStreams,
+                lastPlayedLink
+            )
             streamFilterFullList = fullFiltered
             val pageEnd = state.filteredStreams.size.coerceAtLeast(STREAM_FILTER_PAGE_SIZE.coerceAtMost(fullFiltered.size))
                 .coerceAtMost(fullFiltered.size)
             state.copy(addonStreams = groups, allStreams = allStreams,
                 filteredStreams = if (pageEnd >= fullFiltered.size) fullFiltered else fullFiltered.subList(0, pageEnd))
+        }
+    }
+
+    /** The list shown for [filter] (null = all): grouped by provider, last played source first (Shonti). */
+    private fun sourcesListFor(allStreams: List<Stream>, filter: String?): List<Stream> =
+        com.nuvio.tv.shonti.ShontiLastPlayed.pinFirst(
+            groupStreamsByProvider(if (filter == null) allStreams else allStreams.filter { it.addonGroupName == filter }),
+            lastPlayedLink
+        )
+
+    /** Shonti: read the last played source again (after playback) and move it up in the list. */
+    private fun refreshLastPlayed() {
+        viewModelScope.launch {
+            pendingCacheSaveJob?.join()
+            val last = streamLinkCacheDataStore.getValid(streamCacheKey, com.nuvio.tv.shonti.ShontiLastPlayed.MAX_AGE_MS)
+            if (last == lastPlayedLink) return@launch
+            lastPlayedLink = last
+            updateUiStateIfChanged { state ->
+                if (state.allStreams.isEmpty()) return@updateUiStateIfChanged state.copy(lastPlayed = last)
+                val full = sourcesListFor(state.allStreams, state.selectedAddonFilter)
+                streamFilterFullList = full
+                val pageEnd = state.filteredStreams.size.coerceAtLeast(STREAM_FILTER_PAGE_SIZE.coerceAtMost(full.size))
+                    .coerceAtMost(full.size)
+                state.copy(lastPlayed = last, filteredStreams = if (pageEnd >= full.size) full else full.subList(0, pageEnd))
+            }
         }
     }
 
@@ -1443,11 +1466,7 @@ class StreamScreenViewModel @Inject constructor(
             if (state.selectedAddonFilter == addonName) {
                 return@updateUiStateIfChanged state
             }
-            val fullFiltered = groupStreamsByProvider(if (addonName == null) {
-                state.allStreams
-            } else {
-                state.allStreams.filter { it.addonGroupName == addonName }
-            })
+            val fullFiltered = sourcesListFor(state.allStreams, addonName)
             streamFilterFullList = fullFiltered
             val paginatedStreams = if (fullFiltered.size > STREAM_FILTER_PAGE_SIZE) {
                 fullFiltered.subList(0, STREAM_FILTER_PAGE_SIZE)

@@ -200,4 +200,5 @@
     <string name="shonti_device_support_decoded">Decoded on the device</string>
     <string name="shonti_music_title">Music</string>
     <string name="shonti_menu_tab_music_title">Music in this profile\'s menu</string>
+    <string name="shonti_last_played">Last played</string>
 </resources>
