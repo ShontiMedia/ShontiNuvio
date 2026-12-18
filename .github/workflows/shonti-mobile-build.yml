@@ -43,6 +43,9 @@ jobs:
       code: ${{ steps.v.outputs.code }}
     steps:
       - uses: actions/checkout@v4
+      # A key defined twice in one values folder crashes the app at launch in that language (shonti.72).
+      - name: No duplicate string keys
+        run: python3 .github/ci/check-duplicate-strings.py
       - id: v
         run: |
           base=$(sed -nE 's/^[[:space:]]*MARKETING_VERSION[[:space:]]*=[[:space:]]*([^[:space:]#]+).*$/\1/p' iosApp/Configuration/Version.xcconfig | head -n1)
