@@ -233,19 +233,37 @@ internal class BuiltInUsenetService(
                             val seriesCheck: suspend (List<UsenetRelease>) -> List<UsenetRelease> = {
                                 seriesChecked(indexer, it, seriesFacts.get() ?: titleLookup.takeIf { m -> m.isCompleted }?.await())
                             }
-                            val found = client.search(indexer, search, caps, fetchLimit).let {
-                                when {
-                                    series -> seriesCheck(it)
-                                    canSearchId -> confirmed(indexer, it) { titleLookup.await() }
-                                    else -> it
-                                }
+                            // ShontiNuvio (2026-12-18, idea from Edge14's HebDub add-on): with the app in Hebrew,
+                            // also ask by title + HEBREW alongside. Hebrew-dubbed releases are often posted without
+                            // IDs (under Foreign), so an ID search never returns them. Its failure changes nothing.
+                            val hebrew = if (!com.nuvio.app.shonti.ShontiLang.isHebrew) null else async {
+                                try {
+                                    val tagged = titleLookup.await()?.copy(imdbId = null, tmdbId = null, tvdbId = null,
+                                        queryTag = HEBREW_QUERY_TAG)
+                                    if (tagged == null || NewznabProtocol.searchUrl(indexer, tagged, caps) == null) emptyList()
+                                    else client.search(indexer, tagged, caps, fetchLimit).let { if (series) seriesCheck(it) else it }
+                                } catch (e: CancellationException) { throw e }
+                                catch (_: Exception) { emptyList() }
                             }
-                            Result.success(
+                            val usual = try {
+                                val found = client.search(indexer, search, caps, fetchLimit).let {
+                                    when {
+                                        series -> seriesCheck(it)
+                                        canSearchId -> confirmed(indexer, it) { titleLookup.await() }
+                                        else -> it
+                                    }
+                                }
                                 if (found.isEmpty()) {
                                     askAgain(indexer, search, caps, fetchLimit, seriesCheck.takeIf { series }) { titleLookup.await() }
                                         ?: found
-                                } else found,
-                            )
+                                } else found
+                            } catch (e: CancellationException) { throw e }
+                            catch (e: Exception) {
+                                // The usual search failed: what the Hebrew search found still shows.
+                                hebrew?.await()?.takeIf { it.isNotEmpty() } ?: throw e
+                            }
+                            val extra = hebrew?.await().orEmpty()
+                            Result.success(if (extra.isEmpty()) usual else (usual + extra).distinctBy { it.nzbUrl })
                         } catch (e: CancellationException) { throw e }
                         catch (e: Exception) { Result.failure(e) }
                         countSearch(indexer, if (series) ContentKind.SHOW else ContentKind.MOVIE, result)
@@ -259,7 +277,11 @@ internal class BuiltInUsenetService(
                 }
                 suspend fun show(loading: Boolean) {
                     val outcomes = outcomes()
-                    val arranged = arranged(outcomes)
+                    // ShontiNuvio (owner 2026-12-18): with the app in Hebrew, Hebrew-dubbed releases first.
+                    val arranged = arranged(outcomes).let { list ->
+                        if (!com.nuvio.app.shonti.ShontiLang.isHebrew) list
+                        else list.partition { NewznabProtocol.isHebrewDubbed(it.title) }.let { (dubbed, rest) -> dubbed + rest }
+                    }
                     log("show ${arranged.size} results")
                     val minutes = if (arranged.any { it.size > 0 }) runtime() else null
                     emit(UsenetSearchUpdate(group = AddonStreamGroup(groupName, groupId,
@@ -577,6 +599,8 @@ internal class BuiltInUsenetService(
         private val WAIT_OVER = Any()
         private val SEASON_COUNTED = Any()
         private val SERIES_KNOWN = Any()
+        /** ShontiNuvio: the word added to the extra title search for Hebrew-dubbed releases. */
+        private const val HEBREW_QUERY_TAG = "HEBREW"
         /** How long a search may use for a season's episode count; the list never waits for it. */
         private const val SEASON_LOOKUP_TIMEOUT_MS = 3_000L
         /** How long a search of an anime catalog's id waits for its meta when the details page no longer holds it. */
