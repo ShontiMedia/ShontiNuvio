@@ -92,7 +92,7 @@ object TelegramHub {
                 }
                 HubVideo(
                     chatId = message.chatId,
-                    chatTitle = chatTitle,
+                    chatTitle = if (message.isPublicPost) "🌐 " + chatTitle.ifBlank { com.nuvio.tv.shonti.heEn("ערוץ ציבורי", "Public channel") } else chatTitle,
                     messageId = message.messageId,
                     title = titleOf(message.fileName, message.caption),
                     caption = message.caption,
