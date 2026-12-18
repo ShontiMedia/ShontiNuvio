@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -600,13 +601,24 @@ private fun SubtitleFormatChip(
 }
 
 @Composable
-private fun SubtitleRailEmptyState(text: String) {
+private fun SubtitleRailEmptyState(
+    text: String,
+    // Shonti: a clickable row (Hebrew subtitle search, AI subtitle rating).
+    onClick: (() -> Unit)? = null,
+) {
     Text(
         text = text,
-        color = MaterialTheme.nuvio.colors.textMuted,
+        color = if (onClick != null) MaterialTheme.nuvio.colors.textPrimary else MaterialTheme.nuvio.colors.textMuted,
         style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                        .clickable(onClick = onClick)
+                } else Modifier
+            )
             .padding(horizontal = 6.dp, vertical = 10.dp),
     )
 }
