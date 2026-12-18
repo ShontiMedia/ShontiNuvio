@@ -915,7 +915,8 @@ class BuiltInUsenetService @Inject constructor(
             usenetSeason = searched?.first, usenetEpisode = searched?.second,
             quality = resolution.takeIf { it > 0 }?.let { "${it}p" }, qualityValue = resolution,
             builtInUsenetRank = rank,
-            addonGroupNameOverride = config.customAddonName.takeIf { it.isNotBlank() })
+            addonGroupNameOverride = config.customAddonName.takeIf { it.isNotBlank() },
+            usenetAudioLanguages = audioLanguages)
     }
 
     /**
