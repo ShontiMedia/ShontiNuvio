@@ -5,6 +5,8 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.nuvio.tv.core.network.IPv4FirstDns
+import com.nuvio.tv.core.network.LocalNetworkHosts
+import com.nuvio.tv.core.network.LocalTlsFallback
 import com.nuvio.tv.core.network.PlaybackSocketFactory
 import okhttp3.Call
 import okhttp3.ResponseBody
@@ -32,6 +34,7 @@ import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
+import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 
@@ -97,8 +100,8 @@ internal object PlayerPlaybackNetworking {
 
     /**
      * Primary OkHttpClient using standard system SSL certificates and full SNI support.
-     * Includes an automatic fallback to [trustAllPlaybackHttpClient] if an [SSLException]
-     * occurs on self-signed local media servers.
+     * Includes a fallback to [localTrustAllPlaybackHttpClient] if an [SSLException] occurs on a
+     * self-signed server on the local network (credential headers removed). Public hosts never fall back.
      */
     internal val playbackHttpClient: OkHttpClient by lazy {
         val dispatcher = okhttp3.Dispatcher().apply {
@@ -122,9 +125,32 @@ internal object PlayerPlaybackNetworking {
                 try {
                     chain.proceed(request)
                 } catch (e: SSLException) {
-                    // Fallback to trust-all client if standard system SSL fails (e.g. self-signed local server)
-                    trustAllPlaybackHttpClient.newCall(request).execute()
+                    // Only a server on the user's own network (self-signed Plex/Jellyfin/WebDAV) gets the
+                    // unchecked retry, and never with credentials. A bad certificate on a public host is
+                    // treated as an interception attempt: debrid links and tokens must not go through it.
+                    if (!LocalNetworkHosts.isLocal(request.url.host)) throw e
+                    localTrustAllPlaybackHttpClient.newCall(request.withoutPlaybackCredentials()).execute()
                 }
+            }
+            .build()
+    }
+
+    /** Headers that carry credentials; dropped before any request that skips certificate checks. */
+    internal fun Request.withoutPlaybackCredentials(): Request =
+        with(LocalTlsFallback) { withoutCredentials() }
+
+    /**
+     * [trustAllPlaybackHttpClient] limited to local-network hosts on every hop, so a redirect from a home
+     * server to a public host cannot carry on without certificate checks.
+     */
+    internal val localTrustAllPlaybackHttpClient: OkHttpClient by lazy {
+        trustAllPlaybackHttpClient.newBuilder()
+            .addNetworkInterceptor { chain ->
+                val host = chain.request().url.host
+                if (!LocalNetworkHosts.isLocal(host)) {
+                    throw SSLPeerUnverifiedException("Unverified TLS is only allowed on the local network: $host")
+                }
+                chain.proceed(chain.request())
             }
             .build()
     }

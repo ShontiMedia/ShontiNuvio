@@ -152,6 +152,7 @@ import com.nuvio.tv.core.auth.DeviceSessionRegistration
 import com.nuvio.tv.core.deeplink.DeepLinkHandler
 import com.nuvio.tv.core.deeplink.DeepLinkInstallResult
 import com.nuvio.tv.data.repository.TrackingAddonConsentController
+import com.nuvio.tv.ui.components.DeepLinkAddonConfirmDialog
 import com.nuvio.tv.ui.components.TrackingAddonConsentDialog
 import com.nuvio.tv.core.deeplink.DeepLinkParser
 import com.nuvio.tv.core.player.PlayerWindowBackdrop
@@ -349,6 +350,9 @@ open class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var trackingAddonConsentController: TrackingAddonConsentController
+
+    @Inject
+    lateinit var deepLinkAddonConfirmController: com.nuvio.tv.core.deeplink.DeepLinkAddonConfirmController
 
     @Inject
     lateinit var partyRepository: PartyRepository
@@ -929,7 +933,6 @@ open class MainActivity : ComponentActivity() {
                         val url = pendingDeepLink ?: return@LaunchedEffect
                         val deepLink = DeepLinkParser.parse(url)
                         if (deepLink is AppDeepLink.AddonInstall && (needsEssentialAddonSetup || !layoutChosen)) {
-                            Toast.makeText(context, context.getString(R.string.addon_installing), Toast.LENGTH_SHORT).show()
                             val installResult = deepLinkHandler.installAddon(deepLink.manifestUrl)
                             if (pendingDeepLinkUrl.value == url) {
                                 pendingDeepLinkUrl.value = null
@@ -938,6 +941,24 @@ open class MainActivity : ComponentActivity() {
                                 Toast.makeText(context, installResult.message, Toast.LENGTH_LONG).show()
                             }
                         }
+                    }
+
+                    val pendingDeepLinkAddon by deepLinkAddonConfirmController.pending.collectAsState()
+                    pendingDeepLinkAddon?.let { pending ->
+                        DeepLinkAddonConfirmDialog(
+                            addonName = pending.addon.displayName.ifBlank { pending.addon.baseUrl },
+                            manifestUrl = pending.manifestUrl,
+                            onInstall = {
+                                val confirmed = deepLinkAddonConfirmController.take() ?: return@DeepLinkAddonConfirmDialog
+                                lifecycleScope.launch {
+                                    val result = deepLinkHandler.installConfirmed(confirmed)
+                                    if (result !is DeepLinkInstallResult.ConsentRequired) {
+                                        Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                            onDismiss = deepLinkAddonConfirmController::dismiss
+                        )
                     }
 
                     val pendingTrackingInstall by trackingAddonConsentController.pending.collectAsState()
@@ -1159,7 +1180,6 @@ open class MainActivity : ComponentActivity() {
                                 navController.navigate(Screen.AddonManager.route) {
                                     launchSingleTop = true
                                 }
-                                Toast.makeText(context, context.getString(R.string.addon_installing), Toast.LENGTH_SHORT).show()
                                 val installResult = deepLinkHandler.installAddon(deepLink.manifestUrl)
                                 if (pendingDeepLinkUrl.value == url) {
                                     pendingDeepLinkUrl.value = null
