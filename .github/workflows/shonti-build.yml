@@ -22,6 +22,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # A merge resolved in a hurry once left <<<<<<< markers in shonti_strings.xml and main stopped building
+      # (2026-12-19). Fail in seconds with the file name instead of deep inside Gradle.
+      - name: No merge conflict markers
+        run: |
+          if git grep -nE '^(<<<<<<< |>>>>>>> )' -- . ':!*.patch' ':!*.diff'; then
+            echo "::error::merge conflict markers left in the files above"; exit 1
+          fi
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:

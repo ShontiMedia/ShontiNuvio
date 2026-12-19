@@ -257,7 +257,6 @@
     <string name="shonti_live_dub_failed">דיבוב לייב: אין חיבור לשירות התרגום, נסו שוב מאוחר יותר</string>
     <string name="shonti_live_dub_player_off">🗣️ דיבוב לייב (AI): כבוי</string>
     <string name="shonti_live_dub_player_on">🗣️ דיבוב לייב (AI): פועל, קול בעברית מעל הערוץ</string>
-<<<<<<< HEAD
     <string name="shonti_reset_title">חזרה להגדרות המומלצות של שונטי</string>
     <string name="shonti_reset_description">מראה, נגן, כתוביות וטריילרים חוזרים לברירת המחדל שלנו. תוספים, חשבונות והיסטוריה נשארים</string>
     <string name="shonti_reset_confirm">ההגדרות של הפרופיל הזה יחזרו למה ששונטי ממליצה: כתוביות בעברית, דילוג אוטומטי על פתיח, פרק הבא, מראה ונגן. התוספים, שורות המסך הראשי, החשבונות, הדבריד, טלגרם, ההיסטוריה והגדרות הילדים לא משתנים.</string>
@@ -266,7 +265,6 @@
     <string name="shonti_reset_working">מתבצע איפוס…</string>
     <string name="shonti_reset_done">בוצע: ההגדרות חזרו להמלצות של שונטי</string>
     <string name="shonti_reset_failed">האיפוס נכשל, נסו שוב</string>
-=======
     <string name="shonti_install_account_title">✨ התקן את שונטי לחשבונך</string>
     <string name="shonti_install_account_description">קורא את מפתח הדבריד ומפתח ה-Gemini שבמכשיר ואת החיבור ל-Trakt, ומתקין את שונטי בחשבון בהתאם. התוספים, התיקיות וההגדרות שלך נשארים, והחיבורים מגובים</string>
     <string name="shonti_install_account_busy">קורא את החשבון ומתקין…</string>
@@ -283,5 +281,4 @@
     <string name="shonti_install_report_trakt_on">Trakt: מחובר</string>
     <string name="shonti_install_report_trakt_off">Trakt: לא מחובר</string>
     <string name="shonti_install_report_backup">גיבוי: החיבור ל-Trakt, הדבריד ומפתח ה-Gemini נשמרים בחשבון ה-Nuvio שלך, וכשסנכרון Google פועל גם ב-Google Drive, כך שמכשיר חדש מקבל אותם בלי לשאול</string>
->>>>>>> origin/main
 </resources>
