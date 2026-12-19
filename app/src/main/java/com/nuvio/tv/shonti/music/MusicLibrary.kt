@@ -93,6 +93,17 @@ object MusicLibrary {
         return playlist
     }
 
+    /** A new playlist (newest first) holding [tracks], e.g. one imported from YouTube. */
+    fun createPlaylistWith(name: String, tracks: List<MusicTrack>): MusicUserPlaylist {
+        val playlist = MusicUserPlaylist(
+            id = "pl" + kotlin.random.Random.nextLong().toULong().toString(36),
+            name = name.trim().ifBlank { heEn("פלייליסט", "Playlist") },
+            tracks = tracks.distinctBy { it.id }.map { it.copy(streamUrl = null) },
+        )
+        savePlaylists(listOf(playlist) + playlistsFlow.value)
+        return playlist
+    }
+
     fun renamePlaylist(id: String, name: String) {
         if (name.isBlank()) return
         savePlaylists(playlistsFlow.value.map { if (it.id == id) it.copy(name = name.trim()) else it })

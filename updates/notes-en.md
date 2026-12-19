@@ -1,5 +1,7 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• ▶️ Import a playlist from YouTube: in Music, under My playlists, an "Import from YouTube" button. Paste a link to a public or unlisted YouTube playlist and it becomes your own playlist in the app with its songs (up to about 100). Private playlists and YouTube Liked are not supported.
+
 • 🎵 Music: adding to a playlist works again. The window that opens on a long press of OK closed as soon as you let go of the button; now it stays open. You can also long-press songs in the Israeli and world charts on the Home shelves to add them to a playlist, and long playlists (like the 90s) show all their songs.
 
 • 🗣️ Live dubbing (AI), new and off by default: a Hebrew voice over foreign-language Live TV channels, with the channel turned down underneath. Only with your own Gemini key (Settings, ShontiNuvio), a few seconds behind the speech. With a key that has no billing in Google it is free and stops when the quota runs out, and up to an hour a day.
