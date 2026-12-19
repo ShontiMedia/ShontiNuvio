@@ -126,7 +126,8 @@ fun TorboxCloudFileDto.toCloudLibraryFile(parentName: String? = null): CloudLibr
         name = name,
         sizeBytes = size,
         mimeType = mime,
-        playable = fileId != null && isPlayableCloudFile(name = name, mimeType = mime)
+        playable = fileId != null && isPlayableCloudFile(name = name, mimeType = mime),
+        isAudio = fileId != null && isCloudAudioFile(name = name, mimeType = mime)
     )
 }
 

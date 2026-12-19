@@ -26,6 +26,7 @@ object MusicLibrary {
     /** Called once from the app start, before the music screen is opened. */
     fun initialize(context: Context) {
         if (prefs != null) return
+        DebridCloudMusic.initialize(context)
         prefs = context.applicationContext.getSharedPreferences("shonti_music", Context.MODE_PRIVATE)
         addonsFlow.value = loadAddons()
         likedFlow.value = load(KEY_LIKED)
@@ -198,7 +199,15 @@ object MusicLibrary {
 
     /** The home rows of every switched-on add-on, in add-on order; a row that fails is left out. */
     suspend fun shelves(): List<MusicShelf> = coroutineScope {
-        enabledAddons.flatMap { addon -> addon.catalogs.map { addon to it } }
+        // "My cloud music" (songs in the viewer's own debrid) leads when there is any; no key, no shelf.
+        val cloud = async {
+            withTimeoutOrNull(20_000) {
+                runCatching { DebridCloudMusic.shelf() }
+                    .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "debrid shelf: ${it.message}") }
+                    .getOrNull()
+            }
+        }
+        val rows = enabledAddons.flatMap { addon -> addon.catalogs.map { addon to it } }
             .map { (addon, catalog) ->
                 async {
                     // The server answers an occasional 502 while it refreshes a chart: one more try before giving up,
@@ -216,11 +225,19 @@ object MusicLibrary {
                     shelf
                 }
             }.awaitAll().filterNotNull().filter { it.tracks.isNotEmpty() || it.albums.isNotEmpty() }
+        listOfNotNull(cloud.await()) + rows
     }
 
     /** One search across every switched-on add-on that searches, merged in add-on order. */
     suspend fun search(query: String): MusicSearchResult = coroutineScope {
-        enabledAddons.filter { it.canSearch }.map { addon ->
+        val cloud = async {
+            withTimeoutOrNull(15_000) {
+                runCatching { DebridCloudMusic.search(query) }
+                    .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "debrid search: ${it.message}") }
+                    .getOrNull()
+            } ?: MusicSearchResult()
+        }
+        val found = enabledAddons.filter { it.canSearch }.map { addon ->
             async {
                 withTimeoutOrNull(15_000) {
                     runCatching { EclipseMusicClient.search(addon, query) }
@@ -229,6 +246,7 @@ object MusicLibrary {
                 }
             }
         }.awaitAll().filterNotNull().fold(MusicSearchResult()) { acc, r -> acc + r }
+        cloud.await() + found
     }
 }
 
