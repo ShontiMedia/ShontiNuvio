@@ -255,4 +255,6 @@
     <string name="shonti_live_dub_quota">Live dubbing stopped: your Gemini key\'s free quota is used up</string>
     <string name="shonti_live_dub_daily_limit">Live dubbing stopped: you reached %1$d minutes for today</string>
     <string name="shonti_live_dub_failed">Live dubbing: can\'t reach the translation service, try again later</string>
+    <string name="shonti_live_dub_player_off">🗣️ Live dubbing (AI): off</string>
+    <string name="shonti_live_dub_player_on">🗣️ Live dubbing (AI): on, Hebrew voice over the channel</string>
 </resources>

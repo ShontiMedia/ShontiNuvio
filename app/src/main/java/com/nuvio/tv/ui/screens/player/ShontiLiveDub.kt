@@ -66,8 +66,15 @@ internal object ShontiLiveDub {
     fun isEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
 
+    @Volatile private var enabledFlow: MutableStateFlow<Boolean>? = null
+
+    /** The setting as a flow, so the player's audio menu toggle starts and stops the dub right away. */
+    fun enabledState(context: Context): kotlinx.coroutines.flow.StateFlow<Boolean> =
+        enabledFlow ?: MutableStateFlow(isEnabled(context)).also { enabledFlow = it }
+
     fun setEnabled(context: Context, on: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, on).apply()
+        (enabledFlow ?: MutableStateFlow(on).also { enabledFlow = it }).value = on
     }
 
     /** Whether the channel should be turned down now: dubbing is connected and running. */
