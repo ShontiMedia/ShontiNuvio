@@ -155,7 +155,7 @@ object DebridCloudMusic {
     /** Album covers from Shonti Music's search (Deezer), looked up once per album. */
     private suspend fun fillCovers(items: List<CloudLibraryItem>) {
         val ours = MusicLibrary.addons.value.firstOrNull { it.baseUrl == MusicLibrary.SHONTI_MUSIC_URL } ?: return
-        val missing = items.filter { it.stableKey !in covers }
+        val missing = items.filter { !covers.containsKey(it.stableKey) }
         if (missing.isEmpty()) return
         withTimeoutOrNull(8_000) {
             coroutineScope {
