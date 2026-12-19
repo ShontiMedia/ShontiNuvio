@@ -67,7 +67,7 @@ class PlaybackNetworkingSslVerificationTest {
 
         // Mock interceptor chain that simulates SSLException (e.g. self-signed local WebDAV server)
         val mockChain = object : Interceptor.Chain {
-            private val req = Request.Builder().url("https://local-webdav.server:8443/movie.mp4").build()
+            private val req = Request.Builder().url("https://nas.local:8443/movie.mp4").build()
 
             override fun request(): Request = req
 
@@ -107,5 +107,40 @@ class PlaybackNetworkingSslVerificationTest {
             "CertificateNotTrusted: Local self-signed certificate",
             caughtThrowable?.message
         )
+    }
+
+    @Test
+    fun `sslFailureOnPublicHostIsNotRetriedWithoutCertificateChecks()`() {
+        val fallbackInterceptor = PlayerPlaybackNetworking.playbackHttpClient.interceptors
+            .first { it !is PlayerPlaybackNetworking.UserAgentFallbackInterceptor }
+        val chain = object : Interceptor.Chain {
+            private val req = Request.Builder().url("https://cdn.example.com/movie.mkv")
+                .header("Authorization", "Bearer secret").build()
+            override fun request(): Request = req
+            override fun proceed(request: Request): Response = throw SSLException("CertificateNotTrusted")
+            override fun connection(): okhttp3.Connection? = null
+            override fun call(): okhttp3.Call = error("Not implemented")
+            override fun connectTimeoutMillis(): Int = 15000
+            override fun readTimeoutMillis(): Int = 15000
+            override fun writeTimeoutMillis(): Int = 15000
+            override fun withConnectTimeout(timeout: Int, unit: java.util.concurrent.TimeUnit): Interceptor.Chain = this
+            override fun withReadTimeout(timeout: Int, unit: java.util.concurrent.TimeUnit): Interceptor.Chain = this
+            override fun withWriteTimeout(timeout: Int, unit: java.util.concurrent.TimeUnit): Interceptor.Chain = this
+        }
+        val thrown = runCatching { fallbackInterceptor.intercept(chain) }.exceptionOrNull()
+        assertEquals("CertificateNotTrusted", thrown?.message)
+    }
+
+    @Test
+    fun `uncheckedRetryDropsCredentialHeaders()`() {
+        val request = Request.Builder().url("https://192.168.1.20/movie.mkv")
+            .header("Authorization", "Bearer secret")
+            .header("Cookie", "session=1")
+            .header("Range", "bytes=0-")
+            .build()
+        val stripped = with(PlayerPlaybackNetworking) { request.withoutPlaybackCredentials() }
+        assertEquals(null, stripped.header("Authorization"))
+        assertEquals(null, stripped.header("Cookie"))
+        assertEquals("bytes=0-", stripped.header("Range"))
     }
 }
