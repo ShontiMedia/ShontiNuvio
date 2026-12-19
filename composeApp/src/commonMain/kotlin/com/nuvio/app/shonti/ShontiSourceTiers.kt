@@ -46,6 +46,15 @@ object ShontiSourceTiers {
         else -> 1
     }
 
+    /**
+     * Owner 2026-12-19: inside cached debrid, our debrid add-on (Shonti Debrid) first, then files another add-on
+     * (Shonti Data, Anime Data) only turned into debrid through the app's own debrid ("TB Instant").
+     */
+    fun inAppDebridLast(stream: StreamItem): Int = if (bestMatchTier(stream) == 0 && isInAppDebrid(stream)) 1 else 0
+
+    /** A file the app's own debrid (Settings > Debrid) checked or resolved; our debrid add-on's links have neither flag. */
+    fun isInAppDebrid(stream: StreamItem): Boolean = stream.debridCacheStatus != null || stream.isDirectDebridStream
+
     /** A Telegram source (ours, Stremiogram, StreamGram, ...) whose file name / caption / label says Hebrew dub. */
     fun isDubbedTelegram(stream: StreamItem): Boolean {
         if (!isTelegram(stream)) return false

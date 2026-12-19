@@ -33,7 +33,9 @@ class DebridStreamFormatter(
                 preferences = DebridStreamMetadata.effectivePreferences(settings),
             ),
         )
-        val (formattedName, formattedDescription) = render(settings, values)
+        // Shonti (owner 2026-12-19): a file the app's own debrid made ("FHD TB Instant") looks like a Shonti Debrid card
+        // while the viewer kept the default templates.
+        val (formattedName, formattedDescription) = render(com.nuvio.app.shonti.ShontiDebridLook.apply(settings), values)
 
         return stream.copy(
             name = formattedName.ifBlank { stream.name ?: DebridProviders.displayName(serviceId(stream)) },
