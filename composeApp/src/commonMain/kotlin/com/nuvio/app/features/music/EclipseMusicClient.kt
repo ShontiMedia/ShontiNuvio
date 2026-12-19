@@ -89,6 +89,7 @@ object EclipseMusicClient {
     }
 
     suspend fun albumTracks(album: MusicAlbum): List<MusicTrack> {
+        if (album.addonBase == DebridCloudMusic.BASE) return DebridCloudMusic.albumTracks(album)
         val body = get(path(album.addonBase, if (album.isPlaylist) "playlist" else "album", album.id))
         val owner = if (album.isPlaylist) null else album
         return body.list("tracks").mapNotNull { parseTrack(it, album.addonBase, owner) }
@@ -120,6 +121,7 @@ object EclipseMusicClient {
 
     suspend fun stream(track: MusicTrack): StreamAnswer {
         track.streamUrl?.let { return StreamAnswer(it, youtubeIdOf(it)) }
+        if (track.addonBase == DebridCloudMusic.BASE) return StreamAnswer(DebridCloudMusic.streamUrl(track), null)
         val body = get(path(track.addonBase, "stream", track.id))
         val url = body.str("url") ?: throw MusicAddonException("No source for this song")
         return StreamAnswer(url, body.str("youtubeId") ?: youtubeIdOf(url))

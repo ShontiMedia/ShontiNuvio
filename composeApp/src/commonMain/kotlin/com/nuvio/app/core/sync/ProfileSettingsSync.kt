@@ -178,6 +178,52 @@ object ProfileSettingsSync {
         }
     }
 
+    /**
+     * ShontiNuvio: "reset to Shonti recommended settings". Puts this profile's look, poster and card
+     * style, player, subtitles, source badges, TMDB and details-page settings back to the shipped
+     * defaults (the Shonti seeds run again on reload), keeps debrid, MDBList, Trakt, collections,
+     * continue watching and notification settings (and every key), then saves it to the account so
+     * the next pull doesn't bring the old values back.
+     */
+    suspend fun resetToShontiDefaults(): Boolean {
+        ensureRepositoriesLoaded()
+        val applied = syncMutex.withLock {
+            runCatching {
+                val current = exportSettingsBlob()
+                val empty = JsonObject(emptyMap())
+                val reset = current.copy(
+                    features = current.features.copy(
+                        themeSettings = empty,
+                        posterCardStyleSettingsPayload = "",
+                        customPosterUrlPattern = "",
+                        customPosterEnabledScreens = "",
+                        cardDepthStyleSettingsPayload = "",
+                        playerSettings = empty,
+                        streamBadgeSettings = empty,
+                        tmdbSettings = empty,
+                        metaScreenSettingsPayload = "",
+                    ),
+                )
+                isApplyingRemoteBlob = true
+                try {
+                    applyRemoteBlob(reset)
+                } finally {
+                    isApplyingRemoteBlob = false
+                }
+                // TMDB's code default is English; Shonti rows and titles are Hebrew (English on the English install).
+                TmdbSettingsRepository.setLanguage(if (com.nuvio.app.shonti.ShontiEdition.isEnglish) "en" else "he")
+                com.nuvio.app.shonti.ShontiResumeRewind.setEnabled(true)
+                true
+            }.onFailure { error ->
+                log.e(error) { "resetToShontiDefaults() — FAILED" }
+            }.getOrDefault(false)
+        }
+        if (!applied) return false
+        val authState = AuthRepository.state.value
+        if (authState is AuthState.Authenticated && !authState.isAnonymous) pushCurrentProfileToRemote()
+        return true
+    }
+
     @OptIn(FlowPreview::class)
     private fun observeLocalChangesAndPush() {
         val signatureFlows = listOf(
