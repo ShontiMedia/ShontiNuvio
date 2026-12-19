@@ -70,7 +70,7 @@ class SubtitleFontsViewModel @Inject constructor(
             return
         }
         server = startedServer
-        val url = "http://$ip:${startedServer.listeningPort}"
+        val url = startedServer.pageToken.url("http://$ip:${startedServer.listeningPort}")
         mutableImportState.value = SubtitleFontImportState(
             isActive = true,
             qrCodeBitmap = QrCodeGenerator.generate(url, 512),
