@@ -31,7 +31,11 @@ class AddonConfigServer(
         pendingChanges[id]?.status = AddonChangeStatus.REJECTED
     }
 
-    override fun serve(session: IHTTPSession): Response {
+    val pageToken = LanPageToken("addons")
+
+    override fun serve(session: IHTTPSession): Response = pageToken.guard(session) { serveAuthorized(session) }
+
+    private fun serveAuthorized(session: IHTTPSession): Response {
         val uri = session.uri
         val method = session.method
 

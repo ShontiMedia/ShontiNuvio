@@ -14,7 +14,11 @@ class SubtitleFontUploadServer(
     port: Int
 ) : NanoHTTPD(port) {
 
-    override fun serve(session: IHTTPSession): Response = when {
+    val pageToken = LanPageToken("fonts")
+
+    override fun serve(session: IHTTPSession): Response = pageToken.guard(session) { serveAuthorized(session) }
+
+    private fun serveAuthorized(session: IHTTPSession): Response = when {
         session.method == Method.GET && session.uri == "/" -> newFixedLengthResponse(
             Response.Status.OK,
             "text/html; charset=utf-8",

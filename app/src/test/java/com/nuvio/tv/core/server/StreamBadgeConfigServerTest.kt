@@ -40,7 +40,7 @@ class StreamBadgeConfigServerTest {
             )
         )
 
-        val response = server.serve(FakePostSession(body, "/api/badges/import"))
+        val response = server.serve(FakePostSession(body, "/api/badges/import", token = server.pageToken.value))
 
         assertEquals(NanoHTTPD.Response.Status.OK, response.status)
         assertEquals(1, settings.rules.imports.size)
@@ -71,7 +71,7 @@ class StreamBadgeConfigServerTest {
             )
         )
 
-        val response = server.serve(FakePostSession(body))
+        val response = server.serve(FakePostSession(body, token = server.pageToken.value))
 
         assertEquals(NanoHTTPD.Response.Status.OK, response.status)
         assertEquals(1, saved?.rules?.imports?.size)
@@ -89,7 +89,7 @@ class StreamBadgeConfigServerTest {
         )
         val body = Gson().toJson(mapOf("showFileSizeBadges" to false))
 
-        val response = server.serve(FakePostSession(body))
+        val response = server.serve(FakePostSession(body, token = server.pageToken.value))
 
         assertEquals(NanoHTTPD.Response.Status.OK, response.status)
         assertEquals(true, saved?.showInPlayer)
@@ -120,7 +120,7 @@ class StreamBadgeConfigServerTest {
         )
         val body = Gson().toJson(mapOf("streamBadgeRules" to rules))
 
-        val response = server.serve(FakePostSession(body))
+        val response = server.serve(FakePostSession(body, token = server.pageToken.value))
 
         assertEquals(NanoHTTPD.Response.Status.OK, response.status)
         assertEquals(listOf(true, false), saved?.rules?.imports?.map { it.isActive })
@@ -151,7 +151,7 @@ class StreamBadgeConfigServerTest {
             onSettingsChanged = {}
         )
 
-        val response = server.serve(FakeGetSession())
+        val response = server.serve(FakeGetSession(token = server.pageToken.value))
         val body = response.data.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
 
         assertEquals(NanoHTTPD.Response.Status.OK, response.status)
@@ -162,7 +162,8 @@ class StreamBadgeConfigServerTest {
 
     private class FakePostSession(
         body: String,
-        private val uri: String = "/api/settings"
+        private val uri: String = "/api/settings",
+        private val token: String? = null
     ) : NanoHTTPD.IHTTPSession {
         private val bytes = body.toByteArray(StandardCharsets.UTF_8)
 
@@ -171,7 +172,7 @@ class StreamBadgeConfigServerTest {
         override fun getHeaders(): Map<String, String> = mapOf(
             "content-length" to bytes.size.toString(),
             "content-type" to "application/json; charset=utf-8"
-        )
+        ) + (token?.let { mapOf("x-nuvio-token" to it) } ?: emptyMap())
         override fun getInputStream(): InputStream = ByteArrayInputStream(bytes)
         override fun getMethod(): NanoHTTPD.Method = NanoHTTPD.Method.POST
         @Deprecated("Deprecated in NanoHTTPD")
@@ -188,11 +189,12 @@ class StreamBadgeConfigServerTest {
     }
 
     private class FakeGetSession(
-        private val uri: String = "/api/settings"
+        private val uri: String = "/api/settings",
+        private val token: String? = null
     ) : NanoHTTPD.IHTTPSession {
         override fun execute() = Unit
         override fun getCookies(): NanoHTTPD.CookieHandler? = null
-        override fun getHeaders(): Map<String, String> = emptyMap()
+        override fun getHeaders(): Map<String, String> = token?.let { mapOf("cookie" to "a=b; nuvio_badges=$it") } ?: emptyMap()
         override fun getInputStream(): InputStream = ByteArrayInputStream(ByteArray(0))
         override fun getMethod(): NanoHTTPD.Method = NanoHTTPD.Method.GET
         @Deprecated("Deprecated in NanoHTTPD")

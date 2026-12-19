@@ -12,7 +12,11 @@ class CustomPosterConfigServer(
     port: Int = 8092
 ) : NanoHTTPD(port) {
 
-    override fun serve(session: IHTTPSession): Response {
+    val pageToken = LanPageToken("posters")
+
+    override fun serve(session: IHTTPSession): Response = pageToken.guard(session) { serveAuthorized(session) }
+
+    private fun serveAuthorized(session: IHTTPSession): Response {
         return when {
             session.method == Method.GET && session.uri == "/" -> serveWebPage()
             session.method == Method.GET && session.uri == "/api/pattern" -> serveCurrentPattern()

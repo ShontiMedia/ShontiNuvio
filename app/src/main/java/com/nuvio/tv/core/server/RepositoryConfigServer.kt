@@ -41,7 +41,11 @@ class RepositoryConfigServer(
         pendingChanges[id]?.status = ChangeStatus.REJECTED
     }
 
-    override fun serve(session: IHTTPSession): Response {
+    val pageToken = LanPageToken("repos")
+
+    override fun serve(session: IHTTPSession): Response = pageToken.guard(session) { serveAuthorized(session) }
+
+    private fun serveAuthorized(session: IHTTPSession): Response {
         val uri = session.uri
         val method = session.method
 

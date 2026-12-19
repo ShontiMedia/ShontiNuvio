@@ -34,7 +34,11 @@ class StreamBadgeConfigServer(
         explicitNulls = false
     }
 
-    override fun serve(session: IHTTPSession): Response {
+    val pageToken = LanPageToken("badges")
+
+    override fun serve(session: IHTTPSession): Response = pageToken.guard(session) { serveAuthorized(session) }
+
+    private fun serveAuthorized(session: IHTTPSession): Response {
         return when {
             session.method == Method.GET && session.uri == "/" -> serveWebPage()
             session.method == Method.GET && session.uri == "/logo.png" -> serveLogo()
