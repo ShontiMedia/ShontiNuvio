@@ -16,6 +16,8 @@ data class CloudLibraryFile(
     val mimeType: String? = null,
     val playable: Boolean = true,
     val playbackUrl: String? = null,
+    /** ShontiNuvio: a song file (FLAC/MP3/...). Not [playable] in the video library; the music screen plays it. */
+    val isAudio: Boolean = false,
 ) {
     val stableKey: String
         get() = id ?: name
@@ -120,4 +122,12 @@ sealed interface CloudLibraryPlaybackResult {
     data object MissingCredentials : CloudLibraryPlaybackResult
     data object NotPlayable : CloudLibraryPlaybackResult
     data class Failed(val message: String? = null) : CloudLibraryPlaybackResult
+}
+
+/** ShontiNuvio music screen: audio files in the viewer's debrid cloud (see features/music/DebridCloudMusic). */
+private val cloudAudioExtensions = setOf("flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "alac", "wma", "ape")
+
+fun isCloudAudioFile(name: String, mimeType: String?): Boolean {
+    if (mimeType?.lowercase().orEmpty().startsWith("audio/")) return true
+    return name.substringAfterLast('.', missingDelimiterValue = "").lowercase() in cloudAudioExtensions
 }
