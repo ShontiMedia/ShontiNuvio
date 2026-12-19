@@ -2181,6 +2181,13 @@ fun PlayerScreen(
             }
         }
 
+        // Shonti live dubbing toggle in the audio menu: Live TV only, and only with a linked Gemini key.
+        val shontiLiveDubOn by remember { ShontiLiveDub.enabledState(context) }.collectAsState()
+        val shontiLiveDubAvailable = remember(uiState.currentStreamUrl) {
+            liveTvPlayer.isActive() && ShontiLiveSubs.token(context) != null
+        }
+        val shontiLiveDubToggle: Boolean? = if (shontiLiveDubAvailable) shontiLiveDubOn else null
+
         // Audio track dialog
         AudioSelectionOverlay(
             visible = uiState.showAudioOverlay,
@@ -2197,6 +2204,8 @@ fun PlayerScreen(
             commentatorMute = uiState.commentatorMute,
             commentatorMuteHasCentre = uiState.commentatorMuteHasCentre,
             onCommentatorMuteChange = { viewModel.onEvent(PlayerEvent.OnSetCommentatorMute(it)) },
+            liveDub = shontiLiveDubToggle,
+            onLiveDubChange = { ShontiLiveDub.setEnabled(context, it) },
             onTrackSelected = { viewModel.onEvent(PlayerEvent.OnSelectAudioTrack(it)) },
             onAudioDelayChange = { viewModel.onEvent(PlayerEvent.OnSetAudioDelayMs(it)) },
             onAmplificationChange = { viewModel.onEvent(PlayerEvent.OnSetAudioAmplificationDb(it)) },

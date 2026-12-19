@@ -4,7 +4,7 @@ What's new in ShontiNuvio
 
 • 🎵 Music: adding to a playlist works again. The window that opens on a long press of OK closed as soon as you let go of the button; now it stays open. You can also long-press songs in the Israeli and world charts on the Home shelves to add them to a playlist, and long playlists (like the 90s) show all their songs.
 
-• 🗣️ Live dubbing (AI), new and off by default: a Hebrew voice over foreign-language Live TV channels, with the channel turned down underneath. Only with your own Gemini key (Settings, ShontiNuvio), a few seconds behind the speech. With a key that has no billing in Google it is free and stops when the quota runs out, and up to an hour a day.
+• 🗣️ Live dubbing (AI), new and off by default: a Hebrew voice over foreign-language Live TV channels, with the channel turned down underneath. Only with your own Gemini key (Settings, ShontiNuvio, or in the player's audio menu next to "Mute commentator"), a few seconds behind the speech. With a key that has no billing in Google it is free and stops when the quota runs out, and up to an hour a day.
 
 • 🗣️ Dubbed debrid first: in "All", files with Hebrew audio go to the top of the debrid group.
 

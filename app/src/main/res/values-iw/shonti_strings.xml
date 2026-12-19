@@ -255,4 +255,6 @@
     <string name="shonti_live_dub_quota">דיבוב לייב נעצר: נגמרה המכסה החינמית של מפתח ה-Gemini שלכם</string>
     <string name="shonti_live_dub_daily_limit">דיבוב לייב נעצר: הגעתם ל-%1$d דקות להיום</string>
     <string name="shonti_live_dub_failed">דיבוב לייב: אין חיבור לשירות התרגום, נסו שוב מאוחר יותר</string>
+    <string name="shonti_live_dub_player_off">🗣️ דיבוב לייב (AI): כבוי</string>
+    <string name="shonti_live_dub_player_on">🗣️ דיבוב לייב (AI): פועל, קול בעברית מעל הערוץ</string>
 </resources>
