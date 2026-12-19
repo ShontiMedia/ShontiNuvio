@@ -1,4 +1,6 @@
-<!-- One "• " item per line, with an empty line between items (older app versions show the notes as Markdown and join lines otherwise). No ◀ ▶ arrows: they flip in Hebrew text. -->
+<!-- One "• 🏠 דף הבית בסגנון נטפליקס בלי התמונה הגדולה למעלה: כשעולים לשורת תיקיות (כמו סטרימינג) הסימון נשאר עליה, ולא קופץ ל"המשך צפייה".
+
+• " item per line, with an empty line between items (older app versions show the notes as Markdown and join lines otherwise). No ◀ ▶ arrows: they flip in Hebrew text. -->
 מה חדש ב-ShontiNuvio
 • ☁️ "המוזיקה בענן שלי": מי שהגדיר TorBox או Premiumize בהגדרות הדבריד רואה במסך המוזיקה שורה חדשה עם האלבומים ששמורים אצלו בענן (FLAC, MP3 ועוד), עם עטיפות, ומנגן אותם ישר מהדבריד. השירים עולים גם בחיפוש. בלי דבריד לא משתנה כלום, וכל השאר ממשיך להתנגן מיוטיוב כמו קודם.
 

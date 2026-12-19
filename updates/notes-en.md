@@ -1,4 +1,6 @@
-<!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
+<!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• 🏠 Netflix-style Home without the top billboard: moving up to a folder row (like Streaming) keeps the focus there instead of jumping to Continue Watching.
+
+• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
 • ☁️ "My cloud music": if you set TorBox or Premiumize in the app's Debrid settings, the Music screen shows a new row with the albums in your debrid cloud (FLAC, MP3 and more), with covers, and plays them straight from your debrid. Those songs also show up in search. Without debrid nothing changes, and everything else still plays from YouTube as before.
 
