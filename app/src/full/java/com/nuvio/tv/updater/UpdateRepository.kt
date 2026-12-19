@@ -71,14 +71,19 @@ class UpdateRepository @Inject constructor(
 
     /**
      * ShontiNuvio: the release body is the Hebrew notes (updates/notes-he.md). When the app is not in Hebrew, the
-     * English notes come from updates/notes-en.md at the release's tag; none (older tags) = no notes, never Hebrew.
+     * English notes come from the release's notes-en.md file (folded with updates/pending/ at promote, 2026-12-19),
+     * else updates/notes-en.md at the release's tag; none (older tags) = no notes, never Hebrew.
      */
     private suspend fun englishNotes(owner: String, repo: String, tag: String): String =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                gitHubReleaseApi.getText("https://raw.githubusercontent.com/$owner/$repo/$tag/updates/notes-en.md")
-                    .takeIf { it.isSuccessful }?.body()?.use { it.string() }
-            }.getOrNull()
+            listOf(
+                "https://github.com/$owner/$repo/releases/download/$tag/notes-en.md",
+                "https://raw.githubusercontent.com/$owner/$repo/$tag/updates/notes-en.md",
+            ).firstNotNullOfOrNull { url ->
+                runCatching {
+                    gitHubReleaseApi.getText(url).takeIf { it.isSuccessful }?.body()?.use { it.string() }
+                }.getOrNull()?.takeIf { it.isNotBlank() }
+            }
                 ?.lineSequence()?.filterNot { it.trimStart().startsWith("<!--") }?.joinToString("\n")?.trim()
                 .orEmpty()
         }

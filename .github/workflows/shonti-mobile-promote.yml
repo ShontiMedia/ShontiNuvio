@@ -43,7 +43,17 @@ jobs:
           sparse-checkout: |
             SHONTI_RELEASE_NOTES.md
             SHONTI_RELEASE_NOTES_EN.md
+            release-notes/
+            .github/ci/fold-release-notes.py
           sparse-checkout-cone-mode: false
+
+      # Each phone change adds its own note files in release-notes/pending/ (no merge conflicts between PRs,
+      # owner 2026-12-19). Here they go on top of the notes for this release; nothing is committed.
+      - name: Fold release-note fragments
+        run: |
+          if [ -f .github/ci/fold-release-notes.py ]; then
+            python3 .github/ci/fold-release-notes.py release-notes/pending SHONTI_RELEASE_NOTES.md SHONTI_RELEASE_NOTES_EN.md
+          fi
 
       - uses: actions/download-artifact@v4
         with:
