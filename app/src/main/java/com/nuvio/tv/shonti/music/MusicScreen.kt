@@ -923,6 +923,10 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
 private fun MyPlaylistsRow(onOpen: (MusicUserPlaylist) -> Unit) {
     val playlists by MusicLibrary.playlists.collectAsState()
     var creating by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var importBusy by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     Column {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
             SectionTitle(heEn("הפלייליסטים שלי", "My playlists"))
@@ -931,6 +935,9 @@ private fun MyPlaylistsRow(onOpen: (MusicUserPlaylist) -> Unit) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Pill(heEn("＋ פלייליסט חדש", "＋ New playlist"), filled = false) { creating = true }
+            Pill(if (importBusy) heEn("⏳ מייבא…", "⏳ Importing…") else heEn("▶️ ייבוא מיוטיוב", "▶️ Import from YouTube"), filled = false) {
+                if (!importBusy) importing = true
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(playlists, key = { it.id }) { pl ->
                     Pill("📁 ${pl.name} · ${pl.tracks.size}", filled = false) { onOpen(pl) }
@@ -941,6 +948,32 @@ private fun MyPlaylistsRow(onOpen: (MusicUserPlaylist) -> Unit) {
     if (creating) NameDialog(heEn("פלייליסט חדש", "New playlist"), "", onDismiss = { creating = false }) { name ->
         MusicLibrary.createPlaylist(name)
         creating = false
+    }
+    // A public or unlisted YouTube playlist link becomes one of "My playlists" (private ones and Liked need
+    // the owner's Google sign-in, which the app does not have).
+    if (importing) NameDialog(
+        title = heEn("ייבוא פלייליסט מיוטיוב", "Import a YouTube playlist"),
+        initial = "",
+        placeholder = heEn("קישור לפלייליסט ציבורי או לא רשום", "Link to a public or unlisted playlist"),
+        saveLabel = heEn("ייבוא", "Import"),
+        onDismiss = { importing = false },
+    ) { link ->
+        importing = false
+        importBusy = true
+        scope.launch {
+            val result = runCatching { EclipseMusicClient.importYoutubePlaylist(link) }
+            importBusy = false
+            result.onSuccess { (name, tracks) ->
+                val pl = MusicLibrary.createPlaylistWith(name, tracks)
+                Toast.makeText(context, heEn("יובא \"${pl.name}\" עם ${pl.tracks.size} שירים", "Imported \"${pl.name}\" with ${pl.tracks.size} songs"), Toast.LENGTH_LONG).show()
+            }.onFailure {
+                Toast.makeText(
+                    context,
+                    heEn("לא הצלחנו לייבא. צריך קישור לפלייליסט ביוטיוב שהוא ציבורי או לא רשום (פרטי ו\"אהבתי\" לא עובדים).", "Could not import. Use a link to a public or unlisted YouTube playlist (private ones and Liked don't work)."),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
     }
 }
 

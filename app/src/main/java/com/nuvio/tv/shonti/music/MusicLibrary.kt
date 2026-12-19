@@ -93,6 +93,17 @@ object MusicLibrary {
         return playlist
     }
 
+    /** A new playlist (newest first) holding [tracks], e.g. one imported from YouTube. */
+    fun createPlaylistWith(name: String, tracks: List<MusicTrack>): MusicUserPlaylist {
+        val playlist = MusicUserPlaylist(
+            id = "pl" + kotlin.random.Random.nextLong().toULong().toString(36),
+            name = name.trim().ifBlank { heEn("פלייליסט", "Playlist") },
+            tracks = tracks.distinctBy { it.id }.map { it.copy(streamUrl = null) },
+        )
+        savePlaylists(listOf(playlist) + playlistsFlow.value)
+        return playlist
+    }
+
     fun renamePlaylist(id: String, name: String) {
         if (name.isBlank()) return
         savePlaylists(playlistsFlow.value.map { if (it.id == id) it.copy(name = name.trim()) else it })
@@ -190,11 +201,19 @@ object MusicLibrary {
         enabledAddons.flatMap { addon -> addon.catalogs.map { addon to it } }
             .map { (addon, catalog) ->
                 async {
-                    withTimeoutOrNull(15_000) {
-                        runCatching { EclipseMusicClient.shelf(addon, catalog) }
-                            .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "shelf ${catalog.id}: ${it.message}") }
-                            .getOrNull()
+                    // The server answers an occasional 502 while it refreshes a chart: one more try before giving up,
+                    // so a single bad answer doesn't end in "could not load music".
+                    var shelf: MusicShelf? = null
+                    for (attempt in 0 until 2) {
+                        if (attempt > 0) kotlinx.coroutines.delay(1_200)
+                        shelf = withTimeoutOrNull(15_000) {
+                            runCatching { EclipseMusicClient.shelf(addon, catalog) }
+                                .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "shelf ${catalog.id}: ${it.message}") }
+                                .getOrNull()
+                        }
+                        if (shelf != null) break
                     }
+                    shelf
                 }
             }.awaitAll().filterNotNull().filter { it.tracks.isNotEmpty() || it.albums.isNotEmpty() }
     }

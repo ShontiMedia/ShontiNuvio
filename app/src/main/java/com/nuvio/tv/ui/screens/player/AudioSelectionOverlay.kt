@@ -87,6 +87,8 @@ internal fun AudioSelectionOverlay(
     commentatorMute: Boolean,
     commentatorMuteHasCentre: Boolean?,
     onCommentatorMuteChange: (Boolean) -> Unit,
+    liveDub: Boolean? = null,
+    onLiveDubChange: (Boolean) -> Unit = {},
     onTrackSelected: (Int) -> Unit,
     onAudioDelayChange: (Int) -> Unit,
     onAmplificationChange: (Int) -> Unit,
@@ -105,6 +107,7 @@ internal fun AudioSelectionOverlay(
     val centerPlusFocusRequester = remember { FocusRequester() }
     val nightModeFocusRequester = remember { FocusRequester() }
     val commentatorFocusRequester = remember { FocusRequester() }
+    val liveDubFocusRequester = remember { FocusRequester() }
     val persistFocusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
     val currentDelayMs = audioDelayMs.coerceIn(AUDIO_DELAY_MIN_MS, AUDIO_DELAY_MAX_MS)
@@ -233,6 +236,9 @@ internal fun AudioSelectionOverlay(
                         commentatorMuteHasCentre = commentatorMuteHasCentre,
                         commentatorFocusRequester = commentatorFocusRequester,
                         onCommentatorMuteChange = onCommentatorMuteChange,
+                        liveDub = liveDub,
+                        liveDubFocusRequester = liveDubFocusRequester,
+                        onLiveDubChange = onLiveDubChange,
                         delayMinusFocusRequester = delayMinusFocusRequester,
                         delayPlusFocusRequester = delayPlusFocusRequester,
                         ampMinusFocusRequester = ampMinusFocusRequester,
@@ -419,6 +425,9 @@ private fun AudioControlsContent(
     commentatorMuteHasCentre: Boolean?,
     commentatorFocusRequester: FocusRequester,
     onCommentatorMuteChange: (Boolean) -> Unit,
+    liveDub: Boolean?,
+    liveDubFocusRequester: FocusRequester,
+    onLiveDubChange: (Boolean) -> Unit,
     delayMinusFocusRequester: FocusRequester,
     delayPlusFocusRequester: FocusRequester,
     ampMinusFocusRequester: FocusRequester,
@@ -708,7 +717,7 @@ private fun AudioControlsContent(
                     .focusProperties {
                         start = persistLeftFocusRequester
                         up = if (isNightModeAvailable) nightModeFocusRequester else persistUpFocusRequester
-                        down = persistFocusRequester
+                        down = if (liveDub != null) liveDubFocusRequester else persistFocusRequester
                     },
                 colors = CardDefaults.colors(
                     containerColor = if (commentatorMute) NuvioTheme.colors.Secondary else Color.Transparent,
@@ -735,6 +744,48 @@ private fun AudioControlsContent(
                 )
             }
 
+            // Shonti "דיבוב לייב (AI)": only on Live TV with a linked Gemini key; the same setting as in Settings.
+            if (liveDub != null) {
+                Card(
+                    onClick = { onLiveDubChange(!liveDub) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(liveDubFocusRequester)
+                        .semantics {
+                            role = Role.Switch
+                            toggleableState = if (liveDub) ToggleableState.On else ToggleableState.Off
+                        }
+                        .focusProperties {
+                            start = persistLeftFocusRequester
+                            up = commentatorFocusRequester
+                            down = persistFocusRequester
+                        },
+                    colors = CardDefaults.colors(
+                        containerColor = if (liveDub) NuvioTheme.colors.Secondary else Color.Transparent,
+                        focusedContainerColor = if (liveDub) NuvioTheme.colors.Secondary else Color.Transparent
+                    ),
+                    shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+                    border = CardDefaults.border(
+                        border = Border(
+                            border = BorderStroke(NuvioTheme.spacing.xxs, Color.White.copy(alpha = 0.18f)),
+                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        ),
+                        focusedBorder = Border(
+                            border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        )
+                    ),
+                    scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+                ) {
+                    Text(
+                        text = stringResource(if (liveDub) R.string.shonti_live_dub_player_on else R.string.shonti_live_dub_player_off),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (liveDub) NuvioTheme.colors.OnSecondary else Color.White,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+            }
+
             Card(
                 onClick = { onPersistAmplificationChange(!persistAmplification) },
                 modifier = Modifier
@@ -750,7 +801,7 @@ private fun AudioControlsContent(
                     }
                     .focusProperties {
                         start = persistLeftFocusRequester
-                        up = commentatorFocusRequester
+                        up = if (liveDub != null) liveDubFocusRequester else commentatorFocusRequester
                     },
                 colors = CardDefaults.colors(
                     containerColor = if (persistAmplification) NuvioTheme.colors.Secondary else Color.Transparent,

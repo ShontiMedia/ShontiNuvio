@@ -6,9 +6,13 @@ What's new in ShontiNuvio
 
 • 🏠 Turn on the Home button with a phone, no computer needed: in the Shonti settings, under "ShontiNuvio as the home screen", scan a code with your phone and follow three short steps.
 
+• 🏆 Built-in debrid in the Shonti look: if you set TorBox (or another debrid) in the app's Debrid settings, the sources it turns into "TB Instant" (for example under Shonti Data) now show a card like Shonti Debrid's: "🔹 1080p • TB • 🏆 Cached", title, audio languages, quality, sound, size and file name. Your own template from the editor stays. They now come after Shonti Debrid, not before it.
+
+• ▶️ Import a playlist from YouTube: in Music, under My playlists, an "Import from YouTube" button. Paste a link to a public or unlisted YouTube playlist and it becomes your own playlist in the app with its songs (up to about 100). Private playlists and YouTube Liked are not supported.
+
 • 🎵 Music: adding to a playlist works again. The window that opens on a long press of OK closed as soon as you let go of the button; now it stays open. You can also long-press songs in the Israeli and world charts on the Home shelves to add them to a playlist, and long playlists (like the 90s) show all their songs.
 
-• 🗣️ Live dubbing (AI), new and off by default: a Hebrew voice over foreign-language Live TV channels, with the channel turned down underneath. Only with your own Gemini key (Settings, ShontiNuvio), a few seconds behind the speech. With a key that has no billing in Google it is free and stops when the quota runs out, and up to an hour a day.
+• 🗣️ Live dubbing (AI), new and off by default: a Hebrew voice over foreign-language Live TV channels, with the channel turned down underneath. Only with your own Gemini key (Settings, ShontiNuvio, or in the player's audio menu next to "Mute commentator"), a few seconds behind the speech. With a key that has no billing in Google it is free and stops when the quota runs out, and up to an hour a day.
 
 • 🗣️ Dubbed debrid first: in "All", files with Hebrew audio go to the top of the debrid group.
 

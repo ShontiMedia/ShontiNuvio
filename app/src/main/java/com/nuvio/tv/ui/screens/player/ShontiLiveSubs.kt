@@ -553,16 +553,17 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
 internal fun ShontiLiveSubsHost(active: Boolean, channelName: String, programme: String = "") {
     val context = LocalContext.current
     val subsEnabled = remember { ShontiLiveSubs.isEnabled(context) }
-    val dubEnabled = remember { ShontiLiveDub.isEnabled(context) }
+    val dubEnabled by remember { ShontiLiveDub.enabledState(context) }.collectAsState()
     val token = remember { ShontiLiveSubs.token(context) }
     val running = active && (subsEnabled || dubEnabled)
     DisposableEffect(running) {
-        val dubHandle = if (running && dubEnabled && token != null) ShontiLiveDub.start(context, token) else null
         val handle = if (running && token != null) ShontiLiveSubs.start(token, channelName, subs = subsEnabled) else null
-        onDispose {
-            ShontiLiveSubs.stop(handle)
-            ShontiLiveDub.stop(dubHandle)
-        }
+        onDispose { ShontiLiveSubs.stop(handle) }
+    }
+    // The dub follows its own toggle (also in the player's audio menu) without restarting the subtitles.
+    DisposableEffect(running, dubEnabled) {
+        val dubHandle = if (running && dubEnabled && token != null) ShontiLiveDub.start(context, token) else null
+        onDispose { ShontiLiveDub.stop(dubHandle) }
     }
     LaunchedEffect(channelName) { ShontiLiveSubs.setChannel(channelName) }
     LaunchedEffect(programme, running) { ShontiLiveSubs.setProgramme(programme) }

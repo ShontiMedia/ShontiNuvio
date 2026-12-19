@@ -66,6 +66,9 @@ object ShontiSourceTiers {
         streams.withIndex()
             .sortedWith(
                 compareBy<IndexedValue<Stream>> { flatTier(it.value) }
+                    // Owner 2026-12-19: inside debrid, our debrid add-on (Shonti Debrid) first, then files another
+                    // add-on (Shonti Data, Anime Data) only turned into debrid through the app's own debrid ("TB Instant").
+                    .thenBy { if (flatTier(it.value) == 0 && isInAppDebrid(it.value)) 1 else 0 }
                     // Owner 2026-12-18: inside debrid / free, Hebrew-audio files first, across add-ons (a Hebrew
                     // debrid file of Shonti Debrid was below 14 foreign files of another add-on). Telegram keeps its
                     // order: its dubbed file is pinned by ShontiDubbedPick.
@@ -97,10 +100,17 @@ object ShontiSourceTiers {
         return com.nuvio.tv.features.telegram.TelegramSearchMatcher.isDubbed(text, "")
     }
 
+    /** Twice [bestMatchTier], +1 for a debrid file that only the app's own debrid made (so it sorts after our debrid add-on). */
     private fun groupTier(group: AddonStreams): Int =
         group.streams
             .filterNot { ShontiReleaseCard.isReleaseCard(it) }
-            .minOfOrNull { bestMatchTier(it) } ?: 3
+            .minOfOrNull { bestMatchTier(it) * 2 + if (bestMatchTier(it) == 0 && isInAppDebrid(it)) 1 else 0 } ?: 6
+
+    /**
+     * A file the app's own debrid (Settings > Debrid, e.g. a user's TorBox) checked or resolved: the add-on sent a
+     * torrent, not a debrid link ("FHD TB Instant" under Shonti Data). Our debrid add-on's links have neither flag.
+     */
+    fun isInAppDebrid(stream: Stream): Boolean = stream.debridCacheStatus != null || stream.isDirectDebrid()
 
     fun isInAppTelegram(stream: Stream): Boolean =
         stream.addonName.equals(com.nuvio.tv.features.telegram.TelegramStreams.SOURCE_NAME, ignoreCase = true)
