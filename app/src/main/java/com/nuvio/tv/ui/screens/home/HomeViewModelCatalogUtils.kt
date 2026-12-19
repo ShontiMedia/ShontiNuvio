@@ -22,8 +22,20 @@ internal fun HomeViewModel.catalogKey(addonId: String, type: String, catalogId: 
  * catalog installed the old behavior stays.
  */
 internal fun HomeViewModel.resolvedHeroCatalogKeys(addons: List<Addon> = addonsCache): List<String> {
+    // ShontiNuvio: keep only picks the hero can actually load. A pick whose catalog is gone (the add-on changed) or
+    // that needs a filter with no default is never fetched, and used to leave the banner empty for good; with no
+    // usable pick the hero falls back to trending like an empty selection.
     val selected = currentHeroCatalogKeys
-    if (selected.isNotEmpty()) return selected
+    if (selected.isNotEmpty()) {
+        if (addons.isEmpty()) return selected
+        val loadable = addons.flatMap { addon ->
+            addon.catalogs
+                .filter { it.isHomeRequestEligible() }
+                .map { catalog -> catalogRowLegacyKey(addonId = addon.id, type = catalog.apiType, catalogId = catalog.id) }
+        }.toSet()
+        val usable = selected.filter { it in loadable }
+        if (usable.isNotEmpty()) return usable
+    }
     return trendingHeroCatalogKeys(addons)
 }
 
