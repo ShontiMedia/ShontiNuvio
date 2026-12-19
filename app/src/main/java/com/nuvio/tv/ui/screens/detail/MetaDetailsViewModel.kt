@@ -89,6 +89,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
 private const val TAG = "MetaDetailsViewModel"
+private const val TRAILER_RETRY_MARGIN_MS = 1_000L
 
 /**
  * Whether pressing Back on the full-screen trailer should hand playback back to the
@@ -170,6 +171,7 @@ class MetaDetailsViewModel @Inject constructor(
 
     private var idleTimerJob: Job? = null
     private var trailerFetchJob: Job? = null
+    private var trailerRetryJob: Job? = null
     private var moreLikeThisJob: Job? = null
     private var collectionJob: Job? = null
 
@@ -3329,7 +3331,22 @@ class MetaDetailsViewModel @Inject constructor(
             } else {
                 null
             }
-            val externalSource = if (inAppSource == null && !AppFeaturePolicy.youTubeTrailerPlaybackEnabled) {
+            // In-app extraction can fail for a while (YouTube pauses this device after 429 or a
+            // bot check). Without a source the trailer button vanished and autoplay stayed off
+            // until the app restarted, so the button "came and went". Keep the button on the
+            // title's YouTube trailer (opens the YouTube app) and try in-app again later.
+            val inAppMissedWhileRateLimited = inAppSource == null &&
+                AppFeaturePolicy.inAppTrailerPlaybackEnabled &&
+                trailerService.isRateLimited()
+            val externalSource = if (
+                inAppSource == null &&
+                AppFeaturePolicy.youTubeTrailerPlaybackEnabled &&
+                AppFeaturePolicy.externalTrailerPlaybackEnabled
+            ) {
+                (meta.trailerYtIds.firstOrNull()?.let { ytId -> "https://www.youtube.com/watch?v=$ytId" }
+                    ?: trailerService.getExternalTrailerUrl(tmdbId = tmdbId, type = meta.apiType))
+                    ?.let { com.nuvio.tv.data.trailer.TrailerPlaybackSource(videoUrl = it) }
+            } else if (inAppSource == null && !AppFeaturePolicy.youTubeTrailerPlaybackEnabled) {
                 val externalUrl = if (AppFeaturePolicy.externalTrailerPlaybackEnabled) {
                     trailerService.getExternalTrailerUrl(
                         tmdbId = tmdbId,
@@ -3367,6 +3384,22 @@ class MetaDetailsViewModel @Inject constructor(
             if (url != null && isPlayButtonFocused && AppFeaturePolicy.inAppTrailerPlaybackEnabled && !trailerUrlIsExternal) {
                 startIdleTimer()
             }
+            if (inAppMissedWhileRateLimited) {
+                scheduleTrailerRetryAfterRateLimit()
+            }
+        }
+    }
+
+    /** Tries the in-app trailer again once YouTube's pause is over, so autoplay comes back. */
+    private fun scheduleTrailerRetryAfterRateLimit() {
+        val waitMs = trailerService.rateLimitRemainingMs()
+        if (waitMs <= 0L) return
+        trailerRetryJob?.cancel()
+        trailerRetryJob = viewModelScope.launch {
+            delay(waitMs + TRAILER_RETRY_MARGIN_MS)
+            val state = _uiState.value
+            if (state.isTrailerPlaying || state.isBackgroundTrailerPlaying) return@launch
+            fetchTrailerUrl()
         }
     }
 
