@@ -54,7 +54,9 @@ class TmdbSettingsDataStore @Inject constructor(
                 enabled = prefs[enabledKey] ?: false,
                 modernHomeEnabled = prefs[modernHomeEnabledKey] ?: false,
                 enrichContinueWatching = prefs[enrichContinueWatchingKey] ?: true,
-                language = prefs[languageKey] ?: "en",
+                // ShontiNuvio: with the app in Hebrew, TMDB names and overviews come in Hebrew whatever this
+                // setting holds (default "en", a reset, an old synced value); TMDB falls back by itself where it has none.
+                language = if (com.nuvio.tv.shonti.ShontiLang.isHebrew) "he" else prefs[languageKey] ?: "en",
                 useArtwork = prefs[useArtworkKey] ?: true,
                 useBasicInfo = prefs[useBasicInfoKey] ?: true,
                 useDetails = prefs[useDetailsKey] ?: true,
