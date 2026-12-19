@@ -541,7 +541,9 @@ class FolderDetailViewModel @Inject constructor(
             loadedRows
         }
 
-        if (allRows.isEmpty()) return
+        // Nothing to show yet: keep the current screen, unless every row has finished (all failed), so the
+        // loading cards don't stay up.
+        if (allRows.isEmpty() && (sourceTabs.isEmpty() || sourceTabs.any { it.isLoading })) return
 
         val homeRows = allRows.map { HomeRow.Catalog(it) }
         // Only include real (non-placeholder) rows in grid items
@@ -808,11 +810,14 @@ class FolderDetailViewModel @Inject constructor(
                     if (tabIndex < tabs.size) {
                         tabs[tabIndex] = tabs[tabIndex].copy(
                             isLoading = false,
-                            error = appContext.getString(R.string.addon_error_not_found)
+                            error = appContext.getString(R.string.addon_error_not_found),
+                            catalogRow = tabs[tabIndex].catalogRow.withoutPlaceholder()
                         )
                     }
                     state.copy(tabs = tabs)
                 }
+                rebuildAllTab()
+                rebuildFollowLayoutState()
                 return@launch
             }
 
@@ -839,6 +844,12 @@ class FolderDetailViewModel @Inject constructor(
             val skipStep = catalog?.skipStep() ?: 100
             val extraArgs = buildCatalogExtraArgs(source)
 
+            // A failed or timed-out fetch is tried again before the row gives up (a slow add-on on a weak network
+            // left the row's grey loading cards on screen for good).
+            var attempt = 0
+            var gotData = false
+            while (true) {
+            var failure: NetworkResult.Error? = null
             catalogRepository.getCatalog(
                 addonBaseUrl = effectiveAddon.baseUrl,
                 addonId = effectiveAddon.id,
@@ -854,6 +865,7 @@ class FolderDetailViewModel @Inject constructor(
             ).collect { result ->
                 when (result) {
                     is NetworkResult.Success -> {
+                        gotData = true
                         _uiState.update { state ->
                             val tabs = state.tabs.toMutableList()
                             if (tabIndex < tabs.size) {
@@ -867,19 +879,31 @@ class FolderDetailViewModel @Inject constructor(
                         rebuildAllTab()
                         rebuildFollowLayoutState()
                     }
-                    is NetworkResult.Error -> {
-                        _uiState.update { state ->
-                            val tabs = state.tabs.toMutableList()
-                            if (tabIndex < tabs.size) {
-                                tabs[tabIndex] = tabs[tabIndex].copy(isLoading = false, error = result.message)
-                            }
-                            state.copy(tabs = tabs)
-                        }
-                        rebuildAllTab()
-                        rebuildFollowLayoutState()
-                    }
+                    is NetworkResult.Error -> failure = result
                     NetworkResult.Loading -> {}
                 }
+            }
+            val error = failure ?: break
+            if (gotData) break // a cached list is already on screen; keep it
+            attempt++
+            if (attempt < CATALOG_FETCH_ATTEMPTS) {
+                delay(CATALOG_RETRY_DELAY_MS * attempt)
+                continue
+            }
+            _uiState.update { state ->
+                val tabs = state.tabs.toMutableList()
+                if (tabIndex < tabs.size) {
+                    tabs[tabIndex] = tabs[tabIndex].copy(
+                        isLoading = false,
+                        error = error.message,
+                        catalogRow = tabs[tabIndex].catalogRow.withoutPlaceholder()
+                    )
+                }
+                state.copy(tabs = tabs)
+            }
+            rebuildAllTab()
+            rebuildFollowLayoutState()
+            break
             }
         }
     }
@@ -1127,7 +1151,7 @@ class FolderDetailViewModel @Inject constructor(
                                 tabs[tabIndex] = current.copy(
                                     isLoading = false,
                                     error = result.message,
-                                    catalogRow = current.catalogRow?.copy(isLoading = false)
+                                    catalogRow = current.catalogRow.withoutPlaceholder()?.copy(isLoading = false)
                                 )
                             }
                             s.copy(tabs = tabs)
@@ -1190,7 +1214,7 @@ class FolderDetailViewModel @Inject constructor(
                                 tabs[tabIndex] = current.copy(
                                     isLoading = false,
                                     error = result.message,
-                                    catalogRow = current.catalogRow?.copy(isLoading = false)
+                                    catalogRow = current.catalogRow.withoutPlaceholder()?.copy(isLoading = false)
                                 )
                             }
                             s.copy(tabs = tabs)
@@ -1808,3 +1832,10 @@ private fun CatalogRow.filteredForRelease(
     }
     return if (filtered.size == items.size) this else copy(items = filtered)
 }
+
+private const val CATALOG_FETCH_ATTEMPTS = 3
+private const val CATALOG_RETRY_DELAY_MS = 2_000L
+
+/** The grey loading cards a row starts with; dropped when its list fails, so they never stay on screen. */
+private fun CatalogRow?.withoutPlaceholder(): CatalogRow? =
+    this?.takeUnless { row -> row.items.isNotEmpty() && row.items.all { it.id.startsWith("__placeholder_") } }

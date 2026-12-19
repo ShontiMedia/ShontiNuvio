@@ -16,7 +16,9 @@ data class CloudLibraryFile(
     val sizeBytes: Long? = null,
     val mimeType: String? = null,
     val playable: Boolean = true,
-    val playbackUrl: String? = null
+    val playbackUrl: String? = null,
+    /** ShontiNuvio: a song file (FLAC/MP3/...). Not [playable] in the video library; the music screen plays it. */
+    val isAudio: Boolean = false
 ) {
     val stableKey: String
         get() = id ?: name
@@ -150,3 +152,11 @@ fun cloudLibraryDisplayArtworkUrl(url: String?): String? =
         TorboxCloudLibraryPosterUrl -> TorboxCloudLibraryPosterDataUrl
         else -> url?.trim()
     }
+
+/** ShontiNuvio music screen: audio files in the viewer's debrid cloud (see shonti/music/DebridCloudMusic). */
+private val cloudAudioExtensions = setOf("flac", "mp3", "m4a", "aac", "ogg", "opus", "wav", "alac", "wma", "ape")
+
+fun isCloudAudioFile(name: String, mimeType: String?): Boolean {
+    if (mimeType?.lowercase().orEmpty().startsWith("audio/")) return true
+    return name.substringAfterLast('.', missingDelimiterValue = "").lowercase() in cloudAudioExtensions
+}
