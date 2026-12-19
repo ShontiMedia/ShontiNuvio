@@ -722,11 +722,21 @@ private fun MiniPlayer(state: MusicPlayerState, onOpen: () -> Unit, modifier: Mo
 private fun MyPlaylistsRow(onOpen: (MusicUserPlaylist) -> Unit) {
     val playlists by MusicLibrary.playlists.collectAsState()
     var creating by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var importBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(heEn("הפלייליסטים שלי", "My playlists"))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "new") {
                 QuickCard(heEn("＋ פלייליסט חדש", "＋ New playlist"), heEn("יצירה", "Create"), Modifier.width(150.dp)) { creating = true }
+            }
+            item(key = "import") {
+                QuickCard(
+                    heEn("▶️ ייבוא מיוטיוב", "▶️ From YouTube"),
+                    if (importBusy) heEn("מייבא…", "Importing…") else heEn("קישור לפלייליסט", "Playlist link"),
+                    Modifier.width(150.dp),
+                ) { if (!importBusy) importing = true }
             }
             items(playlists, key = { it.id }) { pl ->
                 QuickCard("📁 ${pl.name}", heEn("${pl.tracks.size} שירים", "${pl.tracks.size} songs"), Modifier.width(150.dp)) { onOpen(pl) }
@@ -737,6 +747,30 @@ private fun MyPlaylistsRow(onOpen: (MusicUserPlaylist) -> Unit) {
         NameDialog(title = heEn("פלייליסט חדש", "New playlist"), initial = "", onDismiss = { creating = false }) { name ->
             MusicLibrary.createPlaylist(name)
             creating = false
+        }
+    }
+    // A public or unlisted YouTube playlist link becomes one of "My playlists" (private ones and Liked need
+    // the owner's Google sign-in, which the app does not have).
+    if (importing) {
+        NameDialog(
+            title = heEn("ייבוא פלייליסט מיוטיוב", "Import a YouTube playlist"),
+            initial = "",
+            placeholder = heEn("קישור לפלייליסט ציבורי או לא רשום", "Link to a public or unlisted playlist"),
+            saveLabel = heEn("ייבוא", "Import"),
+            onDismiss = { importing = false },
+        ) { link ->
+            importing = false
+            importBusy = true
+            scope.launch {
+                val result = runCatching { EclipseMusicClient.importYoutubePlaylist(link) }
+                importBusy = false
+                result.onSuccess { (name, tracks) ->
+                    val pl = MusicLibrary.createPlaylistWith(name, tracks)
+                    NuvioToastController.show(heEn("יובא \"${pl.name}\" עם ${pl.tracks.size} שירים", "Imported \"${pl.name}\" with ${pl.tracks.size} songs"))
+                }.onFailure {
+                    NuvioToastController.show(heEn("לא הצלחנו לייבא. צריך קישור לפלייליסט ביוטיוב שהוא ציבורי או לא רשום (פרטי ו\"אהבתי\" לא עובדים).", "Could not import. Use a link to a public or unlisted YouTube playlist (private ones and Liked don't work)."))
+                }
+            }
         }
     }
 }
@@ -834,15 +868,22 @@ private fun PlaylistPicker(track: MusicTrack, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+private fun NameDialog(
+    title: String,
+    initial: String,
+    placeholder: String = heEn("שם הפלייליסט", "Playlist name"),
+    saveLabel: String = heEn("שמירה", "Save"),
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
     var name by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text(heEn("שם הפלייליסט", "Playlist name")) })
+            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text(placeholder) })
         },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name) }) { Text(heEn("שמירה", "Save")) } },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name) }) { Text(saveLabel) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(heEn("ביטול", "Cancel")) } },
     )
 }
