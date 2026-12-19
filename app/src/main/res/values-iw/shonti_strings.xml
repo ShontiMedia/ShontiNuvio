@@ -257,4 +257,12 @@
     <string name="shonti_live_dub_failed">דיבוב לייב: אין חיבור לשירות התרגום, נסו שוב מאוחר יותר</string>
     <string name="shonti_live_dub_player_off">🗣️ דיבוב לייב (AI): כבוי</string>
     <string name="shonti_live_dub_player_on">🗣️ דיבוב לייב (AI): פועל, קול בעברית מעל הערוץ</string>
+    <string name="shonti_reset_title">חזרה להגדרות המומלצות של שונטי</string>
+    <string name="shonti_reset_description">מראה, נגן, כתוביות וטריילרים חוזרים לברירת המחדל שלנו. תוספים, חשבונות והיסטוריה נשארים</string>
+    <string name="shonti_reset_confirm">ההגדרות של הפרופיל הזה יחזרו למה ששונטי ממליצה: כתוביות בעברית, דילוג אוטומטי על פתיח, פרק הבא, מראה ונגן. התוספים, שורות המסך הראשי, החשבונות, הדבריד, טלגרם, ההיסטוריה והגדרות הילדים לא משתנים.</string>
+    <string name="shonti_reset_action">איפוס</string>
+    <string name="shonti_reset_cancel">ביטול</string>
+    <string name="shonti_reset_working">מתבצע איפוס…</string>
+    <string name="shonti_reset_done">בוצע: ההגדרות חזרו להמלצות של שונטי</string>
+    <string name="shonti_reset_failed">האיפוס נכשל, נסו שוב</string>
 </resources>
