@@ -147,7 +147,32 @@ object ShontiBuildService {
 
     suspend fun setDebridManifestUrl(url: String?): Boolean {
         ShontiStorage.putString(KEY_DEBRID, url?.takeIf { it.isNotBlank() })
+        if (url.isNullOrBlank()) ShontiAccountInstaller.forget(ShontiAccountInstaller.Slot.DEBRID)
+        connectionsTick.value += 1
         return reapply()
+    }
+
+    private val connectionsTick = MutableStateFlow(0)
+
+    /** Ticks when the debrid link or the Gemini token changes (the connections backup follows it). */
+    val connectionsChanged: StateFlow<Int> = connectionsTick.asStateFlow()
+
+    /**
+     * Fills an empty debrid link / Gemini token from the account backup. Applies nothing: the account already has the
+     * add-ons; the values only make the Shonti page and the next update know them again.
+     */
+    fun restoreConnections(debridManifestUrl: String?, subsToken: String?): Boolean {
+        var changed = false
+        if (this.debridManifestUrl == null && !debridManifestUrl.isNullOrBlank()) {
+            ShontiStorage.putString(KEY_DEBRID, debridManifestUrl)
+            changed = true
+        }
+        if (this.subsToken == null && !subsToken.isNullOrBlank()) {
+            ShontiStorage.putString(KEY_SUBS_TOKEN, subsToken)
+            changed = true
+        }
+        if (changed) connectionsTick.value += 1
+        return changed
     }
 
     /** Token of the viewer's Gemini key (our AI subtitles on their own key), or null. */
@@ -155,6 +180,8 @@ object ShontiBuildService {
 
     suspend fun setSubsToken(token: String?): Boolean {
         ShontiStorage.putString(KEY_SUBS_TOKEN, token?.takeIf { it.isNotBlank() })
+        if (token.isNullOrBlank()) ShontiAccountInstaller.forget(ShontiAccountInstaller.Slot.GEMINI)
+        connectionsTick.value += 1
         return reapply()
     }
 

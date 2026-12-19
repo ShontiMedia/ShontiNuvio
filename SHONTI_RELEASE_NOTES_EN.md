@@ -1,5 +1,7 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• ✨ Install Shonti to your account: a new button at the top of Shonti settings. One tap reads the debrid key (Real-Debrid, TorBox or Premiumize) already in the app, your Gemini key and Trakt, and installs the matching build to your Nuvio account. Your add-ons stay, and a summary shows what was found.
+• 🔐 Connections backup: Trakt, the Shonti debrid link and your Gemini key are saved in your Nuvio account and come back by themselves on a new phone or after a reinstall. A restore only fills a missing connection and never replaces one you have.
 • 🏆 Built-in debrid in the Shonti look: if you set TorBox (or another debrid) in the app's Debrid settings, the sources it turns into "TB Instant" (for example under Shonti Data) now show a card like Shonti Debrid's: "🔹 1080p • TB • 🏆 Cached", title, audio languages, quality, sound, size and file name. Your own template from the editor stays. They now come after Shonti Debrid, not before it.
 • ▶️ Import a playlist from YouTube: in Music, under My playlists, a "From YouTube" card. Paste a link to a public or unlisted YouTube playlist and it becomes your own playlist in the app with its songs (up to about 100). Private playlists and YouTube Liked are not supported.
 • 🔄 Update from official Nuvio (Android): add-on ASS subtitles stay synced, visible and shown once; a subtitle sync cancelled midway no longer leaves half-synced subtitles.
