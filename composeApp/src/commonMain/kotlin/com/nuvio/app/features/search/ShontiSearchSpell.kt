@@ -34,12 +34,25 @@ internal object ShontiSearchSpell {
     )
 
     suspend fun correct(rawQuery: String): String? {
-        val apiKey = TmdbSettingsRepository.effectiveApiKey().trim()
-        if (apiKey.isEmpty()) return null
         val query = rawQuery.trim()
         val queryClean = clean(query)
         if (queryClean.length < 3) return null
-        val language = if (query.any { it in '\u0590'..'\u05FF' }) "he-IL" else "en-US"
+        val hebrew = query.any { it in '\u0590'..'\u05FF' }
+        val maxDistance = maxDistanceFor(queryClean)
+
+        // Latin queries: IMDb's suggestion service is typo-tolerant and needs no key ("breking bed" -> Breaking Bad),
+        // while TMDB search is literal. Take the first title in IMDb's own order (popular first) that is close enough,
+        // so a little-known exact-ish title ("Breaking Bed") does not beat the show the viewer meant.
+        if (!hebrew) {
+            imdbSuggestions(query)?.firstOrNull { name ->
+                val nameClean = clean(name)
+                nameClean.isNotEmpty() && nameClean != queryClean && editDistance(queryClean, nameClean, maxDistance) <= maxDistance
+            }?.let { return it.trim() }
+        }
+
+        val apiKey = TmdbSettingsRepository.effectiveApiKey().trim()
+        if (apiKey.isEmpty()) return null
+        val language = if (hebrew) "he-IL" else "en-US"
 
         // The query, then the query without each of its words (a typo sits in one word, so one of these is clean:
         // "תעתוע של סיפור" finds "צעצוע של סיפור" through "של סיפור"), then the first letters of the words.
@@ -58,11 +71,6 @@ internal object ShontiSearchSpell {
         var best: String? = null
         var bestDistance = Int.MAX_VALUE
         var bestPopularity = -1.0
-        val maxDistance = when {
-            queryClean.length >= 12 -> 3
-            queryClean.length >= 7 -> 2
-            else -> 1
-        }
         for (lookup in lookups.take(MAX_LOOKUPS)) {
             if (lookup.length < 2) continue
             val hits = fetch(apiKey, lookup, language) ?: continue
@@ -83,6 +91,36 @@ internal object ShontiSearchSpell {
             if (bestDistance <= 2) break
         }
         return best
+    }
+
+    private fun maxDistanceFor(queryClean: String): Int = when {
+        queryClean.length >= 12 -> 3
+        queryClean.length >= 7 -> 2
+        else -> 1
+    }
+
+    @Serializable
+    private data class ImdbSuggest(val d: List<ImdbHit>? = null)
+
+    @Serializable
+    private data class ImdbHit(val l: String? = null, val qid: String? = null)
+
+    private val imdbTitleKinds = setOf("movie", "tvSeries", "tvMiniSeries", "tvMovie", "tvSpecial", "short", "tvShort")
+
+    /** Title names from IMDb's public suggestion endpoint, in its order; null when it can't be reached. */
+    private suspend fun imdbSuggestions(query: String): List<String>? = try {
+        withTimeoutOrNull(LOOKUP_TIMEOUT_MS) {
+            val path = clean(query).replace(' ', '_').take(60)
+            if (path.isEmpty()) return@withTimeoutOrNull null
+            val url = "https://v3.sg.media-imdb.com/suggestion/${path.first()}/$path.json"
+            json.decodeFromString<ImdbSuggest>(httpGetText(url)).d
+                ?.filter { it.qid in imdbTitleKinds }
+                ?.mapNotNull { it.l?.takeIf(String::isNotBlank) }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     private fun prefixOf(word: String): String = if (word.length >= 4) word.take(3) else word
