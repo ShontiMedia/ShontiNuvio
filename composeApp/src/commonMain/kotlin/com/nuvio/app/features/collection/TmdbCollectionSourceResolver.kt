@@ -400,7 +400,7 @@ object TmdbCollectionSourceResolver {
         return MetaPreview(
             id = "tmdb:$id",
             type = if (mediaType == TmdbCollectionMediaType.TV) "series" else "movie",
-            name = title,
+            name = com.nuvio.app.shonti.ShontiTitleFix.undoubled(title),
             poster = imageUrl(posterPath, "w500") ?: imageUrl(backdropPath, "w780"),
             banner = imageUrl(backdropPath, "w1280"),
             posterShape = PosterShape.Poster,
@@ -424,7 +424,7 @@ object TmdbCollectionSourceResolver {
         return MetaPreview(
             id = "tmdb:$id",
             type = if (mediaType == TmdbCollectionMediaType.TV) "series" else "movie",
-            name = title,
+            name = com.nuvio.app.shonti.ShontiTitleFix.undoubled(title),
             poster = imageUrl(posterPath, "w500") ?: imageUrl(backdropPath, "w780"),
             banner = imageUrl(backdropPath, "w1280"),
             posterShape = PosterShape.Poster,
@@ -447,7 +447,7 @@ object TmdbCollectionSourceResolver {
         return MetaPreview(
             id = "tmdb:$id",
             type = if (mediaType == TmdbCollectionMediaType.TV) "series" else "movie",
-            name = title,
+            name = com.nuvio.app.shonti.ShontiTitleFix.undoubled(title),
             poster = imageUrl(posterPath, "w500") ?: imageUrl(backdropPath, "w780"),
             banner = imageUrl(backdropPath, "w1280"),
             posterShape = PosterShape.Poster,
@@ -476,7 +476,7 @@ object TmdbCollectionSourceResolver {
         return MetaPreview(
             id = "tmdb:$id",
             type = if (mediaType == TmdbCollectionMediaType.TV) "series" else "movie",
-            name = title,
+            name = com.nuvio.app.shonti.ShontiTitleFix.undoubled(title),
             poster = imageUrl(posterPath, "w500") ?: imageUrl(backdropPath, "w780"),
             banner = imageUrl(backdropPath, "w1280"),
             posterShape = PosterShape.Poster,

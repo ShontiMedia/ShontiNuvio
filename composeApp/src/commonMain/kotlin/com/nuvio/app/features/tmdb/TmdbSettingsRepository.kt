@@ -217,7 +217,9 @@ object TmdbSettingsRepository {
         _uiState.value = TmdbSettings(
             enabled = enabled,
             apiKey = apiKey,
-            language = language,
+            // ShontiNuvio: with the app in Hebrew, TMDB names and overviews come in Hebrew whatever this setting holds
+            // (default "en", a reset, an old synced value); TMDB falls back by itself where it has none.
+            language = if (com.nuvio.app.shonti.ShontiLang.isHebrew) "he" else language,
             useTrailers = useTrailers,
             useArtwork = useArtwork,
             useBasicInfo = useBasicInfo,
