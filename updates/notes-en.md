@@ -1,5 +1,7 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 🔄 Auto Sync Subtitles is now on by default: when subtitles don't match the file, the player lines them up by itself. If you turned it off yourself, it stays off, and you can turn it off in Settings under "Auto Sync Subtitles".
+
 • 🏠 Netflix-style Home: going back to a folder row (like Streaming, Discovery or Genre) now scrolls the page to it, instead of leaving the focus off screen. And if the big picture at the top went missing, you can bring it back: in Settings, Display, Home screen, the "Show Hero Section" switch now shows on the Netflix-style Home too.
 
 • ☁️ Your private IPTV is kept in your own Google account: in Settings, under "Sync with Google", sign in once with your phone and your Live TV sources are saved in your Google Drive. After a reinstall, or on another TV, sign in again and they come back.

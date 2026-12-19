@@ -25,13 +25,16 @@ internal object AutoSyncPreferences {
     private var lastStartupSessionKey: Int? = null
     private var lastStartupPlaybackKey: String? = null
 
-    private val _enabled = MutableStateFlow(false)
+    /** On unless the user turned it off (Shonti default, 2026-12-19). */
+    private const val DEFAULT_ENABLED = true
+
+    private val _enabled = MutableStateFlow(DEFAULT_ENABLED)
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
     private val _debugLogsEnabled = MutableStateFlow(false)
     val debugLogsEnabled: StateFlow<Boolean> = _debugLogsEnabled.asStateFlow()
     /** [enabled] as Compose state, so the settings list can show the dependent rows only when on. */
-    private val _enabledState = mutableStateOf(false)
+    private val _enabledState = mutableStateOf(DEFAULT_ENABLED)
     val enabledState: State<Boolean> get() = _enabledState
 
     /** Thorough search: stop only on a stronger match; the applied match is gated the same. */
@@ -48,7 +51,7 @@ internal object AutoSyncPreferences {
         synchronized(lock) {
             if (initialized) return
             val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            _enabled.value = prefs.getBoolean(KEY_ENABLED, false)
+            _enabled.value = prefs.getBoolean(KEY_ENABLED, DEFAULT_ENABLED)
             _enabledState.value = _enabled.value
             _aggressiveMode.value = prefs.getBoolean(KEY_AGGRESSIVE_MODE, true)
             _debugLogsEnabled.value = prefs.getBoolean(KEY_DEBUG_LOGS, false)
