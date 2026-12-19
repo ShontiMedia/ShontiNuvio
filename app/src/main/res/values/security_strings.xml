@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Confirmation before a stremio:// or nuvio:// link installs an addon -->
+    <string name="deeplink_addon_confirm_title">Install %1$s?</string>
+    <string name="deeplink_addon_confirm_body">A link asked to add this addon from %1$s. Install only addons you trust.</string>
+    <string name="deeplink_addon_confirm_install">Install</string>
+</resources>

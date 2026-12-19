@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deeplink_addon_confirm_title">להתקין את %1$s?</string>
+    <string name="deeplink_addon_confirm_body">קישור ביקש להוסיף את התוסף הזה מ-%1$s. כדאי להתקין רק תוספים שסומכים עליהם.</string>
+    <string name="deeplink_addon_confirm_install">התקנה</string>
+</resources>
