@@ -1,4 +1,4 @@
-<!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
+<!-- New items go in updates/pending/ (see README there), not here. English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
 • ↩️ New "Reset to Shonti recommended settings" button: at the bottom of the Shonti settings. After you confirm, it puts this profile's look, player, subtitles and trailers back to what we recommend. Add-ons, Home rows, accounts, debrid, Telegram, history and kids settings stay as they are.
 

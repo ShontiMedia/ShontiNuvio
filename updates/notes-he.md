@@ -1,4 +1,4 @@
-<!-- One "• " item per line, with an empty line between items (older app versions show the notes as Markdown and join lines otherwise). No ◀ ▶ arrows: they flip in Hebrew text. -->
+<!-- New items go in updates/pending/ (see README there), not here. One "• " item per line, with an empty line between items (older app versions show the notes as Markdown and join lines otherwise). No ◀ ▶ arrows: they flip in Hebrew text. -->
 מה חדש ב-ShontiNuvio
 • ↩️ כפתור חדש "חזרה להגדרות המומלצות של שונטי": בהגדרות שונטי, למטה. מחזיר את המראה, הנגן, הכתוביות והטריילרים של הפרופיל להגדרות שאנחנו ממליצים עליהן, אחרי אישור. התוספים, שורות המסך הראשי, החשבונות, הדבריד, טלגרם, ההיסטוריה והגדרות הילדים נשארים כמו שהם.
 
