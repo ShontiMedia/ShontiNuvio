@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LinkOff
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nuvio.app.shonti.ShontiAccountInstaller
 import com.nuvio.app.shonti.ShontiBuildService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -65,6 +67,8 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
     var pairKind by remember { mutableStateOf<PairKind?>(null) }
     var pairing by remember { mutableStateOf<ShontiBuildService.Pairing?>(null) }
     var pairMessage by remember { mutableStateOf<String?>(null) }
+    var installReport by remember { mutableStateOf<ShontiAccountInstaller.Report?>(null) }
+    var installing by remember { mutableStateOf(false) }
     var resetConfirm by remember { mutableStateOf(false) }
     var resetStatus by remember { mutableStateOf<String?>(null) }
 
@@ -126,6 +130,30 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
         SettingsSection(title = heEn("הבילד של שונטי", "Shonti build"), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
                 SettingsNavigationRow(
+                    title = heEn("✨ התקן את שונטי לחשבונך", "✨ Install Shonti to your account"),
+                    description = if (installing) {
+                        heEn("קורא את הדבריד, הגמיני והטראקט שבאפליקציה…", "Reading the debrid, Gemini and Trakt in the app…")
+                    } else {
+                        heEn(
+                            "לחיצה אחת: קורא את מפתח הדבריד, מפתח הגמיני והטראקט שכבר באפליקציה ומתקין לחשבון את הבילד שמתאים להם. התוספים שלכם נשארים.",
+                            "One tap: reads the debrid key, Gemini key and Trakt already in the app and installs the matching build to your account. Your add-ons stay.",
+                        )
+                    },
+                    icon = Icons.Rounded.CloudUpload,
+                    enabled = !busy,
+                    isTablet = isTablet,
+                    onClick = {
+                        installReport = null
+                        if (!busy) installing = true
+                        run {
+                            val report = try { ShontiAccountInstaller.installToAccount() } finally { installing = false }
+                            debrid = ShontiBuildService.debridManifestUrl
+                            subs = ShontiBuildService.subsToken
+                            installReport = report
+                        }
+                    },
+                )
+                SettingsNavigationRow(
                     title = heEn("מצב הבילד", "Build status"),
                     description = statusText(status, builtIn, debrid != null),
                     icon = Icons.Rounded.Refresh,
@@ -134,6 +162,22 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                     isTablet = isTablet,
                     onClick = { run { ShontiBuildService.reapply() } },
                 )
+            }
+        }
+
+        installReport?.let { r ->
+            SettingsGroup(isTablet = isTablet) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = if (r.ok) heEn("שונטי הותקן", "Shonti installed") else heEn("ההתקנה לא הצליחה, נסו שוב", "The install failed, try again"),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    installReportLines(r).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    TextButton(onClick = { installReport = null }) { Text(heEn("סגירה", "Close")) }
+                }
             }
         }
 
@@ -412,4 +456,40 @@ private fun statusText(status: String?, builtIn: Boolean, debrid: Boolean): Stri
     }
     status == "account" -> heEn("מחוברים לחשבון Nuvio. תוספי שונטי ותיקיותיה עודכנו. לחיצה מרעננת.", "Signed in to a Nuvio account. Shonti's add-ons and folders are up to date. Tap to refresh.")
     else -> heEn("לא הצלחנו לטעון את הבילד (${status.removePrefix("error:")}). לחיצה מנסה שוב.", "Could not load the build (${status.removePrefix("error:")}). Tap to try again.")
+}
+
+private fun installReportLines(r: ShontiAccountInstaller.Report): List<String> = buildList {
+    add(
+        if (r.signedIn) heEn("• הבילד הותקן לחשבון Nuvio המחובר", "• The build was installed to the signed-in Nuvio account")
+        else heEn("• לא מחוברים לחשבון Nuvio: הבילד הותקן במכשיר הזה", "• Not signed in to a Nuvio account: the build was installed on this device"),
+    )
+    val name = r.debridProvider?.let { com.nuvio.app.features.debrid.DebridProviders.displayName(it) }.orEmpty()
+    add(
+        when {
+            r.debridFrom == "linked" -> heEn("• דבריד: מחובר, המקורות דרך הדבריד שלכם", "• Debrid: connected, sources come through your debrid")
+            r.debridFrom == "app" -> heEn("• דבריד: נמצא מפתח $name באפליקציה, הבילד עבר למסלול דבריד", "• Debrid: found your $name key in the app, the build moved to the debrid track")
+            r.debridProblem != null -> heEn(
+                "• דבריד: מפתח ה-$name באפליקציה לא עבד (${problemText(r.debridProblem)}), נשארתם במסלול החינמי",
+                "• Debrid: the $name key in the app didn't work (${problemText(r.debridProblem)}), you stay on the free track",
+            )
+            else -> heEn("• דבריד: לא נמצא מפתח, מסלול חינמי", "• Debrid: no key found, free track")
+        },
+    )
+    add(
+        if (r.gemini) heEn("• גמיני: מחובר, כתוביות AI על המפתח שלכם", "• Gemini: connected, AI subtitles on your key")
+        else heEn("• גמיני: לא מחובר (אפשר לחבר למטה)", "• Gemini: not connected (you can connect it below)"),
+    )
+    add(
+        if (r.trakt) heEn("• טראקט: מחובר", "• Trakt: connected")
+        else heEn("• טראקט: לא מחובר (הגדרות ← שילובים)", "• Trakt: not connected (Settings, Integrations)"),
+    )
+    if (r.signedIn) add(heEn("• החיבורים מגובים בחשבון וחוזרים לבד במכשיר חדש", "• Your connections are backed up in the account and come back by themselves on a new device"))
+}
+
+private fun problemText(reason: String?): String = when (reason) {
+    "bad-key" -> heEn("מפתח לא תקין", "invalid key")
+    "not-premium" -> heEn("אין מנוי פעיל", "no active subscription")
+    "rate-limited" -> heEn("יותר מדי ניסיונות, נסו בעוד כמה דקות", "too many tries, wait a few minutes")
+    "network" -> heEn("אין חיבור לאתר", "can't reach the site")
+    else -> heEn("הבנייה נכשלה", "the build failed")
 }

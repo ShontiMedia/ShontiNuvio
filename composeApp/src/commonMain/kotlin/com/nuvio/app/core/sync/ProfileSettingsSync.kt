@@ -247,6 +247,8 @@ object ProfileSettingsSync {
             TrackingSettingsRepository.uiState.map { "trakt_settings" },
             TraktCommentsSettings.enabled.map { "trakt_comments" },
             EpisodeReleaseNotificationsRepository.uiState.map { "episode_release_alerts" },
+            com.nuvio.app.features.trakt.TraktAuthRepository.uiState.map { "shonti_connections_trakt" },
+            com.nuvio.app.shonti.ShontiBuildService.connectionsChanged.map { "shonti_connections" },
         )
 
         observeJob = scope.launch {
@@ -316,6 +318,7 @@ object ProfileSettingsSync {
                 notificationsSettings = NotificationsSettingsPayload(
                     episodeReleaseAlertsEnabled = EpisodeReleaseNotificationsRepository.uiState.value.isEnabled,
                 ),
+                shontiConnections = com.nuvio.app.shonti.ShontiAccountInstaller.exportBackup(),
             ),
         )
     }
@@ -398,6 +401,8 @@ object ProfileSettingsSync {
         TraktCommentsSettings.onProfileChanged()
 
         EpisodeReleaseNotificationsRepository.applyFromSyncEnabled(blob.features.notificationsSettings.episodeReleaseAlertsEnabled)
+
+        runCatching { com.nuvio.app.shonti.ShontiAccountInstaller.restoreFromAccount(blob.features.shontiConnections) }
     }
 
     private fun ensureRepositoriesLoaded() {
@@ -449,6 +454,8 @@ private data class MobileProfileSettingsFeatures(
     @SerialName("trakt_settings_payload") val traktSettingsPayload: String = "",
     @SerialName("trakt_comments_settings") val traktCommentsSettings: JsonObject = JsonObject(emptyMap()),
     @SerialName("notifications_settings") val notificationsSettings: NotificationsSettingsPayload = NotificationsSettingsPayload(),
+    // Shonti: Trakt, debrid link and Gemini token backup (owner 2026-12-19), restored only into empty slots.
+    @SerialName("shonti_connections") val shontiConnections: String = "",
 )
 
 @Serializable

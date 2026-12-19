@@ -309,6 +309,8 @@ object TraktAuthRepository : TrackingAuthProvider {
 
     fun onDisconnectRequested(profileId: Int = currentProfileId) {
         ensureLoaded(profileId)
+        // The viewer signed out here: the Shonti connections backup in the account drops Trakt too.
+        com.nuvio.app.shonti.ShontiAccountInstaller.forget(com.nuvio.app.shonti.ShontiAccountInstaller.Slot.TRAKT, profileId)
         scope.launch {
             disconnect(profileId)
         }
