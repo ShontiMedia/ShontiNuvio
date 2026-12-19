@@ -103,6 +103,18 @@ object EclipseMusicClient {
         )
     }
 
+    /**
+     * A viewer's own YouTube playlist (public or unlisted link) read by Shonti Music: its name and its songs.
+     * The songs (`ytv…`) play their own video through Shonti Music's `stream/`.
+     */
+    suspend fun importYoutubePlaylist(link: String): Pair<String, List<MusicTrack>> {
+        val base = MusicLibrary.SHONTI_MUSIC_URL
+        val body = get("$base/import?url=${link.trim().encodeURLParameter()}")
+        val tracks = body.list("tracks").mapNotNull { parseTrack(it, base, null) }
+        if (tracks.isEmpty()) throw MusicAddonException("Empty playlist")
+        return (body.str("title") ?: "YouTube") to tracks
+    }
+
     /** What `stream/{id}` answered: a direct audio link, or a YouTube video whose sound the app pulls itself. */
     data class StreamAnswer(val url: String, val youtubeId: String?)
 
