@@ -327,7 +327,10 @@ class ShontiBuildService @Inject constructor(
     /** The debrid manifest the QR pairing stored, or null on the free track. */
     var debridManifestUrl: String?
         get() = prefs.getString(KEY_DEBRID, null)?.takeIf { it.isNotBlank() }
-        private set(value) { prefs.edit().putString(KEY_DEBRID, value.orEmpty()).apply() }
+        private set(value) {
+            prefs.edit().putString(KEY_DEBRID, value.orEmpty()).apply()
+            connectionsTick.value++
+        }
 
     /** Switch tracks (null = back to free) and re-apply right away. */
     suspend fun setDebridManifestUrl(url: String?): Boolean {
@@ -360,7 +363,24 @@ class ShontiBuildService @Inject constructor(
     /** Token of the Gemini key the viewer linked by QR (our AI subtitles on their own key), or null. */
     var subsToken: String?
         get() = prefs.getString(KEY_SUBS_TOKEN, null)?.takeIf { it.isNotBlank() }
-        private set(value) { prefs.edit().putString(KEY_SUBS_TOKEN, value.orEmpty()).apply() }
+        private set(value) {
+            prefs.edit().putString(KEY_SUBS_TOKEN, value.orEmpty()).apply()
+            connectionsTick.value++
+        }
+
+    private val connectionsTick = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** Changes whenever the debrid link or the Gemini token changes (the connections backup follows it). */
+    val connectionsChanged: kotlinx.coroutines.flow.StateFlow<Int> = connectionsTick
+
+    /**
+     * A connection from the backup ([ShontiAccountInstaller]) or one the install-to-account press just made. Only the
+     * values given are set; nothing is applied here (the press, or the next refresh, applies them).
+     */
+    fun restoreConnections(debridManifestUrl: String?, subsToken: String?) {
+        debridManifestUrl?.let { this.debridManifestUrl = it }
+        subsToken?.let { this.subsToken = it }
+    }
 
     suspend fun setSubsToken(token: String?): Boolean {
         subsToken = token
