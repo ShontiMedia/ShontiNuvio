@@ -761,6 +761,8 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
     val (orderedKeys, catalogSnapshot) = snapshotCatalogState()
     val collectionsSnapshot = collectionsCache.associateBy { "collection_${it.id}" }
     val heroCatalogKeys = resolvedHeroCatalogKeys()
+    // ShontiNuvio: true only when the hero shows the viewer's own picks; the trending default may come back empty.
+    val heroKeysArePicks = heroCatalogKeys.isNotEmpty() && heroCatalogKeys.all { it in currentHeroCatalogKeys }
     val currentLayout = _uiState.value.homeLayout
     val currentGridItems = _uiState.value.gridItems
     val heroSectionEnabled = _uiState.value.heroSectionEnabled
@@ -860,7 +862,8 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
         val computedHeroItems = when {
             heroItemsFromSelectedCatalogs.isNotEmpty() -> heroItemsFromSelectedCatalogs
             fallbackHeroItemsFromSelectedCatalogs.isNotEmpty() -> fallbackHeroItemsFromSelectedCatalogs
-            selectedHeroCatalogSet.isNotEmpty() -> emptyList()
+            // ShontiNuvio: an empty trending default no longer hides the banner; it falls back to the Home rows.
+            heroKeysArePicks -> emptyList()
             fallbackHeroItemsWithArtwork.isNotEmpty() -> fallbackHeroItemsWithArtwork
             else -> emptyList()
         }

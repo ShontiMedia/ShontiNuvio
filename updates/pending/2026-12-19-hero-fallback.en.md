@@ -1,0 +1,1 @@
+• 🖼️ The big picture at the top of Home no longer disappears: if a catalog picked for the banner is gone or does not load, the banner goes back to what is trending, and if that does not load either it takes pictures from the Home rows.
