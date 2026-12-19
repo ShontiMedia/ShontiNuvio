@@ -59,6 +59,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
@@ -501,7 +503,7 @@ private fun RankedCard(rank: Int, track: MusicTrack, onClick: () -> Unit) {
                 modifier = Modifier.offset(x = 14.dp, y = 18.dp),
             )
         }
-        CoverCard(track.title, track.artist, track.artworkUrl, onClick = onClick)
+        CoverCard(track.title, track.artist, track.artworkUrl, onLongClick = { actionsFor = track }, onClick = onClick)
     }
 }
 
@@ -552,7 +554,7 @@ private fun Shelves(
                             itemsIndexed(shelf.tracks.take(30), key = { i, t -> "${i}_${t.id}" }) { i, track ->
                                 // A chart's top 10: the place in big outlined numbers beside the cover.
                                 if (ranked && i < 10) RankedCard(i + 1, track) { onPlay(shelf.tracks, i) }
-                                else CoverCard(track.title, track.artist, track.artworkUrl, rank = if (ranked) i + 1 else null) {
+                                else CoverCard(track.title, track.artist, track.artworkUrl, rank = if (ranked) i + 1 else null, onLongClick = { actionsFor = track }) {
                                     onPlay(shelf.tracks, i)
                                 }
                             }
@@ -987,10 +989,26 @@ private fun TrackActionsDialog(track: MusicTrack, onDismiss: () -> Unit) {
     val playlists by MusicLibrary.playlists.collectAsState()
     var naming by remember { mutableStateOf(false) }
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    // The dialog opens on a long press of OK, while OK is still held. Its release then landed on the first
+    // button ("Play next"), which closed the dialog at once. So OK/Enter only count after a fresh press here.
+    var okArmed by remember { mutableStateOf(false) }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.widthIn(max = 560.dp).clip(RoundedCornerShape(16.dp)).background(NuvioTheme.colors.BackgroundElevated).padding(24.dp),
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(NuvioTheme.colors.BackgroundElevated)
+                .onPreviewKeyEvent { e ->
+                    if (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter) {
+                        if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) okArmed = true
+                        if (!okArmed) return@onPreviewKeyEvent true
+                    }
+                    false
+                }
+                // many playlists no longer fall off the bottom of the screen
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
         ) {
             Text(track.title, style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.artist, color = NuvioTheme.colors.TextSecondary)
@@ -1137,11 +1155,21 @@ private fun TrackRow(track: MusicTrack, playing: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CoverCard(title: String, subtitle: String, artwork: String?, rank: Int? = null, round: Boolean = false, onClick: () -> Unit) {
+private fun CoverCard(
+    title: String,
+    subtitle: String,
+    artwork: String?,
+    rank: Int? = null,
+    round: Boolean = false,
+    // songs on the home shelves: long press opens play next / queue / playlist, like in a song list
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val shape: Shape = if (round) CircleShape else RoundedCornerShape(12.dp)
     Column(Modifier.width(170.dp)) {
         Card(
             onClick = onClick,
+            onLongClick = onLongClick,
             modifier = Modifier.size(170.dp),
             shape = CardDefaults.shape(shape),
             border = focusBorder(shape),
