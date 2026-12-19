@@ -102,6 +102,7 @@ private fun PremiumizeCloudFileDto.toPremiumizeCloudFile(): PremiumizeMappedClou
         ?: return null
     val fileId = id?.trim()?.takeIf { it.isNotBlank() }
     val playable = isPlayablePremiumizeCloudFile(name = fileName, mimeType = mimeType)
+    val audio = isCloudAudioFile(name = fileName, mimeType = mimeType)
     val segments = normalizedPath
         ?.split('/')
         ?.map { it.trim() }
@@ -126,7 +127,8 @@ private fun PremiumizeCloudFileDto.toPremiumizeCloudFile(): PremiumizeMappedClou
             sizeBytes = size,
             mimeType = mimeType,
             playable = playable,
-            playbackUrl = link?.takeIf { playable && it.isNotBlank() },
+            playbackUrl = link?.takeIf { (playable || audio) && it.isNotBlank() },
+            isAudio = audio,
         ),
     )
 }
