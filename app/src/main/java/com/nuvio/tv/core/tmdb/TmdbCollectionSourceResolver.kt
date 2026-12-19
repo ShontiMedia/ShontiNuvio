@@ -319,7 +319,11 @@ class TmdbCollectionSourceResolver @Inject constructor(
             catalogName = source.title,
             type = ContentType.fromString(mediaType),
             rawType = mediaType,
-            items = items,
+            // ShontiNuvio: TMDB's Hebrew entry can hold the name twice ("העקידההעקידה").
+            items = items.map { item ->
+                val name = com.nuvio.tv.shonti.ShontiTitleFix.undoubled(item.name)
+                if (name == item.name) item else item.copy(name = name)
+            },
             isLoading = false,
             hasMore = hasMore,
             currentPage = page,

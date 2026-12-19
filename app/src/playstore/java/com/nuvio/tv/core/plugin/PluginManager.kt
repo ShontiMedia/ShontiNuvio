@@ -16,6 +16,9 @@ class PluginManager {
     val scrapers: Flow<List<ScraperInfo>> = flowOf(emptyList())
     val pluginsEnabled: Flow<Boolean> = flowOf(false)
     val groupStreamsByRepository: Flow<Boolean> = flowOf(false)
+    val pendingPluginUpdates: Flow<List<String>> = flowOf(emptyList())
+
+    suspend fun approvePluginUpdates() = Unit
     val enabledScrapers: Flow<List<ScraperInfo>> = flowOf(emptyList())
 
     var isSyncingFromRemote: Boolean = false

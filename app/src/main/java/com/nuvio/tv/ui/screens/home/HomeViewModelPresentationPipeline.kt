@@ -1108,10 +1108,20 @@ private fun HomeViewModel.updateCatalogItemWithMeta(itemId: String, meta: Meta) 
     }
 }
 
-/** ShontiNuvio: [description] for a Home title that has none; a title with its own text keeps it. */
+/**
+ * ShontiNuvio: [description] for a Home title that has none; a title with its own text keeps it. With the app in
+ * Hebrew, an English overview (TMDB rows such as "סרטים ישראליים – חדש ביותר" read TMDB directly, and TMDB often has
+ * only English) gives way to the Hebrew one its page shows.
+ */
 private fun HomeViewModel.fillMissingDescription(itemId: String, description: String) {
-    fun mergeItem(currentItem: MetaPreview): MetaPreview =
-        if (currentItem.description.isNullOrBlank()) currentItem.copy(description = description) else currentItem
+    val hebrewOverEnglish = com.nuvio.tv.shonti.ShontiLang.isHebrew &&
+        com.nuvio.tv.shonti.ShontiTitleFix.hasHebrew(description)
+    fun mergeItem(currentItem: MetaPreview): MetaPreview = when {
+        currentItem.description.isNullOrBlank() -> currentItem.copy(description = description)
+        hebrewOverEnglish && !com.nuvio.tv.shonti.ShontiTitleFix.hasHebrew(currentItem.description) ->
+            currentItem.copy(description = description)
+        else -> currentItem
+    }
     updateIndexedCatalogItem(itemId, ::mergeItem)
     applyEnrichmentToDisplayedRows(itemId, ::mergeItem)
     _enrichedPreviews.value[itemId]?.let { existing ->
@@ -1119,7 +1129,8 @@ private fun HomeViewModel.fillMissingDescription(itemId: String, description: St
         if (merged != existing) addEnrichedPreview(itemId, merged)
     }
     findCatalogItemById(itemId)?.let { current ->
-        if (_lastEnrichedPreview.value?.id == itemId && _lastEnrichedPreview.value?.description.isNullOrBlank()) {
+        val last = _lastEnrichedPreview.value
+        if (last?.id == itemId && mergeItem(last) != last) {
             _lastEnrichedPreview.value = current
         }
     }

@@ -257,6 +257,14 @@
     <string name="shonti_live_dub_failed">Live dubbing: can\'t reach the translation service, try again later</string>
     <string name="shonti_live_dub_player_off">🗣️ Live dubbing (AI): off</string>
     <string name="shonti_live_dub_player_on">🗣️ Live dubbing (AI): on, Hebrew voice over the channel</string>
+    <string name="shonti_reset_title">Reset to Shonti recommended settings</string>
+    <string name="shonti_reset_description">Look, player, subtitles and trailers back to our defaults. Add-ons, accounts and history stay</string>
+    <string name="shonti_reset_confirm">This profile\'s settings go back to what Shonti recommends: Hebrew subtitles, auto skip intro, next episode, look and player. Your add-ons, Home rows, accounts, debrid, Telegram, history and kids settings are not touched.</string>
+    <string name="shonti_reset_action">Reset</string>
+    <string name="shonti_reset_cancel">Cancel</string>
+    <string name="shonti_reset_working">Resetting…</string>
+    <string name="shonti_reset_done">Done: settings are back to Shonti recommended</string>
+    <string name="shonti_reset_failed">The reset failed, try again</string>
     <string name="shonti_install_account_title">✨ Install Shonti to your account</string>
     <string name="shonti_install_account_description">Reads this device\'s debrid and Gemini keys and your Trakt sign-in, then puts Shonti into your account to match. Your own add-ons, folders and settings stay, and your connections are backed up</string>
     <string name="shonti_install_account_busy">Reading your account and installing…</string>

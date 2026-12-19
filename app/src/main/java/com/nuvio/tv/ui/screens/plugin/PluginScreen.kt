@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -144,6 +145,8 @@ fun PluginScreenContent(
     val pluginGroupingFocusRequester = remember { FocusRequester() }
     val repoDeleteFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
     var repoPendingDeletion by remember { mutableStateOf<PluginRepository?>(null) }
+    // A repository's plugins run inside the app, so adding one is confirmed with a warning first.
+    var repoPendingAdd by remember { mutableStateOf<String?>(null) }
     var repoRefocusRequester by remember { mutableStateOf<FocusRequester?>(null) }
     var hasEnteredQrMode by remember { mutableStateOf(false) }
 
@@ -234,12 +237,20 @@ fun PluginScreenContent(
                         onUrlChange = { repoUrl = it },
                         onConfirm = {
                             if (repoUrl.isNotBlank()) {
-                                viewModel.onEvent(PluginUiEvent.AddRepository(repoUrl))
-                                repoUrl = ""
+                                repoPendingAdd = repoUrl
                             }
                         },
                         isLoading = uiState.isAddingRepo
                     )
+                }
+
+                if (uiState.pendingPluginUpdates.isNotEmpty()) {
+                    item {
+                        PendingPluginUpdatesCard(
+                            names = uiState.pendingPluginUpdates,
+                            onApprove = { viewModel.onEvent(PluginUiEvent.ApprovePluginUpdates) }
+                        )
+                    }
                 }
 
                 // Manage from phone card
@@ -362,6 +373,40 @@ fun PluginScreenContent(
                 onConfirm = { viewModel.onEvent(PluginUiEvent.ConfirmPendingScraperEnable) },
                 onDismiss = { viewModel.onEvent(PluginUiEvent.DismissPendingScraperEnable) }
             )
+        }
+    }
+
+    repoPendingAdd?.let { url ->
+        val addFocusRequester = remember { FocusRequester() }
+        LaunchedEffect(Unit) { addFocusRequester.requestFocus() }
+        NuvioDialog(
+            onDismiss = { repoPendingAdd = null },
+            title = stringResource(R.string.plugin_repo_add_warning_title),
+            subtitle = stringResource(R.string.plugin_repo_add_warning_message, url)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md, Alignment.End)
+            ) {
+                Button(
+                    onClick = { repoPendingAdd = null },
+                    modifier = Modifier
+                        .focusRequester(addFocusRequester)
+                        .semantics { role = Role.Button }
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+                Button(
+                    onClick = {
+                        viewModel.onEvent(PluginUiEvent.AddRepository(url))
+                        repoUrl = ""
+                        repoPendingAdd = null
+                    },
+                    modifier = Modifier.semantics { role = Role.Button }
+                ) {
+                    Text(stringResource(R.string.plugin_repo_add_warning_confirm))
+                }
+            }
         }
     }
 
@@ -1704,4 +1749,37 @@ private fun MessageOverlay(
 private fun formatDate(timestamp: Long): String {
     val locale = Locale.getDefault()
     return SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "dMMMy"), locale).format(Date(timestamp))
+}
+
+/** Plugins whose repository now serves different code: the old code keeps running until approved here. */
+@Composable
+private fun PendingPluginUpdatesCard(
+    names: List<String>,
+    onApprove: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(NuvioTheme.radii.xl))
+            .background(NuvioTheme.colors.BackgroundCard)
+            .padding(NuvioTheme.spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+    ) {
+        Text(
+            text = stringResource(R.string.plugin_updates_pending_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = NuvioTheme.colors.TextPrimary
+        )
+        Text(
+            text = stringResource(R.string.plugin_updates_pending_message, names.joinToString(", ")),
+            style = MaterialTheme.typography.bodyMedium,
+            color = NuvioTheme.colors.TextSecondary
+        )
+        Button(
+            onClick = onApprove,
+            modifier = Modifier.semantics { role = Role.Button }
+        ) {
+            Text(stringResource(R.string.plugin_updates_approve))
+        }
+    }
 }

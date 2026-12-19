@@ -46,8 +46,16 @@ jobs:
           ref: ${{ steps.run.outputs.sha }}
           sparse-checkout: |
             app/build.gradle.kts
-            updates/notes-he.md
+            updates/
+            .github/ci/fold-release-notes.py
           sparse-checkout-cone-mode: false
+
+      # Each change adds its own note files in updates/pending/ (no merge conflicts between PRs, owner 2026-12-19).
+      # Here they go on top of notes-he.md / notes-en.md for this release; nothing is committed.
+      - name: Fold release-note fragments
+        run: |
+          python3 .github/ci/fold-release-notes.py updates/pending updates/notes-he.md updates/notes-en.md --blank-lines
+          grep -v '^<!--' updates/notes-en.md > notes-en.md
 
       - uses: actions/download-artifact@v4
         with:
@@ -84,6 +92,7 @@ jobs:
           files: |
             ShontiNuvio-universal.apk
             NuvioRS-ShontiNuvio-*.apk
+            notes-en.md
 
       # Public links follow the promoted build: Downloader code 7570088 opens dev/ShontiNuvio-dev.apk,
       # the site /app page links stable/ShontiNuvio-stable.apk.

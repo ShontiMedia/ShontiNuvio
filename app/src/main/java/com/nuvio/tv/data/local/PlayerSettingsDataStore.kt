@@ -867,6 +867,9 @@ class PlayerSettingsDataStore @Inject constructor(
         }
     }
 
+    /** ShontiNuvio: "reset to Shonti recommended settings" cleared the seeded flags, so this seeds the profile again. */
+    suspend fun reapplyShontiDefaults(profileId: Int) = migrateProfile(profileId)
+
     private suspend fun migrateProfile(profileId: Int) {
         factory.get(profileId, FEATURE).edit { prefs ->
                 // ShontiNuvio: one-time Hebrew defaults. Only fills settings the user (or a synced

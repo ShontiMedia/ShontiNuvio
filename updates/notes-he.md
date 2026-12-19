@@ -1,7 +1,7 @@
-<!-- One "• 🏠 דף הבית בסגנון נטפליקס בלי התמונה הגדולה למעלה: כשעולים לשורת תיקיות (כמו סטרימינג) הסימון נשאר עליה, ולא קופץ ל"המשך צפייה".
-
-• " item per line, with an empty line between items (older app versions show the notes as Markdown and join lines otherwise). No ◀ ▶ arrows: they flip in Hebrew text. -->
+<!-- New items go in updates/pending/ (see README there), not here. One "• " item per line, with an empty line between items (older app versions show the notes as Markdown and join lines otherwise). No ◀ ▶ arrows: they flip in Hebrew text. -->
 מה חדש ב-ShontiNuvio
+• ↩️ כפתור חדש "חזרה להגדרות המומלצות של שונטי": בהגדרות שונטי, למטה. מחזיר את המראה, הנגן, הכתוביות והטריילרים של הפרופיל להגדרות שאנחנו ממליצים עליהן, אחרי אישור. התוספים, שורות המסך הראשי, החשבונות, הדבריד, טלגרם, ההיסטוריה והגדרות הילדים נשארים כמו שהם.
+
 • ☁️ "המוזיקה בענן שלי": מי שהגדיר TorBox או Premiumize בהגדרות הדבריד רואה במסך המוזיקה שורה חדשה עם האלבומים ששמורים אצלו בענן (FLAC, MP3 ועוד), עם עטיפות, ומנגן אותם ישר מהדבריד. השירים עולים גם בחיפוש. בלי דבריד לא משתנה כלום, וכל השאר ממשיך להתנגן מיוטיוב כמו קודם.
 
 • ✨ "התקן את שונטי לחשבונך": בהגדרות, בראש עמוד שונטי. לחיצה אחת קוראת מה כבר יש בטלוויזיה (מפתח הדבריד מהגדרות הדבריד של האפליקציה, מפתח ה-Gemini והחיבור ל-Trakt) ומתקינה את שונטי בחשבון הנוביו בהתאם. מי שיש לו מפתח Real-Debrid, TorBox או Premiumize באפליקציה מקבל Shonti Debrid בלי לסרוק קוד. התוספים, התיקיות וההגדרות שלכם נשארים.
