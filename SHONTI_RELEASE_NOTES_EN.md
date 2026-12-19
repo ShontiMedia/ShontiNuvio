@@ -1,5 +1,8 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• 🔄 Update from official Nuvio (Android): add-on ASS subtitles stay synced, visible and shown once; a subtitle sync cancelled midway no longer leaves half-synced subtitles.
+• 🏠 Home catalogs follow what the add-on asks for (official fix): a catalog that needs a genre gets its default instead of disappearing, and add-ons can mark rows that don't belong on Home.
+• ✅ MDBList: marking a title watched also clears its paused position, so it leaves Continue Watching.
 • 🔤 Search forgives typos: when a search does not find the name you typed (e.g. "brekaing bad"), "Did you mean: Breaking Bad?" shows above the results and a tap searches it. Works even when only YouTube results came back.
 • 📂 Folders: a folder that is still loading shows a spinner, and one that can't load shows a message, instead of a blank page.
 • ⏪ Rewind after a pause: after a pause of half a minute or more, play goes back 5 seconds so you don't miss a line. Turn it off in subtitle settings.

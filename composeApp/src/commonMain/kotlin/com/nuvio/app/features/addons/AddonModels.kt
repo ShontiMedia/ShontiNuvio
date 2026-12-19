@@ -45,7 +45,9 @@ data class AddonCatalog(
     val id: String,
     val name: String,
     val extra: List<AddonExtraProperty> = emptyList(),
-    /** Manifest "showInHome" (null when the add-on doesn't say). false = folder-only catalog, never a Home row. */
+    /** Short-form `extraRequired` names from the manifest. */
+    val extraRequired: List<String> = emptyList(),
+    /** The manifest's `showInHome` flag, or null when the catalog doesn't declare one. */
     val showInHome: Boolean? = null,
 )
 
@@ -54,6 +56,8 @@ data class AddonExtraProperty(
     val isRequired: Boolean = false,
     val options: List<String> = emptyList(),
     val optionsLimit: Int? = null,
+    /** The manifest's `default` value for this extra, if any. */
+    val defaultValue: String? = null,
 )
 
 data class AddonBehaviorHints(
