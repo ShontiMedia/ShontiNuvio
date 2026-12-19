@@ -201,11 +201,19 @@ object MusicLibrary {
         enabledAddons.flatMap { addon -> addon.catalogs.map { addon to it } }
             .map { (addon, catalog) ->
                 async {
-                    withTimeoutOrNull(15_000) {
-                        runCatching { EclipseMusicClient.shelf(addon, catalog) }
-                            .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "shelf ${catalog.id}: ${it.message}") }
-                            .getOrNull()
+                    // The server answers an occasional 502 while it refreshes a chart: one more try before giving up,
+                    // so a single bad answer doesn't end in "could not load music".
+                    var shelf: MusicShelf? = null
+                    for (attempt in 0 until 2) {
+                        if (attempt > 0) kotlinx.coroutines.delay(1_200)
+                        shelf = withTimeoutOrNull(15_000) {
+                            runCatching { EclipseMusicClient.shelf(addon, catalog) }
+                                .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "shelf ${catalog.id}: ${it.message}") }
+                                .getOrNull()
+                        }
+                        if (shelf != null) break
                     }
+                    shelf
                 }
             }.awaitAll().filterNotNull().filter { it.tracks.isNotEmpty() || it.albums.isNotEmpty() }
     }
