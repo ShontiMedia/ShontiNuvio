@@ -4,6 +4,8 @@ What's new in ShontiNuvio
 
 • 🔐 Connections backup: the Trakt sign-in, debrid link and Gemini key are kept in your Nuvio account and, with "Sync with Google" on, in your Google Drive. On a new TV or after a reinstall they come back by themselves. A connection a device already has is never replaced.
 
+• 📁 Folders (like Israeli content): a row whose list did not load the first time now tries again by itself, instead of staying with empty cards.
+
 • 🔄 Auto Sync Subtitles is now on by default: when subtitles don't match the file, the player lines them up by itself. If you turned it off yourself, it stays off, and you can turn it off in Settings under "Auto Sync Subtitles".
 
 • 🏠 Netflix-style Home: going back to a folder row (like Streaming, Discovery or Genre) now scrolls the page to it, instead of leaving the focus off screen. And if the big picture at the top went missing, you can bring it back: in Settings, Display, Home screen, the "Show Hero Section" switch now shows on the Netflix-style Home too.
