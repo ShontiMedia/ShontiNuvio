@@ -42,8 +42,9 @@ class DebridStreamFormatterTest {
 
         val formatted = formatter.format(stream, DebridSettings())
 
-        assertEquals("FHD TB Instant", formatted.name)
-        assertTrue(formatted.description.orEmpty().contains("Ready (TB)"))
-        assertTrue(formatted.description.orEmpty().contains("Movie.2026.1080p.mkv"))
+        // Shonti (owner 2026-12-19): default templates draw our Shonti Debrid card look ("🏆 מאוחסן" / "🏆 Cached").
+        assertTrue(formatted.name, formatted.name.orEmpty().startsWith("🔹 1080p • TB • 🏆 "))
+        assertTrue(formatted.description.orEmpty().contains("📁 Movie.2026.1080p.mkv"))
+        assertTrue(formatted.description.orEmpty().endsWith("We❤️Shonti"))
     }
 }

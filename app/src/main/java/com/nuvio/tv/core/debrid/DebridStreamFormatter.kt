@@ -27,7 +27,9 @@ class DebridStreamFormatter @Inject constructor(
         if (!stream.isManagedDebridForFormatting()) return stream
         val matchedBadges = StreamBadgeMatcher.matchedBadges(stream, compiledBadgeFilters)
         val values = buildValues(stream, matchedBadges, facts ?: DirectDebridStreamFilter.facts(stream, settings))
-        val (formattedName, formattedDescription) = render(settings, values)
+        // Shonti (owner 2026-12-19): a file the app's own debrid made ("FHD TB Instant") looks like a Shonti Debrid card
+        // while the viewer kept the default templates.
+        val (formattedName, formattedDescription) = render(com.nuvio.tv.shonti.ShontiDebridLook.apply(settings), values)
 
         return stream.copy(
             name = formattedName.ifBlank { stream.name ?: DebridProviders.instantName(stream.clientResolve?.service) },
