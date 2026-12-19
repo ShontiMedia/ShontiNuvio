@@ -72,6 +72,12 @@ class ShontiLauncherService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        // The remote's Settings button: Google TV answers it with its own quick-settings panel, which is a window
+        // of the TV's launcher. Let the press through and remember it, so that panel is not taken for the launcher.
+        if (event.keyCode == KeyEvent.KEYCODE_SETTINGS) {
+            lastSettingsKeyAt = SystemClock.uptimeMillis()
+            return super.onKeyEvent(event)
+        }
         if (event.keyCode != KeyEvent.KEYCODE_HOME) return super.onKeyEvent(event)
         if (!active()) return super.onKeyEvent(event)
         // Take the whole press; act on an uncanceled release only.
@@ -93,8 +99,12 @@ class ShontiLauncherService : AccessibilityService() {
         if (HomeForegroundDelivery.isResumed) return
         // Runs for every window change in every app: cheap checks first.
         if (!ShontiLauncher.isEnabled(this)) return
-        val stockHome = pkg in KNOWN_STOCK_LAUNCHERS || ComponentName(pkg, className) in stockHomeActivities
-        if (stockHome) {
+        val homeActivity = ComponentName(pkg, className) in stockHomeActivities
+        val launcherPackage = pkg in KNOWN_STOCK_LAUNCHERS
+        // Not the launcher's home page but a panel of the same app (Google TV's quick settings, notifications,
+        // search, its app list): leave it on screen. Covering it made the panel flash and close at once.
+        if (!homeActivity && launcherPackage && isLauncherPanel(pkg, className)) return
+        if (homeActivity || launcherPackage) {
             if (ShontiLauncher.isDefaultHome(this)) return
             val now = SystemClock.uptimeMillis()
             if (delivery.acceptLauncherWindow(now)) {
@@ -109,6 +119,18 @@ class ShontiLauncherService : AccessibilityService() {
         }
     }
 
+    /** When the remote's Settings button was last pressed (uptime ms). */
+    private var lastSettingsKeyAt = 0L
+
+    /**
+     * A launcher window that is not its home page: an activity of the launcher other than its Home one, or any
+     * launcher window shortly after the Settings button (the quick-settings panel may not be a separate activity).
+     */
+    private fun isLauncherPanel(pkg: String, className: String): Boolean {
+        if (SystemClock.uptimeMillis() - lastSettingsKeyAt in 0..SETTINGS_PANEL_GRACE_MS) return true
+        return isApplicationActivity(pkg, className)
+    }
+
     /** Every other app's Home activity (the TV's own launcher and any other), read once when the service starts. */
     private var stockHomeActivities: Set<ComponentName> = emptySet()
 
@@ -116,7 +138,11 @@ class ShontiLauncherService : AccessibilityService() {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         @Suppress("DEPRECATION")
         packageManager.queryIntentActivities(home, 0)
-            .map { ComponentName(it.activityInfo.packageName, it.activityInfo.name) }
+            .flatMap { resolved ->
+                val info = resolved.activityInfo
+                // A Home entry can be an alias; its window then reports the real (target) activity.
+                listOfNotNull(info.name, info.targetActivity).map { ComponentName(info.packageName, it) }
+            }
             .filter { it.packageName != packageName }
             .toSet()
     }.getOrDefault(emptySet())
@@ -174,5 +200,6 @@ class ShontiLauncherService : AccessibilityService() {
         )
         const val BOOT_WINDOW_MS = 5 * 60 * 1000L
         const val BOOT_OPEN_DELAY_MS = 200L
+        const val SETTINGS_PANEL_GRACE_MS = 3_000L
     }
 }

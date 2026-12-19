@@ -203,3 +203,5 @@ What's new in ShontiNuvio
 • 📺 IPTV from your own list: more cable and satellite channels play, live channels open in the mpv player (can be turned off in the Live TV ⚙️ menu).
 
 • 📊 Anonymous user count: once a day the app sends a random number made at install and the version number, so we know how many devices use the app. No account, device details or address.
+
+• ⚙️ The remote's Settings button works again while the Shonti Home button is on: the TV's quick settings panel (Wi-Fi, display, sound) stays open instead of closing at once.
