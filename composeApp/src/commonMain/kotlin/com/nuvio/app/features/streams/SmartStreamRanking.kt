@@ -205,6 +205,7 @@ internal object SmartStreamRanking {
     private val bestMatchOrder: Comparator<SmartRankedStream> =
         compareBy<SmartRankedStream> { it.info.isLowQuality } // CAM / screener rows stay at the bottom
             .thenBy { ShontiSourceTiers.bestMatchTier(it.stream) }
+            .thenBy { ShontiSourceTiers.inAppDebridLast(it.stream) }
             .thenByDescending { it.score }
             .thenBy { it.index }
 
@@ -241,6 +242,7 @@ internal object SmartStreamRanking {
         }
         return compareBy<SmartRankedStream> { it.info.isLowQuality }
             .thenBy { ShontiSourceTiers.bestMatchTier(it.stream) }
+            .thenBy { ShontiSourceTiers.inAppDebridLast(it.stream) }
             .thenBy { if (rankOf(it) != null) 0 else 1 }
             .then(Comparator { a, b ->
                 val ra = rankOf(a)

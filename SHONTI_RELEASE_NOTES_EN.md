@@ -1,5 +1,6 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• 🏆 Built-in debrid in the Shonti look: if you set TorBox (or another debrid) in the app's Debrid settings, the sources it turns into "TB Instant" (for example under Shonti Data) now show a card like Shonti Debrid's: "🔹 1080p • TB • 🏆 Cached", title, audio languages, quality, sound, size and file name. Your own template from the editor stays. They now come after Shonti Debrid, not before it.
 • ▶️ Import a playlist from YouTube: in Music, under My playlists, a "From YouTube" card. Paste a link to a public or unlisted YouTube playlist and it becomes your own playlist in the app with its songs (up to about 100). Private playlists and YouTube Liked are not supported.
 • 🔄 Update from official Nuvio (Android): add-on ASS subtitles stay synced, visible and shown once; a subtitle sync cancelled midway no longer leaves half-synced subtitles.
 • 🏠 Home catalogs follow what the add-on asks for (official fix): a catalog that needs a genre gets its default instead of disappearing, and add-ons can mark rows that don't belong on Home.
