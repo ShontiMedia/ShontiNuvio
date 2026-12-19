@@ -61,12 +61,22 @@ internal object ReshapedSyncedSettings {
         bool(TV, "netflix_ui", { com.nuvio.tv.ui.reshaped.netflix.NetflixUiPreferences.ensureLoaded(it); com.nuvio.tv.ui.reshaped.netflix.NetflixUiPreferences.enabled.value }, com.nuvio.tv.ui.reshaped.netflix.NetflixUiPreferences::setEnabled),
         bool(TV, "max_quality_first", { com.nuvio.tv.shonti.ShontiMaxQuality.isEnabled(it) }, com.nuvio.tv.shonti.ShontiMaxQuality::setEnabled),
         bool(TV, "connection_fit", { ConnectionSpeedEstimator.ensureLoaded(it); ConnectionSpeedEstimator.enabled.value }, ConnectionSpeedEstimator::setEnabled),
+        // ShontiNuvio: backup of the Trakt sign-in + Shonti connections; only fills what a device lacks (ShontiAccountInstaller).
+        Setting(
+            com.nuvio.tv.shonti.ShontiAccountInstaller.GOOGLE_SECTION, "backup",
+            read = { JsonPrimitive(shontiInstaller(it).googleValue()) },
+            write = { context, value -> value.contentOrNull?.let { shontiInstaller(context).fromGoogle(it) } },
+        ),
         Setting(
             TV, "seekr_key",
             read = { SeekrKeyPreferences.ensureLoaded(it); JsonPrimitive(SeekrKeyPreferences.userKey.value) },
             write = { context, value -> value.contentOrNull?.let { SeekrKeyPreferences.setUserKey(context, it) } },
         ),
     )
+
+    private fun shontiInstaller(context: Context) = dagger.hilt.android.EntryPointAccessors.fromApplication(
+        context.applicationContext, com.nuvio.tv.shonti.ShontiAccountInstallerEntryPoint::class.java,
+    ).shontiAccountInstaller()
 
     /** This device's values, by section. */
     fun current(context: Context): Map<String, Map<String, JsonElement>> =

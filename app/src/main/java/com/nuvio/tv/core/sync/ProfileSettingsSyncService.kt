@@ -214,7 +214,9 @@ class ProfileSettingsSyncService @Inject constructor(
         "debrid_settings",
         "animeskip_settings",
         "track_preference",
-        AmbientModeDataStore.FEATURE
+        AmbientModeDataStore.FEATURE,
+        // ShontiNuvio: backup of the Trakt sign-in + Shonti connections, restored only into an empty slot (ShontiAccountInstaller)
+        com.nuvio.tv.shonti.ShontiAccountInstaller.FEATURE
     )
 
     init {
