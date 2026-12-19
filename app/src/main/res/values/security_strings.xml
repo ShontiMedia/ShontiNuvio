@@ -4,4 +4,12 @@
     <string name="deeplink_addon_confirm_title">Install %1$s?</string>
     <string name="deeplink_addon_confirm_body">A link asked to add this addon from %1$s. Install only addons you trust.</string>
     <string name="deeplink_addon_confirm_install">Install</string>
+    <!-- Plugin repositories: their code runs inside the app -->
+    <string name="plugin_repo_add_warning_title">Add this plugin repository?</string>
+    <string name="plugin_repo_add_warning_message">Plugins from %1$s run inside the app and can reach your accounts and keys. Add only repositories you trust.</string>
+    <string name="plugin_repo_add_warning_confirm">Add repository</string>
+    <string name="plugin_updates_pending_title">Plugin updates are waiting for your approval</string>
+    <string name="plugin_updates_pending_message">The code of these plugins changed: %1$s. The installed version keeps working until you approve.</string>
+    <string name="plugin_updates_approve">Approve updates</string>
+    <string name="plugin_updates_approved">Plugin updates installed</string>
 </resources>

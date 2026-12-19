@@ -3,4 +3,11 @@
     <string name="deeplink_addon_confirm_title">להתקין את %1$s?</string>
     <string name="deeplink_addon_confirm_body">קישור ביקש להוסיף את התוסף הזה מ-%1$s. כדאי להתקין רק תוספים שסומכים עליהם.</string>
     <string name="deeplink_addon_confirm_install">התקנה</string>
+    <string name="plugin_repo_add_warning_title">להוסיף את מאגר הפלאגינים?</string>
+    <string name="plugin_repo_add_warning_message">פלאגינים מ-%1$s רצים בתוך האפליקציה ויכולים לגשת לחשבונות ולמפתחות שלך. כדאי להוסיף רק מאגרים שסומכים עליהם.</string>
+    <string name="plugin_repo_add_warning_confirm">הוספת מאגר</string>
+    <string name="plugin_updates_pending_title">עדכוני פלאגינים מחכים לאישור שלך</string>
+    <string name="plugin_updates_pending_message">הקוד של הפלאגינים האלה השתנה: %1$s. הגרסה המותקנת ממשיכה לעבוד עד שתאשרו.</string>
+    <string name="plugin_updates_approve">אישור העדכונים</string>
+    <string name="plugin_updates_approved">עדכוני הפלאגינים הותקנו</string>
 </resources>

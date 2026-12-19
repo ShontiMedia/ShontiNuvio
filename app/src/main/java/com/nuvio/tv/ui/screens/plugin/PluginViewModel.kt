@@ -43,6 +43,11 @@ class PluginViewModel @Inject constructor(
 
     init {
         observePluginData()
+        viewModelScope.launch {
+            pluginManager.pendingPluginUpdates.collect { names ->
+                _uiState.update { it.copy(pendingPluginUpdates = names) }
+            }
+        }
     }
 
     private fun observePluginData() {
@@ -96,6 +101,7 @@ class PluginViewModel @Inject constructor(
             PluginUiEvent.RejectPendingRepoChange -> rejectPendingRepoChange()
             PluginUiEvent.ConfirmPendingScraperEnable -> confirmPendingScraperEnable()
             PluginUiEvent.DismissPendingScraperEnable -> dismissPendingScraperEnable()
+            PluginUiEvent.ApprovePluginUpdates -> approvePluginUpdates()
         }
     }
 
@@ -205,6 +211,17 @@ class PluginViewModel @Inject constructor(
         _uiState.update { it.copy(pendingScraperEnable = null) }
         viewModelScope.launch {
             pluginManager.toggleScraper(pending.scraperId, true)
+        }
+    }
+
+    private fun approvePluginUpdates() {
+        if (isReadOnly) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            pluginManager.approvePluginUpdates()
+            _uiState.update {
+                it.copy(isLoading = false, successMessage = context.getString(R.string.plugin_updates_approved))
+            }
         }
     }
 

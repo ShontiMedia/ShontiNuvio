@@ -26,7 +26,9 @@ data class PluginUiState(
     // Pending change from phone
     val pendingRepoChange: PendingRepoChangeInfo? = null,
     // Pending scraper enable confirmation
-    val pendingScraperEnable: PendingScraperEnableInfo? = null
+    val pendingScraperEnable: PendingScraperEnableInfo? = null,
+    // Plugins whose new code waits for the user's approval
+    val pendingPluginUpdates: List<String> = emptyList()
 )
 
 data class PendingRepoChangeInfo(
@@ -60,4 +62,5 @@ sealed interface PluginUiEvent {
     object RejectPendingRepoChange : PluginUiEvent
     object ConfirmPendingScraperEnable : PluginUiEvent
     object DismissPendingScraperEnable : PluginUiEvent
+    object ApprovePluginUpdates : PluginUiEvent
 }

@@ -249,6 +249,23 @@ class PluginManager @Inject constructor(
     val pluginsEnabled: Flow<Boolean> = dataStore.pluginsEnabled
 
     val groupStreamsByRepository: Flow<Boolean> = dataStore.groupStreamsByRepository
+
+    /** Names of plugins whose new code is waiting for the user's approval (see ExternalExtensionLoader). */
+    val pendingPluginUpdates: Flow<List<String>>
+        get() = combine(externalExtensionLoader.pendingUpdates, scrapers) { ids, list ->
+            ids.map { id -> list.firstOrNull { it.id == id }?.name ?: id.substringAfterLast(':') }.sorted()
+        }
+
+    /** Installs the held plugin updates, then refreshes their repositories so names and versions match. */
+    suspend fun approvePluginUpdates() = withContext(Dispatchers.IO) {
+        val approved = externalExtensionLoader.approvePendingUpdates().toSet()
+        if (approved.isEmpty()) return@withContext
+        dataStore.scrapers.first()
+            .filter { it.id in approved }
+            .map { it.repositoryId }
+            .distinct()
+            .forEach { refreshRepository(it) }
+    }
     
     private val syncScope = kotlinx.coroutines.CoroutineScope(
         kotlinx.coroutines.SupervisorJob() + Dispatchers.IO
@@ -1257,6 +1274,14 @@ class PluginManager @Inject constructor(
                             return@withPermit
                         }
                         externalExtensionLoader.evictCache(scraperId)
+
+                        // New code waiting for the user's approval: keep showing the installed version.
+                        if (externalExtensionLoader.isUpdateHeld(scraperId)) {
+                            existingScrapers.firstOrNull { it.id == scraperId }?.let { installed ->
+                                newScrapers.add(installed)
+                                return@withPermit
+                            }
+                        }
 
                         val supportedTypes = plugin.tvTypes
                             ?.mapNotNull { tvTypeFromString(it) }

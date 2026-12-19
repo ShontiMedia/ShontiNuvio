@@ -17,11 +17,15 @@ import dalvik.system.DexClassLoader
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import com.nuvio.tv.core.network.IPv4FirstDns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
@@ -164,6 +168,8 @@ private class ReflectivePluginWrapper(private val foreignInstance: Any) : Plugin
 }
 
 private const val MAX_DEX_SIZE = 10 * 1024 * 1024L // 10MB max per .cs3 file
+private const val PINS_PREFS = "cs_extension_pins"
+private const val PENDING_PREFIX = "pending:"
 
 /**
  * Manages downloading, loading, and caching of DEX-based external extensions (.cs3 files).
@@ -200,6 +206,82 @@ class ExternalExtensionLoader @Inject constructor(
         scraperId.replace(':', '_').replace('/', '_')
 
     /**
+     * SHA-256 of each installed .cs3, by scraper id. A plugin runs inside the app with access to everything
+     * the app holds, so code that changes after install is held until the user approves it.
+     */
+    private val pins by lazy { context.getSharedPreferences(PINS_PREFS, Context.MODE_PRIVATE) }
+
+    private val _pendingUpdates = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Scraper ids whose new code is waiting for the user's approval. */
+    val pendingUpdates: StateFlow<Set<String>> by lazy {
+        publishPendingUpdates()
+        _pendingUpdates.asStateFlow()
+    }
+
+    private fun pendingFile(scraperId: String) = File(extensionsDir, "${safeFileName(scraperId)}.cs3.pending")
+
+    private fun publishPendingUpdates() {
+        _pendingUpdates.value = pins.all.keys
+            .filter { it.startsWith(PENDING_PREFIX) }
+            .map { it.removePrefix(PENDING_PREFIX) }
+            .toSet()
+    }
+
+    /** The pinned hash; an extension installed before pinning existed is pinned to the file on disk. */
+    private fun pinnedHash(scraperId: String, installed: File): String? {
+        pins.getString(scraperId, null)?.let { return it }
+        if (!installed.exists()) return null
+        val hash = runCatching { sha256Hex(installed.readBytes()) }.getOrNull() ?: return null
+        pins.edit().putString(scraperId, hash).apply()
+        return hash
+    }
+
+    private fun holdUpdate(scraperId: String, bytes: ByteArray, hash: String) {
+        val pending = pendingFile(scraperId)
+        pending.setWritable(true)
+        pending.delete()
+        pending.writeBytes(bytes)
+        pins.edit().putString(PENDING_PREFIX + scraperId, hash).apply()
+        publishPendingUpdates()
+    }
+
+    fun isUpdateHeld(scraperId: String): Boolean = pins.contains(PENDING_PREFIX + scraperId)
+
+    /** Installs every held update the user approved. Returns the scraper ids that were updated. */
+    fun approvePendingUpdates(): List<String> {
+        val approved = mutableListOf<String>()
+        publishPendingUpdates()
+        for (scraperId in _pendingUpdates.value) {
+            val hash = pins.getString(PENDING_PREFIX + scraperId, null) ?: continue
+            val pending = pendingFile(scraperId)
+            val target = File(extensionsDir, "${safeFileName(scraperId)}.cs3")
+            if (!pending.exists() || runCatching { sha256Hex(pending.readBytes()) }.getOrNull() != hash) {
+                pending.delete()
+                pins.edit().remove(PENDING_PREFIX + scraperId).apply()
+                continue
+            }
+            if (target.exists()) {
+                target.setWritable(true)
+                target.delete()
+            }
+            if (!pending.renameTo(target)) {
+                Log.e(TAG, "Failed to apply approved update for $scraperId")
+                continue
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) target.setReadOnly()
+            pins.edit().putString(scraperId, hash).remove(PENDING_PREFIX + scraperId).apply()
+            evictCache(scraperId)
+            approved += scraperId
+        }
+        publishPendingUpdates()
+        return approved
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    /**
      * Download a .cs3 DEX file for the given scraper.
      * Returns the local file path, or null on failure.
      */
@@ -232,6 +314,16 @@ class ExternalExtensionLoader @Inject constructor(
                     return@withContext null
                 }
 
+                val hash = sha256Hex(bytes)
+                val pinned = pinnedHash(scraperId, targetFile)
+                if (pinned != null && pinned != hash) {
+                    // The repository now serves different code for a plugin the user already runs. Keep the
+                    // old code running and hold the new file until the user approves it in the plugin screen.
+                    holdUpdate(scraperId, bytes, hash)
+                    Log.w(TAG, "Extension $scraperId changed (sha256 ${pinned.take(12)} -> ${hash.take(12)}), held for approval")
+                    return@withContext targetFile
+                }
+
                 val partialFile = File(extensionsDir, "${safeFileName(scraperId)}.cs3.part")
                 partialFile.writeBytes(bytes)
 
@@ -254,6 +346,9 @@ class ExternalExtensionLoader @Inject constructor(
                     Log.d(TAG, "Set DEX file read-only for API ${Build.VERSION.SDK_INT}")
                 }
 
+                pins.edit().putString(scraperId, hash).remove(PENDING_PREFIX + scraperId).apply()
+                pendingFile(scraperId).delete()
+                publishPendingUpdates()
                 Log.d(TAG, "Downloaded extension $scraperId: ${bytes.size} bytes -> ${targetFile.absolutePath}")
                 targetFile
             }
@@ -665,6 +760,9 @@ class ExternalExtensionLoader @Inject constructor(
         classLoaderCache.remove(scraperId)
         extractorPreloadedIds.remove(scraperId)
         File(extensionsDir, "${safeFileName(scraperId)}.cs3").delete()
+        pendingFile(scraperId).delete()
+        pins.edit().remove(scraperId).remove(PENDING_PREFIX + scraperId).apply()
+        publishPendingUpdates()
         Log.d(TAG, "Deleted extension $scraperId")
     }
 
