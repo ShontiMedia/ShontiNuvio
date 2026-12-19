@@ -90,6 +90,13 @@ internal fun PlaybackSubtitlesSection(
         onToggle = { onUpdate { setSubtitleStripSdh(!style.stripSdh) } },
         enabled = enabled
     )
+    SettingsToggleRow(
+        title = stringResource(R.string.sub_on_rewind),
+        subtitle = stringResource(R.string.sub_on_rewind_desc),
+        checked = style.subtitlesOnRewind,
+        onToggle = { onUpdate { setSubtitlesOnRewind(!style.subtitlesOnRewind) } },
+        enabled = enabled
+    )
 
     SettingsSectionLabel(text = stringResource(R.string.sub_style_label))
     SettingsActionRow(

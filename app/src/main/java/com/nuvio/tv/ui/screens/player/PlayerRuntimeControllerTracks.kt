@@ -1699,6 +1699,8 @@ private fun audioMatchesSubtitleTargetForForced(audioTrack: TrackInfo, target: S
 }
 
 internal fun PlayerRuntimeController.tryAutoSelectPreferredSubtitleFromAvailableTracks() {
+    // Temporary subtitles on rewind: the automatic choice must not replace them, or they would stay on.
+    if (rewindSubtitleActive) return
     if (isUserExplicitSubtitleSelection) {
         Log.d(PlayerRuntimeController.TAG, "AUTO_SUB stop: user explicitly selected current subtitle")
         return
@@ -2025,7 +2027,11 @@ internal fun PlayerRuntimeController.applySubtitlePreferences(preferred: String,
             // our custom logic handles track selection.
             val useForcedSubtitles = _uiState.value.subtitleStyle.useForcedSubtitles
             val shouldSuppressExoAutoSelect = useForcedSubtitles && !autoSubtitleSelected
-            if (!userDisabledSubtitles && !shouldSuppressExoAutoSelect) {
+            // Add-on sidecar and external libass subtitles render outside Media3 with TEXT disabled;
+            // re-enabling it would bring an embedded subtitle back next to them.
+            val addonRendersOutsideMedia3 =
+                isSidecarAddonSubtitleActive() || isLibassExternalAddonSubtitleActive()
+            if (!userDisabledSubtitles && !shouldSuppressExoAutoSelect && !addonRendersOutsideMedia3) {
                 builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             }
             if (!shouldSuppressExoAutoSelect) {

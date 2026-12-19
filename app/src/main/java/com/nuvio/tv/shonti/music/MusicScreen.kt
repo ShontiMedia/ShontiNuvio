@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -57,6 +59,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
@@ -132,6 +136,14 @@ fun MusicScreen() {
     }
 
     val playTracks: (List<MusicTrack>, Int) -> Unit = { tracks, index -> MusicPlayer.playQueue(tracks, index) }
+    // The add-ons' shelves, loaded here: the Home hero (the chart's number 1) and the rows both use them.
+    val addons by MusicLibrary.addons.collectAsState()
+    var shelvesReload by remember { mutableIntStateOf(0) }
+    val shelves by produceState<List<MusicShelf>?>(null, addons, shelvesReload) {
+        value = null
+        value = runCatching { MusicLibrary.shelves() }.getOrDefault(emptyList())
+    }
+    val heroShelf = shelves?.let { list -> list.firstOrNull { it.key.contains("top-il") && it.tracks.isNotEmpty() } ?: list.firstOrNull { it.key.contains("top-") && it.tracks.isNotEmpty() } }
     val openAlbum: (MusicAlbum) -> Unit = { open(MusicPage.Album(it)) }
     val openArtist: (MusicArtist) -> Unit = { open(MusicPage.Artist(it)) }
 
@@ -147,8 +159,9 @@ fun MusicScreen() {
     }
 
     Box(Modifier.fillMaxSize().background(NuvioTheme.colors.Background)) {
+        AmbientArtwork(player.current?.artworkUrl ?: heroShelf?.tracks?.firstOrNull()?.artworkUrl)
         Column(Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, top = 28.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            if (page != MusicPage.Home && page != MusicPage.NowPlaying) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Box(Modifier.size(52.dp).clip(CircleShape).background(MusicPink), contentAlignment = Alignment.Center) {
                     Text("🎵", fontSize = 26.sp)
                 }
@@ -162,22 +175,21 @@ fun MusicScreen() {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (page == MusicPage.Home) Pill(heEn("🧩 תוספים", "🧩 Add-ons"), filled = false) { open(MusicPage.Addons) }
             }
-            Spacer(Modifier.height(16.dp))
-            if (player.current != null && page != MusicPage.NowPlaying) {
-                NowPlayingBar(player, onOpen = { open(MusicPage.NowPlaying) })
-                Spacer(Modifier.height(16.dp))
-            }
+            if (page != MusicPage.Home && page != MusicPage.NowPlaying) Spacer(Modifier.height(16.dp))
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(24.dp),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 48.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
                 state = listState,
-                modifier = Modifier.focusRequester(contentFocus),
+                modifier = Modifier.weight(1f).focusRequester(contentFocus),
             ) {
                 when (page) {
                     MusicPage.Home -> homePage(
                         listState = listState,
+                        shelves = shelves,
+                        heroShelf = heroShelf,
+                        onReload = { shelvesReload++ },
+                        onAddons = { open(MusicPage.Addons) },
                         onSearch = { open(MusicPage.Search(it)) },
                         onPlay = playTracks,
                         onOpenAlbum = openAlbum,
@@ -203,6 +215,12 @@ fun MusicScreen() {
                     MusicPage.Addons -> item(key = "addons") { AddonsPage() }
                     MusicPage.NowPlaying -> item(key = "now") { NowPlayingPage(player, openArtist) }
                 }
+            }
+            // The song playing: a bar along the bottom (it used to sit on top and push the page down).
+            if (player.current != null && page != MusicPage.NowPlaying) {
+                Spacer(Modifier.height(10.dp))
+                NowPlayingBar(player, onOpen = { open(MusicPage.NowPlaying) })
+                Spacer(Modifier.height(18.dp))
             }
         }
     }
@@ -326,24 +344,102 @@ private fun MusicClipScreen(state: MusicPlayerState, onClose: () -> Unit) {
 
 private fun LazyListScope.homePage(
     listState: androidx.compose.foundation.lazy.LazyListState,
+    shelves: List<MusicShelf>?,
+    heroShelf: MusicShelf?,
+    onReload: () -> Unit,
+    onAddons: () -> Unit,
     onSearch: (String) -> Unit,
     onPlay: (List<MusicTrack>, Int) -> Unit,
     onOpenAlbum: (MusicAlbum) -> Unit,
     onOpenList: (String, List<MusicTrack>) -> Unit,
     onOpenPlaylist: (MusicUserPlaylist) -> Unit,
 ) {
-    item(key = "search_box") { SearchBox(onSearch) }
-    item(key = "mine") { MyMusicRow(onOpenList) }
+    if (heroShelf != null) item(key = "hero") { HomeHero(heroShelf, onOpenList) }
+    item(key = "tiles") { HomeTiles(onSearch, onOpenList, onAddons) }
     item(key = "my_playlists") { MyPlaylistsRow(onOpenPlaylist) }
-    item(key = "shelves") { Shelves(listState, onPlay, onOpenAlbum, onOpenList) }
+    item(key = "shelves") { Shelves(listState, shelves, onReload, onPlay, onOpenAlbum, onOpenList) }
 }
 
+/**
+ * The music screen's backdrop: the playing song's cover (or the chart's number 1), loaded tiny and
+ * stretched so it reads as soft colour, fading into the page's own background. No blur effect
+ * (it needs Android 12), nothing that animates, so it costs nothing on slow boxes.
+ */
 @Composable
-private fun SearchBox(onSearch: (String) -> Unit) {
+private fun AmbientArtwork(url: String?) {
+    if (url.isNullOrBlank()) return
+    val context = LocalContext.current
+    val request = remember(url) { coil3.request.ImageRequest.Builder(context).data(url).size(40, 40).build() }
+    val bg = NuvioTheme.colors.Background
+    Box(Modifier.fillMaxSize()) {
+        AsyncImage(
+            model = request,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alpha = 0.55f,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to bg.copy(alpha = 0.30f),
+                    0.45f to bg.copy(alpha = 0.75f),
+                    0.8f to bg,
+                )
+            )
+        )
+    }
+}
+
+/** The top of Music: the chart's number 1, big, with a button to play the whole chart. */
+@Composable
+private fun HomeHero(shelf: MusicShelf, onOpenList: (String, List<MusicTrack>) -> Unit) {
+    val track = shelf.tracks.firstOrNull() ?: return
+    val liked by MusicLibrary.liked.collectAsState()
+    val isLiked = liked.any { it.sameAs(track) }
+    val shape = RoundedCornerShape(20.dp)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(44.dp), modifier = Modifier.padding(top = 8.dp)) {
+        Artwork(track.artworkUrl, Modifier.size(260.dp).shadow(24.dp, shape), shape)
+        Column(Modifier.weight(1f)) {
+            Text(
+                "#1 · ${shelf.title}",
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 16.sp,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(MusicPink).padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(track.title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 54.sp, lineHeight = 58.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, color = Color.White.copy(alpha = 0.8f), fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(22.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Pill(heEn("▶ נגן את המצעד", "▶ Play the chart"), filled = true) { MusicPlayer.playQueue(shelf.tracks, 0) }
+                Pill(heEn("🔀 ערבוב", "🔀 Shuffle"), filled = false) { MusicPlayer.playQueue(shelf.tracks, shelf.tracks.indices.random(), shuffle = true) }
+                Pill(heEn("☰ כל המצעד", "☰ Whole chart"), filled = false) { onOpenList(shelf.title, shelf.tracks) }
+                Pill(if (isLiked) "❤️" else "🤍", filled = false) { MusicLibrary.toggleLike(track) }
+            }
+        }
+    }
+}
+
+/** Big coloured tiles under the hero: search, liked songs, recently played, add-ons. */
+@Composable
+private fun HomeTiles(onSearch: (String) -> Unit, onOpenList: (String, List<MusicTrack>) -> Unit, onAddons: () -> Unit) {
+    val liked by MusicLibrary.liked.collectAsState()
+    val recent by MusicLibrary.recent.collectAsState()
+    var asking by remember { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Tile("🔍", heEn("חיפוש", "Search"), heEn("שיר, זמר או אלבום", "Song, artist or album"), Color(0xFF3B2A6B), Color(0xFF2A1D4D), Modifier.weight(1f)) { asking = true }
+        Tile("❤️", heEn("אהבתי", "Liked"), heEn("${liked.size} שירים", "${liked.size} songs"), Color(0xFFE5446D), Color(0xFF9B2D6E), Modifier.weight(1f)) {
+            onOpenList(heEn("אהבתי", "Liked"), liked)
+        }
+        Tile("🕘", heEn("שמעתי לאחרונה", "Recently played"), heEn("${recent.size} שירים", "${recent.size} songs"), Color(0xFF2C7BE5), Color(0xFF5A3FD0), Modifier.weight(1f)) {
+            onOpenList(heEn("שמעתי לאחרונה", "Recently played"), recent)
+        }
+        Tile("🧩", heEn("תוספים", "Add-ons"), heEn("מקורות מוזיקה", "Music sources"), Color(0xFF1FA67A), Color(0xFF16707A), Modifier.weight(1f), onClick = onAddons)
+    }
     // A button that opens a small dialog: a text field right on the page took the remote's focus
     // and the viewer could not leave it after closing the keyboard.
-    var asking by remember { mutableStateOf(false) }
-    Pill(heEn("🔍 חיפוש שיר, זמר או אלבום", "🔍 Search a song, artist or album"), filled = false) { asking = true }
     if (asking) NameDialog(
         title = heEn("חיפוש מוזיקה", "Search music"),
         initial = "",
@@ -358,35 +454,74 @@ private fun SearchBox(onSearch: (String) -> Unit) {
 }
 
 @Composable
-private fun MyMusicRow(onOpenList: (String, List<MusicTrack>) -> Unit) {
-    val liked by MusicLibrary.liked.collectAsState()
-    val recent by MusicLibrary.recent.collectAsState()
-    if (liked.isEmpty() && recent.isEmpty()) return
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (liked.isNotEmpty()) Pill(heEn("❤️ אהבתי · ${liked.size}", "❤️ Liked · ${liked.size}"), filled = false) { onOpenList(heEn("אהבתי", "Liked"), liked) }
-        if (recent.isNotEmpty()) Pill(heEn("🕘 שמעתי לאחרונה · ${recent.size}", "🕘 Recently played · ${recent.size}"), filled = false) { onOpenList(heEn("שמעתי לאחרונה", "Recently played"), recent) }
+private fun Tile(icon: String, title: String, subtitle: String, from: Color, to: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(84.dp),
+        shape = ClickableSurfaceDefaults.shape(shape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Transparent,
+            contentColor = Color.White,
+            focusedContainerColor = Color.Transparent,
+            focusedContentColor = Color.White,
+        ),
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = shape),
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+    ) {
+        Row(
+            Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(from, to))).padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(icon, fontSize = 30.sp)
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** A chart's top 10: the place in a big outlined number, then the cover (like Netflix's top 10). */
+@Composable
+private fun RankedCard(rank: Int, track: MusicTrack, onClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.Top) {
+        Box(Modifier.height(170.dp), contentAlignment = Alignment.BottomCenter) {
+            Text(
+                rank.toString(),
+                style = androidx.compose.ui.text.TextStyle(
+                    fontSize = 140.sp,
+                    lineHeight = 140.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color.White.copy(alpha = 0.78f),
+                    drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = 5f),
+                ),
+                maxLines = 1,
+                modifier = Modifier.offset(x = 14.dp, y = 18.dp),
+            )
+        }
+        CoverCard(track.title, track.artist, track.artworkUrl, onLongClick = { actionsFor = track }, onClick = onClick)
     }
 }
 
 @Composable
 private fun Shelves(
     listState: androidx.compose.foundation.lazy.LazyListState,
+    shelves: List<MusicShelf>?,
+    onReload: () -> Unit,
     onPlay: (List<MusicTrack>, Int) -> Unit,
     onOpenAlbum: (MusicAlbum) -> Unit,
     onOpenList: (String, List<MusicTrack>) -> Unit,
 ) {
-    val addons by MusicLibrary.addons.collectAsState()
-    var reload by remember { mutableIntStateOf(0) }
-    val shelves by produceState<List<MusicShelf>?>(null, addons, reload) {
-        value = null
-        value = runCatching { MusicLibrary.shelves() }.getOrDefault(emptyList())
-    }
     val list = shelves
     when {
         list == null -> Note(heEn("טוען מוזיקה…", "Loading music…"))
         list.isEmpty() -> Column {
             Note(heEn("לא הצלחנו לטעון מוזיקה. בדקו את החיבור לאינטרנט.", "Could not load music. Check your internet connection."))
-            Pill(heEn("↻ נסו שוב", "↻ Try again"), filled = true) { reload++ }
+            Pill(heEn("↻ נסו שוב", "↻ Try again"), filled = true) { onReload() }
         }
         else -> Column(verticalArrangement = Arrangement.spacedBy(26.dp)) {
             list.forEach { shelf ->
@@ -415,8 +550,11 @@ private fun Shelves(
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
                         if (shelf.tracks.isNotEmpty()) {
+                            val ranked = shelf.key.contains("top-")
                             itemsIndexed(shelf.tracks.take(30), key = { i, t -> "${i}_${t.id}" }) { i, track ->
-                                CoverCard(track.title, track.artist, track.artworkUrl, rank = if (shelf.key.contains("top-")) i + 1 else null) {
+                                // A chart's top 10: the place in big outlined numbers beside the cover.
+                                if (ranked && i < 10) RankedCard(i + 1, track) { onPlay(shelf.tracks, i) }
+                                else CoverCard(track.title, track.artist, track.artworkUrl, rank = if (ranked) i + 1 else null, onLongClick = { actionsFor = track }) {
                                     onPlay(shelf.tracks, i)
                                 }
                             }
@@ -623,24 +761,45 @@ private fun AddonsPage() {
 @Composable
 private fun NowPlayingBar(state: MusicPlayerState, onOpen: () -> Unit) {
     val track = state.current ?: return
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(NuvioTheme.colors.BackgroundCard).padding(10.dp),
+    val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
+    Box(
+        Modifier.fillMaxWidth().shadow(18.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp))
+            .background(NuvioTheme.colors.BackgroundCard.copy(alpha = 0.94f)),
     ) {
-        Artwork(track.artworkUrl, Modifier.size(56.dp), RoundedCornerShape(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(track.title, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                state.error ?: "${track.artist}  ${formatTime(state.positionMs)} / ${formatTime(state.durationMs)}",
-                color = if (state.error != null) NuvioTheme.colors.Error else NuvioTheme.colors.TextSecondary,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-            )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Artwork(track.artworkUrl, Modifier.size(60.dp), RoundedCornerShape(12.dp))
+            PlayingBars(state.isPlaying)
+            Column(Modifier.weight(1f)) {
+                Text(track.title, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    state.error ?: "${track.artist} · ${formatTime(state.positionMs)} / ${formatTime(state.durationMs)}",
+                    color = if (state.error != null) NuvioTheme.colors.Error else NuvioTheme.colors.TextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                )
+            }
+            Controls(state)
+            if (state.youtubeId != null) Pill("🎬", filled = false) { clipOpen = true }
+            Pill(heEn("פתיחה", "Open"), filled = false, onClick = onOpen)
         }
-        Controls(state)
-        if (state.youtubeId != null) Pill("🎬", filled = false) { clipOpen = true }
-        Pill(heEn("פתיחה", "Open"), filled = false, onClick = onOpen)
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.10f)))
+        Box(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(3.dp)
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(MusicPink, Color(0xFFB45CFF)))),
+        )
+    }
+}
+
+/** Three little pink bars beside the cover while a song plays (still, so nothing redraws). */
+@Composable
+private fun PlayingBars(playing: Boolean) {
+    val c = if (playing) MusicPink else NuvioTheme.colors.TextTertiary
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom, modifier = Modifier.height(22.dp)) {
+        listOf(10, 22, 15, 18).forEach { h -> Box(Modifier.width(4.dp).height(h.dp).clip(RoundedCornerShape(2.dp)).background(c)) }
     }
 }
 
@@ -660,6 +819,31 @@ private fun Controls(state: MusicPlayerState) {
     }
 }
 
+/** A round player button: white and big for play / pause, smaller and glassy for the others. */
+@Composable
+private fun RoundButton(text: String, size: androidx.compose.ui.unit.Dp, main: Boolean = false, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(size),
+        shape = ClickableSurfaceDefaults.shape(CircleShape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (main) Color.White else Color.White.copy(alpha = 0.14f),
+            contentColor = if (main) Color(0xFF1A0F2E) else Color.White,
+            focusedContainerColor = if (main) Color.White else NuvioTheme.colors.FocusBackground,
+            focusedContentColor = if (main) Color(0xFF1A0F2E) else NuvioTheme.colors.TextPrimary,
+        ),
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = CircleShape),
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(text, fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) -> Unit) {
     val track = state.current
@@ -669,22 +853,46 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
     }
     val liked by MusicLibrary.liked.collectAsState()
     val isLiked = liked.any { it.sameAs(track) }
-    Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-        Artwork(track.artworkUrl, Modifier.size(320.dp), RoundedCornerShape(18.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(track.title, style = MaterialTheme.typography.headlineMedium, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 2)
-            Text(track.artist, color = NuvioTheme.colors.TextSecondary, fontSize = 20.sp)
+    val coverShape = RoundedCornerShape(24.dp)
+    Row(horizontalArrangement = Arrangement.spacedBy(40.dp), modifier = Modifier.padding(top = 16.dp)) {
+        Artwork(track.artworkUrl, Modifier.size(380.dp).shadow(30.dp, coverShape), coverShape)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(heEn("מתנגן עכשיו", "Now playing"), color = Color.White.copy(alpha = 0.65f), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text(track.title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 44.sp, lineHeight = 48.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, color = Color.White.copy(alpha = 0.85f), fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(NuvioTheme.colors.SurfaceVariant)) {
-                Box(Modifier.fillMaxWidth(progress).height(6.dp).background(MusicPink))
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.2f))) {
+                Box(Modifier.fillMaxWidth(progress).height(8.dp).clip(RoundedCornerShape(4.dp)).background(Color.White))
             }
-            Text("${formatTime(state.positionMs)} / ${formatTime(state.durationMs)}", color = NuvioTheme.colors.TextTertiary)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Controls(state)
-                Pill("⏪ 10", filled = false) { MusicPlayer.seekTo((state.positionMs - 10_000).coerceAtLeast(0)) }
-                Pill("10 ⏩", filled = false) { MusicPlayer.seekTo(state.positionMs + 10_000) }
+            Row(Modifier.fillMaxWidth()) {
+                Text(formatTime(state.positionMs), color = Color.White.copy(alpha = 0.7f))
+                Spacer(Modifier.weight(1f))
+                Text(formatTime(state.durationMs), color = Color.White.copy(alpha = 0.7f))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                RoundButton("⏪", 56.dp) { MusicPlayer.seekTo((state.positionMs - 10_000).coerceAtLeast(0)) }
+                RoundButton("⏮", 64.dp) { MusicPlayer.previous() }
+                RoundButton(
+                    when {
+                        state.isLoading -> "⏳"
+                        state.isPlaying -> "⏸"
+                        else -> "▶"
+                    },
+                    92.dp, main = true,
+                ) { MusicPlayer.togglePlay() }
+                RoundButton("⏭", 64.dp) { MusicPlayer.next() }
+                RoundButton("⏩", 56.dp) { MusicPlayer.seekTo(state.positionMs + 10_000) }
+            }
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(top = 6.dp),
+            ) {
                 Pill(if (isLiked) heEn("❤️ אהבתי", "❤️ Liked") else heEn("🤍 אהבתי", "🤍 Like"), filled = false) { MusicLibrary.toggleLike(track) }
                 if (state.youtubeId != null) Pill(heEn("🎬 קליפ", "🎬 Video"), filled = true) { clipOpen = true }
                 Pill(heEn("📁 לפלייליסט", "📁 To playlist"), filled = false) { actionsFor = track }
@@ -694,12 +902,15 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
                 Pill(heEn("⏹ עצירה", "⏹ Stop"), filled = false) { MusicPlayer.stop() }
             }
             state.error?.let { Text(it, color = NuvioTheme.colors.Error) }
-            if (state.queue.size > state.index + 1) {
-                SectionTitle(heEn("בהמשך", "Up next"))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.queue.withIndex().drop(state.index + 1).take(20).forEach { (i, t) ->
-                        TrackRow(t, playing = false) { MusicPlayer.jumpTo(i) }
-                    }
+        }
+        if (state.queue.size > state.index + 1) {
+            Column(
+                Modifier.width(380.dp).clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.35f)).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SectionTitle(heEn("הבא בתור", "Up next"))
+                state.queue.withIndex().drop(state.index + 1).take(20).forEach { (i, t) ->
+                    TrackRow(t, playing = false) { MusicPlayer.jumpTo(i) }
                 }
             }
         }
@@ -778,10 +989,26 @@ private fun TrackActionsDialog(track: MusicTrack, onDismiss: () -> Unit) {
     val playlists by MusicLibrary.playlists.collectAsState()
     var naming by remember { mutableStateOf(false) }
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    // The dialog opens on a long press of OK, while OK is still held. Its release then landed on the first
+    // button ("Play next"), which closed the dialog at once. So OK/Enter only count after a fresh press here.
+    var okArmed by remember { mutableStateOf(false) }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.widthIn(max = 560.dp).clip(RoundedCornerShape(16.dp)).background(NuvioTheme.colors.BackgroundElevated).padding(24.dp),
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(NuvioTheme.colors.BackgroundElevated)
+                .onPreviewKeyEvent { e ->
+                    if (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter) {
+                        if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) okArmed = true
+                        if (!okArmed) return@onPreviewKeyEvent true
+                    }
+                    false
+                }
+                // many playlists no longer fall off the bottom of the screen
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
         ) {
             Text(track.title, style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.artist, color = NuvioTheme.colors.TextSecondary)
@@ -928,11 +1155,21 @@ private fun TrackRow(track: MusicTrack, playing: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CoverCard(title: String, subtitle: String, artwork: String?, rank: Int? = null, round: Boolean = false, onClick: () -> Unit) {
+private fun CoverCard(
+    title: String,
+    subtitle: String,
+    artwork: String?,
+    rank: Int? = null,
+    round: Boolean = false,
+    // songs on the home shelves: long press opens play next / queue / playlist, like in a song list
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val shape: Shape = if (round) CircleShape else RoundedCornerShape(12.dp)
     Column(Modifier.width(170.dp)) {
         Card(
             onClick = onClick,
+            onLongClick = onLongClick,
             modifier = Modifier.size(170.dp),
             shape = CardDefaults.shape(shape),
             border = focusBorder(shape),

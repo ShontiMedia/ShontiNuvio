@@ -103,6 +103,29 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
         data object Offline : Status
     }
 
+    /**
+     * Where the session hears the channel from, set by the player (PlayerRuntimeControllerShontiLiveSubs), so the
+     * "no audio" line can say what is really wrong instead of guessing.
+     */
+    enum class AudioRoute {
+        /** The player's own audio (ExoPlayer), decoded to PCM while the subtitles run. */
+        Player,
+        /** mpv plays the picture; a silent audio-only copy of the channel is decoded for listening. */
+        Shadow,
+        /** mpv plays a channel that is one plain stream (not HLS/DASH): a second connection could cut it off. */
+        MpvSingleStream,
+        /** The silent copy could not open the channel. */
+        ShadowFailed,
+        /** The player still sends the sound to the receiver encoded (passthrough) after asking for PCM. */
+        Passthrough,
+    }
+
+    @Volatile var audioRoute: AudioRoute = AudioRoute.Player
+
+    private val _active = MutableStateFlow(false)
+    /** True while a session runs: the player decodes the audio for it (no passthrough) and, under mpv, a copy plays. */
+    val active = _active.asStateFlow()
+
     private val _cues = MutableStateFlow<List<Cue>>(emptyList())
     val cues = _cues.asStateFlow()
     private val _status = MutableStateFlow<Status>(Status.Off)
@@ -111,12 +134,14 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
     @Volatile private var session: Session? = null
 
     /** Returns a handle for [stop], so a player that closes late cannot stop the next player's session. */
-    fun start(token: String, channel: String): Any {
+    /** [subs]: send chunks for subtitle lines; off when only the live dubbing ([ShontiLiveDub]) needs the sound. */
+    fun start(token: String, channel: String, subs: Boolean = true): Any {
         stop()
-        val started = Session(token, channel)
+        val started = Session(token, channel, subs)
         session = started
         _cues.value = emptyList()
         _status.value = Status.Listening
+        _active.value = true
         return started
     }
 
@@ -130,10 +155,18 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
         session = null
         _cues.value = emptyList()
         _status.value = Status.Off
+        _active.value = false
     }
 
     fun setChannel(channel: String) {
-        session?.channel = channel
+        val s = session ?: return
+        if (s.channel != channel) ShontiLiveDub.onChannelChanged()
+        s.channel = channel
+    }
+
+    /** What the guide says is on now (title, and the description when it has one), sent as context for names. */
+    fun setProgramme(programme: String) {
+        session?.programme = programme
     }
 
     override fun wantsPlaybackPcm(mediaTimeUs: Long, durationUs: Long): Boolean = session != null
@@ -170,7 +203,8 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
             .build()
     }
 
-    private class Session(val token: String, @Volatile var channel: String) {
+    private class Session(val token: String, @Volatile var channel: String, private val subs: Boolean) {
+        @Volatile var programme: String = ""
         private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "shonti-live-subs").apply { isDaemon = true } }
         private val inFlight = AtomicInteger(0)
         @Volatile private var closed = false
@@ -271,6 +305,7 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
             // A zap or a seek: start the chunk again rather than glue two programmes together.
             val jumped = expectedTimeUs != Long.MIN_VALUE && kotlin.math.abs(mediaTimeUs - expectedTimeUs) > 500_000L
             if (sampleRate != srcRate || jumped) resetChunk(sampleRate)
+            val dub = ShontiLiveDub.wantsAudio
             expectedTimeUs = mediaTimeUs + frames * 1_000_000L / sampleRate
             if (length == 0) chunkStartedAtMs = SystemClock.elapsedRealtime()
             for (i in 0 until frames) {
@@ -283,7 +318,9 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
                     sum = 0f
                     count = 0
                     if (length == 0) chunkStartUs = mediaTimeUs + i * 1_000_000L / sampleRate
-                    if (length < buffer.size) buffer[length++] = (v * 32_767f).toInt().toShort()
+                    val sample = (v * 32_767f).toInt().toShort()
+                    if (dub) ShontiLiveDub.offer(sample)
+                    if (length < buffer.size) buffer[length++] = sample
                     windowSq += v * v
                     if (++windowLen == WINDOW) endWindow()
                 }
@@ -322,7 +359,7 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
             quietRun = 0
             speechWindows = 0
             chunkStartedAtMs = SystemClock.elapsedRealtime()
-            if (pcm == null) return
+            if (pcm == null || !subs) return
             if (SystemClock.elapsedRealtime() < pauseUntilMs) return
             // Never more than two chunks waiting: an older one would come too late to be worth showing.
             if (inFlight.get() >= 2) return
@@ -354,6 +391,7 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
                 .put("seconds", seconds)
                 .put("prev", JSONArray(prev))
                 .put("channel", channel)
+                .put("programme", programme)
                 .toString()
                 .toRequestBody("application/json".toMediaType())
             val sentAt = SystemClock.elapsedRealtime()
@@ -512,28 +550,37 @@ internal object ShontiLiveSubs : PlaybackPcmListener {
  * [active] is true only on Live TV (not catch-up of a film, not VOD).
  */
 @Composable
-internal fun ShontiLiveSubsHost(active: Boolean, channelName: String) {
+internal fun ShontiLiveSubsHost(active: Boolean, channelName: String, programme: String = "") {
     val context = LocalContext.current
-    val enabled = remember { ShontiLiveSubs.isEnabled(context) }
+    val subsEnabled = remember { ShontiLiveSubs.isEnabled(context) }
+    val dubEnabled = remember { ShontiLiveDub.isEnabled(context) }
     val token = remember { ShontiLiveSubs.token(context) }
-    val running = active && enabled
+    val running = active && (subsEnabled || dubEnabled)
     DisposableEffect(running) {
-        val handle = if (running && token != null) ShontiLiveSubs.start(token, channelName) else null
-        onDispose { ShontiLiveSubs.stop(handle) }
+        val dubHandle = if (running && dubEnabled && token != null) ShontiLiveDub.start(context, token) else null
+        val handle = if (running && token != null) ShontiLiveSubs.start(token, channelName, subs = subsEnabled) else null
+        onDispose {
+            ShontiLiveSubs.stop(handle)
+            ShontiLiveDub.stop(dubHandle)
+        }
     }
     LaunchedEffect(channelName) { ShontiLiveSubs.setChannel(channelName) }
+    LaunchedEffect(programme, running) { ShontiLiveSubs.setProgramme(programme) }
     if (!running) return
 
     val cues by ShontiLiveSubs.cues.collectAsState()
     val status by ShontiLiveSubs.status.collectAsState()
+    val dubStatus by ShontiLiveDub.status.collectAsState()
     var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
     var noAudio by remember { mutableStateOf(false) }
+    var route by remember { mutableStateOf(ShontiLiveSubs.audioRoute) }
     // Wake only when a line has to appear or go (else once a second for the status), not 7 times a second.
     LaunchedEffect(cues) {
         while (true) {
             val t = SystemClock.elapsedRealtime()
             now = t
             noAudio = ShontiLiveSubs.silentForMs() > 15_000L
+            route = ShontiLiveSubs.audioRoute
             val nextChange = cues.minOfOrNull { cue ->
                 when {
                     cue.showAtMs > t -> cue.showAtMs
@@ -544,12 +591,30 @@ internal fun ShontiLiveSubsHost(active: Boolean, channelName: String) {
             delay((nextChange - t).coerceIn(30L, 1_000L))
         }
     }
-    // The status line shows for a few seconds when it changes, and stays while something is wrong.
+    // The status line shows for a few seconds when it changes (owner 2026-12-18: a line that never goes away
+    // covers the match), then hides until something else changes.
     var statusShownAt by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(status, noAudio) { statusShownAt = SystemClock.elapsedRealtime() }
-    val statusText: String? = when {
+    LaunchedEffect(status, noAudio, route, dubStatus) { statusShownAt = SystemClock.elapsedRealtime() }
+    val statusFresh = now - statusShownAt < 8_000L
+    val statusText: String? = if (!statusFresh) null else when {
         token == null -> context.getString(R.string.shonti_live_subs_need_key)
-        noAudio -> context.getString(R.string.shonti_live_subs_no_audio)
+        noAudio -> context.getString(
+            when (route) {
+                ShontiLiveSubs.AudioRoute.Passthrough -> R.string.shonti_live_subs_no_audio_passthrough
+                ShontiLiveSubs.AudioRoute.MpvSingleStream -> R.string.shonti_live_subs_no_audio_mpv
+                ShontiLiveSubs.AudioRoute.ShadowFailed -> R.string.shonti_live_subs_no_audio_copy_failed
+                else -> R.string.shonti_live_subs_no_audio
+            }
+        )
+        dubEnabled && dubStatus != ShontiLiveDub.Status.Off && dubStatus != ShontiLiveDub.Status.Connecting -> when (dubStatus) {
+            ShontiLiveDub.Status.Dubbing -> context.getString(R.string.shonti_live_dub_on)
+            ShontiLiveDub.Status.Quota -> context.getString(R.string.shonti_live_dub_quota)
+            ShontiLiveDub.Status.DailyLimit -> context.getString(R.string.shonti_live_dub_daily_limit, ShontiLiveDub.DAILY_MINUTES)
+            ShontiLiveDub.Status.KeyInvalid -> context.getString(R.string.shonti_live_subs_key_invalid)
+            ShontiLiveDub.Status.NoKey -> context.getString(R.string.shonti_live_subs_need_key)
+            else -> context.getString(R.string.shonti_live_dub_failed)
+        }
+        !subsEnabled -> null
         status == ShontiLiveSubs.Status.NoKey -> context.getString(R.string.shonti_live_subs_need_key)
         status == ShontiLiveSubs.Status.KeyInvalid -> context.getString(R.string.shonti_live_subs_key_invalid)
         status == ShontiLiveSubs.Status.Quota -> context.getString(R.string.shonti_live_subs_quota)

@@ -1,5 +1,6 @@
 package com.nuvio.tv.reshaped.sync
 
+import com.nuvio.tv.core.tracking.TrackingListStatus
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SavedLibraryItem
 import com.nuvio.tv.domain.model.WatchProgress
@@ -40,7 +41,7 @@ class PersonalSectionsTest {
             val merged = SyncDoc.prune(SyncDoc.merge(local, remote), now)
             val c = PersonalSections.changes(1, data, merged)
             data = PersonalData(
-                library = data.library?.let { it - c.libraryRemoved.map(PersonalSections::libraryKey).toSet() + c.libraryAdded.associateBy(PersonalSections::libraryKey) },
+                library = data.library?.let { it - c.libraryRemoved.map(PersonalSections::libraryKey).toSet() + c.libraryAdded.associateBy(PersonalSections::libraryKey) + c.libraryStatusChanged.associateBy(PersonalSections::libraryKey) },
                 progress = data.progress?.let { it - c.progressRemoved.toSet() + c.progressChanged },
                 watched = data.watched?.let { it - c.watchedRemoved.map(PersonalSections::watchedKey).toSet() + c.watchedAdded.associateBy(PersonalSections::watchedKey) },
                 addons = data.addons?.let { it - c.addonsRemoved.toSet() + c.addonsChanged },
@@ -164,6 +165,24 @@ class PersonalSectionsTest {
         val second = tv.round(first, 2_000)
         assertEquals(odd, second[section]!!["movie:x"])
         assertTrue(tv.data.library!!.isEmpty())
+    }
+
+    @Test
+    fun laterStatusWinsAndKeepsTheTvsOwnArtwork() {
+        fun status(s: TrackingListStatus, at: Long, logo: String? = null) = film("a", logo).copy(status = s, statusUpdatedAt = at)
+        val one = Tv(data(listOf(status(TrackingListStatus.PLAN_TO_WATCH, 10))))
+        var file = one.round(emptyMap(), 1_000)
+        val two = Tv(data(listOf(status(TrackingListStatus.PLAN_TO_WATCH, 10, "own"))))
+        file = two.round(file, 1_100)
+        two.data = data(listOf(status(TrackingListStatus.COMPLETED, 30, "own")))
+        one.data = data(listOf(status(TrackingListStatus.DROPPED, 20)))
+        file = two.round(file, 2_000)
+        file = one.round(file, 3_000)
+        assertEquals(TrackingListStatus.COMPLETED, one.data.library!!.values.single().status)
+        val c = PersonalSections.changes(1, data(listOf(status(TrackingListStatus.DROPPED, 20))), file)
+        assertEquals(30, c.libraryStatusChanged.single().statusUpdatedAt)
+        assertTrue(c.libraryAdded.isEmpty())
+        assertEquals(file, two.round(file, 4_000))
     }
 
     @Test

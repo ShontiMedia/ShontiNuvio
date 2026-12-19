@@ -36,6 +36,7 @@ object TelegramSearchMatcher {
     private val MACHINE_TRANSLATED = Regex("""(?:^|[^א-ת])ת(?:רגום)?[._ ](?:מכונה|גוגל)""")
     private val BURNED_IN = Regex("""(?:^|[^א-ת])ת(?:רגום)?(?:[._ ]עברית)?[._ ](?:מובנה|מוצמד)|מתורגם|hebsub|heb[._ -]sub""", RegexOption.IGNORE_CASE)
     private val NOT_SUBBED = Regex("""(?:ללא|בלי)[._ ]תרגום""")
+    private val NOT_SUBBED_PHRASE = Regex("""(?:ללא|בלי)[._ ]תרגום(?:[._ ](?:מובנה|מוצמד))?""")
 
     fun isDubbed(fileName: String, caption: String): Boolean =
         DUB_TAGS.containsMatchIn("$fileName $caption".replace(DUB_NOT_HEBREW, " "))
@@ -55,7 +56,9 @@ object TelegramSearchMatcher {
         val dubbed = isDubbed(fileName, caption)
         val subs = when {
             MACHINE_TRANSLATED.containsMatchIn(text) -> "🤖 תרגום מכונה"
-            BURNED_IN.containsMatchIn(text) -> "תרגום מובנה"
+            // The file name wins over the post text, and "ללא תרגום מובנה" contains "תרגום מובנה" (2026-12-18).
+            NOT_SUBBED.containsMatchIn(fileName) -> "ללא תרגום מובנה"
+            BURNED_IN.containsMatchIn(text.replace(NOT_SUBBED_PHRASE, " ")) -> "תרגום מובנה"
             NOT_SUBBED.containsMatchIn(text) -> "ללא תרגום מובנה"
             !dubbed && hasHebrewTag(fileName, caption) -> "עברית"
             else -> ""

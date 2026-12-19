@@ -1,9 +1,45 @@
-<!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• ☁️ Your private IPTV is kept in your own Google account: in Settings, under "Sync with Google", sign in once with your phone and your Live TV sources are saved in your Google Drive. After a reinstall, or on another TV, sign in again and they come back.
+<!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
+What's new in ShontiNuvio
+• ☁️ Your private IPTV is kept in your own Google account: in Settings, under "Sync with Google", sign in once with your phone and your Live TV sources are saved in your Google Drive. After a reinstall, or on another TV, sign in again and they come back.
+
+• 📚 No Nuvio account? Your library, watch progress, watched marks and the add-ons you installed are kept in your Google Drive too, with the same sign-in. With a Nuvio account they stay there, as always. You can turn it off in Settings, under "Sync with Google".
 
 • 🏠 Turn on the Home button with a phone, no computer needed: in the Shonti settings, under "ShontiNuvio as the home screen", scan a code with your phone and follow three short steps.
 
-• " item per line, an empty line between items. -->
-What's new in ShontiNuvio
+• 🎵 Music: adding to a playlist works again. The window that opens on a long press of OK closed as soon as you let go of the button; now it stays open. You can also long-press songs in the Israeli and world charts on the Home shelves to add them to a playlist, and long playlists (like the 90s) show all their songs.
+
+• 🗣️ Live dubbing (AI), new and off by default: a Hebrew voice over foreign-language Live TV channels, with the channel turned down underneath. Only with your own Gemini key (Settings, ShontiNuvio), a few seconds behind the speech. With a key that has no billing in Google it is free and stops when the quota runs out, and up to an hour a day.
+
+• 🗣️ Dubbed debrid first: in "All", files with Hebrew audio go to the top of the debrid group.
+
+• 🏷️ A Telegram file whose name says "no built-in subtitles" is no longer labelled as having built-in subtitles.
+
+• 💬 Cleaner subtitle list: duplicate subtitles are removed, and the player picks the subtitle that matches the file's release first (WEB, BluRay and release group).
+
+• 🔇 Mute commentator: a new button in the player's audio menu silences the commentator in sports broadcasts and keeps the crowd and the pitch. Works with 5.1 sound (the commentator sits in the centre channel), in the regular player and in mpv, until you close the player. Stereo sound has no separate commentator channel, and the button says so.
+
+• 🎙️ Live AI subtitles now also work on channels that play in mpv (the Live TV default): a silent, sound-only copy of the channel is listened to and translated. A single-link IPTV channel moves to the regular player by itself while the subtitles run (and back to mpv if it shows no picture). In the regular player, while the subtitles run the sound is decoded on the TV instead of passthrough (it still plays, just not bitstreamed to the receiver) and passthrough comes back when you turn them off. If there is still no sound to listen to, the message says why and what to do, and goes away after a few seconds. The subtitles also get the programme name from the guide (e.g. "Bayern Munich v Werder Bremen") so names come out right.
+
+• 🎵 New Music screen: the chart's number 1 big with a button to play the whole chart, colourful tiles for Search, Liked, Recently played and Add-ons, a top 10 with big numbers, a background in the cover's colours, and a small player along the bottom with a progress bar. Now Playing is new too: big cover, big buttons and "Up next" on the side.
+
+• ⚽ Sports restyled: live games in big cards in the teams' colours, with the score, the clock and the channel. The schedule is split by league with its logo, and each row has a strip in both teams' colours.
+
+• 🆕 Updated to the official Nuvio 1.2.0-beta.8: player, search, Home and translation fixes from the official app, with everything we built kept as it was (including our subtitle auto sync).
+
+• 🔤 Search forgives typos: a search that does not find the name you typed (e.g. "brekaing bad", even when only YouTube results came back) looks for the nearest title by itself and shows "Showing results for Breaking Bad".
+
+• 💬 Subtitles on rewind (new, off by default): with subtitles off, jumping back up to a minute turns them on just for that bit, then off again. Settings, Player, Subtitles.
+
+• 🧹 Cleaner subtitles: translator notes in curly braces {like this} and leftover styling codes no longer show on screen.
+
+• 🛡️ Content filter per profile: from the main profile, ShontiNuvio page, "Content filter" for each profile. Check what not to show (horror, graphic violence, drugs, sexual content and more) and add your own blocked words. A matching title won't show on that profile's Home, Search or folders.
+
+• 🙈 Hide a title from profiles: on the main profile, hold OK on a poster, "Hide from profiles…", and pick the profiles. Undo from the same place or from the content filter.
+
+• ⏪ Rewind after a pause: after a pause of half a minute or more, play goes back 5 seconds so you don't miss a line. Turn it off on the ShontiNuvio page.
+
+• ⚽ Spoiler-free sports: with "Hide scores" on in Sports, replay and highlight titles show without the score too.
+
 • ↩️ Saved source that no longer works: when Play reuses a source from the last days and it fails to start, the app forgets it and goes back to the sources list by itself instead of stopping on an error.
 
 • 🌐 Telegram results from the public search (when your channels have nothing) are now marked "🌐 Public channel" in the sources list, and with 🌐 next to the channel name on the Telegram screen.

@@ -11,6 +11,7 @@ import com.nuvio.tv.data.local.WatchProgressSource
 import com.nuvio.tv.data.local.WatchedItemsPreferences
 import com.nuvio.tv.data.mediaserver.ServerItemRef
 import com.nuvio.tv.domain.model.AuthState
+import com.nuvio.tv.domain.model.LibraryStatusChange
 import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.shonti.ShontiBuildService
 import dagger.hilt.EntryPoint
@@ -84,6 +85,12 @@ internal object PersonalStore {
         val stores = stores(context)
         changes.libraryRemoved.forEach { stores.library().removeItem(it.id, it.type, profileId) }
         changes.libraryAdded.forEach { stores.library().addItem(it, profileId) }
+        stores.library().applyStatusChanges(
+            changes.libraryStatusChanged.mapNotNull { item ->
+                item.status?.let { LibraryStatusChange(item.id, item.type, it, item.statusUpdatedAt) }
+            },
+            profileId,
+        )
         if (changes.progressChanged.isNotEmpty() || changes.progressRemoved.isNotEmpty()) {
             // 0 = only a later watch replaces one saved here, also one saved while this round ran.
             stores.progress().applyRemoteChanges(

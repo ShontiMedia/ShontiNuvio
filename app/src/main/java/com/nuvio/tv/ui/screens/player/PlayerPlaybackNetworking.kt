@@ -299,7 +299,8 @@ internal object PlayerPlaybackNetworking {
             }
 
             val response = chain.proceed(request)
-            if (response.code != 403 || response.protocol != Protocol.HTTP_1_1) return response
+            // ShontiNuvio: 426 (Upgrade Required) too, as official NuvioTV beta.8 does.
+            if ((response.code != 403 && response.code != 426) || response.protocol != Protocol.HTTP_1_1) return response
 
             val retry = try {
                 executeProtocolRetry(chain.call(), request, http2Client)

@@ -15,6 +15,7 @@ import android.util.Log
 import android.view.accessibility.CaptioningManager
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Timeline
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -62,6 +63,7 @@ import androidx.media3.extractor.ts.TsExtractor
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.nuvio.tv.R
+import com.nuvio.tv.core.player.decodeRawPgs
 import com.nuvio.tv.core.player.DolbyVisionCodecFallback
 import com.nuvio.tv.core.player.DolbyVisionBaseLayerPolicy
 import com.nuvio.tv.core.player.BitrateAwareLoadControl
@@ -158,6 +160,7 @@ private const val CLIP_PLAYLIST_TIMEOUT_MS = 8_000L
 private fun PlayerRuntimeController.disposeExoPlayerBeforeRebuild() {
     notifyAudioSessionUpdate(false)
     releaseMediaSession()
+    stopLibassAddonSubtitle()
     _exoPlayer?.let { player ->
         runCatching { player.playWhenReady = false }
         runCatching { player.pause() }
@@ -1019,6 +1022,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 },
                 gainAudioProcessor = gainAudioProcessor,
                 nightModeAudioProcessor = nightModeAudioProcessor,
+                commentatorMuteAudioProcessor = commentatorMuteAudioProcessor,
                 downmixEnabled = formatsPlan.downmixEnabled,
                 audioOutputChannels = formatsPlan.audioOutputChannels,
                 downmixNormalizationEnabled = !playerSettings.maintainOriginalAudioOnDownmix,
@@ -1030,7 +1034,11 @@ internal fun PlayerRuntimeController.initializePlayer(
                 preferSoftwareAudioOnly = isBluetoothAudioOutput || formatsPlan.active,
                 mapDv7ToHevc = mapDv7ToHevcEnabled,
                 isInBackgroundProvider = { isInBackground },
-                onPlaybackSpeedAwareAudioSinkCreated = { playbackSpeedAwareAudioSink = it },
+                onPlaybackSpeedAwareAudioSinkCreated = {
+                    playbackSpeedAwareAudioSink = it
+                    // Muting the commentator works on decoded audio: keep this new sink on PCM too.
+                    if (commentatorMuteAudioProcessor.isEnabled()) it.setShontiForcePcm(COMMENTATOR_PCM_REASON, true)
+                },
                 onFfmpegAudioRendererChanged = { renderer ->
                     ffmpegAudioRenderer = renderer
                     renderer?.applyDownmixSettings(
@@ -1042,6 +1050,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         deniedTranscodeMimes = formatsPlan.deniedTranscodeMimes
                     )
                     applyCenterMixLevel(_uiState.value.centerMixLevelDb)
+                    applyCommentatorMuteToFfmpeg(renderer)
                     updateAudioControlAvailability()
                 },
                 onCuesShown = subtitleCueTracker::update,
@@ -1310,6 +1319,13 @@ internal fun PlayerRuntimeController.initializePlayer(
                                     "durationMs=${_exoPlayer?.duration ?: -1L} " +
                                     "titleCachedMb=${if (heldForTitle < 0L) -1L else heldForTitle / (1024L * 1024L)}"
                             )
+                        }
+                    }
+
+                    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                        if (isReleasingPlayer) return
+                        if (pendingResumeProgress?.isPercentOnlyResume() == true && duration > 0L) {
+                            tryApplyPendingResumeProgress(this@apply)
                         }
                     }
 
@@ -1601,24 +1617,32 @@ internal fun PlayerRuntimeController.initializePlayer(
                             _uiState.update { it.copy(postPlayDismissedForCurrentEpisode = false) }
                         }
                         updateAudioControlAvailability()
-                        // Start playback now that the first video frame is
-                        // visible: audio and video begin in sync.
-                        if (!startPaused && !userPausedManually) {
-                            playWhenReady = true
-                            play()
+                        val revealFirstFrame = {
+                            // Start playback now that the first video frame is
+                            // visible: audio and video begin in sync.
+                            if (!startPaused && !userPausedManually) {
+                                playWhenReady = true
+                                play()
+                            }
+                            _uiState.update {
+                                it.copy(
+                                    showLoadingOverlay = false,
+                                    loadingMessage = null,
+                                    loadingProgress = if (it.loadingProgress != null) 1f else null,
+                                    loadingIssueReportVisible = false,
+                                    loadingIssueElapsedMs = 0L,
+                                    showPlayerEngineSwitchInfo = false
+                                )
+                            }
+                        }
+                        if (pendingResumeProgress?.isPercentOnlyResume() == true) {
+                            heldPercentResumeFrameRelease = revealFirstFrame
+                        } else {
+                            heldPercentResumeFrameRelease = null
+                            revealFirstFrame()
                         }
                         refreshStableProgressResetGate()
                         cancelFirstFrameWatchdog()
-                        _uiState.update {
-                            it.copy(
-                                showLoadingOverlay = false,
-                                loadingMessage = null,
-                                loadingProgress = if (it.loadingProgress != null) 1f else null,
-                                loadingIssueReportVisible = false,
-                                loadingIssueElapsedMs = 0L,
-                                showPlayerEngineSwitchInfo = false
-                            )
-                        }
                         finishLoadingDiagnostics("first_frame_rendered")
 
                         if (isFirstFrame) {
@@ -2336,6 +2360,7 @@ internal fun PlayerRuntimeController.resetLoadingOverlayForNewStream() {
         progress = null
     )
     hasRenderedFirstFrame = false
+    heldPercentResumeFrameRelease = null
     tunneledFirstFrameAssumed = false
     endDetectionArmed = false
     mpvEofSeenClear = false
@@ -2408,6 +2433,7 @@ private class SubtitleOffsetRenderersFactory(
     private val videoBoundsFractionProvider: () -> RectF?,
     private val gainAudioProcessor: GainAudioProcessor,
     private val nightModeAudioProcessor: NightModeAudioProcessor,
+    private val commentatorMuteAudioProcessor: CommentatorMuteAudioProcessor,
     private val downmixEnabled: Boolean,
     private val audioOutputChannels: com.nuvio.tv.data.local.AudioOutputChannels,
     private val downmixNormalizationEnabled: Boolean,
@@ -2502,7 +2528,7 @@ private class SubtitleOffsetRenderersFactory(
         }
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-            .setAudioProcessors(arrayOf(gainAudioProcessor, nightModeAudioProcessor))
+            .setAudioProcessors(arrayOf(commentatorMuteAudioProcessor, gainAudioProcessor, nightModeAudioProcessor))
         val baseAudioSink = builder.build()
         // Audio sync hook: tap the base sink so the returned sink stays a PlaybackSpeedAwareAudioSink
         // and buildAudioRenderers keeps installing PlaybackSpeedAwareAudioRenderer.
@@ -2546,7 +2572,7 @@ private class SubtitleOffsetRenderersFactory(
         })
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-            .setAudioProcessors(arrayOf(gainAudioProcessor))
+            .setAudioProcessors(arrayOf(commentatorMuteAudioProcessor, gainAudioProcessor))
             .setAudioTrackBufferSizeProvider(cappedPassthroughBufferSizeProvider)
         val baseAudioSink = builder.build()
         // Read-only capability snapshot for diagnostics; never opens an AudioTrack.
@@ -2651,9 +2677,12 @@ private class SubtitleOffsetRenderersFactory(
         out: ArrayList<Renderer>
     ) {
         val normalizingOutput = CueNormalizingTextOutput(
-            delegate = SdhFilteringTextOutput(
-                CueTrackingTextOutput(StyledCueTextOutput(output, presentCues), onCuesShown),
-                shouldStripSdhProvider
+            // Shonti (from Notflix): translator notes in {curly braces} and leftover ASS tags never reach the screen.
+            delegate = BraceCommentSanitizingTextOutput(
+                SdhFilteringTextOutput(
+                    CueTrackingTextOutput(StyledCueTextOutput(output, presentCues), onCuesShown),
+                    shouldStripSdhProvider
+                )
             ),
             shouldNormalizeCuePositionProvider = shouldNormalizeCuePositionProvider,
             isBuiltInSubtitleProvider = isBuiltInSubtitleProvider,
@@ -2664,6 +2693,9 @@ private class SubtitleOffsetRenderersFactory(
         val startIndex = out.size
         super.buildTextRenderers(context, normalizingOutput, outputLooper, extensionRendererMode, out)
         for (index in startIndex until out.size) {
+            // PGS reaches the renderer raw (PgsPassthroughSubtitleParserFactory), so it decodes
+            // only the selected track.
+            out[index].decodeRawPgs()
             out[index] = SubtitleOffsetRenderer(
                 baseRenderer = out[index],
                 subtitleDelayUsProvider = subtitleDelayUsProvider,
@@ -3307,5 +3339,12 @@ private fun PlayerRuntimeController.liveTvMpvEngineFor(url: String): InternalPla
     // Not yet: on the test TV, HLS channels forced into ExoPlayer for live AI subtitles showed no picture and fell
     // back to mpv after 10 s, so the user's Live TV engine choice stays in charge.
     com.nuvio.tv.reshaped.livetv.LiveTvPreferences.ensureLoaded(context)
-    return if (com.nuvio.tv.reshaped.livetv.LiveTvPreferences.useMpv.value) InternalPlayerEngine.MVP_PLAYER else null
+    if (!com.nuvio.tv.reshaped.livetv.LiveTvPreferences.useMpv.value) return null
+    // Live AI subtitles on a plain single stream (an IPTV .ts link): mpv gives no audio and a second connection
+    // could cut the picture, so the channel opens in ExoPlayer; the first-frame failover still returns to mpv.
+    if (ShontiLiveSubs.active.value && ShontiLiveSubsShadow.isSingleStreamUrl(url) && shontiLiveSubsExoTriedUrl != url) {
+        shontiLiveSubsExoTriedUrl = url
+        return InternalPlayerEngine.EXOPLAYER
+    }
+    return InternalPlayerEngine.MVP_PLAYER
 }

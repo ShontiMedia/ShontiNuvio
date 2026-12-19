@@ -126,7 +126,10 @@
     <string name="shonti_live_subs_key_invalid">Live subtitles: your Gemini key was refused, link it again</string>
     <string name="shonti_live_subs_quota">Live subtitles: your Gemini key\'s daily quota is used up</string>
     <string name="shonti_live_subs_offline">Live subtitles: no connection to the server, trying again</string>
-    <string name="shonti_live_subs_no_audio">Live subtitles: no audio to listen to (passthrough audio cannot be read)</string>
+    <string name="shonti_live_subs_no_audio">Live subtitles: no audio is coming from this channel to listen to</string>
+    <string name="shonti_live_subs_no_audio_passthrough">Live subtitles: the sound goes straight to the receiver (passthrough) and can\'t be read. Turn passthrough off in the audio settings and try again</string>
+    <string name="shonti_live_subs_no_audio_mpv">Live subtitles: this channel can\'t be listened to while it plays in mpv. Turn off "Play channels with mpv" in the Live TV menu</string>
+    <string name="shonti_live_subs_no_audio_copy_failed">Live subtitles: a silent copy of the channel for listening could not be opened. Turn off "Play channels with mpv" in the Live TV menu and try again</string>
     <string name="shonti_dns_title">Encrypted DNS</string>
     <string name="shonti_dns_description">Looks up add-on, debrid and subtitle servers through Cloudflare, so a provider or router that blocks them at its DNS can\'t. Turn off to use your network\'s DNS.</string>
     <string name="shonti_dns_unreachable">Cloudflare can\'t be reached right now, so your network\'s DNS is used until it can.</string>
@@ -243,4 +246,13 @@
     <string name="shonti_sources_remember_sub">Keep this order and these filters for every film and series on this profile. Off: only this title.</string>
     <string name="shonti_sources_reset">Clear all</string>
     <string name="shonti_sources_show">Show %1$d</string>
+    <string name="shonti_commentator_mute_off">🎙️ Mute commentator: off (5.1 sound)</string>
+    <string name="shonti_commentator_mute_on">🔇 Mute commentator: on</string>
+    <string name="shonti_commentator_mute_no_centre">🔇 Mute commentator: this sound is stereo, no separate commentator channel</string>
+    <string name="shonti_live_dub_title">Live dubbing (AI)</string>
+    <string name="shonti_live_dub_description">A Hebrew voice over foreign-language Live TV channels, with the channel turned down underneath. Runs only on your own Gemini key, a few seconds behind the speech. With a key that has no billing in Google it is free: when the free quota runs out, dubbing stops. Up to %1$d minutes a day. On the free tier Google may use the audio to improve its models</string>
+    <string name="shonti_live_dub_on">🗣️ Live dubbing on: the Hebrew voice comes a few seconds after the speech</string>
+    <string name="shonti_live_dub_quota">Live dubbing stopped: your Gemini key\'s free quota is used up</string>
+    <string name="shonti_live_dub_daily_limit">Live dubbing stopped: you reached %1$d minutes for today</string>
+    <string name="shonti_live_dub_failed">Live dubbing: can\'t reach the translation service, try again later</string>
 </resources>

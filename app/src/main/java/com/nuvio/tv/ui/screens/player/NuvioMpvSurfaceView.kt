@@ -84,21 +84,32 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         mpv.addObserver(failureObserver)
     }
 
-    fun setMedia(url: String, headers: Map<String, String>, startPositionMs: Long = 0L) {
+    fun setMedia(
+        url: String,
+        headers: Map<String, String>,
+        startPositionMs: Long = 0L,
+        startPercent: Float? = null
+    ) {
         playbackFailure.set(null)
         ensureInitialized()
+        val percentStart = startPercent?.takeIf { startPositionMs <= 0L && it > 0f && it < 100f }
         val requestKey = buildMediaRequestKey(url = url, headers = headers) +
-            "#start=${startPositionMs.coerceAtLeast(0L)}"
+            "#start=${startPositionMs.coerceAtLeast(0L)}" +
+            (percentStart?.let { "#startPercent=$it" } ?: "")
         if (hasQueuedInitialMedia && requestKey == lastMediaRequestKey) {
             return
         }
         applyHeaders(headers)
         markMediaRequested(url)
-        val startOption = startPositionMs
-            .takeIf { it > 0L }
+        val startValue = when {
+            startPositionMs > 0L -> String.format(Locale.US, "+%.3f", startPositionMs / 1000.0)
+            percentStart != null -> String.format(Locale.US, "%.4f%%", percentStart)
+            else -> null
+        }
+        val startOption = startValue
             ?.let {
                 buildList {
-                    add(String.format(Locale.US, "start=+%.3f", it / 1000.0))
+                    add("start=$it")
                     // Avoid decoding forward from a distant keyframe before showing resumed Hi10P video.
                     if (hi10pGnextSoftwareFallbackActive) add("hr-seek=no")
                 }.joinToString(",")
@@ -346,11 +357,23 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         mpv.setPropertyDouble("speed", speed.toDouble())
     }
 
+    // Shonti live dubbing: the channel is turned down under the Hebrew voice (gain 0..1, on top of the amplification).
+    private var shontiDuckGain = 1.0
+    private var lastAmplificationDb = 0
+
+    fun setShontiDuck(gain: Float) {
+        val g = gain.toDouble().coerceIn(0.0, 1.0)
+        if (g == shontiDuckGain) return
+        shontiDuckGain = g
+        applyAudioAmplificationDb(lastAmplificationDb)
+    }
+
     fun applyAudioAmplificationDb(db: Int) {
+        lastAmplificationDb = db
         if (!initialized) return
         val clampedDb = db.coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
         // Nuvio RS: mpv volume is cubic (gain = (volume/100)^3), so +N dB is 10^(N/60), not 10^(N/20).
-        val linearScale = 10.0.pow(clampedDb / 60.0)
+        val linearScale = 10.0.pow(clampedDb / 60.0) * Math.cbrt(shontiDuckGain)
         val targetVolumePercent = (100.0 * linearScale).coerceIn(0.0, MPV_MAX_VOLUME_PERCENT)
         runCatching {
             mpv.setPropertyDouble("volume", targetVolumePercent)
@@ -441,6 +464,58 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         }.onFailure {
             Log.w(TAG, "Failed to apply bluetooth audio route on mpv (bt=$isBluetooth): ${it.message}")
         }
+    }
+
+    // Shonti "השתק שדרן": the centre channel silenced by an lavfi pan filter; passthrough is paused meanwhile.
+    private var commentatorFilter: String? = null
+    private var spdifBeforeCommentator: String? = null
+
+    /**
+     * Silences the front-centre channel (where sports commentary sits in 5.1) while [enabled]. Idempotent: called
+     * again as tracks change. Returns whether the current audio has a separate centre channel, or null when unknown.
+     */
+    fun applyCommentatorMute(enabled: Boolean): Boolean? {
+        if (!initialized) return null
+        return runCatching {
+            if (!enabled) {
+                if (commentatorFilter != null) {
+                    mpv.setPropertyString("af", "")
+                    commentatorFilter = null
+                }
+                spdifBeforeCommentator?.let { previous ->
+                    spdifBeforeCommentator = null
+                    if (previous.isNotEmpty()) {
+                        mpv.setPropertyString("audio-spdif", previous)
+                        reloadAudioOutput()
+                    }
+                }
+                return@runCatching null
+            }
+            if (spdifBeforeCommentator == null) {
+                val spdif = mpv.getPropertyString("audio-spdif").orEmpty()
+                spdifBeforeCommentator = spdif
+                if (spdif.isNotEmpty()) {
+                    mpv.setPropertyString("audio-spdif", "")
+                    reloadAudioOutput()
+                }
+            }
+            val count = mpv.getPropertyInt("audio-params/channel-count") ?: return@runCatching null
+            val layout = mpv.getPropertyString("audio-params/channels")?.trim()
+            val hasCentre = count == 3 || count >= 5
+            val filter = if (hasCentre && !layout.isNullOrEmpty()) {
+                val mapping = (0 until count).joinToString("|") { c -> if (c == 2) "c2=0*c2" else "c$c=c$c" }
+                "@shonticommentator:lavfi=[pan=$layout|$mapping]"
+            } else {
+                null
+            }
+            if (filter != commentatorFilter) {
+                mpv.setPropertyString("af", filter.orEmpty())
+                commentatorFilter = filter
+            }
+            hasCentre
+        }.onFailure {
+            Log.w(TAG, "Failed to apply commentator mute on mpv: ${it.message}")
+        }.getOrNull()
     }
 
     private fun reloadAudioOutput() {

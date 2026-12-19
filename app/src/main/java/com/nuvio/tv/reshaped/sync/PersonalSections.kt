@@ -32,6 +32,8 @@ internal data class PersonalData(
 /** What a round brings in: only what differs from this device, so nothing else is written. */
 internal data class PersonalChanges(
     val libraryAdded: List<SavedLibraryItem> = emptyList(),
+    /** Already here, with a status (watching, completed...) set later on another device. */
+    val libraryStatusChanged: List<SavedLibraryItem> = emptyList(),
     val libraryRemoved: List<SavedLibraryItem> = emptyList(),
     val progressChanged: Map<String, WatchProgress> = emptyMap(),
     val progressRemoved: List<String> = emptyList(),
@@ -84,7 +86,9 @@ internal object PersonalSections {
                 (known[key] as? JsonObject)?.takeIf { same(value, it) } ?: encode(value)
             }
         }
-        put(library(profileId), data.library, ::json, ::decodeLibrary) { _, _ -> true }
+        put(library(profileId), data.library, ::json, ::decodeLibrary) { value, known ->
+            value.statusUpdatedAt == (known.long("statusUpdatedAt") ?: 0L)
+        }
         put(progress(profileId), data.progress, ::json, ::decodeProgress) { value, known ->
             value.lastWatched == known.long("lastWatched") && value.position == (known.long("position") ?: 0L) &&
                 value.duration == (known.long("duration") ?: 0L)
@@ -96,7 +100,7 @@ internal object PersonalSections {
 
     /**
      * [local] made ready to merge with [remote]. Of two positions in the same video the later watch wins,
-     * whenever each device happened to sync. In a section not in [joined], what this device has is kept
+     * and of two statuses of the same title the one set later, whenever each device happened to sync. In a section not in [joined], what this device has is kept
      * even when the file says it was deleted once; add-ons are the exception, as a new install always
      * starts with some the viewer may have removed.
      */
@@ -108,13 +112,18 @@ internal object PersonalSections {
             result[name] = mine.mapValues { (key, entry) ->
                 val other = theirs[key] ?: return@mapValues entry
                 val value = entry.value ?: return@mapValues entry
+                val changedAt = when {
+                    name.endsWith("/progress") -> "lastWatched"
+                    name.endsWith("/library") -> "statusUpdatedAt"
+                    else -> null
+                }
                 val otherValue = other.value
                 when {
                     otherValue == null ->
                         if (name !in joined && !name.endsWith("/addons")) SyncEntry(value, now) else entry
-                    !name.endsWith("/progress") || value == otherValue -> entry
-                    watchedAt(value) > watchedAt(otherValue) -> SyncEntry(value, now)
-                    watchedAt(value) < watchedAt(otherValue) -> other
+                    changedAt == null || value == otherValue -> entry
+                    time(value, changedAt) > time(otherValue, changedAt) -> SyncEntry(value, now)
+                    time(value, changedAt) < time(otherValue, changedAt) -> other
                     else -> entry
                 }
             }
@@ -122,7 +131,7 @@ internal object PersonalSections {
         return result
     }
 
-    private fun watchedAt(value: JsonElement): Long = (value as? JsonObject)?.long("lastWatched") ?: 0L
+    private fun time(value: JsonElement, field: String): Long = (value as? JsonObject)?.long(field) ?: 0L
 
     /** What [merged] has that this device ([data]) does not. Only a deletion in the file removes anything. */
     fun changes(profileId: Int, data: PersonalData, merged: SyncSections): PersonalChanges {
@@ -137,8 +146,12 @@ internal object PersonalSections {
         fun <T> removed(section: String, mine: Map<String, T>?): Map<String, T> =
             if (mine == null) emptyMap() else mine.filterKeys { key -> merged[section]?.get(key)?.let { it.value == null } == true }
 
+        val (statuses, newTitles) = added(library(profileId), data.library, ::decodeLibrary) { file, own ->
+            file.status != null && file.statusUpdatedAt > own.statusUpdatedAt
+        }.entries.partition { data.library?.containsKey(it.key) == true }
         return PersonalChanges(
-            libraryAdded = added(library(profileId), data.library, ::decodeLibrary) { _, _ -> false }.values.toList(),
+            libraryAdded = newTitles.map { it.value },
+            libraryStatusChanged = statuses.map { it.value },
             libraryRemoved = removed(library(profileId), data.library).values.toList(),
             progressChanged = added(progress(profileId), data.progress, ::decodeProgress) { file, own -> file.lastWatched > own.lastWatched },
             progressRemoved = removed(progress(profileId), data.progress).keys.toList(),

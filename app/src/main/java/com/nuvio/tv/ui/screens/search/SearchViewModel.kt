@@ -59,6 +59,7 @@ class SearchViewModel @Inject constructor(
     private val watchedSeriesStateHolder: com.nuvio.tv.data.local.WatchedSeriesStateHolder,
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     private val serverCatalog: ServerCatalog,
+    private val tmdbApi: com.nuvio.tv.data.remote.api.TmdbApi,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -98,6 +99,9 @@ class SearchViewModel @Inject constructor(
     private var hasRenderedFirstCatalog = false
     private var pendingCatalogResponses = 0
     private var pendingEmptyQueryJob: Job? = null
+    private var spellJob: Job? = null
+    /** The near title a search was re-run with; any other query clears the note. */
+    private var correctedTo: String? = null
     private var revealBatchAfterNextDiscoverFetch = false
     private var hideUnreleasedContent = false
 
@@ -235,6 +239,7 @@ class SearchViewModel @Inject constructor(
     fun onEvent(event: SearchEvent) {
         when (event) {
             is SearchEvent.QueryChanged -> onQueryChanged(event.query)
+            SearchEvent.ClearQuery -> onQueryChanged("")
             SearchEvent.SubmitSearch -> submitSearch()
             SearchEvent.RememberSearchFromTextInput -> rememberSearchFromTextInput()
             SearchEvent.ClearRecentSearches -> clearRecentSearches()
@@ -551,11 +556,17 @@ class SearchViewModel @Inject constructor(
         if (!keepSuggestions) {
             suggestionJob?.cancel()
         }
+        val keepCorrection = correctedTo != null && query == correctedTo
+        if (!keepCorrection) {
+            spellJob?.cancel()
+            correctedTo = null
+        }
         _uiState.update {
             it.copy(
                 submittedQuery = submittedSearchQuery(query),
                 query = rawQuery,
-                suggestions = if (keepSuggestions) it.suggestions else emptyList()
+                suggestions = if (keepSuggestions) it.suggestions else emptyList(),
+                correctedFrom = if (keepCorrection) it.correctedFrom else null
             )
         }
 
@@ -615,6 +626,9 @@ class SearchViewModel @Inject constructor(
                     viewModelScope.launch {
                         searchHistoryDataStore.saveRecentSearch(query, MAX_RECENT_SEARCHES)
                     }
+                }
+                if (rememberToHistory && requestKey == lastCompletedRequestKey) {
+                    maybeCorrectEmptySearch(query, generation)
                 }
                 return@launch
             }
@@ -734,10 +748,34 @@ class SearchViewModel @Inject constructor(
                             searchHistoryDataStore.saveRecentSearch(query, MAX_RECENT_SEARCHES)
                         }
                     }
+                    if (rememberToHistory) maybeCorrectEmptySearch(query, generation)
                 }
             }
         }
         searchRunJob = job
+    }
+
+    /**
+     * ShontiNuvio: a confirmed search that found nothing with the searched name is retried once with the nearest TMDB
+     * title when the query looks like a typo of it (see [ShontiSearchSpell]). Live search while
+     * typing never does this, so the text box is not rewritten under the user's fingers.
+     */
+    private fun maybeCorrectEmptySearch(query: String, generation: Long) {
+        if (correctedTo != null) return
+        // Also when results came back but none carries the searched name (YouTube and the like answer anything).
+        val wanted = cleanSearchText(query)
+        if (wanted.isEmpty() || catalogsMap.values.any { row ->
+                row.items.any { !it.id.startsWith("__placeholder_") && cleanSearchText(it.name).contains(wanted) }
+            }
+        ) return
+        spellJob?.cancel()
+        spellJob = viewModelScope.launch {
+            val corrected = ShontiSearchSpell.correct(tmdbApi, query) ?: return@launch
+            if (generation != searchGeneration || uiState.value.submittedQuery.trim() != query) return@launch
+            correctedTo = corrected
+            performSearch(corrected, rememberToHistory = true)
+            _uiState.update { it.copy(correctedFrom = query) }
+        }
     }
 
     private suspend fun loadCatalog(

@@ -126,7 +126,11 @@ class ShontiBuildService @Inject constructor(
         }
         // Non-Compose code (the Telegram series library) checks this to stay out of kids profiles.
         scope.launch {
-            profileManager.activeProfileId.collect { id -> ShontiKidsState.active = isKidsProfile(id) }
+            ShontiContentFilter.init(context)
+            profileManager.activeProfileId.collect { id ->
+                ShontiKidsState.active = isKidsProfile(id)
+                ShontiContentFilter.activeProfileId = id
+            }
         }
         // In an account with add-ons of its own, each profile's Shonti add-ons are put in order the first time it opens.
         scope.launch {
@@ -203,6 +207,11 @@ class ShontiBuildService @Inject constructor(
         val cap = kidsAge(profileManager.activeProfileId.value).cap
         return if (cap == "PG") url else url.replace(KIDS_PG_CAP, "$1$cap")
     }
+
+    fun appContext(): Context = context
+
+    /** Every profile on this device, for the main profile's content filter. */
+    fun allProfiles(): List<com.nuvio.tv.domain.model.UserProfile> = profileManager.profiles.value
 
     /** The kids profiles, for the main profile's list (id to name). */
     fun kidsProfiles(): List<com.nuvio.tv.domain.model.UserProfile> =

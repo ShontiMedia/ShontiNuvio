@@ -647,6 +647,8 @@ internal fun UpcomingRow(
     reminded: Boolean,
     use24h: Boolean,
     playing: Boolean,
+    /** False under a league's own heading: the row doesn't repeat its mark. */
+    showLeague: Boolean = true,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onLongClick: () -> Unit
@@ -663,7 +665,7 @@ internal fun UpcomingRow(
     Row(
         modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(56.dp)
             .sportsFrame(focused, false, accent, radius = 12.dp, clipContent = false)
             .onFocusChanged { focused = it.isFocused; GameFocus.changed(focusOwner, ev, it.isFocused) }
             .combinedClickable(
@@ -672,7 +674,27 @@ internal fun UpcomingRow(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .padding(start = 12.dp, end = 8.dp),
+            .then(
+                // Both teams' colours: a strip at the start and a faint wash from each end.
+                if (sides.size == 2) {
+                    val a = bandColor(teamColor(sides[0].team))
+                    val b = bandColor(teamColor(sides[1].team))
+                    Modifier.drawBehind {
+                        val r = 12.dp.toPx()
+                        drawRoundRect(
+                            Brush.horizontalGradient(0f to a.copy(alpha = 0.30f), 0.35f to Color.Transparent, 0.65f to Color.Transparent, 1f to b.copy(alpha = 0.22f)),
+                            cornerRadius = CornerRadius(r)
+                        )
+                        val strip = 4.dp.toPx()
+                        val inset = 8.dp.toPx()
+                        val half = (size.height - inset * 2) / 2
+                        val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - 6.dp.toPx() - strip else 6.dp.toPx()
+                        drawRoundRect(a, topLeft = Offset(x, inset), size = Size(strip, half), cornerRadius = CornerRadius(strip / 2))
+                        drawRoundRect(b, topLeft = Offset(x, inset + half), size = Size(strip, half), cornerRadius = CornerRadius(strip / 2))
+                    }
+                } else Modifier
+            )
+            .padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val time = startLabel(ev, use24h)
@@ -681,7 +703,7 @@ internal fun UpcomingRow(
             LiveText(if (ampm != null) time.dropLast(2).trim() else time, color = Color.White, size = 14.sp, weight = FontWeight.Black)
             ampm?.let { LiveText(" $it", color = SportsLook.Dim, size = 8.sp, weight = FontWeight.Bold) }
         }
-        EventMark(ev, league, 20.dp)
+        if (showLeague) EventMark(ev, league, 20.dp)
         Box(Modifier.padding(horizontal = 10.dp).width(1.dp).height(26.dp).background(SportsLook.Divider))
         if (sides.size == 2) {
             UpcomingTeam(sides[0], follows.followsTeam(ev.leagueId, sides[0].team.id), Modifier.weight(1f))
@@ -709,8 +731,8 @@ internal fun UpcomingRow(
 @Composable
 private fun UpcomingTeam(side: Side, followed: Boolean, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        TeamLogo(side.team, 26.dp)
-        Spacer(Modifier.width(7.dp))
+        TeamLogo(side.team, 32.dp)
+        Spacer(Modifier.width(8.dp))
         Column {
             LiveText(side.rankedName() + if (followed) " ★" else "", color = Color.White, size = 11.sp, weight = FontWeight.ExtraBold)
             side.record?.let { LiveText(it, color = SportsLook.Dim, size = 8.sp) }

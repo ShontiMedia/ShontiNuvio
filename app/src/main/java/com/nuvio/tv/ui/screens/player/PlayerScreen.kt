@@ -91,6 +91,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -2193,6 +2194,9 @@ fun PlayerScreen(
             isCenterMixAvailable = uiState.isCenterMixAvailable,
             nightMode = uiState.nightMode,
             isNightModeAvailable = uiState.isNightModeAvailable,
+            commentatorMute = uiState.commentatorMute,
+            commentatorMuteHasCentre = uiState.commentatorMuteHasCentre,
+            onCommentatorMuteChange = { viewModel.onEvent(PlayerEvent.OnSetCommentatorMute(it)) },
             onTrackSelected = { viewModel.onEvent(PlayerEvent.OnSelectAudioTrack(it)) },
             onAudioDelayChange = { viewModel.onEvent(PlayerEvent.OnSetAudioDelayMs(it)) },
             onAmplificationChange = { viewModel.onEvent(PlayerEvent.OnSetAudioAmplificationDb(it)) },
@@ -2316,7 +2320,14 @@ fun PlayerScreen(
 
         // Shonti live TV AI subtitles (settings toggle "תרגם לייב TV", own Gemini key only).
         val shontiLiveTvNow = remember(uiState.currentStreamUrl) { liveTvPlayer.isActive() }
-        ShontiLiveSubsHost(active = shontiLiveTvNow, channelName = uiState.title)
+        // The guide's programme on now (e.g. "Bayern München - Werder Bremen") helps the AI with names and topic.
+        val shontiLiveSubsProgramme by produceState("", shontiLiveTvNow, uiState.currentStreamUrl) {
+            while (shontiLiveTvNow) {
+                value = liveTvPlayer.nowProgrammeText()
+                kotlinx.coroutines.delay(30_000L)
+            }
+        }
+        ShontiLiveSubsHost(active = shontiLiveTvNow, channelName = uiState.title, programme = shontiLiveSubsProgramme)
 
         // Shonti: a few seconds into each episode, which subtitle was chosen.
         ShontiSubtitleChosenNotice(
@@ -2738,7 +2749,8 @@ private fun Modifier.reportSubtitleClearance(gapPx: Float, onClearance: (Float) 
 private fun PlayerView.isAssOrSsaSubtitleSelected(): Boolean =
     PlayerSubtitleUtils.isAssOrSsaSelected(
         tracks = player?.currentTracks,
-        sidecarKey = subtitleView?.getTag(R.id.player_view_sidecar_generation_tag) as? String
+        sidecarKey = subtitleView?.getTag(R.id.player_view_sidecar_generation_tag) as? String,
+        hasExternalLibassTrack = (player as? ExoPlayer)?.getAssHandlerCompat()?.hasExternalTrack() == true
     )
 
 private fun PlayerView.applySubtitleStyleIfNeeded(
