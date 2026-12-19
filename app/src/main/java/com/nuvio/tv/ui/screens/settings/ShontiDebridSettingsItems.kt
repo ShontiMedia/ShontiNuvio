@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
@@ -31,6 +32,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.qr.QrCodeGenerator
+import com.nuvio.tv.shonti.ShontiAccountInstaller
+import com.nuvio.tv.shonti.ShontiAccountInstallerEntryPoint
 import com.nuvio.tv.shonti.ShontiBuildEntryPoint
 import com.nuvio.tv.shonti.ShontiBuildService
 import com.nuvio.tv.ui.components.NuvioDialog
@@ -45,6 +48,31 @@ import kotlinx.coroutines.launch
  * pastes a debrid key there, and the app swaps Shonti Free for their own debrid instance. Free is the default.
  */
 internal fun LazyListScope.shontiDebridSettingsItems(firstFocusRequester: androidx.compose.ui.focus.FocusRequester? = null) {
+    item(key = "shonti_install_account") {
+        val context = LocalContext.current
+        val installer = remember {
+            EntryPointAccessors.fromApplication(context.applicationContext, ShontiAccountInstallerEntryPoint::class.java).shontiAccountInstaller()
+        }
+        val scope = rememberCoroutineScope()
+        var busy by remember { mutableStateOf(false) }
+        var report by remember { mutableStateOf<ShontiAccountInstaller.Report?>(null) }
+        SettingsActionRow(
+            leadingIcon = Icons.Default.CloudUpload,
+            title = stringResource(R.string.shonti_install_account_title),
+            subtitle = stringResource(if (busy) R.string.shonti_install_account_busy else R.string.shonti_install_account_description),
+            modifier = if (firstFocusRequester != null) Modifier.focusRequester(firstFocusRequester) else Modifier,
+            onClick = {
+                if (busy) return@SettingsActionRow
+                busy = true
+                scope.launch {
+                    report = runCatching { installer.installToAccount() }.getOrNull()
+                        ?: ShontiAccountInstaller.Report(false, null, null, "error", false, false, false)
+                    busy = false
+                }
+            },
+        )
+        report?.let { r -> ShontiInstallReportDialog(r, onDismiss = { report = null }) }
+    }
     item(key = "shonti_build_status") {
         val context = LocalContext.current
         val service = remember {
@@ -67,11 +95,6 @@ internal fun LazyListScope.shontiDebridSettingsItems(firstFocusRequester: androi
             leadingIcon = Icons.Default.Refresh,
             title = stringResource(R.string.shonti_build_title),
             subtitle = subtitle,
-            modifier = if (firstFocusRequester != null) {
-                Modifier.focusRequester(firstFocusRequester)
-            } else {
-                Modifier
-            },
             onClick = {
                 if (busy) return@SettingsActionRow
                 busy = true
@@ -129,6 +152,41 @@ internal fun LazyListScope.shontiDebridSettingsItems(firstFocusRequester: androi
             )
         }
     }
+}
+
+/** What "install Shonti to your account" found on this device and did. */
+@Composable
+private fun ShontiInstallReportDialog(r: ShontiAccountInstaller.Report, onDismiss: () -> Unit) {
+    val lines = buildList {
+        add(stringResource(if (r.signedIn) R.string.shonti_install_report_account else R.string.shonti_install_report_guest))
+        when {
+            r.debridFrom == "qr" -> add(stringResource(R.string.shonti_install_report_debrid_linked))
+            r.debridFrom == "app" -> add(stringResource(R.string.shonti_install_report_debrid_app, providerLabel(r.debridProvider)))
+            r.debridProblem != null && r.debridProvider != null ->
+                add(stringResource(R.string.shonti_install_report_debrid_failed, providerLabel(r.debridProvider), r.debridProblem))
+            else -> add(stringResource(R.string.shonti_install_report_free))
+        }
+        add(stringResource(if (r.gemini) R.string.shonti_install_report_gemini_on else R.string.shonti_install_report_gemini_off))
+        add(stringResource(if (r.trakt) R.string.shonti_install_report_trakt_on else R.string.shonti_install_report_trakt_off))
+        add(stringResource(R.string.shonti_install_report_backup))
+    }
+    NuvioDialog(
+        onDismiss = onDismiss,
+        title = stringResource(if (r.ok) R.string.shonti_install_report_done else R.string.shonti_install_report_failed),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+            lines.forEach { line ->
+                Text(text = line, style = MaterialTheme.typography.bodyMedium, color = NuvioTheme.colors.TextPrimary)
+            }
+        }
+    }
+}
+
+private fun providerLabel(id: String?): String = when (id) {
+    "realdebrid" -> "Real-Debrid"
+    "torbox" -> "TorBox"
+    "premiumize" -> "Premiumize"
+    else -> id.orEmpty()
 }
 
 @Composable
