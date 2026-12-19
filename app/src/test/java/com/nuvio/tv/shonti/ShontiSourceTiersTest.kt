@@ -2,6 +2,8 @@ package com.nuvio.tv.shonti
 
 import com.nuvio.tv.domain.model.AddonStreams
 import com.nuvio.tv.domain.model.Stream
+import com.nuvio.tv.domain.model.StreamDebridCacheState
+import com.nuvio.tv.domain.model.StreamDebridCacheStatus
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -60,13 +62,30 @@ class ShontiSourceTiersTest {
         assertEquals(noDub, ShontiDubbedPick.pinFirst(noDub, 1080) { true })
     }
 
+    private fun inAppTb(addon: String) = s("FHD TB Instant", addon).copy(
+        debridCacheStatus = StreamDebridCacheStatus("torbox", "TorBox", StreamDebridCacheState.CACHED),
+    )
+
     @Test fun flatListPutsDebridAboveFreeFilesOfAMixedAddon() {
         val animeFree = s("Shonti Data 1080p", "Shonti-Heb-Anime-Data", "🌐 P2P")
-        val animeTb = s("TB Instant 1080p", "Shonti-Heb-Anime-Data")
+        val animeTb = inAppTb("Shonti-Heb-Anime-Data")
         val debrid = s("🏆 מאוחסן • 1080p • RD", "Shonti Debrid")
         val tg = s("Telegram", "Telegram")
         val out = ShontiSourceTiers.orderFlat(listOf(animeFree, animeTb, tg, debrid))
-        assertEquals(listOf(animeTb, debrid, animeFree, tg), out)
+        // Owner 2026-12-19: our debrid add-on first, then the app's own debrid ("TB Instant") on Data files.
+        assertEquals(listOf(debrid, animeTb, animeFree, tg), out)
+    }
+
+    @Test fun inAppDebridGroupGoesBelowShontiDebrid() {
+        val data = group("Shonti-Heb-Anime-Data", inAppTb("Shonti-Heb-Anime-Data"), s("Data 1080p", "Shonti-Heb-Anime-Data", "🌐 P2P"))
+        val debrid = group("Shonti Debrid", s("🏆 מאוחסן • 1080p • TB", "Shonti Debrid"))
+        val free = group("Shonti Free", s("Shonti Free 1080p", "Shonti Free", "🌐 P2P"))
+        val tg = group("Telegram", s("Telegram", "Telegram"))
+        assertEquals(
+            listOf("Shonti Debrid", "Shonti-Heb-Anime-Data", "Shonti Free", "Telegram"),
+            ShontiSourceTiers.orderGroups(listOf(tg, data, free, debrid)).map { it.addonName },
+        )
+        assertEquals(0, ShontiSourceTiers.bestMatchTier(inAppTb("x")))
     }
 
     @Test fun hebrewAudioDebridFirstInsideDebrid() {
