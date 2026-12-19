@@ -33,6 +33,7 @@ internal fun PlayerRuntimeController.observeShontiLiveSubsAudio() {
 }
 
 private fun PlayerRuntimeController.tickShontiLiveSubsAudio() {
+    applyShontiLiveDubDuck(ShontiLiveDub.ducking)
     val url = currentStreamUrl
     if (!isUsingMpvEngine()) {
         releaseShontiLiveSubsShadow()
@@ -143,7 +144,15 @@ internal fun PlayerRuntimeController.setShontiDecodedAudio(reason: String, enabl
     }
 }
 
+/** Turns the channel down under the live dub's Hebrew voice, in whichever engine plays it; back up when it stops. */
+private fun PlayerRuntimeController.applyShontiLiveDubDuck(on: Boolean) {
+    val gain = if (on) ShontiLiveDub.DUCK else 1f
+    _exoPlayer?.let { if (it.volume != gain) it.volume = gain }
+    mpvView?.setShontiDuck(gain)
+}
+
 internal fun PlayerRuntimeController.stopShontiLiveSubsAudio() {
+    applyShontiLiveDubDuck(false)
     releaseShontiLiveSubsShadow()
     applyShontiLiveSubsPcm(false)
     ShontiLiveSubs.audioRoute = ShontiLiveSubs.AudioRoute.Player

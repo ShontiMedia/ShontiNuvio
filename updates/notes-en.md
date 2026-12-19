@@ -1,5 +1,7 @@
 <!-- English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 🗣️ Live dubbing (AI), new and off by default: a Hebrew voice over foreign-language Live TV channels, with the channel turned down underneath. Only with your own Gemini key (Settings, ShontiNuvio), a few seconds behind the speech. With a key that has no billing in Google it is free and stops when the quota runs out, and up to an hour a day.
+
 • 🗣️ Dubbed debrid first: in "All", files with Hebrew audio go to the top of the debrid group.
 
 • 🏷️ A Telegram file whose name says "no built-in subtitles" is no longer labelled as having built-in subtitles.

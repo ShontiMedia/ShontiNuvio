@@ -212,6 +212,27 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             },
         )
     }
+    item(key = "shonti_live_dub") {
+        // Live TV AI dubbing (owner 2026-12-18): off by default, own Gemini key only, kept free (stops at the quota,
+        // daily cap of minutes).
+        val context = LocalContext.current
+        val linked = remember { com.nuvio.tv.ui.screens.player.ShontiLiveSubs.token(context) != null }
+        var on by remember { mutableStateOf(com.nuvio.tv.ui.screens.player.ShontiLiveDub.isEnabled(context)) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_live_dub_title),
+            subtitle = if (linked || on) {
+                stringResource(R.string.shonti_live_dub_description, com.nuvio.tv.ui.screens.player.ShontiLiveDub.DAILY_MINUTES)
+            } else {
+                stringResource(R.string.shonti_live_subs_need_key_setting)
+            },
+            checked = on,
+            enabled = linked || on,
+            onToggle = {
+                on = !on
+                com.nuvio.tv.ui.screens.player.ShontiLiveDub.setEnabled(context, on)
+            },
+        )
+    }
     item(key = "shonti_home_clock") {
         // The time in the top corner of Home (idea from Nuvio Cha1m), on by default; applies when Home opens again.
         val context = LocalContext.current
