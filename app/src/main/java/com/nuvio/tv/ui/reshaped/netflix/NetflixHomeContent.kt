@@ -745,7 +745,13 @@ private fun NetflixHomeContent(
                                 else -> -1
                             },
                             rowFocusRequester = rowFocusRequesters.getOrPut(collectionKey) { FocusRequester() },
-                            onItemFocused = { itemIndex ->
+                            // ShontiNuvio: onItemFocused only fires when the focused folder index changes, so
+                            // coming back to a folder row on the folder it last had never moved the page (the
+                            // row stayed below the screen until one more press). onFolderFocused fires on every
+                            // focus, so the page follows the row each time.
+                            onFolderFocused = { _, folder ->
+                                val itemIndex = homeRow.collection.folders.indexOfFirst { it.id == folder.id }
+                                    .coerceAtLeast(0)
                                 if (resetCatalogRowKey == collectionKey && itemIndex == 0) resetCatalogRowKey = null
                                 billboardFocused = false
                                 if (restoringFocus) restoringFocus = false
