@@ -248,6 +248,9 @@ class InAppYouTubeExtractor internal constructor(
      */
     fun isRateLimited(): Boolean = rateLimitGate.isBlocked()
 
+    /** How long the current YouTube pause still lasts, 0 when not paused. */
+    fun rateLimitRemainingMs(): Long = rateLimitGate.remainingMs()
+
     /**
      * Returns cached watch config, fetching from watch page only if:
      *  - No cached config exists yet (first call)
