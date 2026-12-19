@@ -96,7 +96,10 @@ internal fun LayoutHomeLayoutSection(
         )
     }
 
-    if (uiState.selectedLayout != HomeLayout.MODERN) {
+    // ShontiNuvio: the Netflix-style Home sits on top of Modern and still obeys this switch, so it is shown there too;
+    // otherwise a profile with the banner switched off (on Classic/Grid, or synced) had no way back to the big picture.
+    val netflixHome = com.nuvio.tv.ui.reshaped.netflix.rememberNetflixUiEnabled()
+    if (uiState.selectedLayout != HomeLayout.MODERN || netflixHome) {
         SettingsToggleRow(
             title = stringResource(R.string.layout_show_hero),
             subtitle = stringResource(R.string.layout_show_hero_sub),
@@ -107,7 +110,7 @@ internal fun LayoutHomeLayoutSection(
     // ShontiNuvio: the hero catalog picker is shown on the Netflix-style (Modern) Home too; with nothing picked the
     // hero shows what is trending (see HomeViewModel.resolvedHeroCatalogKeys).
     run {
-        val heroVisible = uiState.selectedLayout == HomeLayout.MODERN || uiState.heroSectionEnabled
+        val heroVisible = (uiState.selectedLayout == HomeLayout.MODERN && !netflixHome) || uiState.heroSectionEnabled
         if (heroVisible && uiState.availableCatalogs.isNotEmpty()) {
             Text(
                 text = stringResource(R.string.layout_hero_catalogs),
