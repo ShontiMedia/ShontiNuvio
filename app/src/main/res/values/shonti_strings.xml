@@ -257,4 +257,20 @@
     <string name="shonti_live_dub_failed">Live dubbing: can\'t reach the translation service, try again later</string>
     <string name="shonti_live_dub_player_off">🗣️ Live dubbing (AI): off</string>
     <string name="shonti_live_dub_player_on">🗣️ Live dubbing (AI): on, Hebrew voice over the channel</string>
+    <string name="shonti_install_account_title">✨ Install Shonti to your account</string>
+    <string name="shonti_install_account_description">Reads this device\'s debrid and Gemini keys and your Trakt sign-in, then puts Shonti into your account to match. Your own add-ons, folders and settings stay, and your connections are backed up</string>
+    <string name="shonti_install_account_busy">Reading your account and installing…</string>
+    <string name="shonti_install_report_done">Shonti is installed ✓</string>
+    <string name="shonti_install_report_failed">The install did not finish, try again in a minute</string>
+    <string name="shonti_install_report_account">Your Nuvio account got Shonti. Your own add-ons and folders stayed</string>
+    <string name="shonti_install_report_guest">Not signed in to Nuvio: the built-in Shonti build was refreshed on this device</string>
+    <string name="shonti_install_report_debrid_linked">Debrid: your Shonti Debrid is connected</string>
+    <string name="shonti_install_report_debrid_app">Debrid: Shonti Debrid was built from your %1$s key in the app</string>
+    <string name="shonti_install_report_debrid_failed">Debrid: the %1$s key was not accepted (%2$s), free sources for now</string>
+    <string name="shonti_install_report_free">Debrid: no key on this device, free sources (connect debrid below)</string>
+    <string name="shonti_install_report_gemini_on">Gemini: AI subtitles run on your own key</string>
+    <string name="shonti_install_report_gemini_off">Gemini: no key linked (optional, link it on the Shonti page)</string>
+    <string name="shonti_install_report_trakt_on">Trakt: signed in</string>
+    <string name="shonti_install_report_trakt_off">Trakt: not signed in</string>
+    <string name="shonti_install_report_backup">Backup: the Trakt sign-in, debrid link and Gemini key are kept in your Nuvio account and, when Google sync is on, in your Google Drive, so a new device gets them without asking</string>
 </resources>

@@ -2,6 +2,12 @@
 What's new in ShontiNuvio
 • ☁️ "My cloud music": if you set TorBox or Premiumize in the app's Debrid settings, the Music screen shows a new row with the albums in your debrid cloud (FLAC, MP3 and more), with covers, and plays them straight from your debrid. Those songs also show up in search. Without debrid nothing changes, and everything else still plays from YouTube as before.
 
+• ✨ "Install Shonti to your account": in Settings, at the top of the Shonti page. One press reads what this TV already has (the debrid key from the app's debrid settings, the Gemini key and the Trakt sign-in) and puts Shonti into your Nuvio account to match. A Real-Debrid, TorBox or Premiumize key in the app gets you Shonti Debrid without scanning a code. Your own add-ons, folders and settings stay.
+
+• 🔐 Connections backup: the Trakt sign-in, debrid link and Gemini key are kept in your Nuvio account and, with "Sync with Google" on, in your Google Drive. On a new TV or after a reinstall they come back by themselves. A connection a device already has is never replaced.
+
+• 📁 Folders (like Israeli content): a row whose list did not load the first time now tries again by itself, instead of staying with empty cards.
+
 • 🔄 Auto Sync Subtitles is now on by default: when subtitles don't match the file, the player lines them up by itself. If you turned it off yourself, it stays off, and you can turn it off in Settings under "Auto Sync Subtitles".
 
 • 🏠 Netflix-style Home: going back to a folder row (like Streaming, Discovery or Genre) now scrolls the page to it, instead of leaving the focus off screen. And if the big picture at the top went missing, you can bring it back: in Settings, Display, Home screen, the "Show Hero Section" switch now shows on the Netflix-style Home too.

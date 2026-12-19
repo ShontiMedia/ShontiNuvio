@@ -257,4 +257,20 @@
     <string name="shonti_live_dub_failed">דיבוב לייב: אין חיבור לשירות התרגום, נסו שוב מאוחר יותר</string>
     <string name="shonti_live_dub_player_off">🗣️ דיבוב לייב (AI): כבוי</string>
     <string name="shonti_live_dub_player_on">🗣️ דיבוב לייב (AI): פועל, קול בעברית מעל הערוץ</string>
+    <string name="shonti_install_account_title">✨ התקן את שונטי לחשבונך</string>
+    <string name="shonti_install_account_description">קורא את מפתח הדבריד ומפתח ה-Gemini שבמכשיר ואת החיבור ל-Trakt, ומתקין את שונטי בחשבון בהתאם. התוספים, התיקיות וההגדרות שלך נשארים, והחיבורים מגובים</string>
+    <string name="shonti_install_account_busy">קורא את החשבון ומתקין…</string>
+    <string name="shonti_install_report_done">שונטי הותקן ✓</string>
+    <string name="shonti_install_report_failed">ההתקנה לא הסתיימה, נסו שוב בעוד דקה</string>
+    <string name="shonti_install_report_account">חשבון ה-Nuvio שלך קיבל את שונטי. התוספים והתיקיות שלך נשארו</string>
+    <string name="shonti_install_report_guest">לא מחוברים ל-Nuvio: בניית שונטי במכשיר עודכנה</string>
+    <string name="shonti_install_report_debrid_linked">דבריד: ה-Shonti Debrid שלך מחובר</string>
+    <string name="shonti_install_report_debrid_app">דבריד: נבנה Shonti Debrid ממפתח ה-%1$s שבאפליקציה</string>
+    <string name="shonti_install_report_debrid_failed">דבריד: מפתח ה-%1$s לא התקבל (%2$s), בינתיים מקורות חינמיים</string>
+    <string name="shonti_install_report_free">דבריד: אין מפתח במכשיר, מקורות חינמיים (אפשר לחבר דבריד למטה)</string>
+    <string name="shonti_install_report_gemini_on">Gemini: כתוביות AI על המפתח שלך</string>
+    <string name="shonti_install_report_gemini_off">Gemini: לא מחובר מפתח (לא חובה, מחברים בעמוד שונטי)</string>
+    <string name="shonti_install_report_trakt_on">Trakt: מחובר</string>
+    <string name="shonti_install_report_trakt_off">Trakt: לא מחובר</string>
+    <string name="shonti_install_report_backup">גיבוי: החיבור ל-Trakt, הדבריד ומפתח ה-Gemini נשמרים בחשבון ה-Nuvio שלך, וכשסנכרון Google פועל גם ב-Google Drive, כך שמכשיר חדש מקבל אותם בלי לשאול</string>
 </resources>

@@ -84,6 +84,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         }
     }
     @Inject lateinit var shontiBuildService: com.nuvio.tv.shonti.ShontiBuildService
+    @Inject lateinit var shontiAccountInstaller: Lazy<com.nuvio.tv.shonti.ShontiAccountInstaller>
 
     companion object {
         /**
@@ -157,6 +158,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         com.nuvio.tv.reshaped.subtitlefont.SubtitleFontStore.warmUp(this) // Nuvio RS hook: custom subtitle font, loaded off the main thread
         com.nuvio.tv.reshaped.sync.ReshapedSync.onAppStart(this) // Nuvio RS hook: sync through the viewer's Google account
         shontiBuildService.start() // ShontiNuvio hook: built-in Shonti build while signed out
+        shontiAccountInstaller.get().start() // ShontiNuvio hook: backup of Trakt + Shonti connections (account + Google)
         runCatching { com.nuvio.tv.features.telegram.TelegramRepository.initialize(this) } // ShontiNuvio hook: Telegram source
         com.nuvio.tv.shonti.ShontiStorage.sweepOnStart(this) // ShontiNuvio hook: drop half-written downloads from app data
         com.nuvio.tv.shonti.music.MusicLibrary.initialize(this) // Shonti music: add-ons, liked, recent
