@@ -11,6 +11,10 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- Voice search fallback: the system voice screen, for TVs whose in-app recognizer fails. -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
         <!-- Shonti launcher mode: the Apps page lists the TV's apps, and the setup checks the Home app. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

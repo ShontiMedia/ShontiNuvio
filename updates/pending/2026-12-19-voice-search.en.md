@@ -1,0 +1,1 @@
+• Voice search: when the app's microphone can't hear you (a remote whose mic only works with Google, or a language the recognizer lacks), the TV's own voice search screen opens instead of nothing happening
