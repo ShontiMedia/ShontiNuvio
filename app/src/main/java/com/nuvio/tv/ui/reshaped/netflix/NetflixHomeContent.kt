@@ -78,6 +78,7 @@ import com.nuvio.tv.ui.util.dpadVerticalFastScroll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val HERO_KEY = "hero_carousel"
@@ -280,6 +281,12 @@ private fun NetflixHomeContent(
     }
 
     var restoringFocus by remember { mutableStateOf(focusState.hasSavedFocus) }
+    // ShontiNuvio: Continue Watching asks for focus only until the first focus lands anywhere on the page.
+    var cwFocusRequestPending by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { focusedListKey.value }.first { it != null && it != CW_KEY }
+        cwFocusRequestPending = false
+    }
     val heroFocusRequester = remember { FocusRequester() }
     val shouldRequestInitialFocus = remember(focusState) {
         !focusState.hasSavedFocus && focusState.verticalScrollIndex == 0 && focusState.verticalScrollOffset == 0
@@ -548,12 +555,17 @@ private fun NetflixHomeContent(
                         onPlayManually = onContinueWatchingPlayManually,
                         onDetailsClick = { item -> onNavigateToDetail(item.contentIdForDetail(), item.contentTypeForDetail(), "") },
                         onRemoveItem = { item -> item.remove(onRemoveContinueWatching) },
+                        // ShontiNuvio: one-shot. The row forgets what it already focused when it scrolls off
+                        // the page, so a standing index here pulled focus back to Continue Watching each time
+                        // the row came back into view (no billboard: going Up to a folder row jumped past it).
                         focusedItemIndex = when {
+                            !cwFocusRequestPending -> -1
                             focusState.hasSavedFocus && focusState.focusedRowIndex == -1 -> focusState.focusedItemIndex
                             shouldRequestInitialFocus && !heroVisible -> 0
                             else -> -1
                         },
                         onItemFocused = { itemIndex ->
+                            cwFocusRequestPending = false
                             billboardFocused = false
                             snapshot.rowIndex = -1
                             snapshot.itemIndex = itemIndex
