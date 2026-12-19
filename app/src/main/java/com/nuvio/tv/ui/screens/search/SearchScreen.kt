@@ -70,6 +70,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -79,6 +80,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.ui.util.recompositionHighlighter
 import com.nuvio.tv.ui.util.dpadRepeatThrottle
@@ -140,7 +142,13 @@ private val NAVIGATION_KEYS = setOf(
     KeyEvent.KEYCODE_NUMPAD_ENTER
 )
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+// Remote microphone keys an app can receive (KEYCODE_VOICE_ASSIST is usually kept by the system).
+private val REMOTE_MIC_KEYS = setOf(
+    KeyEvent.KEYCODE_SEARCH,
+    KeyEvent.KEYCODE_VOICE_ASSIST
+)
+
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel(),
@@ -706,9 +714,27 @@ fun SearchScreen(
 
     val imeTeardownKeyBypass = remember { ImeTeardownKeyBypass() }
 
+    // The remote's microphone key (KEYCODE_SEARCH on most TV remotes). With the keyboard open, the
+    // keyboard or the text field swallowed it and nothing happened; it now starts our voice search.
+    // Taken before the keyboard sees it, and again after for when the keyboard is closed.
+    val handleRemoteMicKey: (android.view.KeyEvent) -> Boolean = { native ->
+        if (native.keyCode in REMOTE_MIC_KEYS) {
+            if (native.action == KeyEvent.ACTION_DOWN && native.repeatCount == 0) {
+                keyboardController?.hide()
+                lastInputWasVoice = true
+                launchVoiceSearch()
+            }
+            true
+        } else {
+            false
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onPreInterceptKeyBeforeSoftKeyboard { handleRemoteMicKey(it.nativeKeyEvent) }
+            .onPreviewKeyEvent { handleRemoteMicKey(it.nativeKeyEvent) }
             .imeTeardownKeyBypass(imeTeardownKeyBypass)
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
