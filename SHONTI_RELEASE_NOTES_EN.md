@@ -1,6 +1,6 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
-• ▶️ Import a playlist from YouTube: in Music, under My playlists, a "From YouTube" card. Paste a link to a public or unlisted YouTube playlist and it becomes your own playlist in the app with its songs (up to about 100). Private playlists and YouTube Liked are not supported.
 What's new in this version:
+• ▶️ Import a playlist from YouTube: in Music, under My playlists, a "From YouTube" card. Paste a link to a public or unlisted YouTube playlist and it becomes your own playlist in the app with its songs (up to about 100). Private playlists and YouTube Liked are not supported.
 • 🔄 Update from official Nuvio (Android): add-on ASS subtitles stay synced, visible and shown once; a subtitle sync cancelled midway no longer leaves half-synced subtitles.
 • 🏠 Home catalogs follow what the add-on asks for (official fix): a catalog that needs a genre gets its default instead of disappearing, and add-ons can mark rows that don't belong on Home.
 • ✅ MDBList: marking a title watched also clears its paused position, so it leaves Continue Watching.
