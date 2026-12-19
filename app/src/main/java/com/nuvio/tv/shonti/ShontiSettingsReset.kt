@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.nuvio.tv.core.network.ShontiDns
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.sync.ProfileSettingsSyncService
@@ -47,6 +48,10 @@ class ShontiSettingsReset @Inject constructor(
                             prefs.remove(key as Preferences.Key<Any>)
                         }
                 }
+            }
+            // TMDB's code default is English; Shonti rows and titles are Hebrew (English on the English install).
+            factory.get(profileId, "tmdb_settings").edit { prefs ->
+                prefs[stringPreferencesKey("tmdb_language")] = if (ShontiEdition.isEnglish(context)) "en" else "he"
             }
             // The seeded flags were cleared above, so Hebrew subtitles, auto skip, next episode etc. come back.
             playerSettings.reapplyShontiDefaults(profileId)
