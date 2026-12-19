@@ -11,9 +11,11 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,6 +69,8 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
     var pairMessage by remember { mutableStateOf<String?>(null) }
     var installReport by remember { mutableStateOf<ShontiAccountInstaller.Report?>(null) }
     var installing by remember { mutableStateOf(false) }
+    var resetConfirm by remember { mutableStateOf(false) }
+    var resetStatus by remember { mutableStateOf<String?>(null) }
 
     fun run(block: suspend () -> Unit) {
         if (busy) return
@@ -355,6 +359,58 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                     },
                 )
             }
+        }
+
+        // ShontiNuvio: back to the settings we recommend (look, player, subtitles), with a confirm.
+        SettingsSection(title = heEn("הגדרות מומלצות", "Recommended settings"), isTablet = isTablet) {
+            SettingsGroup(isTablet = isTablet) {
+                SettingsNavigationRow(
+                    title = heEn("חזרה להגדרות המומלצות של שונטי", "Reset to Shonti recommended settings"),
+                    description = resetStatus ?: heEn(
+                        "מראה, נגן, כתוביות ותגיות מקורות חוזרים לברירת המחדל שלנו. תוספים, חשבונות והיסטוריה נשארים",
+                        "Look, player, subtitles and source badges back to our defaults. Add-ons, accounts and history stay",
+                    ),
+                    icon = Icons.Rounded.RestartAlt,
+                    isTablet = isTablet,
+                    onClick = { if (!busy) resetConfirm = true },
+                )
+            }
+        }
+        if (resetConfirm) {
+            AlertDialog(
+                onDismissRequest = { resetConfirm = false },
+                title = { Text(heEn("חזרה להגדרות המומלצות של שונטי", "Reset to Shonti recommended settings")) },
+                text = {
+                    Text(
+                        heEn(
+                            "ההגדרות של הפרופיל הזה יחזרו למה ששונטי ממליצה: כתוביות בעברית, דילוג אוטומטי על פתיח, פרק הבא, מראה ונגן. התוספים, התיקיות, החשבונות, הדבריד, טלגרם וההיסטוריה לא משתנים.",
+                            "This profile's settings go back to what Shonti recommends: Hebrew subtitles, auto skip intro, next episode, look and player. Your add-ons, folders, accounts, debrid, Telegram and history are not touched.",
+                        ),
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        resetConfirm = false
+                        resetStatus = heEn("מתבצע איפוס…", "Resetting…")
+                        run {
+                            val ok = com.nuvio.app.core.sync.ProfileSettingsSync.resetToShontiDefaults()
+                            if (ok) {
+                                com.nuvio.app.features.streams.SmartStreamSettingsRepository.update { it.copy(maxQualityFirst = false) }
+                                com.nuvio.app.shonti.ShontiCatalogTranslator.enabled = true
+                                catalogHe = true
+                            }
+                            resetStatus = if (ok) {
+                                heEn("בוצע: ההגדרות חזרו להמלצות של שונטי", "Done: settings are back to Shonti recommended")
+                            } else {
+                                heEn("האיפוס נכשל, נסו שוב", "The reset failed, try again")
+                            }
+                        }
+                    }) { Text(heEn("איפוס", "Reset")) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { resetConfirm = false }) { Text(heEn("ביטול", "Cancel")) }
+                },
+            )
         }
 
         SettingsSection(title = heEn("תמיכה", "Support"), isTablet = isTablet) {
