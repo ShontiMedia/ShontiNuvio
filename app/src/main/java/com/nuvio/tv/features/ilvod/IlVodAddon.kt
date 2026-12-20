@@ -205,10 +205,19 @@ object IlVodAddon {
             val list = catalog.episodes(show)
             val ep = (if (own) list.firstOrNull { it.season == season && it.episode == episode }
             else IlVodEpisodeMatch.pick(list, season, episode, airDate)) ?: return@forEach
-            stream(show, ep)?.let { result.put(it) }
+            streamsFor(show, ep).forEach { result.put(it) }
         }
         return JSONObject().put("streams", result)
     }
+
+    /**
+     * Kan posts many episodes on YouTube AND on its own site; YouTube geo-blocks them on networks it places outside Israel
+     * (2026-12-20, קופה ראשית S6E13). The channel's own stream comes first, the YouTube copy after it.
+     */
+    private fun streamsFor(show: IlVodShow, ep: IlVodEpisode): List<JSONObject> = listOfNotNull(
+        stream(show, ep.copy(youtubeId = null)),
+        ep.youtubeId?.let { stream(show, ep.copy(playRef = null)) },
+    )
 
     private fun stream(show: IlVodShow, ep: IlVodEpisode): JSONObject? {
         val label = catalog.provider(show.provider)?.label ?: return null
