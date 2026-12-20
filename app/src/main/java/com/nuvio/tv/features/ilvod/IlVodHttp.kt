@@ -73,3 +73,19 @@ internal fun JSONArray?.objects(): List<JSONObject> {
     if (this == null) return emptyList()
     return (0 until length()).mapNotNull { optJSONObject(it) }
 }
+
+private val TITLE_SEASON_EPISODE = Regex("""עונה\s*(\d+)\s*[,|\-–:]?\s*פרק\s*(\d+)""")
+private val TITLE_SEASON = Regex("""עונה\s*\d+""")
+private val TITLE_EPISODE = Regex("""פרק\s*\d+""")
+
+/** "עונה 8, פרק 1" in an episode's own name; the channels' own season / episode fields are often wrong (same as the site). */
+internal fun titleSeasonEpisode(title: String): Pair<Int, Int>? =
+    TITLE_SEASON_EPISODE.find(title)?.let { m ->
+        val s = m.groupValues[1].toIntOrNull() ?: return null
+        val e = m.groupValues[2].toIntOrNull() ?: return null
+        s to e
+    }
+
+/** "הישרדות, עונה 7: ..." with no episode number: an extra, kept in season 0. */
+internal fun isSeasonExtra(title: String): Boolean =
+    titleSeasonEpisode(title) == null && TITLE_SEASON.containsMatchIn(title) && !TITLE_EPISODE.containsMatchIn(title)

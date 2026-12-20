@@ -1530,8 +1530,17 @@ private fun SearchInputField(
             mutableStateOf(TextFieldValue(text = query, selection = TextRange(query.length)))
         }
         if (fieldValue.text != query) {
-            // External change (voice, recent search, clear): keep the cursor at the end.
-            fieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
+            // External change (voice, recent search, clear). The cursor starts at 0 and moves to the end one frame
+            // later: a recent search moves focus into the field in the same frame, and Compose then measured the
+            // cursor at the end of the NEW text against the OLD (empty) layout and crashed
+            // (IllegalArgumentException "offset(11) is out of bounds [0, 0)" in notifyFocusedRect, seen on TV98).
+            fieldValue = TextFieldValue(text = query, selection = TextRange.Zero)
+        }
+        LaunchedEffect(query) {
+            withFrameNanos { }
+            if (fieldValue.text == query && fieldValue.selection == TextRange.Zero && query.isNotEmpty()) {
+                fieldValue = fieldValue.copy(selection = TextRange(query.length))
+            }
         }
 
         OutlinedTextField(
