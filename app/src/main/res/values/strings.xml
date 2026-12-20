@@ -3683,4 +3683,6 @@
     <string name="shonti_cinema_mode_seconds">After %1$d sec</string>
     <string name="shonti_wiki_cast_title">Cast photos from Wikipedia</string>
     <string name="shonti_wiki_cast_description">Actors and directors without a photo get one from Wikipedia. Only the name is sent.</string>
+    <string name="shonti_folder_carousel_title">Folders as a carousel</string>
+    <string name="shonti_folder_carousel_description">Bigger folder cards on Home, the selected one in the middle. Off = the plain row.</string>
 </resources>

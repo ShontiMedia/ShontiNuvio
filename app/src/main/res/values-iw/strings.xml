@@ -3670,4 +3670,6 @@
     <string name="shonti_cinema_mode_seconds">אחרי %1$d שניות</string>
     <string name="shonti_wiki_cast_title">תמונות שחקנים מוויקיפדיה</string>
     <string name="shonti_wiki_cast_description">שחקנים ובמאים בלי תמונה יקבלו תמונה מוויקיפדיה. נשלח רק השם.</string>
+    <string name="shonti_folder_carousel_title">תיקיות בקרוסלה</string>
+    <string name="shonti_folder_carousel_description">כרטיסי תיקיות גדולים יותר בבית, הנבחר באמצע. כבוי = השורה הרגילה.</string>
 </resources>

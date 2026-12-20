@@ -260,6 +260,20 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             onClick = { com.nuvio.tv.ui.screens.home.ShontiCinemaMode.next(context) },
         )
     }
+    item(key = "shonti_folder_carousel") {
+        // Folder rows on Home as a carousel (idea from Eclipse TV), on by default.
+        val context = LocalContext.current
+        var on by remember { mutableStateOf(com.nuvio.tv.shonti.ShontiFolderCarousel.isEnabled(context)) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_folder_carousel_title),
+            subtitle = stringResource(R.string.shonti_folder_carousel_description),
+            checked = on,
+            onToggle = {
+                on = !on
+                com.nuvio.tv.shonti.ShontiFolderCarousel.setEnabled(context, on)
+            },
+        )
+    }
     item(key = "shonti_wiki_cast_photos") {
         // Wikipedia photos for cast/crew without a TMDB picture (idea from Eclipse TV), on by default.
         val context = LocalContext.current
