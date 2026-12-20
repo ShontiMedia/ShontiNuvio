@@ -11,6 +11,9 @@
     <string name="shonti_debrid_qr_instruction">Scan with your phone, or open shonti-nuvio.dev/tv and type the code</string>
     <string name="shonti_debrid_qr_loading">Getting a code…</string>
     <string name="shonti_debrid_qr_failed">Could not get a code, or it expired. Close and try again.</string>
+    <string name="shonti_torbox_signup_title">No debrid yet? Sign up for TorBox</string>
+    <string name="shonti_torbox_signup_description">Scan a QR and sign up through our link (it also supports the project)</string>
+    <string name="shonti_torbox_signup_instruction">Scan with your phone to sign up for TorBox through our link. Then come back to Connect debrid and pick TorBox.</string>
     <string name="shonti_telegram_title">Connect Telegram</string>
     <string name="shonti_telegram_status_off">Videos from your Telegram channels and groups show up as one more source</string>
     <string name="shonti_telegram_status_connected">Telegram connected: %1$s</string>

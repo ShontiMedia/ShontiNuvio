@@ -11,6 +11,9 @@
     <string name="shonti_debrid_qr_instruction">סרקו בטלפון, או פתחו את shonti-nuvio.dev/tv והקלידו את הקוד</string>
     <string name="shonti_debrid_qr_loading">מקבל קוד…</string>
     <string name="shonti_debrid_qr_failed">לא התקבל קוד, או שפג תוקפו. סגרו ונסו שוב.</string>
+    <string name="shonti_torbox_signup_title">אין לכם דבריד? הרשמה ל-TorBox</string>
+    <string name="shonti_torbox_signup_description">סרקו QR והירשמו דרך הקישור שלנו (זה גם תומך בפרויקט)</string>
+    <string name="shonti_torbox_signup_instruction">סרקו בטלפון כדי להירשם ל-TorBox דרך הקישור שלנו. אחר כך חזרו ל\"חיבור דבריד\" ובחרו TorBox.</string>
     <string name="shonti_telegram_title">חיבור טלגרם</string>
     <string name="shonti_telegram_status_off">סרטונים מהערוצים והקבוצות שלכם בטלגרם יופיעו כמקור צפייה נוסף</string>
     <string name="shonti_telegram_status_connected">טלגרם מחובר: %1$s</string>

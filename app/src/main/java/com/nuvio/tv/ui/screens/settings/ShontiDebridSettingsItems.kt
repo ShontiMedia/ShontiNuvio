@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
@@ -116,6 +117,7 @@ internal fun LazyListScope.shontiDebridSettingsItems(firstFocusRequester: androi
         val scope = rememberCoroutineScope()
         var connected by remember { mutableStateOf(service.debridManifestUrl != null) }
         var showQr by remember { mutableStateOf(false) }
+        var showSignup by remember { mutableStateOf(false) }
 
         Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
             NavigationSettingsItem(
@@ -130,6 +132,15 @@ internal fun LazyListScope.shontiDebridSettingsItems(firstFocusRequester: androi
                 ),
                 onClick = { showQr = true },
             )
+            if (!connected) {
+                // No debrid yet: a QR to TorBox sign-up through the project's referral link (owner 2026-12-20).
+                NavigationSettingsItem(
+                    icon = Icons.Default.PersonAdd,
+                    title = stringResource(R.string.shonti_torbox_signup_title),
+                    subtitle = stringResource(R.string.shonti_torbox_signup_description),
+                    onClick = { showSignup = true },
+                )
+            }
             if (connected) {
                 NavigationSettingsItem(
                     icon = Icons.Default.LinkOff,
@@ -149,6 +160,43 @@ internal fun LazyListScope.shontiDebridSettingsItems(firstFocusRequester: androi
                 service = service,
                 onConnected = { connected = true },
                 onDismiss = { showQr = false },
+            )
+        }
+        if (showSignup) {
+            ShontiTorBoxSignupDialog(onDismiss = { showSignup = false })
+        }
+    }
+}
+
+/** The project's TorBox referral sign-up link (same as the site's TORBOX_REFERRAL_URL in src/lib/addons.ts). */
+internal const val SHONTI_TORBOX_REFERRAL_URL =
+    "https://torbox.app/subscription?referral=ca943e03-8c27-4792-9d77-c1a50533400b"
+
+/** A QR the viewer scans on the phone to open TorBox sign-up through our referral link. */
+@Composable
+private fun ShontiTorBoxSignupDialog(onDismiss: () -> Unit) {
+    NuvioDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.shonti_torbox_signup_title),
+        subtitle = stringResource(R.string.shonti_torbox_signup_instruction),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AmbientHold()
+            val qr = remember { QrCodeGenerator.generate(SHONTI_TORBOX_REFERRAL_URL, 400).asImageBitmap() }
+            Image(
+                bitmap = qr,
+                contentDescription = stringResource(R.string.cd_qr_code),
+                modifier = Modifier.size(200.dp),
+                contentScale = ContentScale.Fit,
+            )
+            Text(
+                text = "torbox.app",
+                style = MaterialTheme.typography.labelSmall,
+                color = NuvioTheme.colors.TextTertiary,
             )
         }
     }
