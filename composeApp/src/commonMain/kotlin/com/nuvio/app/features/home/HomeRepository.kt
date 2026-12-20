@@ -319,9 +319,11 @@ object HomeRepository {
         val heroSourceItems = if (snapshot.heroEnabled) {
             currentDefinitions
                 .filter { definition -> preferences[definition.key]?.heroSourceEnabled != false }
+                .filter { definition -> definition.canFeedHero() }
                 .mapNotNull { definition -> cachedSections[definition.cacheKey] }
                 .map { section -> section.withPosterOverlay().withReleaseFilter() }
                 .flatMap { section -> section.items }
+                .filterNot { item -> isLiveHeroType(item.type) }
                 .distinctBy { item -> "${item.type}:${item.id}" }
         } else {
             emptyList()
@@ -340,7 +342,7 @@ object HomeRepository {
             ) {
                 visibleHeroItems
             } else {
-                catalogHeroItems.ifEmpty { cachedCollectionHeroItems }
+                catalogHeroItems.ifEmpty { cachedCollectionHeroItems.filterNot { item -> isLiveHeroType(item.type) } }
             }
         } else {
             emptyList()
