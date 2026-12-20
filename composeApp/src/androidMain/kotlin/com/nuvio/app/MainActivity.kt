@@ -125,6 +125,7 @@ open class MainActivity : AppCompatActivity() {
         applyEdgeToEdge()
         com.nuvio.app.shonti.ShontiEdition.initialize(applicationContext) // English install: before the app language
         ThemeSettingsStorage.initialize(applicationContext)
+        com.nuvio.app.core.ui.AppLocaleKeeper.register(application)
         com.nuvio.app.core.ui.background.AppBackgroundStorage.initialize(applicationContext)
         AppIconPlatform.initialize(applicationContext)
         SentrySettingsStorage.initialize(applicationContext)
@@ -247,6 +248,18 @@ open class MainActivity : AppCompatActivity() {
             }
         }
         contentReady = true
+    }
+
+    // ShontiNuvio: keep the app language when Android resets the default locale (lock/unlock, rotation).
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        com.nuvio.app.core.ui.reapplyAppDefaultLocale()
+        super.onConfigurationChanged(newConfig)
+        com.nuvio.app.core.ui.reapplyAppDefaultLocale()
+    }
+
+    override fun onResume() {
+        com.nuvio.app.core.ui.reapplyAppDefaultLocale()
+        super.onResume()
     }
 
     override fun onNewIntent(intent: Intent) {

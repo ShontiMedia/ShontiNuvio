@@ -29,7 +29,8 @@ internal object ShontiSendLog {
 
     private object Buffer : LogWriter() {
         override fun log(severity: Severity, message: String, tag: String, throwable: Throwable?) {
-            val time = kotlin.time.Clock.System.now().toString().substring(11, 23)
+            // "2026-12-20T07:10:05Z" has no fraction on a whole second, so substring(11, 23) crashed the app (shonti.109).
+            val time = kotlin.time.Clock.System.now().toString().substringAfter('T').removeSuffix("Z").take(12)
             val line = buildString {
                 append(time).append(' ').append(severity.name.first()).append('/').append(tag).append(": ").append(message)
                 throwable?.let { append(" | ").append(it::class.simpleName).append(": ").append(it.message) }

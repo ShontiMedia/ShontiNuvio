@@ -1,5 +1,7 @@
 package com.nuvio.app.core.ui
 
+import android.app.Application
+import android.content.ComponentCallbacks
 import android.content.res.Configuration
 import android.os.LocaleList
 import android.text.TextUtils
@@ -34,10 +36,6 @@ fun AppLanguageConfiguration(content: @Composable () -> Unit) {
         val wanted = LocaleList.forLanguageTags(tags)
         // Android also resets the JVM default locale to the system one on these changes; our own texts (heEn via
         // Compose Locale.current) read it, so Shonti settings turned English too. Set it back before children compose.
-        if (LocaleList.getDefault().get(0)?.language != wanted.get(0)?.language) {
-            LocaleList.setDefault(wanted)
-            wanted.get(0)?.let { Locale.setDefault(it) }
-        }
         if (base.locales.get(0)?.language == wanted.get(0)?.language) {
             base
         } else {
@@ -47,6 +45,8 @@ fun AppLanguageConfiguration(content: @Composable () -> Unit) {
             }
         }
     }
+    // Compose texts (stringResource via Locale.current) and our heEn() read the process default locale.
+    reapplyAppDefaultLocale()
     val primary: Locale = configuration.locales.get(0) ?: Locale.getDefault()
     val direction =
         if (TextUtils.getLayoutDirectionFromLocale(primary) == View.LAYOUT_DIRECTION_RTL) LayoutDirection.Rtl
@@ -57,4 +57,36 @@ fun AppLanguageConfiguration(content: @Composable () -> Unit) {
     ) {
         content()
     }
+}
+
+/**
+ * Android resets the process default locale to the SYSTEM one whenever a configuration reaches the app (lock/unlock,
+ * rotation), even when the activity itself is not told. Compose 1.13 picks texts by Locale.current (= that default),
+ * so the app turned English on an English phone (shonti.109, 4th lock). Called from MainActivity on every
+ * configuration change and resume, and from an application callback, before the next frame is drawn.
+ */
+fun reapplyAppDefaultLocale() {
+    val appLocales = AppCompatDelegate.getApplicationLocales()
+    if (appLocales.isEmpty) return
+    val wanted = LocaleList.forLanguageTags(appLocales.toLanguageTags())
+    val first = wanted.get(0) ?: return
+    if (LocaleList.getDefault().get(0)?.language == first.language && Locale.getDefault().language == first.language) return
+    LocaleList.setDefault(wanted)
+    Locale.setDefault(first)
+}
+
+/** Application-level callback: a configuration can reach the process without the activity being told. */
+object AppLocaleKeeper : ComponentCallbacks {
+    private var registered = false
+
+    fun register(application: Application) {
+        if (registered) return
+        registered = true
+        application.registerComponentCallbacks(this)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) = reapplyAppDefaultLocale()
+
+    @Deprecated("Deprecated in Java")
+    override fun onLowMemory() = Unit
 }
