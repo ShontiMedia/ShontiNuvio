@@ -127,6 +127,7 @@ fun MusicScreen() {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val playFocus = remember { FocusRequester() }
     val barFocus = remember { FocusRequester() }
+    val homeSongFocus = remember { FocusRequester() }
     var firstPage by remember { mutableStateOf(true) }
     LaunchedEffect(stack.size, page) {
         val first = firstPage
@@ -136,7 +137,13 @@ fun MusicScreen() {
         if (stack.size > 1 || !first) {
             kotlinx.coroutines.delay(250)
             // the player opens on play / pause, not on the first small button
-            val target = if (page == MusicPage.NowPlaying && MusicPlayer.state.value.current != null) playFocus else contentFocus
+            val playing = MusicPlayer.state.value.current != null
+            val target = when {
+                playing && page == MusicPage.NowPlaying -> playFocus
+                // back on Music's home: the playing song, not a chart button further down
+                playing && page == MusicPage.Home -> homeSongFocus.also { runCatching { listState.scrollToItem(0) } }
+                else -> contentFocus
+            }
             runCatching { target.requestFocus() }
             // focus on a button lower down scrolled the page title (song name) out of view
             kotlinx.coroutines.delay(100)
@@ -202,6 +209,7 @@ fun MusicScreen() {
                     MusicPage.Home -> homePage(
                         player = player,
                         onOpenPlayer = { open(MusicPage.NowPlaying) },
+                        playerFocus = homeSongFocus,
                         listState = listState,
                         shelves = shelves,
                         heroShelf = heroShelf,
@@ -362,6 +370,7 @@ private fun MusicClipScreen(state: MusicPlayerState, onClose: () -> Unit) {
 private fun LazyListScope.homePage(
     player: MusicPlayerState,
     onOpenPlayer: () -> Unit,
+    playerFocus: FocusRequester,
     listState: androidx.compose.foundation.lazy.LazyListState,
     shelves: List<MusicShelf>?,
     heroShelf: MusicShelf?,
@@ -373,7 +382,7 @@ private fun LazyListScope.homePage(
     onOpenList: (String, List<MusicTrack>) -> Unit,
     onOpenPlaylist: (MusicUserPlaylist) -> Unit,
 ) {
-    if (player.current != null) item(key = "now_playing") { HomeNowPlaying(player, onOpenPlayer) }
+    if (player.current != null) item(key = "now_playing") { HomeNowPlaying(player, playerFocus, onOpenPlayer) }
     if (heroShelf != null) item(key = "hero") { HomeHero(heroShelf, onOpenList) }
     item(key = "tiles") { HomeTiles(onSearch, onOpenList, onAddons) }
     item(key = "my_playlists") { MyPlaylistsRow(onOpenPlaylist) }
@@ -413,7 +422,7 @@ private fun AmbientArtwork(url: String?) {
 
 /** First on Music's home while a song plays: what it is, its controls, and the way into the full player. */
 @Composable
-private fun HomeNowPlaying(state: MusicPlayerState, onOpen: () -> Unit) {
+private fun HomeNowPlaying(state: MusicPlayerState, openFocus: FocusRequester, onOpen: () -> Unit) {
     val track = state.current ?: return
     val shape = RoundedCornerShape(18.dp)
     Row(
@@ -432,7 +441,7 @@ private fun HomeNowPlaying(state: MusicPlayerState, onOpen: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
-                Pill(heEn("🎵 לנגן המלא", "🎵 Full player"), filled = false, onClick = onOpen)
+                Pill(heEn("🎵 לנגן המלא", "🎵 Full player"), filled = false, modifier = Modifier.focusRequester(openFocus), onClick = onOpen)
                 Controls(state)
                 if (state.youtubeId != null) Pill("🎬", filled = false) { clipOpen = true }
             }
