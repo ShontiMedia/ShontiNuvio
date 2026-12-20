@@ -95,7 +95,7 @@ object TelegramSeriesCloud {
         }
     }
 
-    suspend fun sync(force: Boolean) = mutex.withLock {
+    suspend fun sync(force: Boolean): Unit = mutex.withLock {
         val context = app ?: return@withLock
         if (!force && SystemClock.elapsedRealtime() - lastSyncAt < MIN_INTERVAL_MS) return@withLock
         if (TelegramRepository.authState.value !is TelegramAuthState.Ready) return@withLock
