@@ -1,4 +1,5 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
+• 📱 Shonti as the tablet's home screen (Android): a new switch in the Shonti settings under "Home screen", off by default. When it is on, the tablet's Home button opens Shonti and the tablet's apps show on Home. Press and hold an app to pin it first or hide it. Turning the switch off brings back the regular home screen.
 What's new in this version:
 • ✨ Install Shonti to your account: a new button at the top of Shonti settings. One tap reads the debrid key (Real-Debrid, TorBox or Premiumize) already in the app, your Gemini key and Trakt, and installs the matching build to your Nuvio account. Your add-ons stay, and a summary shows what was found.
 • 🔐 Connections backup: Trakt, the Shonti debrid link and your Gemini key are saved in your Nuvio account and come back by themselves on a new phone or after a reinstall. A restore only fills a missing connection and never replaces one you have.

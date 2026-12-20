@@ -1122,6 +1122,8 @@ fun HomeScreen(
     // ShontiNuvio Netflix look (switch on the Shonti settings page, on by default).
     remember { ShontiNetflixLook.ensureLoaded() }
     val netflixLook by ShontiNetflixLook.enabled.collectAsStateWithLifecycle()
+    val launcherMode by com.nuvio.app.shonti.launcher.ShontiLauncher.enabled.collectAsStateWithLifecycle()
+    val launcherOpener = com.nuvio.app.LocalShontiScreenOpener.current
     var netflixFilter by remember { mutableStateOf(NetflixHomeFilter.ALL) }
     var netflixSheetItem by remember { mutableStateOf<MetaPreview?>(null) }
     val netflixScope = rememberCoroutineScope()
@@ -1285,6 +1287,19 @@ fun HomeScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                // ShontiNuvio as the tablet's home screen: the installed apps, right under the billboard.
+                if (launcherMode) {
+                    item(
+                        key = com.nuvio.app.shonti.launcher.LAUNCHER_APPS_ROW_KEY,
+                        contentType = com.nuvio.app.shonti.launcher.LAUNCHER_APPS_ROW_KEY,
+                    ) {
+                        com.nuvio.app.shonti.launcher.LauncherAppsRow(
+                            startPadding = if (netflixLook) NetflixPhoneTokens.pageStart else homeSectionPadding,
+                            onOpenAllApps = { launcherOpener?.invoke(com.nuvio.app.navigation.LauncherAppsRoute()) },
+                        )
                     }
                 }
 

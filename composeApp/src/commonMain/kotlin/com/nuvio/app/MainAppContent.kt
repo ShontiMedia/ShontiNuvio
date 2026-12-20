@@ -923,6 +923,16 @@ internal fun MainAppContent(
             }
         }
 
+        // ShontiNuvio as the tablet's home screen: the Home button closes open pages and goes to the top of Home.
+        LaunchedEffect(navController) {
+            if (!ownsAppRuntime) return@LaunchedEffect
+            com.nuvio.app.shonti.launcher.ShontiLauncher.homePresses.collect {
+                showExitConfirmation = false
+                while (navController.currentRoute !is TabsRoute && navController.popBackStack()) Unit
+                handleRootTabClick(AppScreenTab.Home)
+            }
+        }
+
         // ShontiNuvio: the Telegram screen opens from the Live TV header and the Shonti page.
         LaunchedEffect(navController) {
             if (!ownsAppRuntime) return@LaunchedEffect
@@ -1955,6 +1965,9 @@ internal fun MainAppContent(
                         onBack = {
                             if (selectedTab != AppScreenTab.Home) {
                                 activateTab(AppScreenTab.Home)
+                            } else if (com.nuvio.app.shonti.launcher.ShontiLauncher.isDefaultHome.value) {
+                                // ShontiNuvio is the home screen: there is nothing to go back to.
+                                homeScrollToTopRequests.tryEmit(Unit)
                             } else {
                                 showExitConfirmation = !showExitConfirmation
                             }
@@ -2148,6 +2161,12 @@ internal fun MainAppContent(
                     val onBack = rememberGuardedPopBackStack(navController, route)
                     com.nuvio.app.features.music.MusicScreen(
                         onBack = onBack,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                entry<LauncherAppsRoute> { route ->
+                    com.nuvio.app.shonti.launcher.LauncherAppsScreen(
+                        onBack = rememberGuardedPopBackStack(navController, route),
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

@@ -15,3 +15,6 @@ class AppIconCopper : MainActivity()
 class AppIconGraphite : MainActivity()
 
 class AppIconGold : MainActivity()
+
+/** ShontiNuvio as the tablet's home screen. Disabled in the manifest until the switch is turned on. */
+class ShontiHome : MainActivity()

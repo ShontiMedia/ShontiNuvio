@@ -99,6 +99,10 @@ data class TelegramHubRoute(override val title: String = heEn("טלגרם", "Tel
 @Serializable
 data class MusicHubRoute(override val title: String = heEn("מוזיקה", "Music")) : AppRoute
 
+/** ShontiNuvio: every app on the tablet, while ShontiNuvio is its home screen. */
+@Serializable
+data class LauncherAppsRoute(override val title: String = heEn("כל האפליקציות", "All apps")) : AppRoute
+
 @Serializable
 data class DownloadsRoute(override val title: String = "") : AppRoute {
     override val preferredTabName: String

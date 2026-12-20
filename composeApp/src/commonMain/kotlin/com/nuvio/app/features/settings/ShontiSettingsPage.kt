@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Refresh
@@ -318,6 +319,36 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                     isTablet = isTablet,
                     onCheckedChange = { on -> com.nuvio.app.shonti.ShontiNetflixLook.setEnabled(on) },
                 )
+                // Android tablets only: ShontiNuvio instead of the tablet's own home screen.
+                val launcher = com.nuvio.app.shonti.launcher.ShontiLauncher
+                if (launcher.isSupported) {
+                    val launcherOn by launcher.enabled.collectAsState()
+                    val launcherIsHome by launcher.isDefaultHome.collectAsState()
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = heEn("שונטי כמסך הבית של הטאבלט", "Shonti as the tablet's home screen"),
+                        description = heEn(
+                            "כפתור הבית פותח את שונטי, והאפליקציות של הטאבלט מופיעות בדף הבית. כיבוי מחזיר את מסך הבית הרגיל.",
+                            "The Home button opens Shonti, and the tablet's apps show on Home. Off = back to the regular home screen.",
+                        ),
+                        checked = launcherOn,
+                        isTablet = isTablet,
+                        onCheckedChange = { on -> launcher.setEnabled(on) },
+                    )
+                    if (launcherOn && !launcherIsHome) {
+                        SettingsGroupDivider(isTablet = isTablet)
+                        SettingsNavigationRow(
+                            title = heEn("נשאר צעד אחד: לבחור את שונטי", "One step left: choose Shonti"),
+                            description = heEn(
+                                "הטאבלט עדיין פותח מסך בית אחר. לחצו כאן ובחרו ShontiNuvio כאפליקציית מסך הבית.",
+                                "The tablet still opens another home screen. Tap here and choose ShontiNuvio as the Home app.",
+                            ),
+                            icon = Icons.Rounded.Home,
+                            isTablet = isTablet,
+                            onClick = { launcher.chooseHomeApp() },
+                        )
+                    }
+                }
             }
         }
 

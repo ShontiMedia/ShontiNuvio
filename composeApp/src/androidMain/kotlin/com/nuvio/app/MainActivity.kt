@@ -108,6 +108,7 @@ import kotlinx.coroutines.launch
 open class MainActivity : AppCompatActivity() {
     private val startupScope = MainScope()
     private var contentReady = false
+    private var handedOver = false // ShontiNuvio: already open as the tablet's home screen
 
     private fun applyEdgeToEdge() {
         enableEdgeToEdge(
@@ -122,6 +123,12 @@ open class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
+        if (com.nuvio.app.shonti.launcher.ShontiLauncher.handOverToHome(this, LinkActivity.EXTRA_LINK)) {
+            handedOver = true
+            super.onCreate(savedInstanceState)
+            finish()
+            return
+        }
         applyEdgeToEdge()
         com.nuvio.app.shonti.ShontiEdition.initialize(applicationContext) // English install: before the app language
         ThemeSettingsStorage.initialize(applicationContext)
@@ -133,6 +140,8 @@ open class MainActivity : AppCompatActivity() {
         com.nuvio.app.features.cloud.WebDavStorage.initialize(applicationContext)
         SentryInitializer.start(application)
         super.onCreate(savedInstanceState)
+        com.nuvio.app.shonti.launcher.ShontiLauncher.initialize(applicationContext)
+        com.nuvio.app.shonti.launcher.ShontiLauncher.onActivityCreated(this)
         ProfileBiometricAuth.initialize(this)
         AutoSyncPreferencesAndroid.initialize(applicationContext) // AutoSync hook
         AudioSyncFallback.initialize(applicationContext)
@@ -260,12 +269,19 @@ open class MainActivity : AppCompatActivity() {
     override fun onResume() {
         com.nuvio.app.core.ui.reapplyAppDefaultLocale()
         super.onResume()
+        com.nuvio.app.shonti.launcher.ShontiLauncher.onActivityResumed(this)
+    }
+
+    override fun onPause() {
+        com.nuvio.app.shonti.launcher.ShontiLauncher.onActivityPaused(this)
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if (contentReady) handleIncomingAppIntent(intent)
+        com.nuvio.app.shonti.launcher.ShontiLauncher.onNewIntent(intent)
     }
 
     override fun onUserLeaveHint() {
@@ -283,6 +299,11 @@ open class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         startupScope.cancel()
+        if (handedOver) {
+            super.onDestroy()
+            return
+        }
+        com.nuvio.app.shonti.launcher.ShontiLauncher.onActivityDestroyed(this)
         EpisodeReleaseNotificationPlatform.unbindActivity(this)
         super.onDestroy()
     }
