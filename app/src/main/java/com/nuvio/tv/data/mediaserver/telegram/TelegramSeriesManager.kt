@@ -7,6 +7,7 @@ import com.nuvio.tv.data.mediaserver.ServerSignIn
 import com.nuvio.tv.features.telegram.TelegramAuthState
 import com.nuvio.tv.features.telegram.TelegramRepository
 import com.nuvio.tv.features.telegram.series.TelegramSeriesArtwork
+import com.nuvio.tv.features.telegram.series.TelegramSeriesCloud
 import com.nuvio.tv.features.telegram.series.TelegramSeriesDef
 import com.nuvio.tv.features.telegram.series.TelegramSeriesIndex
 import com.nuvio.tv.features.telegram.series.TelegramSeriesScanner
@@ -57,13 +58,35 @@ class TelegramSeriesManager @Inject constructor(
         TelegramSeriesStore.save(saved)
         if (scanned != null) TelegramSeriesStore.saveIndex(scanned.copy(seriesId = saved.id)) else TelegramSeriesScanner.refresh(saved)
         ensureConnection()
+        TelegramSeriesCloud.pushUpsert(saved)
+    }
+
+    /** A series the viewer added on another of their devices (TelegramSeriesCloud): saved here and scanned. */
+    suspend fun addFromCloud(remote: TelegramSeriesDef) {
+        val base = newDef(remote.chatId, remote.chatTitle, remote.name, remote.keywords)
+        val found = if (remote.poster == null) runCatching { artwork.lookup(base.name, base.keywords) }.getOrNull() else null
+        val saved = base.copy(
+            tmdbId = remote.tmdbId ?: found?.tmdbId,
+            poster = remote.poster ?: found?.poster,
+            background = remote.background ?: found?.background,
+            overview = remote.overview ?: found?.overview,
+            year = remote.year ?: found?.year,
+            createdAtMs = remote.createdAtMs
+        )
+        if (saved.poster == null) {
+            TelegramSeriesStore.posterFile(saved.id)?.let { runCatching { TelegramSeriesScanner.saveChatPhoto(saved.chatId, it) } }
+        }
+        TelegramSeriesStore.save(saved)
+        TelegramSeriesScanner.refresh(saved)
+        ensureConnection()
     }
 
     fun rescan(def: TelegramSeriesDef) {
         TelegramSeriesScanner.refresh(def, full = true)
     }
 
-    fun remove(seriesId: String) {
+    fun remove(seriesId: String, fromCloud: Boolean = false) {
+        if (!fromCloud) TelegramSeriesStore.find(seriesId)?.let { TelegramSeriesCloud.pushDelete(it) }
         TelegramSeriesStore.remove(seriesId)
         if (TelegramSeriesStore.series().isEmpty()) removeConnection()
     }

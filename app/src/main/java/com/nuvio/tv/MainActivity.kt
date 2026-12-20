@@ -1640,6 +1640,7 @@ open class MainActivity : ComponentActivity() {
         externalPlaybackTracker.raiseAutoNextOverlayOnReturn()
         super.onStart()
         startupSyncService.startPeriodicSurfacePulls()
+        com.nuvio.tv.features.telegram.series.TelegramSeriesCloud.requestSync() // ShontiNuvio hook: series added on the phone
     }
 
     override fun onStop() {
