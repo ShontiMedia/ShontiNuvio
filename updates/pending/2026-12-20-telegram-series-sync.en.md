@@ -1,0 +1,1 @@
+• Telegram series follow you across devices: a series you add on the TV shows up on the phone app by itself, and the other way round (same Nuvio account and same Telegram account). Removing it on one device removes it on the other.

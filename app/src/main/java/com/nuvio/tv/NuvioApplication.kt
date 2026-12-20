@@ -161,6 +161,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         shontiBuildService.start() // ShontiNuvio hook: built-in Shonti build while signed out
         shontiAccountInstaller.get().start() // ShontiNuvio hook: backup of Trakt + Shonti connections (account + Google)
         runCatching { com.nuvio.tv.features.telegram.TelegramRepository.initialize(this) } // ShontiNuvio hook: Telegram source
+        com.nuvio.tv.features.telegram.series.TelegramSeriesCloud.onAppStart(this) // ShontiNuvio hook: Telegram series shared with the viewer's phone
         com.nuvio.tv.shonti.ShontiStorage.sweepOnStart(this) // ShontiNuvio hook: drop half-written downloads from app data
         com.nuvio.tv.shonti.music.MusicLibrary.initialize(this) // Shonti music: add-ons, liked, recent
         com.nuvio.tv.shonti.music.MusicAudioEngine.initialize(this) // Shonti music: background player
