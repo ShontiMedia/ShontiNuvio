@@ -261,6 +261,8 @@ internal object SmartStreamRanking {
      * (CAM / screener only if nothing else) is the Best match; everything else keeps the usual order.
      */
     private fun dubbedPick(ranked: List<SmartRankedStream>): SmartRankedStream? {
+        // Owner 2026-12-20: the channel's own episode ("ערוצי ישראל") stays first; no Telegram file is pinned above it.
+        if (ranked.any { ShontiSourceTiers.isIlVod(it.stream) }) return null
         val dubbed0 = ranked.filter { !ShontiReleaseCard.isReleaseCard(it.stream) && ShontiSourceTiers.isDubbedTelegram(it.stream) }
         if (dubbed0.isEmpty()) return null
         // Not another film of the same name: the file's year must match the year the other sources agree on.
