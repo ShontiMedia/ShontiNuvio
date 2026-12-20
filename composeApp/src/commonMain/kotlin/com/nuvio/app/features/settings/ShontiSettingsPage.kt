@@ -304,6 +304,23 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
             }
         }
 
+        SettingsSection(title = heEn("מסך הבית", "Home screen"), isTablet = isTablet) {
+            SettingsGroup(isTablet = isTablet) {
+                remember { com.nuvio.app.shonti.ShontiNetflixLook.ensureLoaded() }
+                val netflixLook by com.nuvio.app.shonti.ShontiNetflixLook.enabled.collectAsState()
+                SettingsSwitchRow(
+                    title = heEn("מראה נטפליקס", "Netflix look"),
+                    description = heEn(
+                        "תמונה גדולה עם נגן והרשימה שלי, כפתורי סדרות / סרטים / קטגוריות למעלה, שורות פוסטרים נקיות, טופ 10 עם מספרים גדולים, וחלון מהיר בלחיצה על פוסטר. כבוי = מסך הבית הרגיל.",
+                        "A big billboard with Play and My List, Series / Movies / Categories chips on top, clean poster rows, Top 10 with big numbers and a quick sheet when you tap a poster. Off = the regular Home.",
+                    ),
+                    checked = netflixLook,
+                    isTablet = isTablet,
+                    onCheckedChange = { on -> com.nuvio.app.shonti.ShontiNetflixLook.setEnabled(on) },
+                )
+            }
+        }
+
         SettingsSection(title = heEn("מקורות", "Sources"), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
                 val smartSettings by com.nuvio.app.features.streams.SmartStreamSettingsRepository.state.collectAsState()
@@ -397,6 +414,7 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                             if (ok) {
                                 com.nuvio.app.features.streams.SmartStreamSettingsRepository.update { it.copy(maxQualityFirst = false) }
                                 com.nuvio.app.shonti.ShontiCatalogTranslator.enabled = true
+                                com.nuvio.app.shonti.ShontiNetflixLook.setEnabled(true)
                                 catalogHe = true
                             }
                             resetStatus = if (ok) {

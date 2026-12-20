@@ -19,6 +19,33 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import com.nuvio.app.features.home.netflix.NetflixBillboard
+import com.nuvio.app.features.home.netflix.NetflixContinueWatchingRow
+import com.nuvio.app.features.home.netflix.NetflixHomeFilter
+import com.nuvio.app.features.home.netflix.NetflixPhoneTokens
+import com.nuvio.app.features.home.netflix.NetflixPosterRow
+import com.nuvio.app.features.home.netflix.NetflixTitleSheet
+import com.nuvio.app.features.home.netflix.NetflixTop10Row
+import com.nuvio.app.features.home.netflix.NetflixTopBar
+import com.nuvio.app.features.home.netflix.allows
+import com.nuvio.app.features.home.netflix.episodeLabel
+import com.nuvio.app.features.home.netflix.isNetflixTop10
+import com.nuvio.app.features.watching.application.WatchingActions
+import com.nuvio.app.shonti.ShontiNetflixLook
+import com.nuvio.app.shonti.heEn
+import com.nuvio.app.core.ui.LocalDynamicArtworkBackgroundActive
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Dp
@@ -112,7 +139,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -140,6 +166,9 @@ fun HomeScreen(
     continueWatchingDisintegrationRequest: DisintegrationRequest<String>? = null,
     onFolderClick: ((collectionId: String, folderId: String) -> Unit)? = null,
     onInitialContentRendered: (() -> Unit)? = null,
+    // ShontiNuvio Netflix look: Play a movie straight from the billboard / quick sheet, and My list.
+    onPlayMovie: ((MetaPreview) -> Unit)? = null,
+    onToggleLibrary: ((MetaPreview) -> Unit)? = null,
 ) {
     LaunchedEffect(Unit) {
         AddonRepository.initialize()
@@ -1090,6 +1119,36 @@ fun HomeScreen(
         onInitialContentRendered?.invoke()
     }
 
+    // ShontiNuvio Netflix look (switch on the Shonti settings page, on by default).
+    remember { ShontiNetflixLook.ensureLoaded() }
+    val netflixLook by ShontiNetflixLook.enabled.collectAsStateWithLifecycle()
+    var netflixFilter by remember { mutableStateOf(NetflixHomeFilter.ALL) }
+    var netflixSheetItem by remember { mutableStateOf<MetaPreview?>(null) }
+    val netflixScope = rememberCoroutineScope()
+    val netflixProgressByTitle = remember(continueWatchingItems) {
+        continueWatchingItems.associateBy { it.parentMetaId }
+    }
+    val netflixPlayLabel: (MetaPreview) -> String = { meta ->
+        val progress = netflixProgressByTitle[meta.id]
+        val episode = progress?.let { episodeLabel(it.seasonNumber, it.episodeNumber) }
+        when {
+            progress != null && progress.isNextUp && episode != null -> heEn("נגן $episode", "Play $episode")
+            progress != null && episode != null -> heEn("המשך $episode", "Resume $episode")
+            progress != null -> heEn("המשך", "Resume")
+            meta.type.equals("movie", ignoreCase = true) && onPlayMovie != null -> heEn("נגן", "Play")
+            else -> heEn("לפרקים", "Episodes")
+        }
+    }
+    val netflixPlay: (MetaPreview) -> Unit = { meta ->
+        val progress = netflixProgressByTitle[meta.id]
+        when {
+            progress != null && onContinueWatchingClick != null -> onContinueWatchingClick(progress)
+            meta.type.equals("movie", ignoreCase = true) && onPlayMovie != null -> onPlayMovie(meta)
+            else -> onPosterClick?.invoke(meta)
+        }
+    }
+    val netflixOpenSheet: (MetaPreview) -> Unit = { meta -> netflixSheetItem = meta }
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val homeSectionPadding = homeSectionHorizontalPaddingForWidth(maxWidth.value)
         val posterCardStyle = rememberPosterCardStyleUiState()
@@ -1136,15 +1195,49 @@ fun HomeScreen(
             { url -> activeHeroArtworkUrl = url }
         }
 
+        val netflixTopSpace = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+            NetflixPhoneTokens.chipBarHeight + 38.dp
+        val netflixBarSolid by remember(homeListState) {
+            derivedStateOf { homeListState.firstVisibleItemIndex > 0 || homeListState.firstVisibleItemScrollOffset > 120 }
+        }
         DynamicArtworkBackground(artworkUrl = activeHeroArtworkUrl) {
+          // Netflix look: black page under everything (the billboard draws its own artwork colour on top).
+          CompositionLocalProvider(LocalDynamicArtworkBackgroundActive provides (netflixLook || LocalDynamicArtworkBackgroundActive.current)) {
             NuvioScreen(
-                modifier = Modifier.fillMaxSize().then(heroStretchModifier),
+                modifier = Modifier.fillMaxSize()
+                    .then(if (netflixLook) Modifier.background(NetflixPhoneTokens.page) else Modifier)
+                    .then(if (netflixLook) Modifier else heroStretchModifier),
                 horizontalPadding = 0.dp,
-                topPadding = if (showHeroSlot) 0.dp else null,
+                topPadding = if (showHeroSlot || netflixLook) 0.dp else null,
                 listState = homeListState,
                 autoHidesNativeTabBar = true,
             ) {
-                if (showHeroSlot) {
+                if (netflixLook) {
+                    item(key = "netflix_billboard", contentType = "netflix_billboard") {
+                        val billboardItems = remember(homeUiState.heroItems, netflixFilter, homeSettingsUiState.heroEnabled) {
+                            if (!homeSettingsUiState.heroEnabled) {
+                                emptyList()
+                            } else {
+                                homeUiState.heroItems.filter { netflixFilter.allows(it.type) }
+                            }
+                        }
+                        LaunchedEffect(billboardItems.isEmpty()) {
+                            if (billboardItems.isEmpty()) heroArtworkSettled = true
+                        }
+                        NetflixBillboard(
+                            items = billboardItems,
+                            topSpace = netflixTopSpace,
+                            playLabel = netflixPlayLabel,
+                            onPlay = netflixPlay,
+                            onToggleList = onToggleLibrary,
+                            onOpen = { meta -> onPosterClick?.invoke(meta) },
+                            onActiveArtworkChange = { url ->
+                                onActiveHeroArtworkChange(url)
+                                heroArtworkSettled = true
+                            },
+                        )
+                    }
+                } else if (showHeroSlot) {
                     item(key = "home_hero", contentType = "hero") {
                         val homeHeroState = rememberHomeHeroState(homeUiState.heroItems)
                         Crossfade(
@@ -1308,6 +1401,97 @@ fun HomeScreen(
                         }
                     }
 
+                    netflixLook -> {
+                        if (continueWatchingPreferences.isVisible) {
+                            val cw = continueWatchingItems.filter { netflixFilter.allows(it.parentMetaType) }
+                            if (cw.isNotEmpty()) {
+                                item(key = HOME_CONTINUE_WATCHING_SECTION_KEY, contentType = "netflix_cw") {
+                                    NetflixContinueWatchingRow(
+                                        title = heEn("המשך צפייה", "Continue Watching"),
+                                        items = cw,
+                                        onItemClick = onContinueWatchingClick,
+                                        onItemLongPress = onContinueWatchingLongPress,
+                                        onInfoClick = onPosterClick?.let { open ->
+                                            { item: ContinueWatchingItem ->
+                                                open(
+                                                    MetaPreview(
+                                                        id = item.parentMetaId,
+                                                        type = item.parentMetaType,
+                                                        name = item.title,
+                                                        poster = item.poster,
+                                                        banner = item.background,
+                                                        logo = item.logo,
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            val upcoming = upcomingItems.filter { netflixFilter.allows(it.parentMetaType) }
+                            if (upcoming.isNotEmpty()) {
+                                item(key = HOME_UPCOMING_SECTION_KEY, contentType = "netflix_cw") {
+                                    NetflixContinueWatchingRow(
+                                        title = stringResource(Res.string.upcoming_section_title),
+                                        items = upcoming,
+                                        onItemClick = onContinueWatchingClick,
+                                        onItemLongPress = onContinueWatchingLongPress,
+                                        onInfoClick = null,
+                                    )
+                                }
+                            }
+                        }
+                        keyedEnabledHomeItems.forEach { keyedSettingsItem ->
+                            val settingsItem = keyedSettingsItem.value
+                            if (settingsItem.isCollection) {
+                                // Folders mix movies and series: shown on the full Home only.
+                                val collection = collectionsMap[settingsItem.key]
+                                if (collection != null && netflixFilter == NetflixHomeFilter.ALL) {
+                                    item(key = keyedSettingsItem.lazyKey, contentType = HOME_COLLECTION_ROW_CONTENT_TYPE) {
+                                        HomeCollectionRowSection(
+                                            collection = collection,
+                                            modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
+                                            sectionPadding = NetflixPhoneTokens.pageStart,
+                                            animateGifs = animateCollectionGifs,
+                                            onFolderClick = onFolderClick,
+                                        )
+                                    }
+                                }
+                            } else {
+                                val section = sectionsMap[settingsItem.key]
+                                if (section != null && section.items.isNotEmpty()) {
+                                    val entries = section.items
+                                        .take(HOME_CATALOG_PREVIEW_LIMIT)
+                                        .filter { netflixFilter.allows(it.type) }
+                                    if (entries.isNotEmpty()) {
+                                        item(key = keyedSettingsItem.lazyKey, contentType = "netflix_row") {
+                                            if (section.isNetflixTop10()) {
+                                                NetflixTop10Row(
+                                                    section = section,
+                                                    entries = entries,
+                                                    onPosterClick = netflixOpenSheet,
+                                                    onPosterLongClick = onPosterLongClick,
+                                                )
+                                            } else {
+                                                NetflixPosterRow(
+                                                    section = section,
+                                                    entries = entries,
+                                                    onViewAllClick = if (section.canOpenCatalog(HOME_CATALOG_PREVIEW_LIMIT)) {
+                                                        onCatalogClick?.let { { it(section) } }
+                                                    } else {
+                                                        null
+                                                    },
+                                                    onPosterClick = netflixOpenSheet,
+                                                    onPosterLongClick = onPosterLongClick,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     else -> {
                         homeContinueWatchingSections(
                             preferences = continueWatchingPreferences,
@@ -1364,7 +1548,35 @@ fun HomeScreen(
                     }
                 }
             }
+          }
+            if (netflixLook) {
+                NetflixTopBar(
+                    filter = netflixFilter,
+                    solid = netflixBarSolid,
+                    collections = visibleCollections,
+                    onFilterChange = { netflixFilter = it },
+                    onFolderClick = onFolderClick,
+                )
+            }
         }
+    }
+
+    netflixSheetItem?.let { meta ->
+        val isWatched = WatchingState.isPosterWatched(
+            watchedKeys = watchedUiState.watchedKeys,
+            item = meta,
+            fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+        )
+        NetflixTitleSheet(
+            item = meta,
+            playLabel = netflixPlayLabel(meta),
+            isWatched = isWatched,
+            onPlay = { netflixPlay(meta) },
+            onToggleList = onToggleLibrary?.let { toggle -> { toggle(meta) } },
+            onToggleWatched = { netflixScope.launch { WatchingActions.togglePosterWatched(meta) } },
+            onDetails = { onPosterClick?.invoke(meta) },
+            onDismiss = { netflixSheetItem = null },
+        )
     }
 }
 
