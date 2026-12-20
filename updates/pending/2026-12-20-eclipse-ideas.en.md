@@ -2,4 +2,4 @@
 
 • Actors and directors without a photo get one from Wikipedia.
 
-• Folders on Home as a carousel: bigger cards, the selected folder in the middle. Can be turned off on the Shonti page.
+• Folders on Home as a carousel: bigger cards, the selected folder in the middle. Off by default, turn it on on the Shonti page.

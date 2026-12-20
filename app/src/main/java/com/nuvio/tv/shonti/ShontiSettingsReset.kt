@@ -63,7 +63,7 @@ class ShontiSettingsReset @Inject constructor(
             ShontiCatalogTranslator.setEnabled(context, true)
             ShontiDns.setEncrypted(true)
             ShontiCastPortrait.setEnabled(context, true)
-            ShontiFolderCarousel.setEnabled(context, true)
+            ShontiFolderCarousel.setEnabled(context, false)
             com.nuvio.tv.ui.screens.home.ShontiCinemaMode.set(context, com.nuvio.tv.ui.screens.home.ShontiCinemaMode.DEFAULT_SECONDS)
             com.nuvio.tv.ui.screens.player.autosync.AutoSyncPreferences.setEnabled(context, true)
         }.onFailure { Log.e(TAG, "reset failed", it) }.isSuccess.also { ok ->
