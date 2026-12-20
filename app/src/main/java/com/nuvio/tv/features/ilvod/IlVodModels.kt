@@ -44,3 +44,30 @@ interface IlVodProvider {
 
     fun resolve(playRef: String): IlVodPlayback?
 }
+
+/**
+ * The channel episode for a TMDB/IMDb season+episode. TMDB and the channel sites number seasons differently
+ * (הכרישים: TMDB season 6 is mako season 4), so when TMDB gives the episode's air date the channel episode that
+ * aired within 3 days wins. The same season+episode is used only when its own date is not years away (another season).
+ * Same rule as the site (src/lib/ilvod/addon.ts pickEpisode).
+ */
+object IlVodEpisodeMatch {
+    private fun day(date: String): Long? =
+        runCatching { java.time.LocalDate.parse(date.take(10)).toEpochDay() }.getOrNull()
+
+    fun pick(list: List<IlVodEpisode>, season: Int, episode: Int, airDate: String?): IlVodEpisode? {
+        val same = list.firstOrNull { it.season == season && it.episode == episode }
+        val air = airDate?.let(::day) ?: return same
+        val best = list
+            .mapNotNull { x -> x.released?.let(::day)?.let { d -> x to kotlin.math.abs(d - air) } }
+            .filter { it.second <= 3 }
+            // same day first, then the same episode number, then the nearer number
+            .minByOrNull { it.second * 1000 + kotlin.math.abs(it.first.episode - episode) }
+            ?.first
+        if (best != null) return best
+        if (same == null) return null
+        // a site's own date can be the upload date, weeks after the broadcast; years apart it is another season
+        val sameDay = same.released?.let(::day) ?: return same
+        return if (kotlin.math.abs(sameDay - air) <= 180) same else null
+    }
+}

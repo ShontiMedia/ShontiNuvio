@@ -190,14 +190,21 @@ object IlVodAddon {
         val season = episodeMatch.groupValues[1].toInt()
         val episode = episodeMatch.groupValues[2].toInt()
         val showId = id.removeRange(episodeMatch.range)
-        val shows = if (showId.startsWith("ilvod:")) {
+        val own = showId.startsWith("ilvod:")
+        var airDate: String? = null
+        val shows = if (own) {
             listOfNotNull(parseShowId(showId)?.let { (p, k) -> catalog.show(p, k) })
         } else {
             val names = israeliNames(showId) ?: return JSONObject().put("streams", result)
-            catalog.match(names)
+            catalog.match(names).also { found ->
+                // TMDB seasons are not the channel's seasons: the episode is found by its air date
+                if (found.isNotEmpty()) airDate = tvIds[showId]?.let { tmdbAirDate(it, season, episode) }
+            }
         }
         shows.forEach { show ->
-            val ep = catalog.episodes(show).firstOrNull { it.season == season && it.episode == episode } ?: return@forEach
+            val list = catalog.episodes(show)
+            val ep = (if (own) list.firstOrNull { it.season == season && it.episode == episode }
+            else IlVodEpisodeMatch.pick(list, season, episode, airDate)) ?: return@forEach
             stream(show, ep)?.let { result.put(it) }
         }
         return JSONObject().put("streams", result)
@@ -250,6 +257,27 @@ object IlVodAddon {
         String(Base64.decode(encoded, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))
 
     private val names = ConcurrentHashMap<String, List<String>>()
+    private val tvIds = ConcurrentHashMap<String, Int>()
+    private val airDates = ConcurrentHashMap<String, Map<Int, String>>()
+
+    /** TMDB air date of one episode ("2024-11-29"), or null when TMDB has none. */
+    private fun tmdbAirDate(tvId: Int, season: Int, episode: Int): String? {
+        val cacheKey = "$tvId:$season"
+        val dates = airDates[cacheKey] ?: run {
+            val key = BuildConfig.TMDB_API_KEY.trim().ifEmpty { return null }
+            val body = tmdb("https://api.themoviedb.org/3/tv/$tvId/season/$season?api_key=$key&language=he-IL") ?: return null
+            val eps = body.optJSONArray("episodes") ?: JSONArray()
+            val map = (0 until eps.length()).mapNotNull { i ->
+                val e = eps.optJSONObject(i) ?: return@mapNotNull null
+                val date = e.str("air_date") ?: return@mapNotNull null
+                e.optInt("episode_number", 0).takeIf { it > 0 }?.let { it to date }
+            }.toMap()
+            if (airDates.size > 2000) airDates.clear()
+            airDates[cacheKey] = map
+            map
+        }
+        return dates[episode]
+    }
 
     /**
      * Hebrew names of a show, only when TMDB says it is Israeli (Hebrew original or made in Israel), so
@@ -271,6 +299,7 @@ object IlVodAddon {
         val countries = (tv.optJSONArray("origin_country") ?: JSONArray()).let { a -> (0 until a.length()).map { a.optString(it) } }
         val israeli = tv.optString("original_language") == "he" || "IL" in countries
         val found = if (israeli) listOfNotNull(tv.str("name"), tv.str("original_name")).distinct() else emptyList()
+        tv.optInt("id", 0).takeIf { it > 0 }?.let { tvIds[showId] = it }
         names[showId] = found
         return found.ifEmpty { null }
     }
