@@ -127,6 +127,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         com.nuvio.tv.core.device.DeviceMemoryTier.init(this) // Shonti: low-RAM tier (from NuvioTV-Lite)
         com.nuvio.tv.core.network.ShontiDns.init(this) // Shonti: encrypted DNS by default (ISP DNS blocks)
         MemoryBudget.init(this)
+        com.nuvio.tv.features.ilvod.IlVodAddon.init(this) // Shonti: Israeli channels add-on answered on the device
         super.onCreate()
         // Load locale synchronously so it's available before Activity.attachBaseContext (and before the Shonti
         // build below asks for its language). SharedPreferences reads are fast (cached in memory after first access).

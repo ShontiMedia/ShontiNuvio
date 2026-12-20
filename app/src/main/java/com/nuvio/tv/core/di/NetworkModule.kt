@@ -150,6 +150,8 @@ object NetworkModule {
         val unchecked by lazy { LocalTlsFallback.localOnlyUncheckedClient(okHttpClient) }
         return okHttpClient.newBuilder()
             .cache(Cache(File(context.cacheDir, "addon_http_cache_v2"), 50L * 1024 * 1024))
+            // Shonti: the Israeli channels add-on is answered on the device (channel sites over the viewer's connection).
+            .addInterceptor(com.nuvio.tv.features.ilvod.IlVodAddon.interceptor)
             .addInterceptor(LocalTlsFallback.interceptor { unchecked })
             .build()
     }

@@ -119,6 +119,8 @@ internal object PlayerPlaybackNetworking {
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
+            // Shonti: Israeli channel play links get a fresh ticket from the channel when playback starts.
+            .addInterceptor(com.nuvio.tv.features.ilvod.IlVodAddon.interceptor)
             .addInterceptor(userAgentFallbackInterceptor)
             .addInterceptor { chain ->
                 val request = chain.request()
