@@ -32,6 +32,12 @@ fun AppLanguageConfiguration(content: @Composable () -> Unit) {
     val tags = appLocales.toLanguageTags()
     val configuration = remember(base, tags) {
         val wanted = LocaleList.forLanguageTags(tags)
+        // Android also resets the JVM default locale to the system one on these changes; our own texts (heEn via
+        // Compose Locale.current) read it, so Shonti settings turned English too. Set it back before children compose.
+        if (LocaleList.getDefault().get(0)?.language != wanted.get(0)?.language) {
+            LocaleList.setDefault(wanted)
+            wanted.get(0)?.let { Locale.setDefault(it) }
+        }
         if (base.locales.get(0)?.language == wanted.get(0)?.language) {
             base
         } else {
