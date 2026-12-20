@@ -1038,6 +1038,7 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
             responseHeaders: Map<String, String>? = null,
             declaredType: String? = null
         ): String? {
+            com.nuvio.tv.reshaped.livetv.LiveTvShontiLinks.mimeTypeFor(url)?.let { return it } // Nuvio RS hook: Shonti TV play links are HLS
             val adaptiveMime = inferAdaptiveMimeTypeFromPath(filename)
                 ?: inferAdaptiveMimeTypeFromPath(url)
             if (adaptiveMime != null) {

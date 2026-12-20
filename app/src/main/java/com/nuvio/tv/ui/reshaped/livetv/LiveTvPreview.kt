@@ -59,6 +59,7 @@ import com.nuvio.tv.R
 import com.nuvio.tv.reshaped.livetv.LiveTvChannel
 import com.nuvio.tv.reshaped.livetv.LiveTvDevice
 import com.nuvio.tv.reshaped.livetv.LiveTvHttp
+import com.nuvio.tv.reshaped.livetv.LiveTvShontiLinks
 import com.nuvio.tv.reshaped.livetv.LiveTvRepository
 import com.nuvio.tv.reshaped.livetv.rememberLiveTvPreviewSoundEnabled
 import com.nuvio.tv.ui.screens.player.PlayerMediaSourceFactory
@@ -162,7 +163,7 @@ internal class LiveTvPreviewPlayer(private val context: Context) {
     }
 
     fun play(channel: LiveTvChannel) {
-        val hls = channel.streamUrl.contains(".m3u8", ignoreCase = true)
+        val hls = channel.streamUrl.contains(".m3u8", ignoreCase = true) || LiveTvShontiLinks.isHls(channel.streamUrl)
         triedHls = hls
         start(channel, hls)
     }

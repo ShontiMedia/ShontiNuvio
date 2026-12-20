@@ -80,6 +80,7 @@ import com.nuvio.tv.reshaped.livetv.LiveTvChannel
 import com.nuvio.tv.reshaped.livetv.LiveTvCatchupLinks
 import com.nuvio.tv.reshaped.livetv.LiveTvClock
 import com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry
+import com.nuvio.tv.reshaped.livetv.LiveTvShontiLinks
 import com.nuvio.tv.reshaped.livetv.LiveTvProgramme
 import com.nuvio.tv.reshaped.livetv.LiveTvReplay
 import com.nuvio.tv.reshaped.livetv.LiveTvReplayResume
@@ -418,6 +419,8 @@ internal class LiveTvPlayerState(
         val next = if (index < 0) 0 else Math.floorMod(index + step, list.size)
         zapIndexHint = next
         switchTo(list[next])
+        // The channels the next ▲ or ▼ lands on: their streams are looked up on the site while this one starts.
+        if (list.size > 1) LiveTvShontiLinks.warm(listOf(list[Math.floorMod(next + step, list.size)].streamUrl, list[Math.floorMod(next - step, list.size)].streamUrl))
     }
 
     /**
@@ -803,7 +806,7 @@ internal class LiveTvPlayerState(
     )
 
     private companion object {
-        const val ZAP_SETTLE_MS = 350L
+        const val ZAP_SETTLE_MS = 250L
         /** How near its end a replay hands over to what follows, before the player stops at its end. */
         const val REPLAY_END_MARGIN_MS = 1_500L
         /** A replay this near to now goes live rather than asking for a few seconds more. */
