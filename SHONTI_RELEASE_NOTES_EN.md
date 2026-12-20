@@ -1,5 +1,6 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• 🛠️ Netflix look crash fix: tapping "Series" or "Movies" and then the X no longer closes the app (it happened when a row listed the same title twice).
 • 🇮🇱 The app keeps its language after the screen is locked and unlocked or the phone is rotated (Android), even when the phone itself is set to another language.
 • 🔤 Hebrew names: with the app in Hebrew, names and overviews in TMDB rows come in Hebrew whatever the TMDB language setting says, and a name that came written twice (like "העקידההעקידה") shows once. "Reset to Shonti recommended settings" also keeps TMDB in Hebrew.
 • ✨ Install Shonti to your account: a new button at the top of Shonti settings. One tap reads the debrid key (Real-Debrid, TorBox or Premiumize) already in the app, your Gemini key and Trakt, and installs the matching build to your Nuvio account. Your add-ons stay, and a summary shows what was found.
