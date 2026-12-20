@@ -66,6 +66,8 @@ object IlVodEpisodeMatch {
         val perDate = list.mapNotNull { it.released?.take(10) }.groupingBy { it }.eachCount()
         fun realDay(x: IlVodEpisode): Long? =
             x.released?.takeIf { (perDate[it.take(10)] ?: 0) < BULK_DATE_EPISODES }?.let(::day)
+        // the same season+episode with no real date: trust the number over a nearer-dated teaser or special
+        if (same != null && realDay(same) == null) return same
         val best = list
             .mapNotNull { x -> realDay(x)?.let { d -> x to kotlin.math.abs(d - air) } }
             .filter { it.second <= 3 }
