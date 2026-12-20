@@ -52,14 +52,22 @@ interface IlVodProvider {
  * Same rule as the site (src/lib/ilvod/addon.ts pickEpisode).
  */
 object IlVodEpisodeMatch {
+    /** This many episodes of one show on one date = an upload date. */
+    private const val BULK_DATE_EPISODES = 5
+
     private fun day(date: String): Long? =
         runCatching { java.time.LocalDate.parse(date.take(10)).toEpochDay() }.getOrNull()
 
     fun pick(list: List<IlVodEpisode>, season: Int, episode: Int, airDate: String?): IlVodEpisode? {
         val same = list.firstOrNull { it.season == season && it.episode == episode }
         val air = airDate?.let(::day) ?: return same
+        // A date shared by many episodes is a bulk upload date (Kan: קופה ראשית S1-S3 all 2023-04-22), not a
+        // broadcast date: it counts as missing. Same rule as the site.
+        val perDate = list.mapNotNull { it.released?.take(10) }.groupingBy { it }.eachCount()
+        fun realDay(x: IlVodEpisode): Long? =
+            x.released?.takeIf { (perDate[it.take(10)] ?: 0) < BULK_DATE_EPISODES }?.let(::day)
         val best = list
-            .mapNotNull { x -> x.released?.let(::day)?.let { d -> x to kotlin.math.abs(d - air) } }
+            .mapNotNull { x -> realDay(x)?.let { d -> x to kotlin.math.abs(d - air) } }
             .filter { it.second <= 3 }
             // same day first, then the same episode number, then the nearer number
             .minByOrNull { it.second * 1000 + kotlin.math.abs(it.first.episode - episode) }
@@ -67,7 +75,7 @@ object IlVodEpisodeMatch {
         if (best != null) return best
         if (same == null) return null
         // a site's own date can be the upload date, weeks after the broadcast; years apart it is another season
-        val sameDay = same.released?.let(::day) ?: return same
+        val sameDay = realDay(same) ?: return same
         return if (kotlin.math.abs(sameDay - air) <= 180) same else null
     }
 }
