@@ -35,8 +35,10 @@ class ReshetVod(private val http: IlVodHttp) : IlVodProvider {
         val seen = HashSet<String>()
         return assets.mapNotNull { asset ->
             val entryId = asset.str("entryId") ?: return@mapNotNull null
-            val season = metaInt(asset, "SeasonNumber") ?: 1
-            val episode = metaInt(asset, "EpisodeNumber") ?: return@mapNotNull null
+            val name = asset.str("name").orEmpty()
+            val named = titleSeasonEpisode(name)
+            val season = if (isSeasonExtra(name)) 0 else named?.first ?: metaInt(asset, "SeasonNumber") ?: 1
+            val episode = named?.second ?: metaInt(asset, "EpisodeNumber") ?: return@mapNotNull null
             if (!seen.add("$season:$episode")) return@mapNotNull null
             IlVodEpisode(
                 season = season,

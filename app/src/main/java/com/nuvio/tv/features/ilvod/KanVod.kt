@@ -55,9 +55,10 @@ class KanVod(
             val page = entry.optJSONObject("link")?.str("href")
             val mainId = entry.optJSONObject("extensions")?.str("mainid")
             if (youtube == null && page == null) return@mapNotNull null
+            val named = titleSeasonEpisode(title)
             Parsed(
-                season = analytics?.optInt("season", 0)?.takeIf { it > 0 },
-                episode = analytics?.optInt("episode_number", 0)?.takeIf { it > 0 }
+                season = named?.first ?: analytics?.optInt("season", 0)?.takeIf { it > 0 },
+                episode = named?.second ?: analytics?.optInt("episode_number", 0)?.takeIf { it > 0 }
                     ?: EPISODE_NUMBER.find(title)?.groupValues?.get(1)?.toIntOrNull(),
                 date = entry.str("published")?.take(10),
                 episodeData = IlVodEpisode(
