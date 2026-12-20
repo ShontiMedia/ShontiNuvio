@@ -1,5 +1,7 @@
 package com.nuvio.tv.reshaped.sync
 
+import com.nuvio.tv.features.telegram.series.TelegramSeriesCloud
+
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -243,6 +245,9 @@ internal object ReshapedSync {
             }).filterKeys { !PersonalSections.isPersonal(it) || it in joined }
             // Settings are read and set on the main thread, as their screens do.
             val settings = if (settingsOn) withContext(Dispatchers.Main) { ReshapedSyncedSettings.current(context) } else emptyMap()
+            // ShontiNuvio: the viewer's Telegram series ride along with the settings (TelegramSeriesCloud).
+            val telegramSeries = if (settingsOn) TelegramSeriesCloud.googleSection() else null
+            val telegramSynced = SyncDoc.values(base, TelegramSeriesCloud.GOOGLE_SECTION).keys
             val liveTv = profileId?.let { LiveTvRepository.syncSnapshot(context, it) }
             val removed = profileId?.let { LiveTvRepository.syncRemovedSources(context, it) }.orEmpty()
             // Imported playlists changed here go up first, so the file can name their copies.
@@ -255,7 +260,8 @@ internal object ReshapedSync {
             } else {
                 emptyMap()
             }
-            val current = settings + personalSections + (
+            val current = settings + personalSections +
+                (telegramSeries?.let { mapOf(TelegramSeriesCloud.GOOGLE_SECTION to it) } ?: emptyMap()) + (
                 if (sectionId != null && liveTv != null) LiveTvSections.toSections(sectionId, liveTv, base, playlists, removed) else emptyMap()
             )
             if (onlyIfChanged && SyncDoc.stamp(base, current, 0L) == base) return
@@ -280,6 +286,10 @@ internal object ReshapedSync {
                 }
                 if (settingsOn) {
                     withContext(Dispatchers.Main) { ReshapedSyncedSettings.apply(context, settings, merged) }
+                }
+                if (telegramSeries != null) {
+                    runCatching { TelegramSeriesCloud.applyGoogle(SyncDoc.values(merged, TelegramSeriesCloud.GOOGLE_SECTION), telegramSynced) }
+                        .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "Telegram series from Google failed", it) }
                 }
                 if (profileId != null && sectionId != null && liveTv != null) {
                     // Sources this device has keep its own ids (the file may give another device's).

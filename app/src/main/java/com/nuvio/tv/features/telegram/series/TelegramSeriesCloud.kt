@@ -133,6 +133,38 @@ object TelegramSeriesCloud {
         }.onFailure { Log.w(TAG, "Telegram series sync failed", it) }
     }
 
+    // ---- Google sync (ReshapedSync, "sync settings" switch): the same series as one section of the Drive file ----
+
+    const val GOOGLE_SECTION = "telegram/series"
+
+    /** This TV's series for the Google file, by key; null while Telegram is not ready (so nothing looks deleted). */
+    fun googleSection(): Map<String, kotlinx.serialization.json.JsonElement>? {
+        if (TelegramRepository.authState.value !is TelegramAuthState.Ready) return null
+        return TelegramSeriesStore.series().associate { def ->
+            keyOf(def) to kotlinx.serialization.json.Json.parseToJsonElement(toJson(def).toString())
+        }
+    }
+
+    /**
+     * What the Google file has after the merge: series from the viewer's other devices are added (when this Telegram
+     * account can open the channel), and ones this TV had synced before that the file dropped are removed.
+     */
+    suspend fun applyGoogle(values: Map<String, kotlinx.serialization.json.JsonElement>, synced: Set<String>) {
+        val context = app ?: return
+        if (TelegramRepository.authState.value !is TelegramAuthState.Ready) return
+        val manager = entryPoint(context).telegramSeriesManager()
+        val local = TelegramSeriesStore.series().associateBy { keyOf(it) }
+        values.forEach { (key, value) ->
+            if (key in local) return@forEach
+            val remote = runCatching { fromJson(JSONObject(value.toString())) }.getOrNull() ?: return@forEach
+            if (TelegramRepository.chatTitle(remote.chatId).isBlank()) return@forEach
+            withContext(Dispatchers.Main) { manager.addFromCloud(remote) }
+        }
+        local.filterKeys { it !in values && it in synced }.values.forEach { def ->
+            withContext(Dispatchers.Main) { manager.remove(def.id) }
+        }
+    }
+
     // ---- wire format ----
 
     private fun toJson(def: TelegramSeriesDef): JSONObject = JSONObject().apply {
