@@ -118,7 +118,7 @@ object IlVodAddon {
         .put("catalogs", JSONArray().apply {
             catalog.providers.forEach { p ->
                 put(
-                    JSONObject().put("type", "series").put("id", "ilvod_${p.id}").put("name", p.label)
+                    JSONObject().put("type", "series").put("id", "ilvod_${p.id}").put("name", p.label).put("showInHome", false)
                         .put("extra", JSONArray().put(JSONObject().put("name", "search")).put(JSONObject().put("name", "skip")))
                 )
             }
