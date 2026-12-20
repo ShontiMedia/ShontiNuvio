@@ -1800,6 +1800,34 @@ internal fun MainAppContent(
                                 onPosterLongClick = { meta ->
                                     openPosterActions(PosterActionTarget(preview = meta))
                                 },
+                                // Netflix look on the phone Home: Play a movie and My list from the billboard / sheet.
+                                onPlayMovie = { meta ->
+                                    onPlay(
+                                        "movie",
+                                        meta.id,
+                                        meta.id,
+                                        meta.type,
+                                        meta.name,
+                                        meta.logo,
+                                        meta.poster,
+                                        meta.banner,
+                                        null,
+                                        null,
+                                        null,
+                                        null,
+                                        meta.description,
+                                        null,
+                                    )
+                                },
+                                onToggleLibrary = { meta ->
+                                    coroutineScope.launch {
+                                        toggleLibraryWithFeedback(
+                                            item = meta.toLibraryItem(savedAtEpochMs = 0L),
+                                            failureMessage = trackingListsUpdateFailedMessage,
+                                            onRemovalConfirmation = { pending -> pendingTrackingRemoval = pending },
+                                        )
+                                    }
+                                },
                                 onLibraryPosterClick = openLibraryItem,
                                 onLibraryCalendarEpisodeClick = openLibraryCalendarEpisode,
                                 onLibraryPosterLongClick = { item, section ->
