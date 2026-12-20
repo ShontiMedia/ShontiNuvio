@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.ambient
 
 import android.content.Context
+import android.content.res.Configuration
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.tmdb.MetaPreviewEnricher
 import com.nuvio.tv.core.util.filterReleasedItems
@@ -14,6 +15,7 @@ import com.nuvio.tv.domain.model.skipStep
 import com.nuvio.tv.domain.model.supportsExtra
 import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.domain.repository.CatalogRepository
+import com.nuvio.tv.shonti.ShontiLang
 import com.nuvio.tv.ui.screens.home.shouldShowOnHome
 import com.nuvio.tv.ui.util.localizedGenreLabel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -23,12 +25,17 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import java.time.LocalDate
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val ITEMS_PER_CATALOG = 10
+private const val ITEMS_PER_CATALOG = 30
 private const val MAX_SLIDES = 30
 private const val MAX_GENRES = 3
+private const val HEBREW_LOGO_BASE = "https://extendedratings.com/logo/"
+private val IMDB_ID = Regex("tt\\d+")
+private val HEBREW_LETTER = Regex("[\\u05D0-\\u05EA]")
+private const val MIN_HEBREW_SLIDES = 5
 
 @Singleton
 class AmbientSlideLoader @Inject constructor(
@@ -59,7 +66,11 @@ class AmbientSlideLoader @Inject constructor(
             (tmdbSettings.useArtwork || tmdbSettings.useBasicInfo || tmdbSettings.useDetails)
         val enriched = if (useTmdb) metaPreviewEnricher.enrich(items, tmdbSettings) else items
 
-        enriched.mapNotNull { it.toSlide() }.shuffled()
+        val slides = enriched.mapNotNull { it.toSlide() }
+        // Hebrew app: a title with no Hebrew name would show in English (no Hebrew logo exists for it either), so it
+        // is left out, unless that leaves too few slides to rotate.
+        val hebrew = if (ShontiLang.isHebrew) slides.filter { HEBREW_LETTER.containsMatchIn(it.title) } else slides
+        (if (hebrew.size >= MIN_HEBREW_SLIDES) hebrew else slides).shuffled()
     }
 
     private suspend fun fetchItems(entry: AmbientCatalog, hideUnreleased: Boolean): List<MetaPreview> {
@@ -84,6 +95,17 @@ class AmbientSlideLoader @Inject constructor(
         return (0 until longest).flatMap { index -> mapNotNull { it.getOrNull(index) } }
     }
 
+    // The application context follows the DEVICE language (an English TV98 gave English genres in the Hebrew app),
+    // so genre names are read through a context in the app's language.
+    private val labelContext: Context
+        get() = if (ShontiLang.isHebrew) {
+            context.createConfigurationContext(
+                Configuration(context.resources.configuration).apply { setLocale(Locale("iw")) }
+            )
+        } else {
+            context
+        }
+
     private fun MetaPreview.toSlide(): AmbientSlide? {
         val backdrop = background?.takeIf { it.isNotBlank() }
             ?: landscapePoster?.takeIf { it.isNotBlank() }
@@ -93,7 +115,9 @@ class AmbientSlideLoader @Inject constructor(
             title = name,
             backdropUrl = backdrop,
             logoUrl = logo?.takeIf { it.isNotBlank() },
-            genres = genres.take(MAX_GENRES).map { localizedGenreLabel(context, it) }
+            hebrewLogoUrl = id.takeIf { ShontiLang.isHebrew && IMDB_ID.matches(it) }
+                ?.let { "$HEBREW_LOGO_BASE$it.png?config=shonti&lang=he" },
+            genres = genres.take(MAX_GENRES).map { localizedGenreLabel(labelContext, it) }
         )
     }
 }
