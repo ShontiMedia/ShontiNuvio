@@ -1104,6 +1104,16 @@ internal fun PlayerRuntimeController.switchToSourceStream(
         scope.launch {
             try {
                 val playerSettings = playerSettingsDataStore.playerSettings.first()
+                // Nuvio RS hook: a channel whose link names no type is probed here, like a first open does; opened as a plain file
+                // it failed, probed and rebuilt the whole player on every channel change.
+                if (isLiveTvSwitch && currentStreamMimeType == null) {
+                    currentStreamMimeType = PlayerMediaSourceFactory.probeMimeType(
+                        url = playbackUrl,
+                        headers = playbackHeaders,
+                        filename = currentFilename,
+                        responseHeaders = currentStreamResponseHeaders
+                    )
+                }
                 runAfrPreflightIfEnabled(
                     url = playbackUrl,
                     headers = playbackHeaders,
