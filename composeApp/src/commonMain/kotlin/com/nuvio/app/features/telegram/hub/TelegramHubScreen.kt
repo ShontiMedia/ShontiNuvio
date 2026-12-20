@@ -108,6 +108,13 @@ fun TelegramHubScreen(
     var addSeriesFrom by remember { mutableStateOf<TelegramHub.HubChannel?>(null) }
     var reload by remember { mutableIntStateOf(0) }
 
+    // A series tapped on the Home row opens straight away; series made on the viewer's other devices are picked up.
+    LaunchedEffect(Unit) {
+        TelegramSeriesCloud.requestSync()
+        TelegramHub.takePendingSeries()?.let { openSeries = it }
+        TelegramHub.openRequests.collect { TelegramHub.takePendingSeries()?.let { openSeries = it } }
+    }
+
     PlatformBackHandler(enabled = openChannel != null || openSeries != null) {
         if (openSeries != null) openSeries = null else openChannel = null
     }
@@ -407,7 +414,7 @@ private fun SeriesSection(series: List<TelegramHub.HubSeries>, onOpen: (Telegram
 }
 
 @Composable
-private fun SeriesCard(def: TelegramHub.HubSeries, onClick: () -> Unit) {
+internal fun SeriesCard(def: TelegramHub.HubSeries, onClick: () -> Unit) {
     val episodes = TelegramHub.cachedEpisodes(def)
     val newest = episodes?.maxOfOrNull { it.newest } ?: 0
     val isNew = newest > 0 && TelegramHub.nowSeconds() - newest < TelegramHub.NEW_EPISODE_SECONDS
@@ -422,7 +429,7 @@ private fun SeriesCard(def: TelegramHub.HubSeries, onClick: () -> Unit) {
         ) {
             Text(def.name.take(1), color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
             AsyncImage(
-                model = TelegramLiveHttp.logoUrl(def.chatId),
+                model = def.poster ?: TelegramLiveHttp.logoUrl(def.chatId),
                 contentDescription = def.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
