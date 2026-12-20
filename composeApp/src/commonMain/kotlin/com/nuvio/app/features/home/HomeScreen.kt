@@ -1441,6 +1441,11 @@ fun HomeScreen(
                                 }
                             }
                         }
+                        if (netflixFilter != NetflixHomeFilter.MOVIES) {
+                            item(key = "telegram_series_home", contentType = "telegram_series_home") {
+                                com.nuvio.app.features.telegram.hub.TelegramSeriesHomeRow(sectionPadding = NetflixPhoneTokens.pageStart)
+                            }
+                        }
                         keyedEnabledHomeItems.forEach { keyedSettingsItem ->
                             val settingsItem = keyedSettingsItem.value
                             if (settingsItem.isCollection) {
@@ -1506,6 +1511,9 @@ fun HomeScreen(
                             onItemLongPress = onContinueWatchingLongPress,
                         disintegrationRequest = continueWatchingDisintegrationRequest,
                         )
+                        item(key = "telegram_series_home", contentType = "telegram_series_home") {
+                            com.nuvio.app.features.telegram.hub.TelegramSeriesHomeRow(sectionPadding = homeSectionPadding)
+                        }
 
                         keyedEnabledHomeItems.forEach { keyedSettingsItem ->
                             val settingsItem = keyedSettingsItem.value
