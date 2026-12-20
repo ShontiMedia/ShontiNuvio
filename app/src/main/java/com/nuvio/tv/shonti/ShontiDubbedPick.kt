@@ -30,6 +30,8 @@ object ShontiDubbedPick {
         listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename).joinToString(" ")
 
     fun best(streams: List<Stream>, maxLines: Int, fits: (Stream) -> Boolean): Stream? {
+        // Owner 2026-12-20: the channel's own episode ("ערוצי ישראל") stays first; no Telegram file is pinned above it.
+        if (streams.any(ShontiSourceTiers::isIlVod)) return null
         val dubbed0 = streams.filter { !ShontiReleaseCard.isReleaseCard(it) && ShontiSourceTiers.isDubbedTelegram(it) }
         if (dubbed0.isEmpty()) return null
         // Not another film of the same name: the file's year must match the year the other sources agree on.

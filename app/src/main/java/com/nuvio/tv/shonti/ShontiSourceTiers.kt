@@ -42,6 +42,8 @@ object ShontiSourceTiers {
      * these by [ShontiDubbedPick]; the other Telegram files keep their place at the end.
      */
     fun bestMatchTier(stream: Stream): Int = when {
+        // Owner 2026-12-20: "ערוצי ישראל" (the channel's own site, right episode) comes before everything, Telegram included.
+        isIlVod(stream) -> -1
         isInAppTelegram(stream) -> 2
         isTelegram(stream) -> 3
         isCachedDebrid(stream) -> 0
@@ -88,7 +90,7 @@ object ShontiSourceTiers {
     }
 
     private fun flatTier(stream: Stream): Int = when {
-        ShontiReleaseCard.isReleaseCard(stream) -> -1
+        ShontiReleaseCard.isReleaseCard(stream) -> -2
         ShontiYoutubeLast.isYoutube(stream) -> 9
         else -> bestMatchTier(stream)
     }
@@ -111,6 +113,13 @@ object ShontiSourceTiers {
      * torrent, not a debrid link ("FHD TB Instant" under Shonti Data). Our debrid add-on's links have neither flag.
      */
     fun isInAppDebrid(stream: Stream): Boolean = stream.debridCacheStatus != null || stream.isDirectDebrid()
+
+    /** A "ערוצי ישראל" link from the channel's own site (not its YouTube copy, which stays last). */
+    fun isIlVod(stream: Stream): Boolean =
+        stream.ytId == null && (
+            stream.addonName.equals(com.nuvio.tv.features.ilvod.IlVodAddon.SOURCE_NAME, ignoreCase = true) ||
+                stream.name?.startsWith(com.nuvio.tv.features.ilvod.IlVodAddon.SOURCE_NAME + "\n") == true
+            )
 
     fun isInAppTelegram(stream: Stream): Boolean =
         stream.addonName.equals(com.nuvio.tv.features.telegram.TelegramStreams.SOURCE_NAME, ignoreCase = true)
