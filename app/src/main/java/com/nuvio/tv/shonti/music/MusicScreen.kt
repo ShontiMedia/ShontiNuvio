@@ -861,10 +861,18 @@ private fun PlayingBars(playing: Boolean) {
     }
 }
 
+/**
+ * A player arrow for the screen's direction. In Hebrew the row and the progress bar run right to left, so
+ * "next" sits on the left and has to point left too ([rtl]); the glyphs do not flip by themselves.
+ */
+@Composable
+private fun towards(ltr: String, rtl: String): String =
+    if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) rtl else ltr
+
 @Composable
 private fun Controls(state: MusicPlayerState) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Pill("⏮", filled = false) { MusicPlayer.previous() }
+        Pill(towards("⏮", "⏭"), filled = false) { MusicPlayer.previous() }
         Pill(
             when {
                 state.isLoading -> "⏳"
@@ -873,7 +881,7 @@ private fun Controls(state: MusicPlayerState) {
             },
             filled = true,
         ) { MusicPlayer.togglePlay() }
-        Pill("⏭", filled = false) { MusicPlayer.next() }
+        Pill(towards("⏭", "⏮"), filled = false) { MusicPlayer.next() }
     }
 }
 
@@ -952,8 +960,8 @@ private fun NowPlayingPage(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                RoundButton("⏪", 48.dp) { MusicPlayer.seekTo((state.positionMs - 10_000).coerceAtLeast(0)) }
-                RoundButton("⏮", 54.dp) { MusicPlayer.previous() }
+                RoundButton(towards("⏪", "⏩"), 48.dp) { MusicPlayer.seekTo((state.positionMs - 10_000).coerceAtLeast(0)) }
+                RoundButton(towards("⏮", "⏭"), 54.dp) { MusicPlayer.previous() }
                 RoundButton(
                     when {
                         state.isLoading -> "⏳"
@@ -962,8 +970,8 @@ private fun NowPlayingPage(
                     },
                     72.dp, main = true, modifier = Modifier.focusRequester(playFocus),
                 ) { MusicPlayer.togglePlay() }
-                RoundButton("⏭", 54.dp) { MusicPlayer.next() }
-                RoundButton("⏩", 48.dp) { MusicPlayer.seekTo(state.positionMs + 10_000) }
+                RoundButton(towards("⏭", "⏮"), 54.dp) { MusicPlayer.next() }
+                RoundButton(towards("⏩", "⏪"), 48.dp) { MusicPlayer.seekTo(state.positionMs + 10_000) }
             }
             androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1129,7 +1137,7 @@ private fun TrackActionsDialog(track: MusicTrack, onDismiss: () -> Unit) {
         ) {
             Text(track.title, style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.artist, color = NuvioTheme.colors.TextSecondary)
-            Pill(heEn("⏭ יתנגן הבא", "⏭ Play next"), filled = true) { MusicPlayer.playNext(track); toast(heEn("יתנגן הבא", "Plays next")); onDismiss() }
+            Pill(heEn("⏮ יתנגן הבא", "⏭ Play next"), filled = true) { MusicPlayer.playNext(track); toast(heEn("יתנגן הבא", "Plays next")); onDismiss() }
             Pill(heEn("➕ הוספה לתור", "➕ Add to queue"), filled = false) { MusicPlayer.addToQueue(track); toast(heEn("נוסף לתור", "Added to queue")); onDismiss() }
             Pill(if (MusicLibrary.isLiked(track)) heEn("💔 הסרה מאהבתי", "💔 Remove from Liked") else heEn("❤️ אהבתי", "❤️ Liked"), filled = false) { MusicLibrary.toggleLike(track); onDismiss() }
             Text(heEn("הוספה לפלייליסט", "Add to playlist"), color = NuvioTheme.colors.TextTertiary, modifier = Modifier.padding(top = 6.dp))
