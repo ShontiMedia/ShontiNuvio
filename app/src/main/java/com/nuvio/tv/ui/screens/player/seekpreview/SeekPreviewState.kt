@@ -213,14 +213,15 @@ class SeekPreviewState internal constructor(
                 ) + "|" + com.nuvio.tv.ui.screens.player.seekpreview.engine.PreviewStore.digest(source.sourceKey.toByteArray())
                 val adapter = ArcPreviewAdapter(controller, source)
                 val serverSource = previewServerSource(source.sourceKey)
-                val generated = if (previewSingleFileUrl(source.sourceKey)) ArcPreviewTrack(controller.context,
+                val hls = if (serverSource == null) controller.hlsPreview(source, durationMs) else null
+                val generated = if (hls == null && previewSingleFileUrl(source.sourceKey)) ArcPreviewTrack(controller.context,
                     source, listOf(controller.contentId ?: "source:" + com.nuvio.tv.ui.screens.player.seekpreview.engine.PreviewStore.digest(source.sourceKey.toByteArray()), controller.currentSeason, controller.currentEpisode).joinToString("|"),
                     identityExact = !controller.contentId.isNullOrBlank(), durationMs = durationMs, adapter = adapter,
                     startImmediately = serverSource == null) else null
                 val captured = if (generated == null) LocalPreviewSources.open(source, cacheKey, durationMs) else null
-                val local = generated ?: captured ?: run { emit(null); return@transformLatest }
+                val local = generated ?: captured ?: run { hls?.close(); emit(null); return@transformLatest }
                 val server = if (serverSource != null) controller.serverPreview(source, durationMs,
-                    onUnavailable = { generated?.start() }) else null
+                    onUnavailable = { generated?.start() }) else hls
                 if (serverSource != null && server == null) generated?.start()
                 val combined = server?.let { SessionPreviewTrack(local, it) }
                 activeGenerated = generated

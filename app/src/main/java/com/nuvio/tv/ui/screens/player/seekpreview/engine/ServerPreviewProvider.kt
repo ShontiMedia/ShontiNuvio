@@ -17,13 +17,19 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 
+/** Where [ServerPreviewTrack] gets its pictures; [picture] blocks, the rest may come from any thread. */
+internal interface PreviewPictureProvider : Closeable {
+    fun picture(positionMs: Long): ServerPreviewProvider.Picture?
+    fun cancel()
+}
+
 /** Optional server-owned provider. Only discovers metadata for the exact playing item/file version. */
 internal class ServerPreviewProvider private constructor(
     private val base: HttpUrl,
     private val item: String,
     private val mediaSource: String,
     private val headers: Map<String, String>,
-) : Closeable {
+) : PreviewPictureProvider {
     data class Picture(val bitmap: Bitmap, val timeMs: Long, val endMs: Long)
     private data class Grid(val width: Int, val height: Int, val columns: Int, val rows: Int, val count: Int, val interval: Long, val source: String)
     private var grid: Grid? = null
@@ -33,7 +39,7 @@ internal class ServerPreviewProvider private constructor(
     private val sheets = PreviewLru<Int, ByteArray>(4 * 1024 * 1024) { it.size }
     private var bifIndex: List<Pair<Long, Long>>? = null
 
-    fun picture(positionMs: Long): Picture? {
+    override fun picture(positionMs: Long): Picture? {
         if (!discovered) {
             val json = JSONObject(String(get(endpoint("Items/$item", "Fields" to "Trickplay"), 512 * 1024)))
             val manifest = json.optJSONObject("Trickplay")
@@ -131,7 +137,7 @@ internal class ServerPreviewProvider private constructor(
             }
         } finally { if (call === current) call = null }
     }
-    fun cancel() { call?.cancel() }
+    override fun cancel() { call?.cancel() }
     override fun close() { closed = true; cancel(); sheets.clear() }
     companion object {
         private val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
