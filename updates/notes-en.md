@@ -1,5 +1,21 @@
 <!-- New items go in updates/pending/ (see README there), not here. English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 🔒 Security: a link that installs an addon (stremio:// or nuvio://) now asks first
+
+• 🔒 Security: connections to addons and playback sources always check the certificate (a home server on your local network keeps working)
+
+• 🔒 Security: adding a plugin repository shows a warning, and a plugin whose code changed waits for your approval in the plugins screen
+
+• 🔒 Security: setup pages opened from a QR code (add-ons, repositories, debrid template, badges, posters and fonts) open only from the link in the code, not for anyone on the same Wi-Fi. An old link shows "This link has expired": scan the code again.
+
+• 🔒 Security: source plugins can no longer reach your home network (router, NAS or the app itself), only public sites.
+
+• 🏠 Netflix-style Home without the top billboard: moving up to a folder row (like Streaming) keeps the focus there instead of jumping to Continue Watching.
+
+• 🖼️ The big picture at the top of Home no longer disappears: if a catalog picked for the banner is gone or does not load, the banner goes back to what is trending, and if that does not load either it takes pictures from the Home rows.
+
+• 🔤 Cleaner Hebrew names: a name that came from TMDB written twice (like "העקידההעקידה") now shows once, and on Home, with the app in Hebrew, the Hebrew overview replaces an English one.
+
 • ↩️ New "Reset to Shonti recommended settings" button: at the bottom of the Shonti settings. After you confirm, it puts this profile's look, player, subtitles and trailers back to what we recommend. Add-ons, Home rows, accounts, debrid, Telegram, history and kids settings stay as they are.
 
 • ☁️ "My cloud music": if you set TorBox or Premiumize in the app's Debrid settings, the Music screen shows a new row with the albums in your debrid cloud (FLAC, MP3 and more), with covers, and plays them straight from your debrid. Those songs also show up in search. Without debrid nothing changes, and everything else still plays from YouTube as before.
