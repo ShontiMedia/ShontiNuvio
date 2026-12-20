@@ -31,7 +31,7 @@ class ShontiSourceSortTest {
         val small = ShontiSourceFilters(maxSizeGb = 5)
         assertTrue(ShontiSourceRules.passes(small, facts(size = 4L * ShontiSourceRules.GB)))
         assertFalse(ShontiSourceRules.passes(small, facts(size = 6L * ShontiSourceRules.GB)))
-        assertFalse(ShontiSourceRules.passes(small, facts(size = null)))
+        assertTrue(ShontiSourceRules.passes(small, facts(size = null)))
         assertFalse(ShontiSourceRules.passes(ShontiSourceFilters(hideCam = true), facts(source = -1)))
         assertTrue(ShontiSourceRules.passes(ShontiSourceFilters(), facts(source = -1)))
     }

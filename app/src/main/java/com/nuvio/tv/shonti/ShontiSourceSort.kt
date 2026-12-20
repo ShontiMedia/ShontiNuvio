@@ -140,13 +140,16 @@ object ShontiSourceRules {
         )
     }
 
-    /** A link with no resolution (or size) in its texts is hidden by a resolution (or size) filter: it can't be told. */
+    /**
+     * A link with no resolution in its texts is hidden by a resolution filter: it can't be told. A link with no size stays under a
+     * size filter (2026-12-20: "up to 20GB" hid every ערוצי ישראל / Idan-Box episode and the build refresh card, none of which has a size).
+     */
     fun passes(filters: ShontiSourceFilters, facts: ShontiSourceFacts): Boolean {
         if (filters.resolutions.isNotEmpty() && res(facts.height) !in filters.resolutions) return false
         if (filters.hdr.isNotEmpty() && facts.hdr !in filters.hdr) return false
         filters.maxSizeGb?.let { max ->
             val size = facts.sizeBytes
-            if (size == null || size <= 0 || size > max * GB) return false
+            if (size != null && size > 0 && size > max * GB) return false
         }
         if (filters.hideCam && facts.cam) return false
         return true
