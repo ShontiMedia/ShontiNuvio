@@ -1,1 +1,0 @@
-• 🎬 Netflix look on Home: a big billboard with Play and My List, Series / Movies / Categories chips on top, clean poster rows, Top 10 with big numbers and continue watching with a progress bar. Tapping a poster opens a quick sheet with Play, My List and details. Turn it off in Settings > Shonti > Home screen.
