@@ -1,5 +1,6 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• 🔄 Update from official Nuvio: the calendar leaves out series you marked dropped or paused in the library, and each plugin provider keeps its own logo in the sources list.
 • 🇮🇱 Israeli channels (the channel's own site) is first in the sources list, before debrid and Telegram, when it has the episode.
 • 🏠 Home is back to the regular look. The Netflix look is gone from the phone, and with it the crash after tapping "Series" and then the X.
 • Telegram series follow you across devices: a series you add on the TV shows up here by itself, and the other way round (same Nuvio account and same Telegram account).
