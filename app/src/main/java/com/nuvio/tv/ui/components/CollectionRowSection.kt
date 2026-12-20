@@ -100,7 +100,7 @@ fun CollectionRowSection(
     val carouselContext = androidx.compose.ui.platform.LocalContext.current
     val carouselOn by remember { com.nuvio.tv.shonti.ShontiFolderCarousel.enabled(carouselContext) }
         .collectAsState()
-    val carousel = carouselOn != false
+    val carousel = carouselOn == true
     var rowHasFocus by remember { mutableStateOf(false) }
     val carouselCenter by animateFloatAsState(
         targetValue = lastFocusedItemIndex.coerceAtLeast(0).toFloat(),

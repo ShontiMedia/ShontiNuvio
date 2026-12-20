@@ -261,7 +261,7 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
         )
     }
     item(key = "shonti_folder_carousel") {
-        // Folder rows on Home as a carousel (idea from Eclipse TV), on by default.
+        // Folder rows on Home as a carousel (idea from Eclipse TV), off by default.
         val context = LocalContext.current
         var on by remember { mutableStateOf(com.nuvio.tv.shonti.ShontiFolderCarousel.isEnabled(context)) }
         SettingsToggleRow(
