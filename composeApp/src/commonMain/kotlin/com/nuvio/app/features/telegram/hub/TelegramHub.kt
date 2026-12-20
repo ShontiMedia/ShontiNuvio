@@ -62,6 +62,14 @@ object TelegramHub {
         val chatId: Long,
         val name: String,
         val keywords: List<String> = emptyList(),
+        // From the TV app through TelegramSeriesCloud (artwork it found); empty for series made on this phone.
+        val chatTitle: String? = null,
+        val tmdbId: Int? = null,
+        val poster: String? = null,
+        val background: String? = null,
+        val overview: String? = null,
+        val year: Int? = null,
+        val createdAtMs: Long = 0,
     ) {
         val id: String get() = "$chatId:${keywords.joinToString(",")}"
     }
@@ -91,6 +99,16 @@ object TelegramHub {
     fun requestOpen() {
         openRequestsFlow.tryEmit(Unit)
     }
+
+    /** A series the Telegram screen opens right away (tapped on the Home row); taken once by the screen. */
+    private val pendingSeriesFlow = MutableStateFlow<HubSeries?>(null)
+
+    fun requestOpenSeries(series: HubSeries) {
+        pendingSeriesFlow.value = series
+        requestOpen()
+    }
+
+    fun takePendingSeries(): HubSeries? = pendingSeriesFlow.value.also { pendingSeriesFlow.value = null }
 
     // ---- Channels and videos ----
 
@@ -164,14 +182,25 @@ object TelegramHub {
         json.decodeFromString(ListSerializer(HubSeries.serializer()), ShontiStorage.getString(KEY_SERIES).orEmpty().ifBlank { "[]" })
     }.getOrDefault(emptyList())
 
-    fun addSeries(series: HubSeries) {
-        val next = series().filterNot { it.id == series.id } + series
+    /** Saves [series]; one made here is also sent to the viewer's other devices (TelegramSeriesCloud). */
+    fun addSeries(series: HubSeries, fromCloud: Boolean = false) {
+        val saved = if (series.createdAtMs > 0) series else series.copy(createdAtMs = Clock.System.now().toEpochMilliseconds())
+        val next = series().filterNot { it.id == saved.id } + saved
         saveSeries(next)
+        if (!fromCloud) TelegramSeriesCloud.pushUpsert(saved)
     }
 
-    fun removeSeries(series: HubSeries) {
+    fun removeSeries(series: HubSeries, fromCloud: Boolean = false) {
         saveSeries(series().filterNot { it.id == series.id })
         episodesCache.remove(series.id)
+        if (!fromCloud) TelegramSeriesCloud.pushDelete(series)
+    }
+
+    /** True when this Telegram account is in [chatId] (a series from another device is only added then). */
+    suspend fun canOpenChat(chatId: Long): Boolean {
+        if (!isSignedIn()) return false
+        ensureChat(chatId)
+        return TelegramHubPlatform.chat(chatId) != null
     }
 
     fun isSeries(chatId: Long): Boolean = series().any { it.chatId == chatId }

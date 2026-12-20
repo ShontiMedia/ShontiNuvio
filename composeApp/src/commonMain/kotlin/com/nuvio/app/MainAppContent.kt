@@ -936,6 +936,7 @@ internal fun MainAppContent(
         // ShontiNuvio: the Telegram screen opens from the Live TV header and the Shonti page.
         LaunchedEffect(navController) {
             if (!ownsAppRuntime) return@LaunchedEffect
+            com.nuvio.app.features.telegram.hub.TelegramSeriesCloud.start() // series shared with the viewer's TV app
             com.nuvio.app.features.telegram.hub.TelegramHub.openRequests.collect {
                 navController.navigate(TelegramHubRoute()) {
                     launchSingleTop = true
