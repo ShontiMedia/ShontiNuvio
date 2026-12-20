@@ -24,7 +24,7 @@ internal interface AutoSyncMpvPlatform {
 
 /** Optional audio-based fallback when embedded AutoSync keeps the subtitle's original timing. */
 internal interface AutoSyncMpvAudioFallback {
-    fun setContent(contentType: String?, videoId: String?) {}
+    fun setContent(contentType: String?, videoId: String?, filename: String? = null) {}
     fun setCandidates(candidates: List<AutoSyncSubtitleCandidate>) {}
     fun setAppliedListener(listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?) {}
     fun arm()
@@ -55,6 +55,7 @@ internal class AutoSyncMpvCoordinator(
     private var candidates: List<AutoSyncSubtitleCandidate> = emptyList()
     private var contentType: String? = null
     private var videoId: String? = null
+    private var filename: String? = null
     private var appliedListener: ((subtitleUrl: String, delayMs: Int) -> Unit)? = null
     private var audioFallback: AutoSyncMpvAudioFallback? = null
 
@@ -68,10 +69,11 @@ internal class AutoSyncMpvCoordinator(
     ): PlayerEngineController =
         AutoSyncMpvEngineController(controller, this, replaceExternalSubtitle)
 
-    fun setContent(contentType: String?, videoId: String?) {
+    fun setContent(contentType: String?, videoId: String?, filename: String? = null) {
         this.contentType = contentType
         this.videoId = videoId
-        audioFallback?.setContent(contentType, videoId)
+        this.filename = filename
+        audioFallback?.setContent(contentType, videoId, filename)
     }
 
     fun setCandidates(value: List<AutoSyncSubtitleCandidate>) {
@@ -102,7 +104,7 @@ internal class AutoSyncMpvCoordinator(
     private fun ensureAudioFallback(): AutoSyncMpvAudioFallback? {
         audioFallback?.let { return it }
         return audioFallbackFactory?.invoke()?.also { fallback ->
-            fallback.setContent(contentType, videoId)
+            fallback.setContent(contentType, videoId, filename)
             fallback.setCandidates(candidates)
             fallback.setAppliedListener(appliedListener)
             audioFallback = fallback
@@ -255,8 +257,8 @@ internal open class AutoSyncMpvEngineController(
     private val replaceExternalSubtitle: (replacedUrl: String, path: String) -> Unit,
 ) : PlayerEngineController by base, AutoSyncPlayerController {
 
-    override fun setAutoSyncContent(contentType: String?, videoId: String?) =
-        coordinator.setContent(contentType, videoId)
+    override fun setAutoSyncContent(contentType: String?, videoId: String?, filename: String?) =
+        coordinator.setContent(contentType, videoId, filename)
 
     override fun setAutoSyncSubtitleCandidates(candidates: List<AutoSyncSubtitleCandidate>) =
         coordinator.setCandidates(candidates)

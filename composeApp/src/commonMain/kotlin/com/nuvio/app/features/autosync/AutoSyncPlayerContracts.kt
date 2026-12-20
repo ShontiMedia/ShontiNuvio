@@ -13,7 +13,7 @@ internal data class AutoSyncSubtitleCandidate(
  */
 internal interface AutoSyncPlayerController {
     fun cancelForManualSubtitleDelay()
-    fun setAutoSyncContent(contentType: String?, videoId: String?) {}
+    fun setAutoSyncContent(contentType: String?, videoId: String?, filename: String? = null) {}
     fun setAutoSyncSubtitleCandidates(candidates: List<AutoSyncSubtitleCandidate>)
     fun setSubtitleUriWithAutoSync(url: String)
     fun setSubtitleUriWithSelectedAutoSync(url: String)
