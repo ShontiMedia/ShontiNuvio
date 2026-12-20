@@ -40,6 +40,8 @@ object ShontiSourceTiers {
      * SmartStreamRanking (Best match, Play best, auto-play); the other Telegram files keep their place at the end.
      */
     fun bestMatchTier(stream: StreamItem): Int = when {
+        // Owner 2026-12-20: "ערוצי ישראל" (the channel's own site, right episode) comes before everything, Telegram included.
+        isIlVod(stream) -> -1
         isInAppTelegram(stream) -> 2
         isTelegram(stream) -> 3
         isCachedDebrid(stream) -> 0
@@ -61,6 +63,14 @@ object ShontiSourceTiers {
         val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints.filename).joinToString(" ")
         return com.nuvio.app.features.telegram.TelegramSearchMatcher.isDubbed(text, "")
     }
+
+    /** A "ערוצי ישראל" link from the channel's own site (not its YouTube copy, which stays last). */
+    fun isIlVod(stream: StreamItem): Boolean =
+        stream.ytId == null && (
+            stream.addonName.equals(IL_VOD_NAME, ignoreCase = true) || stream.name?.startsWith(IL_VOD_NAME + "\n") == true
+            )
+
+    private const val IL_VOD_NAME = "ערוצי ישראל"
 
     fun isInAppTelegram(stream: StreamItem): Boolean =
         stream.addonId == com.nuvio.app.features.telegram.TelegramStreams.SOURCE_ID
