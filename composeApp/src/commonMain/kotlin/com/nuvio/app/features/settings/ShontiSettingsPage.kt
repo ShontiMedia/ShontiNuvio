@@ -414,7 +414,7 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                             if (ok) {
                                 com.nuvio.app.features.streams.SmartStreamSettingsRepository.update { it.copy(maxQualityFirst = false) }
                                 com.nuvio.app.shonti.ShontiCatalogTranslator.enabled = true
-                                com.nuvio.app.shonti.ShontiNetflixLook.setEnabled(true)
+                                com.nuvio.app.shonti.ShontiNetflixLook.setEnabled(false)
                                 catalogHe = true
                             }
                             resetStatus = if (ok) {
