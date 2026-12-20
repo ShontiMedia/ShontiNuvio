@@ -1,10 +1,9 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
 • 🇮🇱 Israeli channels (the channel's own site) is first in the sources list, before debrid and Telegram, when it has the episode.
-• 🛠️ Netflix look crash fix: tapping "Series" or "Movies" and then the X no longer closes the app (it happened when a row listed the same title twice).
+• 🏠 Home is back to the regular look. The Netflix look is gone from the phone, and with it the crash after tapping "Series" and then the X.
 • Telegram series follow you across devices: a series you add on the TV shows up here by itself, and the other way round (same Nuvio account and same Telegram account).
 • New Home row "Telegram · My series". Tap a series to open its episodes.
-• 🎬 Netflix look on Home: a big billboard with Play and My List, Series / Movies / Categories chips on top, clean poster rows, Top 10 with big numbers and continue watching with a progress bar. Tapping a poster opens a quick sheet with Play, My List and details. Turn it off in Settings > Shonti > Home screen.
 • 🇮🇱 The app keeps its language after the screen is locked and unlocked or the phone is rotated (Android), even when the phone itself is set to another language.
 • 🔤 Hebrew names: with the app in Hebrew, names and overviews in TMDB rows come in Hebrew whatever the TMDB language setting says, and a name that came written twice (like "העקידההעקידה") shows once. "Reset to Shonti recommended settings" also keeps TMDB in Hebrew.
 • ✨ Install Shonti to your account: a new button at the top of Shonti settings. One tap reads the debrid key (Real-Debrid, TorBox or Premiumize) already in the app, your Gemini key and Trakt, and installs the matching build to your Nuvio account. Your add-ons stay, and a summary shows what was found.
