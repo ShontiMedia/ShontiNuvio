@@ -593,23 +593,38 @@ object HomeCatalogSettingsRepository {
             .toMutableMap()
         val hasHeroChoice = !heroSourcesChosen ||
             current.values.any { it.heroSourceEnabled && !it.key.startsWith("collection_") }
-        val chosenHeroKeys = if (heroSourcesChosen) {
-            orderedEntries
-                .filter { entry -> !entry.isCollection && current[entry.key]?.heroSourceEnabled == true }
+        // ShontiNuvio: a live channel catalog never feeds the hero, and with no own pick the hero shows trending
+        // like the TV app (see trendingHeroDefinitions), not simply the first home rows.
+        val definitionsByKey = definitions.associateBy { it.key }
+        val heroCapable = orderedEntries.filter { entry ->
+            !entry.isCollection && definitionsByKey[entry.key]?.canFeedHero() != false
+        }
+        val ownHeroKeys = if (heroSourcesChosen) {
+            heroCapable
+                .filter { entry -> current[entry.key]?.heroSourceEnabled == true }
                 .take(HERO_SOURCE_SELECTION_LIMIT)
                 .mapTo(mutableSetOf()) { it.key }
         } else {
-            val catalogs = orderedEntries.filter { !it.isCollection }
-            catalogs.filter { current[it.key]?.enabled ?: true }
-                .ifEmpty { catalogs }
-                .take(HERO_SOURCE_SELECTION_LIMIT)
-                .mapTo(mutableSetOf()) { it.key }
+            emptySet()
+        }
+        val chosenHeroKeys = ownHeroKeys.ifEmpty {
+            val orderedDefinitions = heroCapable.mapNotNull { definitionsByKey[it.key] }
+            trendingHeroDefinitions(orderedDefinitions, HERO_SOURCE_SELECTION_LIMIT)
+                .map { it.key }
+                .ifEmpty {
+                    heroCapable.filter { current[it.key]?.enabled ?: true }
+                        .ifEmpty { heroCapable }
+                        .take(HERO_SOURCE_SELECTION_LIMIT)
+                        .map { it.key }
+                }
+                .toMutableSet()
         }
         var enabledHeroSourceCount = chosenHeroKeys.size
         orderedEntries.forEach { entry ->
             val stored = current[entry.key]
             val heroSourceEnabled = when {
                 entry.isCollection -> false
+                definitionsByKey[entry.key]?.canFeedHero() == false -> false
                 entry.key in chosenHeroKeys -> true
                 stored != null || hasHeroChoice -> false
                 enabledHeroSourceCount < HERO_SOURCE_SELECTION_LIMIT -> {
