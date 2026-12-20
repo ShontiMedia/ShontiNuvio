@@ -62,6 +62,8 @@ class ShontiSettingsReset @Inject constructor(
             ShontiResumeRewind.setEnabled(context, true)
             ShontiCatalogTranslator.setEnabled(context, true)
             ShontiDns.setEncrypted(true)
+            ShontiCastPortrait.setEnabled(context, true)
+            com.nuvio.tv.ui.screens.home.ShontiCinemaMode.set(context, com.nuvio.tv.ui.screens.home.ShontiCinemaMode.DEFAULT_SECONDS)
             com.nuvio.tv.ui.screens.player.autosync.AutoSyncPreferences.setEnabled(context, true)
         }.onFailure { Log.e(TAG, "reset failed", it) }.isSuccess.also { ok ->
             // Account settings win at the next sync, so save the reset there now.

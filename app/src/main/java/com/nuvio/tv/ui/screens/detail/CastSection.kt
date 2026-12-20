@@ -443,7 +443,11 @@ private fun CastMemberItem(
     val nameStyle = remember(typography) { typography.labelMedium }
     val characterStyle = remember(typography) { typography.labelSmall }
     val initialsStyle = remember(typography) { typography.titleLarge }
-    val photo = member.photo
+    // Shonti: no TMDB photo -> try Wikipedia by name (ShontiCastPortrait, switch on the Shonti page).
+    val wikiPhoto by androidx.compose.runtime.produceState<String?>(null, member.name, member.photo) {
+        if (member.photo.isNullOrBlank()) value = com.nuvio.tv.shonti.ShontiCastPortrait.find(context, member.name)
+    }
+    val photo = member.photo?.takeIf { it.isNotBlank() } ?: wikiPhoto
     val photoModel = remember(context, photo, cardSizePx) {
         photo?.takeIf { it.isNotBlank() }?.let { url ->
             ImageRequest.Builder(context)

@@ -3677,4 +3677,10 @@
     <string name="library_empty_simkl_subtitle">Use + in details to add items to a Simkl status</string>
     <string name="autosync_toast_no_fit">Sync failed: these subtitles don\'t match this version of the video.</string>
     <string name="search_corrected_note">Showing results for \"%1$s\". Nothing was found for \"%2$s\".</string>
+    <string name="shonti_cinema_mode_title">Cinema mode</string>
+    <string name="shonti_cinema_mode_description">When the remote is left alone on Home, the title in focus fills the screen. Any button closes it.</string>
+    <string name="shonti_cinema_mode_off">Off</string>
+    <string name="shonti_cinema_mode_seconds">After %1$d sec</string>
+    <string name="shonti_wiki_cast_title">Cast photos from Wikipedia</string>
+    <string name="shonti_wiki_cast_description">Actors and directors without a photo get one from Wikipedia. Only the name is sent.</string>
 </resources>

@@ -1093,6 +1093,16 @@ fun ModernHomeContent(
                 modifier = heroMetadataModifier
             )
 
+            // Shonti: "מצב קולנוע" (Eclipse TV idea), the focused title full screen after the remote is left alone.
+            val cinemaShowImdb = uiState.homeImdbRatingsVisibility.showRatings
+            ShontiCinemaMode(
+                titleProvider = { heroSceneStateLambda().preview?.toCinemaTitle(cinemaShowImdb) },
+                trailerPlaying = {
+                    val state = heroSceneStateLambda()
+                    state.shouldPlayTrailer && state.trailerFirstFrameRendered
+                },
+            )
+
             val latestOnFocusedRowKeyChanged by rememberUpdatedState(onFocusedRowKeyChanged)
             val onActiveRowKeyChangeLambda = remember {
                 { key: String? ->

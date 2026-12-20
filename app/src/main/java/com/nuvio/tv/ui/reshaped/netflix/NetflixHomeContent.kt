@@ -74,6 +74,7 @@ import com.nuvio.tv.ui.screens.home.HomeRow
 import com.nuvio.tv.ui.screens.home.HomeScreenFocusState
 import com.nuvio.tv.ui.screens.home.HomeUiState
 import com.nuvio.tv.ui.screens.home.HomeViewModel
+import com.nuvio.tv.ui.screens.home.toCinemaTitle
 import com.nuvio.tv.ui.util.dpadVerticalFastScroll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -363,9 +364,12 @@ private fun NetflixHomeContent(
             }
         }
     }
+    // Shonti: the title "מצב קולנוע" shows when the remote is left alone (billboard or a row card).
+    val cinemaItem = remember { mutableStateOf<MetaPreview?>(null) }
     val handleMetaFocus: (MetaPreview) -> Unit = remember(uiState.focusedPosterBackdropTrailerEnabled) {
         { item ->
             billboardFocused = false
+            cinemaItem.value = item
             if (uiState.focusedPosterBackdropTrailerEnabled) focusedCatalogItem.value = item
             latestOnItemFocus(item)
         }
@@ -434,6 +438,17 @@ private fun NetflixHomeContent(
     val billboardHeight = rememberNetflixBillboardSize().height
     val glowFadePx = with(density) { billboardHeight.toPx() }
     Box(modifier = Modifier.fillMaxSize().background(NetflixTokens.page)) {
+    run {
+        val showImdb = uiState.homeImdbRatingsVisibility.showRatings
+        val trailerOn = uiState.focusedPosterBackdropTrailerEnabled
+        com.nuvio.tv.ui.screens.home.ShontiCinemaMode(
+            titleProvider = {
+                cinemaItem.value?.let { item -> netflixEnrichedPreview(item, enrichedPreviews.value).toCinemaTitle(showImdb) }
+            },
+            // A focused card's trailer preview is playing: leave it on screen.
+            trailerPlaying = { trailerOn && !billboardFocused && cinemaItem.value?.id?.let { latestTrailerPreviewUrls.value.containsKey(it) } == true },
+        )
+    }
     if (heroVisible) {
         Box(
             modifier = Modifier
@@ -526,6 +541,7 @@ private fun NetflixHomeContent(
                         onActiveIndexChanged = { savedHeroIndex.intValue = it },
                         onFocused = { item ->
                             billboardFocused = true
+                            cinemaItem.value = item
                             focusedListKey.value = null
                             snapshot.rowIndex = -2
                             snapshot.itemIndex = 0
