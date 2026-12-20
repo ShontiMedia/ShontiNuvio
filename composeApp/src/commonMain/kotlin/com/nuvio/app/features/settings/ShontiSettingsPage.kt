@@ -304,7 +304,8 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
             }
         }
 
-        SettingsSection(title = heEn("מסך הבית", "Home screen"), isTablet = isTablet) {
+        // Owner 2026-12-20: phone shows only the original Home; the Netflix look code stays in the build, switch hidden.
+        if (SHOW_NETFLIX_LOOK_SWITCH) SettingsSection(title = heEn("מסך הבית", "Home screen"), isTablet = isTablet) {
             SettingsGroup(isTablet = isTablet) {
                 remember { com.nuvio.app.shonti.ShontiNetflixLook.ensureLoaded() }
                 val netflixLook by com.nuvio.app.shonti.ShontiNetflixLook.enabled.collectAsState()
@@ -511,3 +512,5 @@ private fun problemText(reason: String?): String = when (reason) {
     "network" -> heEn("אין חיבור לאתר", "can't reach the site")
     else -> heEn("הבנייה נכשלה", "the build failed")
 }
+
+private const val SHOW_NETFLIX_LOOK_SWITCH = false
