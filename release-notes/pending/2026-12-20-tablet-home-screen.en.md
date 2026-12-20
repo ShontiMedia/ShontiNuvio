@@ -1,0 +1,1 @@
+• 📱 Shonti as the tablet's home screen (Android): a new switch in the Shonti settings under "Home screen", off by default. When it is on, the tablet's Home button opens Shonti and the tablet's apps show on Home. Press and hold an app to pin it first or hide it. Turning the switch off brings back the regular home screen.
