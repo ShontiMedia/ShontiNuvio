@@ -285,6 +285,7 @@ private fun NetflixChip(
 internal fun NetflixBillboard(
     items: List<MetaPreview>,
     topSpace: Dp,
+    maxCardHeight: Dp = 500.dp,
     playLabel: (MetaPreview) -> String,
     onPlay: (MetaPreview) -> Unit,
     onToggleList: ((MetaPreview) -> Unit)?,
@@ -320,7 +321,7 @@ internal fun NetflixBillboard(
     ) {
         val cardWidth = maxWidth - 32.dp
         // Netflix's phone card is a tall portrait; keep the rows below in view on short phones.
-        val cardHeight = (cardWidth * 1.25f).coerceAtMost(500.dp)
+        val cardHeight = (cardWidth * 1.25f).coerceAtMost(maxCardHeight)
         Column {
             Spacer(Modifier.height(topSpace + 8.dp))
             HorizontalPager(
