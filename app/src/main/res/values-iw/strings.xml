@@ -3664,4 +3664,12 @@
     <string name="player_subtitles_turned_on">כתוביות מופעלות</string>
     <string name="player_subtitles_turned_off">כתוביות כבויות</string>
     <string name="search_corrected_note">מוצגות תוצאות עבור \"%1$s\". לא נמצא כלום עבור \"%2$s\".</string>
+    <string name="shonti_cinema_mode_title">מצב קולנוע</string>
+    <string name="shonti_cinema_mode_description">כשלא נוגעים בשלט בבית, הכותר שעומדים עליו ממלא את המסך. כל כפתור סוגר.</string>
+    <string name="shonti_cinema_mode_off">כבוי</string>
+    <string name="shonti_cinema_mode_seconds">אחרי %1$d שניות</string>
+    <string name="shonti_wiki_cast_title">תמונות שחקנים מוויקיפדיה</string>
+    <string name="shonti_wiki_cast_description">שחקנים ובמאים בלי תמונה יקבלו תמונה מוויקיפדיה. נשלח רק השם.</string>
+    <string name="shonti_folder_carousel_title">תיקיות בקרוסלה</string>
+    <string name="shonti_folder_carousel_description">כרטיסי תיקיות גדולים יותר בבית, הנבחר באמצע. כבוי = השורה הרגילה.</string>
 </resources>

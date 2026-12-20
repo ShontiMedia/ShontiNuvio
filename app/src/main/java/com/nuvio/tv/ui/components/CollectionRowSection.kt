@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -95,6 +96,24 @@ fun CollectionRowSection(
     val itemFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
     var lastRequestedFocusKey by remember { mutableStateOf<String?>(null) }
     var lastFocusedItemIndex by remember { mutableIntStateOf(-1) }
+    // Shonti: folder carousel (ShontiFolderCarousel, Shonti page switch).
+    val carouselContext = androidx.compose.ui.platform.LocalContext.current
+    val carouselOn by remember { com.nuvio.tv.shonti.ShontiFolderCarousel.enabled(carouselContext) }
+        .collectAsState()
+    val carousel = carouselOn != false
+    var rowHasFocus by remember { mutableStateOf(false) }
+    val carouselCenter by animateFloatAsState(
+        targetValue = lastFocusedItemIndex.coerceAtLeast(0).toFloat(),
+        animationSpec = tween(200),
+        label = "folderCarousel",
+    )
+    val cardStyle = remember(posterCardStyle, carousel) {
+        if (!carousel) posterCardStyle
+        else posterCardStyle.copy(
+            width = posterCardStyle.width * com.nuvio.tv.shonti.ShontiFolderCarousel.CARD_SCALE,
+            height = posterCardStyle.height * com.nuvio.tv.shonti.ShontiFolderCarousel.CARD_SCALE,
+        )
+    }
 
     fun folderFocusKey(index: Int, folder: CollectionFolder): String {
         return "collection_${collection.id}_folder_${folder.id}"
@@ -145,19 +164,28 @@ fun CollectionRowSection(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (carousel && collection.folders.size > 1) {
+                Text(
+                    text = "${lastFocusedItemIndex.coerceAtLeast(0) + 1} / ${collection.folders.size}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = NuvioTheme.colors.TextSecondary,
+                )
+            }
         }
 
         val density = LocalDensity.current
         val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
         val layoutDirection = LocalLayoutDirection.current
         val isRtl = layoutDirection == LayoutDirection.Rtl
-        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, isRtl) {
+        val horizontalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, isRtl, carousel) {
             val startPx = with(density) { NuvioTheme.spacing.xxxl.roundToPx() }
             @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
             object : BringIntoViewSpec {
                 override val scrollAnimationSpec: AnimationSpec<Float> =
                     defaultBringIntoViewSpec.scrollAnimationSpec
                 override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                    // Carousel: the focused folder goes to the middle (same sign rule in both directions).
+                    if (carousel) return offset + size / 2f - containerSize / 2f
                     val childSize = kotlin.math.abs(size)
                     if (isRtl) {
                         val childSmallerThanParent = childSize <= containerSize
@@ -196,7 +224,8 @@ fun CollectionRowSection(
                         }
                             ?: FocusRequester.Default
                     }
-                    .focusGroup(),
+                    .focusGroup()
+                    .onFocusChanged { rowHasFocus = it.hasFocus },
                 contentPadding = PaddingValues(start = NuvioTheme.spacing.xxxl, end = 200.dp),
                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
             ) {
@@ -219,7 +248,7 @@ fun CollectionRowSection(
                     FolderCard(
                         folder = folder,
                         collection = collection,
-                        posterCardStyle = posterCardStyle,
+                        posterCardStyle = cardStyle,
                         onClick = remember(collection.id, folder.id) { { currentOnFolderClick(collection.id, folder.id) } },
                         onFocused = remember(index, folder.id) {
                             {
@@ -230,7 +259,21 @@ fun CollectionRowSection(
                                 currentOnFolderFocused(collection, folder)
                             }
                         },
-                        modifier = if (isEntryTarget) Modifier.focusRequester(entryFocusRequester!!) else Modifier,
+                        modifier = (if (isEntryTarget) Modifier.focusRequester(entryFocusRequester!!) else Modifier)
+                            .then(
+                                if (!carousel) Modifier
+                                else Modifier.graphicsLayer {
+                                    // Flat while the row isn't in focus; around the focused folder otherwise.
+                                    val d = if (rowHasFocus) (index - carouselCenter).coerceIn(-3f, 3f) else 0f
+                                    val distance = kotlin.math.abs(d)
+                                    val scale = 1f - 0.09f * distance.coerceAtMost(1.6f)
+                                    scaleX = scale
+                                    scaleY = scale
+                                    cameraDistance = 10f * this.density
+                                    rotationY = (if (isRtl) 12f else -12f) * d.coerceIn(-1f, 1f)
+                                    alpha = 1f - 0.2f * distance.coerceAtMost(2f)
+                                }
+                            ),
                         focusRequester = itemFocusRequesters.getOrPut(
                             folderFocusKey(index, folder)
                         ) { FocusRequester() }

@@ -247,6 +247,47 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             },
         )
     }
+    item(key = "shonti_cinema_mode") {
+        // "מצב קולנוע" (idea from Eclipse TV): the focused Home title full screen when the remote is left alone.
+        val context = LocalContext.current
+        val seconds by remember { com.nuvio.tv.ui.screens.home.ShontiCinemaMode.read(context); com.nuvio.tv.ui.screens.home.ShontiCinemaMode.seconds }
+            .collectAsState()
+        SettingsActionRow(
+            title = stringResource(R.string.shonti_cinema_mode_title),
+            subtitle = stringResource(R.string.shonti_cinema_mode_description),
+            value = if (seconds <= 0) stringResource(R.string.shonti_cinema_mode_off)
+            else stringResource(R.string.shonti_cinema_mode_seconds, seconds),
+            onClick = { com.nuvio.tv.ui.screens.home.ShontiCinemaMode.next(context) },
+        )
+    }
+    item(key = "shonti_folder_carousel") {
+        // Folder rows on Home as a carousel (idea from Eclipse TV), on by default.
+        val context = LocalContext.current
+        var on by remember { mutableStateOf(com.nuvio.tv.shonti.ShontiFolderCarousel.isEnabled(context)) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_folder_carousel_title),
+            subtitle = stringResource(R.string.shonti_folder_carousel_description),
+            checked = on,
+            onToggle = {
+                on = !on
+                com.nuvio.tv.shonti.ShontiFolderCarousel.setEnabled(context, on)
+            },
+        )
+    }
+    item(key = "shonti_wiki_cast_photos") {
+        // Wikipedia photos for cast/crew without a TMDB picture (idea from Eclipse TV), on by default.
+        val context = LocalContext.current
+        var on by remember { mutableStateOf(com.nuvio.tv.shonti.ShontiCastPortrait.isEnabled(context)) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_wiki_cast_title),
+            subtitle = stringResource(R.string.shonti_wiki_cast_description),
+            checked = on,
+            onToggle = {
+                on = !on
+                com.nuvio.tv.shonti.ShontiCastPortrait.setEnabled(context, on)
+            },
+        )
+    }
     item(key = "shonti_hebrew_first") {
         // Sources with Hebrew subtitles/dubbing first inside each add-on (idea from Nuvio Cha1m), on by default.
         val context = LocalContext.current
