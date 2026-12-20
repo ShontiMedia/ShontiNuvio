@@ -45,6 +45,7 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.toBitmap
+import com.nuvio.tv.shonti.ShontiLang
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -236,13 +237,25 @@ private suspend fun loadSlide(
     widthPx: Int,
     heightPx: Int
 ): LoadedSlide? = coroutineScope {
-    val logo = slide.logoUrl?.let { url -> async { loadBitmap(context, url, null) } }
+    val logo = async { loadLogo(context, slide) }
     val backdrop = loadBitmap(context, slide.backdropUrl, widthPx to heightPx) ?: run {
-        logo?.cancel()
+        logo.cancel()
         return@coroutineScope null
     }
-    LoadedSlide(slide, backdrop, logo?.await())
+    LoadedSlide(slide, backdrop, logo.await())
 }
+
+/**
+ * Hebrew app: our Hebrew title logo first; when there is none and the title is already Hebrew, the title is drawn as
+ * text rather than an English logo (same rule as our Hebrew posters).
+ */
+private suspend fun loadLogo(context: Context, slide: AmbientSlide): ImageBitmap? {
+    slide.hebrewLogoUrl?.let { url -> loadBitmap(context, url, null)?.let { return it } }
+    if (ShontiLang.isHebrew && HEBREW_LETTER.containsMatchIn(slide.title)) return null
+    return slide.logoUrl?.let { loadBitmap(context, it, null) }
+}
+
+private val HEBREW_LETTER = Regex("[\\u05D0-\\u05EA]")
 
 private suspend fun loadBitmap(
     context: Context,

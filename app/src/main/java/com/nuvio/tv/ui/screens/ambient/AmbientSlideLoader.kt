@@ -14,6 +14,7 @@ import com.nuvio.tv.domain.model.skipStep
 import com.nuvio.tv.domain.model.supportsExtra
 import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.domain.repository.CatalogRepository
+import com.nuvio.tv.shonti.ShontiLang
 import com.nuvio.tv.ui.screens.home.shouldShowOnHome
 import com.nuvio.tv.ui.util.localizedGenreLabel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -29,6 +30,8 @@ import javax.inject.Singleton
 private const val ITEMS_PER_CATALOG = 10
 private const val MAX_SLIDES = 30
 private const val MAX_GENRES = 3
+private const val HEBREW_LOGO_BASE = "https://extendedratings.com/logo/"
+private val IMDB_ID = Regex("tt\\d+")
 
 @Singleton
 class AmbientSlideLoader @Inject constructor(
@@ -93,6 +96,8 @@ class AmbientSlideLoader @Inject constructor(
             title = name,
             backdropUrl = backdrop,
             logoUrl = logo?.takeIf { it.isNotBlank() },
+            hebrewLogoUrl = id.takeIf { ShontiLang.isHebrew && IMDB_ID.matches(it) }
+                ?.let { "$HEBREW_LOGO_BASE$it.png?config=shonti&lang=he" },
             genres = genres.take(MAX_GENRES).map { localizedGenreLabel(context, it) }
         )
     }
