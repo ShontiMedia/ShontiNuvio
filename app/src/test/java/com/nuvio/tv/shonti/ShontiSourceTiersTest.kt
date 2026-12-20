@@ -24,6 +24,16 @@ class ShontiSourceTiersTest {
         assertEquals(listOf("Shonti Debrid", "Shonti Free", "Telegram", "Stremiogram"), out.map { it.addonName })
     }
 
+    @Test fun israeliChannelsComeFirst() {
+        val il = group("ערוצי ישראל", s("ערוצי ישראל\nכאן 11", "ערוצי ישראל"))
+        val ours = group("Telegram", s("Telegram", "Telegram"))
+        val debrid = group("Shonti Debrid", s("🏆 מאוחסן • 1080p • TB", "Shonti Debrid"))
+        val out = ShontiSourceTiers.orderGroups(listOf(ours, debrid, il))
+        assertEquals(listOf("ערוצי ישראל", "Shonti Debrid", "Telegram"), out.map { it.addonName })
+        val yt = s("ערוצי ישראל\nכאן 11", "ערוצי ישראל").copy(url = null, ytId = "abc")
+        assertEquals(false, ShontiSourceTiers.isIlVod(yt))
+    }
+
     @Test fun stremiogramCountsAsTelegram() {
         assertEquals(3, ShontiSourceTiers.bestMatchTier(s("1080p", "Stremiogram")))
         assertEquals(2, ShontiSourceTiers.tier(s("1080p", "Stremiogram")))
