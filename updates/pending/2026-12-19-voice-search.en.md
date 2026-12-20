@@ -1,0 +1,1 @@
+• 🎙️ Voice search: the remote's microphone button now works on the search screen, also while the keyboard is open (before, nothing happened). If the app's microphone can't hear you, the TV's own voice search screen opens

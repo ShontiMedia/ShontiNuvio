@@ -70,6 +70,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -79,6 +80,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.ui.util.recompositionHighlighter
 import com.nuvio.tv.ui.util.dpadRepeatThrottle
@@ -140,7 +142,13 @@ private val NAVIGATION_KEYS = setOf(
     KeyEvent.KEYCODE_NUMPAD_ENTER
 )
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+// Remote microphone keys an app can receive (KEYCODE_VOICE_ASSIST is usually kept by the system).
+private val REMOTE_MIC_KEYS = setOf(
+    KeyEvent.KEYCODE_SEARCH,
+    KeyEvent.KEYCODE_VOICE_ASSIST
+)
+
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel(),
@@ -158,6 +166,7 @@ fun SearchScreen(
     val strVoiceMicPermission = stringResource(R.string.search_voice_mic_permission)
     val strVoiceFailed = stringResource(R.string.search_voice_failed)
     val strVoiceUnavailable = stringResource(R.string.search_voice_unavailable)
+    val strVoicePrompt = stringResource(R.string.shonti_search_voice_prompt)
     val voiceFocusRequester = remember { FocusRequester() }
     val searchFocusRequester = remember { FocusRequester() }
     val discoverFirstItemFocusRequester = remember { FocusRequester() }
@@ -199,7 +208,19 @@ fun SearchScreen(
             Toast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
         }
     }
-    val isVoiceSearchAvailable = remember(context) { SpeechRecognizer.isRecognitionAvailable(context) }
+    // In-app recognizer (no popup). Some TVs ship only the system voice screen (Assistant), or a
+    // recognizer that refuses in-app use; those fall back to the system voice screen below.
+    val isInAppRecognizerAvailable = remember(context) {
+        runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
+    }
+    val isSystemVoiceScreenAvailable = remember(context) {
+        runCatching {
+            context.packageManager.queryIntentActivities(
+                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0
+            ).isNotEmpty()
+        }.getOrDefault(false)
+    }
+    val isVoiceSearchAvailable = isInAppRecognizerAvailable || isSystemVoiceScreenAvailable
     val topInputFocusRequester = remember(isVoiceSearchAvailable) {
         if (isVoiceSearchAvailable) voiceFocusRequester else searchFocusRequester
     }
@@ -207,13 +228,16 @@ fun SearchScreen(
     var lastInputWasVoice by remember { mutableStateOf(isVoiceSearchAvailable) }
     val lastInputFocusRequester =
         if (isVoiceSearchAvailable && lastInputWasVoice) voiceFocusRequester else searchFocusRequester
-    val speechRecognizer = remember(context, isVoiceSearchAvailable) {
-        if (isVoiceSearchAvailable) {
+    val speechRecognizer = remember(context, isInAppRecognizerAvailable) {
+        if (isInAppRecognizerAvailable) {
             runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
         } else {
             null
         }
     }
+    // Set after the recognizer said it can't listen in the app's language: later tries use the
+    // TV's own voice language, so voice search still works (Hebrew or English).
+    var voiceUseDeviceLanguage by remember { mutableStateOf(false) }
     val buildRecognizeIntent: () -> Intent = {
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -227,10 +251,83 @@ fun SearchScreen(
                 "iw", "he" -> "he-IL"
                 else -> appLocale.toLanguageTag()
             }
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechTag)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechTag)
-            if (speechTag == "he-IL") {
-                putExtra("android.speech.extra.EXTRA_ADDITIONAL_LANGUAGES", arrayOf("en-US"))
+            if (!voiceUseDeviceLanguage) {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechTag)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechTag)
+                if (speechTag == "he-IL") {
+                    putExtra("android.speech.extra.EXTRA_ADDITIONAL_LANGUAGES", arrayOf("en-US"))
+                }
+            }
+        }
+    }
+    // The system voice screen (Google Assistant style popup), used when the in-app recognizer is
+    // missing or fails. Its result comes back the same way as an in-app result.
+    var systemVoiceTriedThisRound by remember { mutableStateOf(false) }
+    // Loudest level the in-app recognizer heard this press. On boxes whose remote microphone only
+    // opens for the system voice screen, the app hears pure silence and times out.
+    var voicePeakRmsDb by remember { mutableStateOf(-100f) }
+    var voiceCancelledAtMs by remember { mutableLongStateOf(0L) }
+    val systemVoiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        isVoiceListening = false
+        voiceRmsLevel = 0f
+        val recognized = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            .orEmpty()
+            .replace("\u200E", "")
+            .replace("\u200F", "")
+            .trim()
+        if (recognized.isNotBlank()) {
+            onVoiceQueryResultState.value(recognized)
+        } else if (result.resultCode != android.app.Activity.RESULT_CANCELED) {
+            Toast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
+        }
+    }
+    val launchSystemVoiceScreen: () -> Boolean = launch@{
+        if (!isSystemVoiceScreenAvailable) return@launch false
+        runCatching {
+            val intent = buildRecognizeIntent().apply {
+                removeExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, strVoicePrompt)
+            }
+            systemVoiceLauncher.launch(intent)
+            isVoiceListening = true
+            true
+        }.getOrElse {
+            Log.w("SearchScreen", "System voice screen failed", it)
+            isVoiceListening = false
+            false
+        }
+    }
+    // Starts the in-app recognizer. No cancel() right before startListening(): on some TV
+    // recognizers that answers ERROR_CLIENT and never listens.
+    val startInAppListening: () -> Unit = launch@{
+        val recognizer = speechRecognizer
+        if (recognizer == null) {
+            if (!launchSystemVoiceScreen()) {
+                Toast.makeText(context, strVoiceUnavailable, Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            if (isVoiceListening) {
+                // A second press while listening stops listening.
+                voiceCancelledAtMs = SystemClock.elapsedRealtime()
+                runCatching { recognizer.cancel() }
+                isVoiceListening = false
+                voiceRmsLevel = 0f
+                return@launch Unit
+            }
+            isVoiceListening = true
+            voicePeakRmsDb = -100f
+            runCatching {
+                recognizer.startListening(buildRecognizeIntent())
+            }.onFailure {
+                Log.w("SearchScreen", "startListening failed", it)
+                isVoiceListening = false
+                if (!launchSystemVoiceScreen()) {
+                    Toast.makeText(context, strVoiceUnavailable, Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -251,15 +348,10 @@ fun SearchScreen(
     ) { granted ->
         recordAudioPermissionGranted = granted
         if (granted) {
-            isVoiceListening = true
-            runCatching {
-                speechRecognizer?.cancel()
-                speechRecognizer?.startListening(buildRecognizeIntent())
-            }.onFailure {
-                isVoiceListening = false
-                Toast.makeText(context, strVoiceUnavailable, Toast.LENGTH_SHORT).show()
-            }
-        } else {
+            systemVoiceTriedThisRound = false
+            startInAppListening()
+        } else if (!launchSystemVoiceScreen()) {
+            // The system voice screen records with its own permission, so it still works.
             Toast.makeText(context, strVoiceMicPermission, Toast.LENGTH_SHORT).show()
         }
     }
@@ -273,6 +365,7 @@ fun SearchScreen(
             override fun onRmsChanged(rmsdB: Float) {
                 // Normalize RMS dB to 0..1 range. Typical values: -2 (silence) to 10 (loud).
                 voiceRmsLevel = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                if (rmsdB > voicePeakRmsDb) voicePeakRmsDb = rmsdB
             }
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() = Unit
@@ -281,17 +374,53 @@ fun SearchScreen(
             override fun onError(error: Int) {
                 isVoiceListening = false
                 voiceRmsLevel = 0f
-                Log.w("SearchScreen", "Voice recognition error: $error")
+                Log.w(
+                    "SearchScreen",
+                    "Voice recognition error: $error (deviceLanguage=$voiceUseDeviceLanguage, peakRmsDb=$voicePeakRmsDb)"
+                )
+                // The press that stopped listening can make the recognizer report CLIENT/BUSY.
+                val justCancelled = SystemClock.elapsedRealtime() - voiceCancelledAtMs < 1_500L
+                if (justCancelled &&
+                    (error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
+                ) {
+                    return
+                }
+                // Fallback when the in-app recognizer can't do the job: first the TV's own voice
+                // language, then the system voice screen. Each fallback is tried once per press.
+                val fallBackToSystemScreen: () -> Boolean = {
+                    if (systemVoiceTriedThisRound) {
+                        false
+                    } else {
+                        systemVoiceTriedThisRound = true
+                        launchSystemVoiceScreen()
+                    }
+                }
                 when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH,
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                        Toast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
-                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
-                    SpeechRecognizer.ERROR_CLIENT -> Unit
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                        Toast.makeText(context, strVoiceMicPermission, Toast.LENGTH_SHORT).show()
-                    else ->
+                        // Heard nothing at all (no level above ~silence): the app can't reach this
+                        // remote's microphone, so hand over to the system voice screen.
+                        if (voicePeakRmsDb >= 1f || !fallBackToSystemScreen()) {
+                            Toast.makeText(context, strVoiceNoSpeech, Toast.LENGTH_SHORT).show()
+                        }
+                    // 12 ERROR_LANGUAGE_NOT_SUPPORTED, 13 ERROR_LANGUAGE_UNAVAILABLE (API 31+):
+                    // the recognizer has no Hebrew. Listen again in the TV's own language.
+                    12, 13 -> if (!voiceUseDeviceLanguage) {
+                        voiceUseDeviceLanguage = true
+                        startInAppListening()
+                    } else if (!fallBackToSystemScreen()) {
                         Toast.makeText(context, strVoiceFailed, Toast.LENGTH_SHORT).show()
+                    }
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+                        if (!fallBackToSystemScreen()) {
+                            Toast.makeText(context, strVoiceMicPermission, Toast.LENGTH_SHORT).show()
+                        }
+                    // CLIENT/BUSY used to be silent, so the mic "did nothing". Server, audio and
+                    // service-disconnect errors (4, 3, 11) also mean this recognizer can't serve us.
+                    else ->
+                        if (!fallBackToSystemScreen()) {
+                            Toast.makeText(context, strVoiceFailed, Toast.LENGTH_SHORT).show()
+                        }
                 }
             }
 
@@ -318,19 +447,16 @@ fun SearchScreen(
         }
     }
     val launchVoiceSearch: () -> Unit = {
-        if (!isVoiceSearchAvailable || speechRecognizer == null) {
-            Toast.makeText(context, strVoiceUnavailable, Toast.LENGTH_SHORT).show()
+        systemVoiceTriedThisRound = false
+        if (speechRecognizer == null) {
+            systemVoiceTriedThisRound = true
+            if (!launchSystemVoiceScreen()) {
+                Toast.makeText(context, strVoiceUnavailable, Toast.LENGTH_SHORT).show()
+            }
         } else if (!recordAudioPermissionGranted) {
             requestAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
         } else {
-            isVoiceListening = true
-            runCatching {
-                speechRecognizer.cancel()
-                speechRecognizer.startListening(buildRecognizeIntent())
-            }.onFailure {
-                isVoiceListening = false
-                Toast.makeText(context, strVoiceUnavailable, Toast.LENGTH_SHORT).show()
-            }
+            startInAppListening()
         }
     }
 
@@ -588,9 +714,27 @@ fun SearchScreen(
 
     val imeTeardownKeyBypass = remember { ImeTeardownKeyBypass() }
 
+    // The remote's microphone key (KEYCODE_SEARCH on most TV remotes). With the keyboard open, the
+    // keyboard or the text field swallowed it and nothing happened; it now starts our voice search.
+    // Taken before the keyboard sees it, and again after for when the keyboard is closed.
+    val handleRemoteMicKey: (android.view.KeyEvent) -> Boolean = { native ->
+        if (native.keyCode in REMOTE_MIC_KEYS) {
+            if (native.action == KeyEvent.ACTION_DOWN && native.repeatCount == 0) {
+                keyboardController?.hide()
+                lastInputWasVoice = true
+                launchVoiceSearch()
+            }
+            true
+        } else {
+            false
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onPreInterceptKeyBeforeSoftKeyboard { handleRemoteMicKey(it.nativeKeyEvent) }
+            .onPreviewKeyEvent { handleRemoteMicKey(it.nativeKeyEvent) }
             .imeTeardownKeyBypass(imeTeardownKeyBypass)
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&

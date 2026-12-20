@@ -281,4 +281,6 @@
     <string name="shonti_install_report_trakt_on">Trakt: signed in</string>
     <string name="shonti_install_report_trakt_off">Trakt: not signed in</string>
     <string name="shonti_install_report_backup">Backup: the Trakt sign-in, debrid link and Gemini key are kept in your Nuvio account and, when Google sync is on, in your Google Drive, so a new device gets them without asking</string>
+    <!-- Voice search: prompt on the system voice screen (fallback when the in-app recognizer fails). -->
+    <string name="shonti_search_voice_prompt">Say what to search for</string>
 </resources>
