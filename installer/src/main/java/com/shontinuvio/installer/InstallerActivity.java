@@ -2,10 +2,12 @@ package com.shontinuvio.installer;
 
 import android.app.Activity;
 import android.app.PendingIntent;
+import android.app.UiModeManager;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -26,12 +28,16 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * ShontiNuvio installer: one screen, one big button. Downloads ShontiNuvio and streams it straight into a
@@ -41,7 +47,24 @@ import java.util.List;
  */
 public class InstallerActivity extends Activity {
 
-    static final String TARGET_PACKAGE = "com.shontinuvio.app";
+    static final String TV_PACKAGE = "com.shontinuvio.app";
+    /** The phone app (phones and tablets): its own package, so it can sit next to the TV app. */
+    static final String PHONE_PACKAGE = "com.shonti.nuvio.mobile";
+
+    /**
+     * Tablets and phones get the phone app (2026-12-21: on a tablet the TV app installed fine but only scrolls, it has
+     * no touch UI). Chosen from the device on start, the start screen has a button to switch.
+     */
+    private boolean phoneMode;
+    private boolean tvDevice;
+
+    /**
+     * Phone app sources from the flavor: PHONE_FEED_URL = the phone update feed (released builds only, newest first,
+     * rewritten by shonti-mobile-promote.yml); PHONE_APK_URL = a fixed file ("%s" = ABI such as arm64-v8a), used
+     * when there is no feed (test installer: the rolling test build).
+     */
+    private static final String PHONE_FEED_URL = BuildConfig.PHONE_FEED_URL;
+    private static final String PHONE_APK_URL = BuildConfig.PHONE_APK_URL;
 
     /**
      * What this installer installs, from its flavor (installer/build.gradle.kts): the public build (the same file the
@@ -66,6 +89,8 @@ public class InstallerActivity extends Activity {
     private ProgressBar progress;
     private Button primary;
     private Button secondary;
+    /** Start screen only: switch between the TV app and the phone/tablet app. */
+    private Button other;
     private static final int SCREEN_START = 0, SCREEN_PERMISSION = 1, SCREEN_WORKING = 2, SCREEN_DONE = 3, SCREEN_ERROR = 4;
     private volatile boolean busy;
     private int screen = SCREEN_START;
@@ -74,6 +99,8 @@ public class InstallerActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        tvDevice = isTvDevice();
+        phoneMode = !tvDevice;
         setContentView(buildLayout());
         showStart();
         handleResult(getIntent());
@@ -103,6 +130,8 @@ public class InstallerActivity extends Activity {
         screen = SCREEN_START;
         progress.setVisibility(View.GONE);
         boolean installed = isTargetInstalled();
+        other.setText(phoneMode ? R.string.switch_to_tv : R.string.switch_to_phone);
+        other.setVisibility(View.VISIBLE);
         if (installed && installedFromFile()) {
             // Android 13+ keeps the "installed from a file" mark through updates, ours too: an update here would
             // not unblock the Home button. Removing comes first, so the big button is the removal.
@@ -116,7 +145,11 @@ public class InstallerActivity extends Activity {
             primary.requestFocus();
             return;
         }
-        message.setText(installed ? R.string.intro_installed_ours : R.string.intro);
+        if (phoneMode) {
+            message.setText(installed ? R.string.intro_installed_ours_phone : R.string.intro_phone);
+        } else {
+            message.setText(installed ? R.string.intro_installed_ours : R.string.intro);
+        }
         primary.setText(installed ? R.string.update : R.string.install);
         primary.setVisibility(View.VISIBLE);
         primary.setOnClickListener(v -> startInstall());
@@ -132,6 +165,7 @@ public class InstallerActivity extends Activity {
 
     private void showPermissionStep() {
         screen = SCREEN_PERMISSION;
+        other.setVisibility(View.GONE);
         progress.setVisibility(View.GONE);
         message.setText(R.string.permission_needed);
         primary.setText(R.string.open_permission);
@@ -143,6 +177,7 @@ public class InstallerActivity extends Activity {
 
     private void showProgress(String text, int percent) {
         screen = SCREEN_WORKING;
+        other.setVisibility(View.GONE);
         message.setText(text);
         progress.setVisibility(View.VISIBLE);
         progress.setIndeterminate(percent < 0);
@@ -154,8 +189,9 @@ public class InstallerActivity extends Activity {
     private void showDone() {
         busy = false;
         screen = SCREEN_DONE;
+        other.setVisibility(View.GONE);
         progress.setVisibility(View.GONE);
-        message.setText(R.string.done);
+        message.setText(phoneMode ? R.string.done_phone : R.string.done);
         primary.setText(R.string.open_app);
         primary.setVisibility(View.VISIBLE);
         primary.setOnClickListener(v -> openTarget());
@@ -166,6 +202,7 @@ public class InstallerActivity extends Activity {
     private void showError(String detail) {
         busy = false;
         screen = SCREEN_ERROR;
+        other.setVisibility(View.GONE);
         progress.setVisibility(View.GONE);
         message.setText(getString(R.string.error, detail == null ? "" : detail));
         primary.setText(R.string.try_again);
@@ -195,7 +232,7 @@ public class InstallerActivity extends Activity {
         } catch (Exception ignored) {
             // Nothing to open: try anyway, the system asks for the permission itself when the install starts.
             busy = true;
-            showProgress(getString(R.string.downloading, 0), 0);
+            showProgress(getString(phoneMode ? R.string.downloading_phone : R.string.downloading, 0), 0);
             new Thread(this::downloadAndInstall, "shonti-install").start();
         }
     }
@@ -207,7 +244,7 @@ public class InstallerActivity extends Activity {
             return;
         }
         busy = true;
-        showProgress(getString(R.string.downloading, 0), 0);
+        showProgress(getString(phoneMode ? R.string.downloading_phone : R.string.downloading, 0), 0);
         new Thread(this::downloadAndInstall, "shonti-install").start();
     }
 
@@ -233,7 +270,7 @@ public class InstallerActivity extends Activity {
 
             PackageInstaller.SessionParams params =
                     new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-            params.setAppPackageName(TARGET_PACKAGE);
+            params.setAppPackageName(target());
             if (total > 0) params.setSize(total);
             sessionId = installer.createSession(params);
 
@@ -252,7 +289,10 @@ public class InstallerActivity extends Activity {
                             lastShown = shown;
                             final boolean known = total > 0;
                             runOnUiThread(() -> showProgress(
-                                    getString(known ? R.string.downloading : R.string.downloading_unknown, shown),
+                                    getString(known
+                                            ? (phoneMode ? R.string.downloading_phone : R.string.downloading)
+                                            : (phoneMode ? R.string.downloading_unknown_phone : R.string.downloading_unknown),
+                                            shown),
                                     known ? shown : -1));
                         }
                     }
@@ -305,7 +345,8 @@ public class InstallerActivity extends Activity {
     }
 
     /** The file made for this TV's processor first, then the universal file(s) as before. */
-    private static List<String> candidateUrls() {
+    private List<String> candidateUrls() throws Exception {
+        if (phoneMode) return phoneUrls();
         List<String> urls = new ArrayList<>();
         String abi = abiSuffix();
         if (abi != null && ABI_APK_URL != null && !ABI_APK_URL.isEmpty()) urls.add(String.format(ABI_APK_URL, abi));
@@ -324,6 +365,77 @@ public class InstallerActivity extends Activity {
         if ("arm64-v8a".equals(abis[0])) return "arm64";
         if ("armeabi-v7a".equals(abis[0]) || "armeabi".equals(abis[0])) return "arm32";
         return null;
+    }
+
+    /**
+     * The phone app file for this device's processor, from the newest released phone build. Phone builds come per
+     * processor only (arm64-v8a, armeabi-v7a). Many tablets run a 32-bit Android on a 64-bit chip and list only
+     * armeabi-v7a: the 64-bit file then fails with "App not installed", so the order Android gives is what counts.
+     */
+    private static List<String> phoneUrls() throws Exception {
+        String[] abis = Build.SUPPORTED_ABIS;
+        List<String> urls = new ArrayList<>();
+        if (PHONE_FEED_URL != null && !PHONE_FEED_URL.isEmpty()) {
+            JSONArray feed = new JSONArray(fetchText(PHONE_FEED_URL));
+            for (int i = 0; i < feed.length() && urls.isEmpty(); i++) {
+                JSONObject release = feed.getJSONObject(i);
+                if (release.optBoolean("draft") || !release.optString("tag_name").startsWith("mobile-v")) continue;
+                JSONArray assets = release.optJSONArray("assets");
+                if (assets == null) continue;
+                for (String abi : abis) {
+                    String want = "ShontiNuvio-Mobile-" + abi + ".apk";
+                    for (int j = 0; j < assets.length(); j++) {
+                        JSONObject a = assets.getJSONObject(j);
+                        if (want.equals(a.optString("name"))) urls.add(a.optString("browser_download_url"));
+                    }
+                }
+            }
+        }
+        if (urls.isEmpty() && PHONE_APK_URL != null && !PHONE_APK_URL.isEmpty()) {
+            for (String abi : abis) {
+                if (abi.startsWith("arm")) urls.add(String.format(PHONE_APK_URL, abi));
+            }
+        }
+        if (urls.isEmpty()) throw new Exception("no phone app file for " + java.util.Arrays.toString(abis));
+        return urls;
+    }
+
+    private static String fetchText(String url) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setInstanceFollowRedirects(true);
+        c.setConnectTimeout(20000);
+        c.setReadTimeout(60000);
+        c.setRequestProperty("User-Agent", "ShontiNuvio-Installer");
+        try {
+            int code = c.getResponseCode();
+            if (code != 200) throw new Exception("HTTP " + code);
+            try (InputStream in = c.getInputStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+                return out.toString("UTF-8");
+            }
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    /**
+     * A TV or TV box: Android says leanback / television, or the UI mode is TV, or there is no touch screen at all.
+     * Everything else (phones, tablets) gets the phone app.
+     */
+    private boolean isTvDevice() {
+        PackageManager pm = getPackageManager();
+        if (pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) return true;
+        if (pm.hasSystemFeature("android.hardware.type.television")) return true;
+        UiModeManager ui = (UiModeManager) getSystemService(UI_MODE_SERVICE);
+        if (ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION) return true;
+        return !pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN);
+    }
+
+    private String target() {
+        return phoneMode ? PHONE_PACKAGE : TV_PACKAGE;
     }
 
     /** Free bytes where apps are installed, or -1 when Android won't say. */
@@ -349,6 +461,7 @@ public class InstallerActivity extends Activity {
     private void showNoSpace(long freeMb, long needMb) {
         busy = false;
         screen = SCREEN_ERROR;
+        other.setVisibility(View.GONE);
         progress.setVisibility(View.GONE);
         message.setText(freeMb >= 0
                 ? getString(R.string.error_no_space, freeMb, needMb)
@@ -428,6 +541,7 @@ public class InstallerActivity extends Activity {
     private void showBlockedByInstalled(String detail) {
         busy = false;
         screen = SCREEN_ERROR;
+        other.setVisibility(View.GONE);
         progress.setVisibility(View.GONE);
         boolean newer = detail != null && detail.contains("VERSION_DOWNGRADE");
         message.setText(newer ? R.string.error_newer_installed : R.string.error_other_copy_installed);
@@ -444,7 +558,7 @@ public class InstallerActivity extends Activity {
 
     private boolean isTargetInstalled() {
         try {
-            PackageInfo info = getPackageManager().getPackageInfo(TARGET_PACKAGE, 0);
+            PackageInfo info = getPackageManager().getPackageInfo(target(), 0);
             return info != null;
         } catch (PackageManager.NameNotFoundException e) {
             return false;
@@ -457,9 +571,10 @@ public class InstallerActivity extends Activity {
      * removal it cannot justify.
      */
     private boolean installedFromFile() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false;
+        // Only the TV app has the Home button service this is about.
+        if (phoneMode || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false;
         try {
-            String by = getPackageManager().getInstallSourceInfo(TARGET_PACKAGE).getInstallingPackageName();
+            String by = getPackageManager().getInstallSourceInfo(target()).getInstallingPackageName();
             // Opened from a file = handed to the system package installer (Downloader, a browser, a file manager).
             // adb and app stores install through sessions and are not marked, so they are left alone.
             return by != null && by.endsWith(".packageinstaller");
@@ -470,7 +585,7 @@ public class InstallerActivity extends Activity {
 
     private void uninstallTarget() {
         try {
-            startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + TARGET_PACKAGE)));
+            startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + target())));
         } catch (Exception e) {
             showError(e.getMessage());
         }
@@ -478,8 +593,8 @@ public class InstallerActivity extends Activity {
 
     private void openTarget() {
         PackageManager pm = getPackageManager();
-        Intent launch = pm.getLeanbackLaunchIntentForPackage(TARGET_PACKAGE);
-        if (launch == null) launch = pm.getLaunchIntentForPackage(TARGET_PACKAGE);
+        Intent launch = phoneMode ? null : pm.getLeanbackLaunchIntentForPackage(target());
+        if (launch == null) launch = pm.getLaunchIntentForPackage(target());
         if (launch != null) {
             startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             finish();
@@ -497,7 +612,10 @@ public class InstallerActivity extends Activity {
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER_HORIZONTAL);
         column.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        int pad = dp(48);
+        // Sized for a TV; on a phone screen (narrower than ~600dp) the padding and buttons shrink to fit.
+        int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        int pad = screenWidth < dp(600) ? dp(16) : dp(48);
+        int buttonWidth = Math.min(dp(420), screenWidth - 2 * pad);
         column.setPadding(pad, dp(36), pad, dp(36));
 
         ImageView banner = new ImageView(this);
@@ -525,19 +643,29 @@ public class InstallerActivity extends Activity {
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
-        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(dp(600), dp(16));
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(Math.min(dp(600), screenWidth - 2 * pad), dp(16));
         barParams.topMargin = dp(24);
         column.addView(progress, barParams);
 
         primary = makeButton(true);
-        LinearLayout.LayoutParams primaryParams = new LinearLayout.LayoutParams(dp(420), dp(72));
+        LinearLayout.LayoutParams primaryParams = new LinearLayout.LayoutParams(buttonWidth, dp(72));
         primaryParams.topMargin = dp(28);
         column.addView(primary, primaryParams);
 
         secondary = makeButton(false);
-        LinearLayout.LayoutParams secondaryParams = new LinearLayout.LayoutParams(dp(420), dp(64));
+        LinearLayout.LayoutParams secondaryParams = new LinearLayout.LayoutParams(buttonWidth, dp(64));
         secondaryParams.topMargin = dp(14);
         column.addView(secondary, secondaryParams);
+
+        other = makeButton(false);
+        other.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        LinearLayout.LayoutParams otherParams = new LinearLayout.LayoutParams(buttonWidth, LinearLayout.LayoutParams.WRAP_CONTENT);
+        otherParams.topMargin = dp(28);
+        column.addView(other, otherParams);
+        other.setOnClickListener(v -> {
+            phoneMode = !phoneMode;
+            showStart();
+        });
 
         scroll.addView(column);
         return scroll;
@@ -549,7 +677,8 @@ public class InstallerActivity extends Activity {
         b.setAllCaps(false);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, main ? 24 : 20);
         b.setFocusable(true);
-        b.setFocusableInTouchMode(true);
+        // On a TV the remote moves focus; on a touch screen focusable-in-touch-mode would eat the first tap.
+        b.setFocusableInTouchMode(tvDevice);
         applyButtonLook(b, false, main);
         b.setOnFocusChangeListener((v, hasFocus) -> applyButtonLook((Button) v, hasFocus, main));
         return b;

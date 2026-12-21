@@ -17,8 +17,8 @@ android {
         applicationId = "com.shontinuvio.installer"
         minSdk = 24
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     signingConfigs {
@@ -53,6 +53,13 @@ android {
                 "String", "ABI_APK_URL",
                 "\"https://github.com/ShontiMedia/ShontiNuvio/releases/download/stable/ShontiNuvio-stable-%s.apk\""
             )
+            // Phones and tablets get the phone app (2026-12-21): the newest RELEASED phone build, read from the phone
+            // update feed (only shonti-mobile-promote.yml writes it, so never an unchecked build).
+            buildConfigField(
+                "String", "PHONE_FEED_URL",
+                "\"https://github.com/ShontiMedia/ShontiNuvio/releases/download/mobile-updates/releases.json\""
+            )
+            buildConfigField("String", "PHONE_APK_URL", "\"\"")
         }
         create("beta") {
             dimension = "channel"
@@ -65,6 +72,12 @@ android {
             buildConfigField(
                 "String", "ABI_APK_URL",
                 "\"https://github.com/ShontiMedia/ShontiNuvio/releases/download/test/ShontiNuvio-test-%s.apk\""
+            )
+            // Test installer on a phone/tablet: the rolling phone test build ("%s" = arm64-v8a / armeabi-v7a).
+            buildConfigField("String", "PHONE_FEED_URL", "\"\"")
+            buildConfigField(
+                "String", "PHONE_APK_URL",
+                "\"https://github.com/ShontiMedia/ShontiNuvio/releases/download/mobile/ShontiNuvio-Mobile-%s.apk\""
             )
         }
     }
