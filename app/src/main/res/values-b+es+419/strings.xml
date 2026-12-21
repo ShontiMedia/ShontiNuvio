@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">ShontiNuvio</string>
+    <string name="app_name">Nuvio</string>
     <string name="tv_channel_continue_watching">Seguir viendo</string>
     <string name="type_movie">Película</string>
     <string name="type_movies">Películas</string>
@@ -3615,16 +3615,44 @@
     <string name="update_use_system_installer">Usar el instalador de Android sin optimización</string>
     <string name="web_debrid_preset_detailed">Preajuste detallado</string>
 
-    <string name="subtitle_no_addon">No hay subtítulos de addons disponibles</string>
-        <string name="playback_net_http2">Habilitar HTTP/2</string>
-    <string name="playback_net_http2_sub">Habilita el protocolo HTTP/2 para las conexiones de red, permitiendo la multiplexación de solicitudes y tiempos de conexión más rápidos.</string>
-    <string name="playback_chapters_label">Capítulos</string>
-    <string name="library_type_items">elementos</string>
-    <string name="library_empty_local_title">Aún no hay %1$s</string>
-    <string name="library_empty_trakt_title">No hay %1$s en esta lista</string>
-    <string name="library_empty_local_subtitle">Comienza a guardar tus favoritos para verlos aquí</string>
-    <string name="library_empty_trakt_subtitle">Usa + en detalles para agregar elementos a la lista de seguimiento o listas</string>
-    <string name="library_empty_simkl_title">No hay %1$s con este estado</string>
-    <string name="library_empty_simkl_subtitle">Usa el botón + en los detalles para agregar elementos a un estado de Simkl</string>
-    <string name="autosync_toast_no_fit">Error de sincronización: estos subtítulos no coinciden con esta versión del video.</string>
+    <!-- Nuevas traducciones es-419 -->
+    <string name="cd_in_library">En tu biblioteca</string>
+    <string name="library_added_to_status">Agregado a %1$s</string>
+    <string name="settings_content_discovery_addons_list_subtitle">Instala, elimina y ordena tus addons</string>
+    <string name="settings_content_discovery_section_sources">Fuentes</string>
+    <string name="settings_content_discovery_section_home">Inicio</string>
+    <string name="audio_autoplay_trailers_sub_direct_only">Reproduce automáticamente los tráileres en las pantallas de detalles y al terminar la reproducción. Requiere un addon de metadatos que proporcione transmisiones directas de tráileres. En esta versión no se admiten tráileres de YouTube.</string>
+    <string name="layout_hide_calendar">Ocultar calendario</string>
+    <string name="layout_hide_calendar_sub">Quita Calendario de la barra lateral.</string>
+    <string name="layout_show_premieres_in_cw">Mostrar estrenos en Seguir viendo</string>
+    <string name="layout_show_premieres_in_cw_sub">Muestra en Seguir viendo el primer episodio de las series nuevas de tu biblioteca.</string>
+    <string name="layout_autoplay_trailer_sub_direct_only">Reproduce una vista previa del tráiler del contenido seleccionado cuando esté disponible. Requiere un addon de metadatos que proporcione transmisiones directas de tráileres. En esta versión no se admiten tráileres de YouTube.</string>
+    <string name="layout_autoplay_trailer_expanded_sub_direct_only">Reproduce el tráiler dentro del fondo expandido cuando esté disponible. Requiere un addon de metadatos que proporcione transmisiones directas de tráileres. En esta versión no se admiten tráileres de YouTube.</string>
+    <string name="layout_show_library_badge">Mostrar la insignia «En tu biblioteca»</string>
+    <string name="layout_show_library_badge_sub">Marca los pósteres de los títulos de tu biblioteca con una insignia.</string>
+    <string name="player_play_without_audio">Reproducir de todos modos sin audio</string>
+    <string name="player_audio_unavailable_hint">No se puede descifrar la pista de audio de esta transmisión porque falta la clave DRM. Puedes ver el video sin audio.</string>
+    <string name="stream_info_dolby_vision">Dolby Vision</string>
+    <string name="autosync_status_partial">Sincronización parcial</string>
+    <string name="autosync_status_disabled">Desactivada</string>
+    <string name="subtitle_sync_panel_title">Sincronización de subtítulos</string>
+    <string name="subtitle_sync_force_audio">Sincronizar con el audio</string>
+    <string name="subtitle_sync_force_audio_desc">Ignora los subtítulos integrados y sincroniza estos subtítulos con el diálogo.</string>
+    <string name="subtitle_sync_use_embedded">Sincronizar con los subtítulos integrados</string>
+    <string name="subtitle_sync_use_embedded_desc">Restablece la sincronización con los subtítulos del video.</string>
+    <string name="subtitle_sync_disable">Desactivar sincronización automática</string>
+    <string name="subtitle_sync_disable_desc">Mostrar estos subtítulos con su sincronización original</string>
+    <string name="subtitle_sync_enable">Activar sincronización automática</string>
+    <string name="subtitle_sync_enable_desc">Volver a sincronizar estos subtítulos</string>
+    <string name="subtitle_sync_stat_source">Sincronizado con</string>
+    <string name="subtitle_sync_source_embedded">Subtítulos integrados</string>
+    <string name="subtitle_sync_source_audio">Audio</string>
+    <string name="subtitle_sync_stat_offset">Desfase actual</string>
+    <string name="subtitle_sync_stat_offset_kept">Desfase medido (sin aplicar)</string>
+    <string name="subtitle_sync_stat_speed">Corrección de velocidad</string>
+    <string name="subtitle_sync_stat_segments">Segmentos con desfases distintos</string>
+    <string name="subtitle_sync_stat_coverage">Líneas coincidentes</string>
+    <string name="subtitle_sync_stat_user_delay">Tu desfase</string>
+    <string name="player_subtitles_turned_on">Subtítulos activados</string>
+    <string name="player_subtitles_turned_off">Subtítulos desactivados</string>
 </resources>
