@@ -232,7 +232,10 @@ class InAppYouTubeExtractor internal constructor(
     private val cachedConfig = AtomicReference<CachedConfig?>(null)
     private val configMutex = Mutex()
 
-    private val rateLimitGate = YouTubeRateLimitGate()
+    // ShontiNuvio: one pause for the whole app. YouTube blocks the device (its IP), not one
+    // feature, and music, sports videos and YouTube results each make their own extractor:
+    // a 429 seen by one of them must stop the others too, or they keep the block going.
+    private val rateLimitGate = YouTubeRateLimitGate.shared
 
     companion object {
         /** How long cached visitor_data stays valid before a proactive refresh. */

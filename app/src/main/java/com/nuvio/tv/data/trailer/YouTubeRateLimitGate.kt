@@ -38,5 +38,8 @@ internal class YouTubeRateLimitGate(
         const val BASE_COOLDOWN_MS = 60_000L
         const val MAX_COOLDOWN_MS = 15 * 60_000L
         private const val MAX_DOUBLINGS = 4
+
+        /** The gate every in-app YouTube extractor uses (trailers, music, sports, YouTube results). */
+        val shared = YouTubeRateLimitGate()
     }
 }

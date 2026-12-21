@@ -134,6 +134,13 @@
 
         <!-- App icon choices: aliases of MainActivity (they used to be MainActivity subclasses), so every way in,
              including the Home button in launcher mode, reaches the same activity instance. -->
+        <!-- ShontiNuvio: trailers in YouTube's embedded player when in-app extraction is paused -->
+        <activity
+            android:name=".shonti.trailer.YouTubeEmbedActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|layoutDirection|fontScale|locale"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+
         <activity-alias
             android:name=".launcher.AppIconDefault"
             android:banner="@mipmap/banner"

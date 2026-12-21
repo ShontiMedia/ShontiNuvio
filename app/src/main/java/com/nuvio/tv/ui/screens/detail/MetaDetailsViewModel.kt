@@ -3579,6 +3579,14 @@ class MetaDetailsViewModel @Inject constructor(
                 title = meta?.name,
                 year = year
             )
+            // ShontiNuvio: extraction failed (YouTube pauses this device): play it in YouTube's
+            // embedded player instead of showing an error.
+            if (source == null && _uiState.value.selectedSharedTrailer?.playbackKey == trailer.playbackKey &&
+                com.nuvio.tv.shonti.trailer.YouTubeEmbedActivity.open(context, "https://www.youtube.com/watch?v=$ytId")
+            ) {
+                dismissSharedTrailerOverlay()
+                return@launch
+            }
 
             _uiState.update { state ->
                 if (state.selectedSharedTrailer?.playbackKey != trailer.playbackKey) {
@@ -3601,6 +3609,9 @@ class MetaDetailsViewModel @Inject constructor(
     }
 
     private fun openExternalTrailer(url: String) {
+        // ShontiNuvio: a YouTube trailer plays in YouTube's embedded player inside the app
+        // (works while our own extraction is paused); other links still open outside.
+        if (com.nuvio.tv.shonti.trailer.YouTubeEmbedActivity.open(context, url)) return
         runCatching {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
