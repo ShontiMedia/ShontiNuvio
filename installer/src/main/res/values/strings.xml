@@ -27,4 +27,12 @@
     <string name="open_storage">פתיחת הגדרות האחסון</string>
     <string name="try_anyway">לנסות בכל זאת</string>
     <string name="error_blocked">הטלוויזיה חסמה את ההתקנה (בדרך כלל Play Protect).\n\nבחלון של Play Protect בחרו \"פרטים נוספים\" ואז \"להתקין בכל זאת\", ונסו שוב.</string>
+    <!-- Phones and tablets (2026-12-21): the installer installs the phone app there. -->
+    <string name="intro_phone">זה נראה כמו טלפון או טאבלט, אז המתקין יתקין את שונטי לטלפון ולטאבלט (עם מסך מגע).\n\nלחצו על הכפתור כדי להתחיל.</string>
+    <string name="intro_installed_ours_phone">שונטי לטלפון ולטאבלט כבר מותקנת במכשיר.\n\nלחצו \"עדכון שונטי\" כדי להתקין את הגרסה הכי חדשה. ההגדרות של שונטי נשארות.</string>
+    <string name="downloading_phone">מוריד את שונטי לטלפון ולטאבלט… %1$d%%\n\nזה יכול לקחת כמה דקות.</string>
+    <string name="downloading_unknown_phone">מוריד את שונטי לטלפון ולטאבלט… %1$d MB\n\nזה יכול לקחת כמה דקות.</string>
+    <string name="done_phone">שונטי הותקנה!\n\nאם הותקנה במכשיר הזה קודם גם גרסת הטלוויזיה של שונטי (זו שאפשר רק לגלול בה), אפשר למחוק אותה.\n\nאת המתקין אפשר למחוק.</string>
+    <string name="switch_to_tv">זו בעצם טלוויזיה או סטרימר? להתקנת גרסת הטלוויזיה</string>
+    <string name="switch_to_phone">זה טלפון או טאבלט? להתקנת הגרסה עם מסך מגע</string>
 </resources>
