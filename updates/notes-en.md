@@ -1,5 +1,35 @@
 <!-- New items go in updates/pending/ (see README there), not here. English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 🔄 Update from official Nuvio (beta.9): the title page, Library and side menu respond faster while scrolling, coming back from the player opens the episode row directly, and right-to-left layout is fixed in more places
+
+• 🔤 Subtitles: styled (ASS) subtitles come back after the end-of-episode "watch next" screen. MDBList syncs watching through the service's new version
+
+• 💳 No debrid yet? In the Shonti settings, under "Connect debrid", a QR code now signs you up for TorBox. Scan it with your phone, sign up, then link it with the usual pairing code.
+
+• Telegram series follow you across devices: a series you add on the TV shows up on the phone app by itself, and the other way round (same Nuvio account and same Telegram account). Removing it on one device removes it on the other.
+
+• Google sync now also keeps your Telegram series: they move between TVs signed in to the same Google account, even without a Nuvio account (when settings sync is on).
+
+• The file size filter no longer hides sources with no size, such as Israeli channels, Idan-Box and the build refresh card.
+
+• 🔍 Picking a recent search no longer closes the app.
+
+• 🖼️ The screensaver shows the title in Hebrew when the app is in Hebrew.
+
+• 📺 Live TV: switching between Shonti TV channels is faster, without a long load on every change.
+
+• Israeli channels (the channel's own site) is first in the sources list, before debrid and Telegram, when it has the episode.
+
+• 🇮🇱 New "Israeli channels" add-on: shows from Keshet 12, Reshet 13, Kan 11, Kan Educational and Channel 14 straight from the channels' own sites, with the right season and episode numbers.
+
+• Cinema mode: when the remote is left alone on Home, the title in focus fills the screen. Any button closes it. Turn off or change the time on the Shonti page.
+
+• Actors and directors without a photo get one from Wikipedia.
+
+• Folders on Home as a carousel: bigger cards, the selected folder in the middle. Off by default, turn it on on the Shonti page.
+
+• 🎙️ Voice search: the remote's microphone button now works on the search screen, also while the keyboard is open (before, nothing happened). If the app's microphone can't hear you, the TV's own voice search screen opens
+
 • 🔒 Security: a link that installs an addon (stremio:// or nuvio://) now asks first
 
 • 🔒 Security: connections to addons and playback sources always check the certificate (a home server on your local network keeps working)
