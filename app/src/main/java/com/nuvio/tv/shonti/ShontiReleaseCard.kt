@@ -60,10 +60,30 @@ object ShontiReleaseCard {
         }
     }
 
-    /** The card first inside its add-on, and an add-on that holds only the card first among add-ons. */
+    /**
+     * Owner 2026-12-21: a user with several of our AIOStreams (debrid, mobile, free) got the card once from
+     * each. Keep only the first card (groups arrive debrid first) and drop an add-on left with nothing.
+     */
+    fun onlyOnce(groups: List<AddonStreams>): List<AddonStreams> {
+        if (groups.sumOf { g -> g.streams.count(::isReleaseCard) } <= 1) return groups
+        var seen = false
+        return groups.mapNotNull { group ->
+            if (group.streams.none(::isReleaseCard)) return@mapNotNull group
+            val kept = group.streams.filter { s ->
+                if (!isReleaseCard(s)) true else if (seen) false else { seen = true; true }
+            }
+            when {
+                kept.isEmpty() -> null
+                kept.size == group.streams.size -> group
+                else -> group.copy(streams = kept)
+            }
+        }
+    }
+
+    /** The card once, first inside its add-on, and an add-on that holds only the card first among add-ons. */
     fun pinFirst(input: List<AddonStreams>): List<AddonStreams> {
         if (input.isEmpty()) return input
-        val groups = localized(input)
+        val groups = localized(onlyOnce(input))
         var changed = false
         val inner = groups.map { group ->
             val (cards, rest) = group.streams.partition(::isReleaseCard)

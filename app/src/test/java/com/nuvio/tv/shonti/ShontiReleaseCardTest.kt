@@ -47,6 +47,17 @@ class ShontiReleaseCardTest {
         assertEquals(listOf("מתי יגיע לרשת?", "Shonti"), out.map { it.addonName })
     }
 
+    @Test fun cardShownOnceAcrossAddons() {
+        val debrid = AddonStreams("Shonti Debrid", null, listOf(video("a", "Shonti Debrid"), card("Shonti Debrid")))
+        val mobile = AddonStreams("Shonti Mobile", null, listOf(card("Shonti Mobile"), video("b", "Shonti Mobile")))
+        val free = AddonStreams("Shonti Free", null, listOf(card("Shonti Free")))
+        val out = ShontiReleaseCard.pinFirst(listOf(debrid, mobile, free))
+        assertEquals(1, out.sumOf { g -> g.streams.count(ShontiReleaseCard::isReleaseCard) })
+        assertEquals(listOf("Shonti Debrid", "Shonti Mobile"), out.map { it.addonName })
+        assertEquals("מתי יגיע לרשת?", out[0].streams[0].name)
+        assertEquals(listOf("b"), out[1].streams.map { it.title })
+    }
+
     @Test fun noCardNoChange() {
         val groups = listOf(AddonStreams("Shonti", null, listOf(video("a"), video("b"))))
         assertTrue(ShontiReleaseCard.pinFirst(groups) === groups)
