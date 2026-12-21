@@ -124,6 +124,7 @@ open class MainActivity : AppCompatActivity() {
         val splashScreen = installSplashScreen()
         applyEdgeToEdge()
         com.nuvio.app.shonti.ShontiEdition.initialize(applicationContext) // English install: before the app language
+        com.nuvio.app.shonti.YouTubeEmbedPlayer.initialize(applicationContext) // trailers when extraction fails
         ThemeSettingsStorage.initialize(applicationContext)
         com.nuvio.app.core.ui.AppLocaleKeeper.register(application)
         com.nuvio.app.core.ui.background.AppBackgroundStorage.initialize(applicationContext)

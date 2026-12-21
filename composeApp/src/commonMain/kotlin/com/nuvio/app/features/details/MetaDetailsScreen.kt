@@ -807,6 +807,20 @@ fun MetaDetailsScreen(
                                 if (currentRequestToken != trailerRequestToken) {
                                     return@launch
                                 }
+                                // ShontiNuvio: extraction failed (YouTube pauses this device after 429s or
+                                // bot checks): play it in YouTube's embedded player, or the YouTube app.
+                                if (resolvedSource == null) {
+                                    val ytId = com.nuvio.app.shonti.youTubeVideoIdFrom(youtubeUrl)
+                                    val opened = (ytId != null && com.nuvio.app.shonti.YouTubeEmbedPlayer.open(ytId)) ||
+                                        runCatching { uriHandler.openUri(youtubeUrl) }.isSuccess
+                                    if (opened) {
+                                        trailerLoading = false
+                                        trailerPlaybackSource = null
+                                        trailerErrorMessage = null
+                                        selectedTrailer = null
+                                        return@launch
+                                    }
+                                }
                                 trailerPlaybackSource = resolvedSource
                                 trailerErrorMessage = if (resolvedSource == null) {
                                     getString(Res.string.trailer_no_playable_stream)
