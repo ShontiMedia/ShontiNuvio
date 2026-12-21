@@ -76,7 +76,7 @@ object ShontiCastPortrait {
         return try {
             connection.connectTimeout = 6_000
             connection.readTimeout = 7_000
-            connection.setRequestProperty("User-Agent", "ShontiNuvio-TV (cast photos)")
+            connection.setRequestProperty("User-Agent", com.nuvio.tv.core.image.ImageUserAgentInterceptor.USER_AGENT)
             val code = connection.responseCode
             // Busy or down: not a "no photo" answer, so it must not be remembered as one.
             if (code == 429 || code >= 500) throw java.io.IOException("wikipedia $code")
