@@ -100,6 +100,11 @@ jobs:
         run: |
           cp ShontiNuvio-universal.apk ShontiNuvio-dev.apk
           cp ShontiNuvio-universal.apk ShontiNuvio-stable.apk
+          # Per-device copies for מתקין שונטי (2026-12-21): ~97 MB instead of the 177 MB universal file, so the
+          # download is about half as long and the TV needs less free space. The installer falls back to the
+          # universal file when these are missing.
+          cp NuvioRS-ShontiNuvio-*-arm64.apk ShontiNuvio-stable-arm64.apk
+          cp NuvioRS-ShontiNuvio-*-arm32.apk ShontiNuvio-stable-arm32.apk
 
       - name: Publish dev alias (Downloader 7570088)
         uses: softprops/action-gh-release@v2.0.8
@@ -115,7 +120,21 @@ jobs:
           tag_name: stable
           name: ShontiNuvio (latest released build)
           prerelease: true
-          files: ShontiNuvio-stable.apk
+          files: |
+            ShontiNuvio-stable.apk
+            ShontiNuvio-stable-arm64.apk
+            ShontiNuvio-stable-arm32.apk
+
+      # מתקין שונטי (Downloader code 4428389) follows the promoted build too, so a fix to the installer reaches users
+      # with the next release instead of waiting for a manual upload.
+      - name: Publish installer (Downloader 4428389)
+        if: hashFiles('dl/ShontiNuvio-installer.apk') != ''
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          tag_name: installer
+          name: ShontiNuvio installer
+          prerelease: true
+          files: dl/ShontiNuvio-installer.apk
 
       # English install (owner 2026-12-18): releases/download/english/ShontiNuvio-English.apk, the link for
       # English-speaking users (Reddit post). Its own tag, so the updater never offers it in place of the regular APK

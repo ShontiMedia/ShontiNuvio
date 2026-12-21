@@ -17,8 +17,8 @@ android {
         applicationId = "com.shontinuvio.installer"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     signingConfigs {
@@ -47,6 +47,12 @@ android {
                 "{\"https://github.com/ShontiMedia/ShontiNuvio/releases/download/stable/ShontiNuvio-stable.apk\", " +
                     "\"https://github.com/ShontiMedia/ShontiNuvio/releases/download/dev/ShontiNuvio-dev.apk\"}"
             )
+            // The file made for this TV's processor (2026-12-21): about half the size of the universal file above.
+            // "%s" becomes arm64 or arm32. Missing (older releases) -> the universal file.
+            buildConfigField(
+                "String", "ABI_APK_URL",
+                "\"https://github.com/ShontiMedia/ShontiNuvio/releases/download/stable/ShontiNuvio-stable-%s.apk\""
+            )
         }
         create("beta") {
             dimension = "channel"
@@ -55,6 +61,10 @@ android {
             buildConfigField(
                 "String[]", "APK_URLS",
                 "{\"https://github.com/ShontiMedia/ShontiNuvio/releases/download/test/ShontiNuvio-test.apk\"}"
+            )
+            buildConfigField(
+                "String", "ABI_APK_URL",
+                "\"https://github.com/ShontiMedia/ShontiNuvio/releases/download/test/ShontiNuvio-test-%s.apk\""
             )
         }
     }
