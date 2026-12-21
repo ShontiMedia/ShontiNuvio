@@ -12,6 +12,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.os.StatFs;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -28,6 +30,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * ShontiNuvio installer: one screen, one big button. Downloads ShontiNuvio and streams it straight into a
@@ -44,6 +48,17 @@ public class InstallerActivity extends Activity {
      * Downloader code opens), or for the test installer the latest test build. The first that answers is used.
      */
     private static final String[] APK_URLS = BuildConfig.APK_URLS;
+
+    /** The same build made only for one processor family ("%s" = arm64 / arm32): about half the universal file. */
+    private static final String ABI_APK_URL = BuildConfig.ABI_APK_URL;
+
+    /**
+     * Room the install needs beyond the APK itself: Android unpacks the native libraries (~105 MB) and compiles the
+     * app code (~65 MB) next to it. Measured on autosync.399 (2026-12-21), rounded up.
+     */
+    private static final long INSTALL_EXTRA_BYTES = 250L * 1024 * 1024;
+    /** Used when the server does not say how big the file is (the universal file is ~177 MB). */
+    private static final long UNKNOWN_APK_BYTES = 180L * 1024 * 1024;
 
     private static final String ACTION_INSTALL_RESULT = "com.shontinuvio.installer.INSTALL_RESULT";
 
@@ -203,6 +218,19 @@ public class InstallerActivity extends Activity {
             HttpURLConnection connection = open();
             long total = connection.getContentLengthLong();
 
+            // A full TV fails only at the very end, with Android's bare "App not installed" (2026-12-20 group
+            // reports). Say it before the download instead, with the numbers.
+            long need = (total > 0 ? total : UNKNOWN_APK_BYTES) + INSTALL_EXTRA_BYTES;
+            long free = freeBytes();
+            boolean skipCheck = skipSpaceCheck;
+            skipSpaceCheck = false;
+            if (!skipCheck && free >= 0 && free < need) {
+                connection.disconnect();
+                final long freeMb = free / (1024 * 1024), needMb = need / (1024 * 1024);
+                runOnUiThread(() -> showNoSpace(freeMb, needMb));
+                return;
+            }
+
             PackageInstaller.SessionParams params =
                     new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
             params.setAppPackageName(TARGET_PACKAGE);
@@ -248,13 +276,17 @@ public class InstallerActivity extends Activity {
                 }
             }
             final String detail = e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : "");
-            runOnUiThread(() -> showError(detail));
+            if (looksLikeNoSpace(detail)) {
+                runOnUiThread(() -> showNoSpace(-1, -1));
+            } else {
+                runOnUiThread(() -> showError(detail));
+            }
         }
     }
 
     private HttpURLConnection open() throws Exception {
         Exception last = null;
-        for (String url : APK_URLS) {
+        for (String url : candidateUrls()) {
             try {
                 HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                 c.setInstanceFollowRedirects(true);
@@ -270,6 +302,80 @@ public class InstallerActivity extends Activity {
             }
         }
         throw last != null ? last : new Exception("no download link");
+    }
+
+    /** The file made for this TV's processor first, then the universal file(s) as before. */
+    private static List<String> candidateUrls() {
+        List<String> urls = new ArrayList<>();
+        String abi = abiSuffix();
+        if (abi != null && ABI_APK_URL != null && !ABI_APK_URL.isEmpty()) urls.add(String.format(ABI_APK_URL, abi));
+        for (String url : APK_URLS) urls.add(url);
+        return urls;
+    }
+
+    /**
+     * arm64 or arm32 by the TV's preferred ABI (the first one Android lists, which is also what it would pick from
+     * the universal file). Many Google TV boxes run a 32-bit system on a 64-bit chip and list only armeabi-v7a: they
+     * get arm32. Anything else (x86 boxes, emulators) keeps the universal file.
+     */
+    private static String abiSuffix() {
+        String[] abis = Build.SUPPORTED_ABIS;
+        if (abis == null || abis.length == 0) return null;
+        if ("arm64-v8a".equals(abis[0])) return "arm64";
+        if ("armeabi-v7a".equals(abis[0]) || "armeabi".equals(abis[0])) return "arm32";
+        return null;
+    }
+
+    /** Free bytes where apps are installed, or -1 when Android won't say. */
+    private static long freeBytes() {
+        try {
+            return new StatFs(Environment.getDataDirectory().getPath()).getAvailableBytes();
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private static boolean looksLikeNoSpace(String detail) {
+        if (detail == null) return false;
+        String d = detail.toLowerCase();
+        return d.contains("enospc") || d.contains("no space") || d.contains("insufficient_storage")
+                || d.contains("insufficient storage") || d.contains("not enough space");
+    }
+
+    /** Set by "try anyway" on the no-space screen: the next attempt skips the free-space check once. */
+    private volatile boolean skipSpaceCheck;
+
+    /** The TV is too full to install: what is free, what is needed, and where to free it. -1 = unknown numbers. */
+    private void showNoSpace(long freeMb, long needMb) {
+        busy = false;
+        screen = SCREEN_ERROR;
+        progress.setVisibility(View.GONE);
+        message.setText(freeMb >= 0
+                ? getString(R.string.error_no_space, freeMb, needMb)
+                : getString(R.string.error_no_space_unknown));
+        primary.setText(R.string.open_storage);
+        primary.setVisibility(View.VISIBLE);
+        primary.setOnClickListener(v -> openStorageSettings());
+        secondary.setText(freeMb >= 0 ? R.string.try_anyway : R.string.try_again);
+        secondary.setVisibility(View.VISIBLE);
+        final boolean offerSkip = freeMb >= 0;
+        secondary.setOnClickListener(v -> {
+            skipSpaceCheck = offerSkip;
+            startInstall();
+        });
+        primary.requestFocus();
+    }
+
+    private void openStorageSettings() {
+        String[] actions = {Settings.ACTION_INTERNAL_STORAGE_SETTINGS, Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS,
+                Settings.ACTION_SETTINGS};
+        for (String action : actions) {
+            try {
+                startActivity(new Intent(action));
+                return;
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     private void handleResult(Intent intent) {
@@ -293,6 +399,13 @@ public class InstallerActivity extends Activity {
             case PackageInstaller.STATUS_FAILURE_ABORTED:
                 showError(getString(R.string.error_cancelled));
                 break;
+            case PackageInstaller.STATUS_FAILURE_STORAGE:
+                showNoSpace(-1, -1);
+                break;
+            case PackageInstaller.STATUS_FAILURE_BLOCKED:
+                // Play Protect (or a device policy) refused the install.
+                showError(getString(R.string.error_blocked));
+                break;
             case PackageInstaller.STATUS_FAILURE_CONFLICT:
             case PackageInstaller.STATUS_FAILURE_INCOMPATIBLE:
                 // A newer ShontiNuvio is already on the TV (VERSION_DOWNGRADE), or one signed differently
@@ -303,6 +416,8 @@ public class InstallerActivity extends Activity {
                 String detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
                 if (detail != null && (detail.contains("VERSION_DOWNGRADE") || detail.contains("UPDATE_INCOMPATIBLE"))) {
                     showBlockedByInstalled(detail);
+                } else if (looksLikeNoSpace(detail)) {
+                    showNoSpace(-1, -1);
                 } else {
                     showError(detail);
                 }
