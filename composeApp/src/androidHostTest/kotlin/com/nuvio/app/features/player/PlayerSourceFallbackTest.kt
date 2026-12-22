@@ -198,6 +198,26 @@ class PlayerSourceFallbackTest {
         assertTrue(runtime.tryFallbackToNextSourceAfterError("failed"))
     }
 
+    @Test
+    fun anAddonThatFailedTwiceWaitsBehindTheOthers() {
+        val telegram = StreamItem(name = "Telegram", url = "https://example.com/tg.mkv", addonName = "Telegram", addonId = "tg")
+        val manual = settings().copy(streamAutoPlayMode = StreamAutoPlayMode.MANUAL)
+        val streams = candidates + telegram
+
+        assertEquals(candidates[0], nextSourceFallbackCandidate(streams, manual, emptySet(), failuresByAddon = mapOf("test" to 1)))
+        assertEquals(telegram, nextSourceFallbackCandidate(streams, manual, emptySet(), failuresByAddon = mapOf("test" to 2)))
+        assertEquals(candidates[0], nextSourceFallbackCandidate(candidates, manual, emptySet(), failuresByAddon = mapOf("test" to 2)))
+    }
+
+    @Test
+    fun aFailedSourceCountsForItsAddon() {
+        val runtime = runtime()
+
+        assertTrue(runtime.tryFallbackToNextSourceAfterError("failed"))
+
+        assertEquals(1, runtime.sourceFallbackFailuresByAddon["test"])
+    }
+
     private fun settings() = PlayerSettingsUiState(
         streamAutoPlayMode = StreamAutoPlayMode.FIRST_STREAM,
         streamAutoPlayFallbackOnFailure = true,
@@ -210,12 +230,14 @@ class PlayerSourceFallbackTest {
         settings: PlayerSettingsUiState,
         triedKeys: Set<String>,
         failedInfoHash: String? = null,
+        failuresByAddon: Map<String, Int> = emptyMap(),
     ) = nextSourceFallbackCandidate(
         streams = streams,
         settings = settings,
         triedKeys = triedKeys,
         failedAddonId = "test",
         failedInfoHash = failedInfoHash,
+        failuresByAddon = failuresByAddon,
         installedAddonNames = setOf("Test"),
         debridEnabled = false,
         activeResolverProviderId = null,
