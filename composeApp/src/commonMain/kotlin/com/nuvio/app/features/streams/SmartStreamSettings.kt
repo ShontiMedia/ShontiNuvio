@@ -62,8 +62,16 @@ internal expect object SmartStreamSettingsStorage {
 }
 
 internal object SmartStreamSettingsRepository {
-    private val _state = MutableStateFlow(decode(runCatching { SmartStreamSettingsStorage.load() }.getOrNull()))
+    private val _state = MutableStateFlow(loadStored())
     val state: StateFlow<SmartStreamSettings> = _state.asStateFlow()
+
+    private fun loadStored(): SmartStreamSettings =
+        decode(runCatching { SmartStreamSettingsStorage.load() }.getOrNull())
+
+    /** The choices are stored per profile (Android): read the new profile's own, not the previous one's. */
+    fun onProfileChanged() {
+        _state.value = loadStored()
+    }
 
     fun update(transform: (SmartStreamSettings) -> SmartStreamSettings) {
         val next = transform(_state.value)
