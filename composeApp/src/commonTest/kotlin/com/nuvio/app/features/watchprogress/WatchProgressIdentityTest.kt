@@ -303,6 +303,29 @@ class WatchProgressIdentityTest {
     }
 
     @Test
+    fun `a source that never opened keeps the duration already known`() {
+        val known = entry(progressKey = "key", lastPositionMs = 400L)
+        val failedSource = known.copy(durationMs = 0L, lastUpdatedEpochMs = 20L)
+
+        val resolved = listOf(known).resolveIdentityForUpsert(failedSource)
+
+        assertEquals(1_000L, resolved.durationMs)
+        assertEquals(400L, resolved.lastPositionMs)
+        assertEquals(0.4f, resolved.progressFraction)
+    }
+
+    @Test
+    fun `an unknown duration stays unknown when the saved one does not fit or playback finished`() {
+        val known = entry(progressKey = "key")
+        val beyondKnown = known.copy(durationMs = 0L, lastPositionMs = 5_000L)
+        val finished = known.copy(durationMs = 0L, isCompleted = true)
+
+        assertEquals(0L, listOf(known).resolveIdentityForUpsert(beyondKnown).durationMs)
+        assertEquals(0L, listOf(known).resolveIdentityForUpsert(finished).durationMs)
+        assertEquals(0L, emptyList<WatchProgressEntry>().resolveIdentityForUpsert(beyondKnown).durationMs)
+    }
+
+    @Test
     fun `snapshot keeps distinct keys that share a playback video id`() {
         val merged = WatchProgressRepository.mergeWatchProgressEntriesPreservingUnsynced(
             serverEntries = listOf(
