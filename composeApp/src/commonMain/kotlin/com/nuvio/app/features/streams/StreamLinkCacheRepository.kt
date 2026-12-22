@@ -1,5 +1,6 @@
 package com.nuvio.app.features.streams
 
+import com.nuvio.app.core.storage.ProfileScopedKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +36,8 @@ data class CachedStreamLink(
     /** The season and episode the kept release was searched by, when the episode's own numbering differs. */
     val usenetSeason: Int? = null,
     val usenetEpisode: Int? = null,
+    /** Shonti: put back after a later source failed. It only marks the last played source, it is not reopened by itself. */
+    val markOnly: Boolean = false,
 )
 
 internal expect fun epochMs(): Long
@@ -43,6 +46,12 @@ object StreamLinkCacheRepository {
     private val json = Json { ignoreUnknownKeys = true }
     private val _changes = MutableStateFlow(0)
     val changes: StateFlow<Int> = _changes.asStateFlow()
+
+    /**
+     * Shonti: a link is saved when its source is opened, before it is known to play. The link it replaced is kept here,
+     * so when the new one fails the source that did play is marked "הופעל לאחרונה" again.
+     */
+    private val replacedLinks = mutableMapOf<String, CachedStreamLink>()
 
     fun lastUsed(contentKey: String): CachedStreamLink? {
         val raw = StreamLinkCacheStorage.loadEntry(hashedKey(contentKey)) ?: return null
@@ -117,6 +126,12 @@ object StreamLinkCacheRepository {
             usenetEpisode = usenetEpisode,
         )
         val payload = json.encodeToString(CachedStreamLink.serializer(), entry)
+        val replaced = lastUsed(contentKey)
+        val replacedKey = ProfileScopedKey.of(hashedKey(contentKey))
+        when {
+            replaced == null -> replacedLinks.remove(replacedKey)
+            !replaced.isSameSource(entry) -> replacedLinks[replacedKey] = replaced
+        }
         StreamLinkCacheStorage.saveEntry(hashedKey(contentKey), payload)
         // Shonti: entries now outlive the reuse window (the sources list marks the last played
         // source for 30 days), so links older than that are dropped here.
@@ -130,12 +145,22 @@ object StreamLinkCacheRepository {
 
     private val CACHED_AT = Regex("\"cachedAtMs\":(\\d+)")
 
+    /** Drops the link of a source that failed; the one played before it, if any, stays as the last played mark. */
     fun remove(contentKey: String) {
-        StreamLinkCacheStorage.removeEntry(hashedKey(contentKey))
+        val hashed = hashedKey(contentKey)
+        val replaced = replacedLinks.remove(ProfileScopedKey.of(hashed))
+        if (replaced != null) {
+            StreamLinkCacheStorage.saveEntry(
+                hashed,
+                json.encodeToString(CachedStreamLink.serializer(), replaced.copy(markOnly = true)),
+            )
+        } else {
+            StreamLinkCacheStorage.removeEntry(hashed)
+        }
         _changes.value += 1
     }
 
-    fun getValid(contentKey: String, maxAgeMs: Long): CachedStreamLink? {
+    fun getValid(contentKey: String, maxAgeMs: Long, includeMarkOnly: Boolean = false): CachedStreamLink? {
         if (maxAgeMs <= 0L) return null
         val raw = StreamLinkCacheStorage.loadEntry(hashedKey(contentKey)) ?: return null
         val entry = runCatching {
@@ -152,6 +177,7 @@ object StreamLinkCacheRepository {
             return null
         }
         if (age > maxAgeMs) return null
+        if (entry.markOnly && !includeMarkOnly) return null
         if (entry.url.isBlank() && entry.infoHash.isNullOrBlank() && entry.nzbUrl.isNullOrBlank()) {
             StreamLinkCacheStorage.removeEntry(hashedKey(contentKey))
             return null
@@ -182,6 +208,16 @@ object StreamLinkCacheRepository {
         val hash = contentKey.fold(0L) { acc, c -> acc * 31 + c.code }.toULong()
         return "stream_link_$hash"
     }
+}
+
+private fun CachedStreamLink.isSameSource(other: CachedStreamLink): Boolean {
+    if (!nzbUrl.isNullOrBlank() || !other.nzbUrl.isNullOrBlank()) return nzbUrl == other.nzbUrl
+    if (!infoHash.isNullOrBlank() && !other.infoHash.isNullOrBlank()) {
+        return infoHash.equals(other.infoHash, ignoreCase = true) && fileIdx == other.fileIdx
+    }
+    if (url.isNotBlank() && url == other.url) return true
+    return addonId == other.addonId && filename == other.filename &&
+        streamName == other.streamName && streamDescription == other.streamDescription
 }
 
 fun CachedStreamLink.matches(stream: StreamItem): Boolean {

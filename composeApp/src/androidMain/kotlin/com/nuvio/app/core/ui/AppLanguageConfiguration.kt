@@ -3,6 +3,7 @@ package com.nuvio.app.core.ui
 import android.app.Application
 import android.content.ComponentCallbacks
 import android.content.res.Configuration
+import android.os.Build
 import android.os.LocaleList
 import android.text.TextUtils
 import android.view.View
@@ -10,6 +11,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -68,10 +70,9 @@ fun AppLanguageConfiguration(content: @Composable () -> Unit) {
 fun reapplyAppDefaultLocale() {
     val appLocales = AppCompatDelegate.getApplicationLocales()
     if (appLocales.isEmpty) return
-    val wanted = LocaleList.forLanguageTags(appLocales.toLanguageTags())
-    val first = wanted.get(0) ?: return
+    val first = appLocales.get(0) ?: return
     if (LocaleList.getDefault().get(0)?.language == first.language && Locale.getDefault().language == first.language) return
-    LocaleList.setDefault(wanted)
+    LocaleList.setDefault(LocaleList.forLanguageTags(appLocales.toLanguageTags()))
     Locale.setDefault(first)
 }
 
@@ -83,6 +84,13 @@ object AppLocaleKeeper : ComponentCallbacks {
         if (registered) return
         registered = true
         application.registerComponentCallbacks(this)
+        // Android 12 and older (ConfigurationController.handleConfigurationChanged) reset the default locale and then
+        // return without any callback when the configuration is an outdated one, as can happen when the player turns
+        // the screen. Player and sources texts drawn after that were English until the app was reopened (shonti.145).
+        // State changes are what make Compose draw new texts, so the locale is checked right before that.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Snapshot.registerApplyObserver { _, _ -> reapplyAppDefaultLocale() }
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) = reapplyAppDefaultLocale()

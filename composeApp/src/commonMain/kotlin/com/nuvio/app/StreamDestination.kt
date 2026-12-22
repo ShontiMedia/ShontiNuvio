@@ -1041,7 +1041,11 @@ internal fun StreamDestination(
         episode = launch.episodeNumber,
     )
     val lastPlayedLink = remember(lastPlayedKey, screenStarted) { // read again when back from the player
-        StreamLinkCacheRepository.getValid(lastPlayedKey, com.nuvio.app.shonti.ShontiLastPlayed.MAX_AGE_MS)
+        StreamLinkCacheRepository.getValid(
+            lastPlayedKey,
+            com.nuvio.app.shonti.ShontiLastPlayed.MAX_AGE_MS,
+            includeMarkOnly = true,
+        )
     }
     val partySourceLabel = stringResource(Res.string.party_source)
     val streamLinkCacheChanges by StreamLinkCacheRepository.changes.collectAsStateWithLifecycle()

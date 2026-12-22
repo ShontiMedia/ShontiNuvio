@@ -9,6 +9,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -36,6 +37,43 @@ class StreamLinkCacheTokenTest {
 
         assertEquals(tokenUrl, StreamLinkCacheRepository.getValid(key, ONE_HOUR_MS)?.url)
     }
+
+    @Test
+    fun failedSourceGivesTheMarkBackToTheOneThatPlayed() {
+        open("good")
+        open("bad")
+        StreamLinkCacheRepository.remove(key)
+
+        assertEquals("good", StreamLinkCacheRepository.getValid(key, ONE_HOUR_MS, includeMarkOnly = true)?.streamName)
+        assertNull(StreamLinkCacheRepository.getValid(key, ONE_HOUR_MS))
+    }
+
+    @Test
+    fun severalFailedSourcesInARowKeepTheMark() {
+        open("good")
+        repeat(3) {
+            open("bad $it")
+            StreamLinkCacheRepository.remove(key)
+        }
+
+        assertEquals("good", StreamLinkCacheRepository.getValid(key, ONE_HOUR_MS, includeMarkOnly = true)?.streamName)
+    }
+
+    @Test
+    fun onlySourceThatFailedLeavesNoMark() {
+        open("bad")
+        StreamLinkCacheRepository.remove(key)
+
+        assertNull(StreamLinkCacheRepository.getValid(key, ONE_HOUR_MS, includeMarkOnly = true))
+    }
+
+    private fun open(name: String) = StreamLinkCacheRepository.save(
+        contentKey = key,
+        url = "https://cdn.example.com/${name.replace(' ', '-')}",
+        streamName = name,
+        addonName = "Test",
+        addonId = "addon:test",
+    )
 
     private companion object {
         const val ONE_HOUR_MS = 60L * 60L * 1000L
