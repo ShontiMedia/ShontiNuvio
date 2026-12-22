@@ -205,8 +205,10 @@ private fun WindowLaunchAnimation(state: LaunchAnimationState, modifier: Modifie
     var composition by remember(state) { mutableStateOf<LottieComposition?>(null) }
     LaunchedEffect(state) {
         val result = withContext(Dispatchers.IO) {
-            runCatching { LottieCompositionFactory.fromRawResSync(context.applicationContext, state.resource, null).value }
-                .getOrNull()
+            runCatching {
+                LottieCompositionFactory.fromRawResSync(context.applicationContext, state.resource, null).value
+                    ?.decodeEmbeddedImages()
+            }.getOrNull()
         }
         composition = result
         loaded.complete(result)

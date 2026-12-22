@@ -85,7 +85,7 @@ internal class LaunchAnimationPlayer(
 
     private fun load() {
         try {
-            val composition = LottieCompositionFactory.fromRawResSync(appContext, resource, null).value
+            val composition = LottieCompositionFactory.fromRawResSync(appContext, resource, null).value?.decodeEmbeddedImages()
             if (composition == null) {
                 prepared.complete(null)
                 return
