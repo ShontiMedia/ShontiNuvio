@@ -1,0 +1,1 @@
+• 🔄 Official Nuvio update (beta.10): intro and credits skip recognises more chapters (also ones named after a song), long press on a media server source opens its actions, and a Simkl anime watched fix.
