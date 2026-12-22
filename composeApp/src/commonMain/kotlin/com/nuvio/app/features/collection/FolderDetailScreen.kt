@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.LocalRippleConfiguration
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -232,6 +234,12 @@ private fun TabbedGridContent(
     onPosterLongClick: ((MetaPreview) -> Unit)?,
 ) {
     val gridState = rememberLazyGridState()
+    KeepTopWhileLoading(
+        contentKey = uiState.tabs.getOrNull(uiState.selectedTabIndex)?.items?.firstOrNull()?.stableKey(),
+        isAtTop = { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0 },
+        isScrolling = { gridState.isScrollInProgress },
+        goToTop = { gridState.requestScrollToItem(0) },
+    )
 
     LaunchedEffect(gridState, uiState.selectedTabIndex, uiState.selectedTabCanLoadMore, uiState.selectedTabIsLoadingMore) {
         snapshotFlow { gridState.layoutInfo }
@@ -361,7 +369,17 @@ private fun RowsContent(
         return
     }
 
+    val keyedSections = sections.withDuplicateSafeLazyKeys { it.key }
+    val listState = rememberLazyListState()
+    KeepTopWhileLoading(
+        contentKey = keyedSections.map { it.lazyKey },
+        isAtTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
+        isScrolling = { listState.isScrollInProgress },
+        goToTop = { listState.requestScrollToItem(0) },
+    )
+
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             bottom = nuvioSafeBottomPadding(18.dp),
@@ -369,7 +387,7 @@ private fun RowsContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         items(
-            items = sections.withDuplicateSafeLazyKeys { it.key },
+            items = keyedSections,
             key = { it.lazyKey },
         ) { keyedSection ->
             val section = keyedSection.value
@@ -386,6 +404,36 @@ private fun RowsContent(
                 onPosterLongClick = onPosterLongClick,
             )
         }
+    }
+}
+
+/**
+ * Shonti: sources load in any order, and a lazy list stays on the item it shows when others are added
+ * above it, so a folder could open scrolled down. The list stays at the top until the user scrolls away.
+ */
+@Composable
+private fun KeepTopWhileLoading(
+    contentKey: Any?,
+    isAtTop: () -> Boolean,
+    isScrolling: () -> Boolean,
+    goToTop: () -> Unit,
+) {
+    var keepTop by remember { mutableStateOf(isAtTop()) }
+
+    LaunchedEffect(Unit) {
+        var wasScrolling = false
+        snapshotFlow { isScrolling() }.collect { scrolling ->
+            if (scrolling) {
+                keepTop = false
+            } else if (wasScrolling) {
+                keepTop = isAtTop()
+            }
+            wasScrolling = scrolling
+        }
+    }
+
+    LaunchedEffect(contentKey) {
+        if (keepTop) goToTop()
     }
 }
 

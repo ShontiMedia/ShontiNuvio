@@ -32,6 +32,10 @@ object TelegramClient {
     val isAvailable: Boolean by lazy {
         try {
             System.loadLibrary("tdjni")
+            // ShontiNuvio: TDLib logs at debug level by default, hundreds of logcat lines a second.
+            // Keep errors and warnings only, like the TV and iPhone apps.
+            runCatching { Client.execute(TdApi.SetLogVerbosityLevel(1)) }
+                .onFailure { log.w { "TDLib log level not set: ${it.message}" } }
             true
         } catch (e: Throwable) {
             log.w { "TDLib native library not available: ${e.message}" }
