@@ -75,6 +75,20 @@ def kf(*ks,e=ES):
     return {'a':1,'k':out}
 def st(v): return {'a':0,'k':v}
 PX=640
+def bez(t,x1,x2):
+    lo,hi=0,1
+    for _ in range(40):
+        m=(lo+hi)/2; lo,hi=(m,hi) if 3*m*(1-m)**2*x1+3*m*m*(1-m)*x2+m**3<t else (lo,m)
+    return 3*lo*lo*(1-lo)+lo**3
+def shrink(s0,s1):
+    """The TV player also scales the whole picture 0.625 -> 1 over the first 42%, so the logo has to shrink
+    faster than that from the first frame, or it visibly jumps up in size before it shrinks."""
+    lin=dict(i={'x':.67,'y':.67},o={'x':.33,'y':.33}); out=[]
+    for f in range(0,41,2):
+        tv=.625+.375*bez(min(1,f/72/.42),.42,.58); e=bez(f/36 if f<36 else 1,.42,.42)
+        seen=(s0*.625)*(1-e)+s1*.96*e
+        out.append((f,[round(seen/tv,2)]*2+[100],lin))
+    return out+[(48,[s1,s1,100])]
 def b64(im,q=92):
     f=io.BytesIO(); im.save(f,'WEBP',quality=q,method=6,alpha_quality=95); return 'data:image/webp;base64,'+base64.b64encode(f.getvalue()).decode()
 def lottie(im):
@@ -94,7 +108,7 @@ def lottie(im):
     layers.append(img(3,'Cat','cat',{'a':st([0,0,0]),'o':st(100),'r':st(0),'p':st([0,0,0]),'s':st([100,100,100])},parent=1))
     layers.append(img(2,'Tail','tail',{'a':st(piv),'o':st(100),'p':st(piv),'s':st([100,100,100]),'r':kf((0,0),(10,-5),(22,7),(36,-5),(50,3),(64,0))},parent=1))
     layers.append({'ddd':0,'ind':1,'ty':3,'nm':'Logo','sr':1,'ip':0,'op':72,'st':0,'bm':0,'ao':0,'ks':{'a':st([PX/2,h/2,0]),'o':st(100),'r':kf((0,0),(10,3),(30,-4),(44,0)),
-       'p':kf((0,[768,768,0]),(10,[768,768,0],E1),(38,[cx1,768,0])),'s':kf((0,[s0,s0,100]),(10,[s0*.93,s0*.93,100],E1),(36,[s1*.96,s1*.96,100]),(48,[s1,s1,100]))}})
+       'p':kf((0,[768,768,0]),(10,[768,768,0],E1),(38,[cx1,768,0])),'s':kf(*shrink(s0,s1))}})
     return {'v':'5.12.2','fr':60,'ip':0,'op':72,'w':W0,'h':W0,'nm':'Shonti splash','ddd':0,'assets':[
         {'id':'cat','w':PX,'h':h,'u':'','p':b64(body),'e':1},{'id':'tail','w':tail.width,'h':tail.height,'u':'','p':b64(tail),'e':1}],'layers':layers}
 def icon(im,size=770,box=410):
