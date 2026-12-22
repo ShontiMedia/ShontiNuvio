@@ -19,6 +19,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -46,7 +47,13 @@ class LibraryStatusAutomation @Inject constructor(
     fun start() {
         scope.launch {
             profileManager.activeProfileId
-                .flatMapLatest { profileId -> statusChanges(profileId).map { changes -> profileId to changes } }
+                .flatMapLatest { profileId ->
+                    statusChanges(profileId)
+                        .map { changes -> profileId to changes }
+                        // Shonti (from AsafNuvio, GPL-3.0): a failed read only pauses the automatic statuses until the
+                        // profile changes. Uncaught here, it closed the app.
+                        .catch { error -> Log.w(TAG, "Library status inputs failed for profile $profileId", error) }
+                }
                 .collect { (profileId, changes) ->
                     try {
                         libraryRepository.applyAutomaticStatusChanges(profileId, changes)

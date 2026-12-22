@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -81,9 +82,20 @@ class WatchProgressPreferences @Inject constructor(
     private fun progressSnapshots(profileId: Int): Flow<ProgressSnapshot> {
         return hotProgressSnapshots.computeIfAbsent(profileId) {
             progressSnapshotsCold(profileId)
+                // Shonti: a failed read must not end the app (uncaught in this scope, it did). Try again, and until it
+                // works give the readers nothing rather than an empty history.
+                .retryWhen { cause, attempt ->
+                    if (cause !is Exception) return@retryWhen false
+                    Log.w(TAG, "Reading watch progress failed for profile $profileId (attempt ${attempt + 1})", cause)
+                    kotlinx.coroutines.delay(readRetryDelayMs(attempt))
+                    true
+                }
                 .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
         }.mapNotNull { it }
     }
+
+    /** 1, 2, 4... seconds, at most 30. */
+    private fun readRetryDelayMs(attempt: Long): Long = (1_000L shl attempt.coerceAtMost(5L).toInt()).coerceAtMost(30_000L)
 
     /** Persisted timestamp of the last successful push to remote. */
     suspend fun getLastSuccessfulPushMs(profileId: Int = profileManager.activeProfileId.value): Long {

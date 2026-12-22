@@ -11,9 +11,13 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
@@ -22,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class WatchProgressPreferencesStorageTest {
     private val gson = Gson()
@@ -36,6 +41,17 @@ class WatchProgressPreferencesStorageTest {
         assertEquals(0, harness.recent.updateCount)
         assertEquals(0, harness.archive.updateCount)
         assertEquals(1, harness.metadata.updateCount)
+    }
+
+    @Test
+    fun `a failed read is tried again instead of ending the app`() = runBlocking {
+        val harness = harness(mapOf("item" to progress("item", lastWatched = 1L)))
+        harness.recent.failReads = 1
+
+        val result = withTimeout(10_000L) { harness.preferences.observeAllProgress(1).first() }
+
+        assertEquals(listOf("item"), result.map { it.contentId })
+        assertEquals(0, harness.recent.failReads)
     }
 
     @Test
@@ -507,7 +523,16 @@ class WatchProgressPreferencesStorageTest {
         private val mutex = Mutex()
         private val state = MutableStateFlow(initial)
 
-        override val data: Flow<Preferences> = state
+        /** How many reads from now on fail, as on a storage error. */
+        @Volatile var failReads: Int = 0
+
+        override val data: Flow<Preferences> = flow {
+            if (failReads > 0) {
+                failReads -= 1
+                throw IOException("storage error")
+            }
+            emitAll(state)
+        }
 
         var updateCount: Int = 0
             private set
