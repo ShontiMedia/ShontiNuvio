@@ -9,7 +9,7 @@
     <string name="profile_background_normal">Normal</string>
     <string name="profile_background_custom">Custom</string>
     <string name="profile_custom_background_url">Custom background URL</string>
-    <string name="profile_custom_background_url_description">Paste an image link to use as this profile\'s background, or leave this empty to use the default background.</string>
+    <string name="profile_custom_background_url_description">Paste an image link to use as this profile's background, or leave this empty to use the default background.</string>
     <string name="profile_custom_background_url_placeholder">https://example.com/background.jpg</string>
     <string name="profile_background_url_invalid">Enter a valid http:// or https:// image URL.</string>
     <string name="about_licenses_attributions_subtitle">Data sources, acknowledgements, and platform licenses</string>
@@ -898,7 +898,7 @@
     <string name="settings_poster_description">Tune card width and corner radius.</string>
     <string name="settings_poster_hide_labels">Hide labels</string>
     <string name="settings_poster_always_show_landscape_clearlogo">Always backdrop with logo for landscape posters</string>
-    <string name="settings_poster_show_library_badge">Show \"In library\" badge</string>
+    <string name="settings_poster_show_library_badge">Show "In library" badge</string>
     <string name="settings_poster_landscape_mode">Landscape Posters</string>
     <string name="settings_poster_live_preview">Live Preview</string>
     <string name="settings_poster_option_with_value">%1$s (%2$s)</string>
@@ -1428,7 +1428,7 @@
     <string name="settings_playback_mini_player">Mini Player</string>
     <string name="settings_playback_mini_player_description">Shows the mini player button in the player so you can keep watching in a floating window while you browse. Picture in Picture when leaving the app works either way.</string>
     <string name="settings_playback_private_viewing">Private Viewing</string>
-    <string name="settings_playback_private_viewing_description">Don\'t save watch progress, Continue Watching or watched status, and don\'t sync playback to connected trackers.</string>
+    <string name="settings_playback_private_viewing_description">Don't save watch progress, Continue Watching or watched status, and don't sync playback to connected trackers.</string>
     <string name="settings_tracking_privacy_section">Privacy</string>
     <string name="mini_player_play">Play</string>
     <string name="mini_player_pause">Pause</string>
@@ -1511,9 +1511,9 @@
     <string name="settings_playback_subtitle_font_import">Import Font</string>
     <string name="settings_playback_subtitle_font_note">Import a .ttf or .otf file. Fonts stay on this device. Subtitles in non-Latin scripts keep a font that supports them.</string>
     <string name="settings_playback_subtitle_font_delete">Delete %1$s</string>
-    <string name="settings_playback_subtitle_font_invalid">This file isn\'t a supported font. Use a .ttf or .otf file.</string>
+    <string name="settings_playback_subtitle_font_invalid">This file isn't a supported font. Use a .ttf or .otf file.</string>
     <string name="settings_playback_subtitle_font_too_large">This font is too large. The limit is 30 MB.</string>
-    <string name="settings_playback_subtitle_font_failed">Couldn\'t import the font.</string>
+    <string name="settings_playback_subtitle_font_failed">Couldn't import the font.</string>
     <string name="settings_playback_subtitle_outline">Outline</string>
     <string name="settings_playback_subtitle_outline_color">Outline Color</string>
     <string name="settings_playback_subtitle_outline_description">Draw a border around subtitle text.</string>
@@ -2684,7 +2684,7 @@
     <string name="cloud_library_playback_disabled">Cloud library is disabled.</string>
     <!-- IntroDB settings -->
     <string name="settings_playback_introdb_invalid_api_key">Invalid API Key or connection failed</string>
-    <string name="addons_manifest_missing_field">Manifest missing \"%1$s\"</string>
+    <string name="addons_manifest_missing_field">Manifest missing "%1$s"</string>
     <string name="collections_editor_tmdb_collection_title_format">TMDB Collection %1$s</string>
     <string name="collections_editor_tmdb_director_title_format">TMDB Director %1$s</string>
     <string name="collections_editor_tmdb_discover_title">TMDB Discover</string>
@@ -2978,8 +2978,8 @@
     <string name="user_rating_syncs_with">Syncs with %1$s</string>
     <string name="user_rating_saved">Rated %1$d/10 on %2$s</string>
     <string name="user_rating_removed">Rating removed from %1$s</string>
-    <string name="user_rating_sync_failed">Couldn\'t sync rating to %1$s</string>
-    <string name="user_rating_last_failed">Last change didn\'t reach %1$s. Try again.</string>
+    <string name="user_rating_sync_failed">Couldn't sync rating to %1$s</string>
+    <string name="user_rating_last_failed">Last change didn't reach %1$s. Try again.</string>
     <string name="user_rating_no_provider">Turn on at least one service to save ratings</string>
     <string name="series_status_ended">Ended</string>
     <string name="series_status_continuing">Ongoing</string>
@@ -3140,7 +3140,7 @@
     <string name="settings_advanced_dns">DNS</string>
     <string name="settings_advanced_dns_system">System default</string>
     <string name="settings_advanced_dns_doh_format">%1$s (DNS over HTTPS)</string>
-    <string name="settings_advanced_dns_note">Used for all of Nuvio\'s connections on this device: addons, metadata, images, sync, trackers and the ExoPlayer engine. Your phone\'s DNS stays the same for other apps. The libmpv engine and web sign-in pages still use the system DNS.</string>
+    <string name="settings_advanced_dns_note">Used for all of Nuvio's connections on this device: addons, metadata, images, sync, trackers and the ExoPlayer engine. Your phone's DNS stays the same for other apps. The libmpv engine and web sign-in pages still use the system DNS.</string>
     <string name="compose_player_ends_at">Ends at %1$s</string>
     <string name="settings_playback_toolbar_layout">Player buttons</string>
     <string name="settings_playback_toolbar_layout_description">Choose which buttons stay on the bar, which sit behind the arrow, and their order.</string>
@@ -3247,7 +3247,7 @@
     <string name="settings_app_background_use_url">Use an image URL</string>
     <string name="settings_app_background_remove">Remove background</string>
     <string name="settings_app_background_url_hint">https://… (JPG, PNG, GIF or WebP)</string>
-    <string name="settings_app_background_error">Couldn\'t load that image.</string>
+    <string name="settings_app_background_error">Couldn't load that image.</string>
     <string name="settings_glass_ui">Glass UI (Experimental)</string>
     <string name="settings_glass_ui_description">Turns cards, sheets and dialogs into frosted glass over the app background.</string>
     <string name="settings_glass_ui_style">Glass style</string>
@@ -3275,7 +3275,7 @@
     <string name="downloads_show_fallback_title">Show</string>
     <string name="downloads_delete_selected_confirm">Delete %1$d selected downloads?</string>
     <string name="downloads_connecting">Connecting…</string>
-    <string name="downloads_progress_percent">%1$d%%</string>
+    <string name="downloads_progress_percent">%1$d%</string>
     <string name="downloads_episodes_queued">%1$s %2$s</string>
     <string name="season_download_season_count">%1$s (%2$d)</string>
     <string name="downloads_progress_episodes">%1$d/%2$d eps</string>

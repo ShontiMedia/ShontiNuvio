@@ -40,7 +40,7 @@
     <string name="smart_streams_on_mobile_data">On mobile data</string>
     <string name="smart_streams_play_this">Play this stream</string>
     <string name="smart_streams_empty_title">No streams match your filters</string>
-    <string name="smart_streams_empty_message">Some addons don\'t say the quality in the stream name, so those can\'t be filtered.</string>
+    <string name="smart_streams_empty_message">Some addons don't say the quality in the stream name, so those can't be filtered.</string>
     <string name="smart_streams_clear_filters">Clear filters</string>
     <string name="smart_streams_best_match">Best match</string>
     <string name="smart_streams_sort_best">Best match</string>
