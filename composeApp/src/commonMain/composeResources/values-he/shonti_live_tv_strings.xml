@@ -95,7 +95,7 @@
     <string name="live_tv_epg_on_now">משודר עכשיו</string>
     <string name="live_tv_epg_guide_title">לוח שידורים</string>
     <string name="live_tv_epg_no_programs">אין מידע על השידורים בערוץ הזה.</string>
-    <string name="live_tv_epg_minutes_left">נותרו %1$d דק\'</string>
+    <string name="live_tv_epg_minutes_left">נותרו %1$d דק'</string>
     <string name="live_tv_settings_section_epg">לוח שידורים (EPG)</string>
     <string name="live_tv_settings_epg_auto_title">זיהוי לוחות שידורים אוטומטי</string>
     <string name="live_tv_settings_epg_auto_description">טעינת לוחות XMLTV שמקושרים ברשימות שלכם ומספקי Xtream ו־Stalker מחוברים.</string>

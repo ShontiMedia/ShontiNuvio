@@ -30,7 +30,7 @@
         <item quantity="two">%1$d קטלוגים</item>
         <item quantity="other">%1$d קטלוגים</item>
     </plurals>
-    <string name="settings_poster_show_library_badge">הצגת הסימון \"בספרייה\"</string>
+    <string name="settings_poster_show_library_badge">הצגת הסימון "בספרייה"</string>
     <string name="settings_continue_watching_blur_calendar_title">טשטוש פרקים שלא נצפו בלוח השנה</string>
     <string name="settings_continue_watching_calendar_only_description">בכרטיסי פוסטר אין תמונות של פרקים, לכן ההגדרה חלה רק על לוח השנה של הפרקים.</string>
     <string name="settings_continue_watching_show_premieres_title">הצגת פרקי בכורה בהמשך צפייה</string>
@@ -51,7 +51,7 @@
     <string name="settings_playback_seek_preview_detailed_logs">רישום מפורט של תמונות הסרגל</string>
     <string name="settings_playback_seek_preview_detailed_logs_description">מוסיף ליומני ניפוי הבאגים שורה עם זמנים לכל תמונה בסרגל, לצורך טיפול בתקלות. שורות סיכום קצרות נשמרות תמיד.</string>
     <string name="settings_playback_seek_preview_clear">מחיקת תמונות הסרגל השמורות</string>
-    <string name="settings_playback_seek_preview_clear_description">התמונות נשמרות כל עוד \"שימוש חוזר בקישור האחרון\" זוכר את הקישור שהתנגן, ואחרת ל-24 שעות (עד 1.5 GB).</string>
+    <string name="settings_playback_seek_preview_clear_description">התמונות נשמרות כל עוד "שימוש חוזר בקישור האחרון" זוכר את הקישור שהתנגן, ואחרת ל-24 שעות (עד 1.5 GB).</string>
     <string name="settings_playback_seek_preview_cleared">נמחקו %1$d ערכות שמורות.</string>
     <string name="settings_playback_remember_brightness">זכירת הבהירות</string>
     <string name="settings_playback_remember_brightness_description">כשכבוי, הניגון מתחיל בבהירות הנוכחית של המכשיר.</string>
@@ -92,7 +92,7 @@
     <string name="settings_tracking_rewatch_semi_automatic_description">שאלה אחת לפני התחלת סבב צפייה חוזרת. אחרי שהתחיל, שאר הפרקים בסבב נרשמים אוטומטית.</string>
     <string name="settings_tracking_rewatch_automatic">אוטומטי</string>
     <string name="settings_tracking_rewatch_automatic_description">סבב צפייה חוזרת מתחיל ונרשם אוטומטית בכל פעם שמנגנים שוב תוכן שסיימתם.</string>
-    <string name="settings_tracking_completion_title">סף \"נצפה\"</string>
+    <string name="settings_tracking_completion_title">סף "נצפה"</string>
     <string name="settings_tracking_completion_subtitle">אחוז הניגון שממנו תוכן מסומן כנצפה. כשיש סימון של כותרות הסיום, הוא קודם.</string>
     <string name="settings_tracking_completion_value">%1$s%</string>
     <string name="settings_tracking_rewatch_pro_title">מעקב אחרי צפייה חוזרת דורש Simkl PRO או VIP.</string>

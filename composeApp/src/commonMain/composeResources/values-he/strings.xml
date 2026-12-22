@@ -2261,7 +2261,7 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="cloud_library_playback_disabled">ספריית הענן מושבתת</string>
     <!-- IntroDB settings -->
     <string name="settings_playback_introdb_invalid_api_key">מפתח API לא תקין או שהחיבור נכשל</string>
-    <string name="addons_manifest_missing_field">ב-manifest חסר \"%1$s\"</string>
+    <string name="addons_manifest_missing_field">ב-manifest חסר "%1$s"</string>
     <string name="collections_editor_tmdb_collection_title_format">אוסף TMDB %1$s</string>
     <string name="collections_editor_tmdb_director_title_format">במאי TMDB %1$s</string>
     <string name="collections_editor_tmdb_discover_title">גילוי TMDB</string>
@@ -2437,7 +2437,7 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="player_torrent_peer_info">%1$d מקורות · %2$d עמיתים</string>
     <string name="player_torrent_buffered_status">%1$s במאגר · %2$s · %3$s</string>
     <string name="player_torrent_status">%1$s · %2$s</string>
-    <string name="player_torrent_stats">%1$d עמיתים · %2$d מקורות · %3$d%%</string>
+    <string name="player_torrent_stats">%1$d עמיתים · %2$d מקורות · %3$d%</string>
     <string name="player_torrent_connecting_peers">מתחבר לעמיתים…</string>
     <string name="player_torrent_starting_engine">מפעיל מנוע P2P…</string>
     <string name="player_torrent_fetching_metadata">מביא מטא-דאטה של הטורנט…</string>
