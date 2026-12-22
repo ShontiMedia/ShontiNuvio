@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -47,6 +48,8 @@ internal object LibraryStatusAutomation {
                 }
                 .filter { (_, changes) -> changes.isNotEmpty() }
                 .distinctUntilChanged()
+                // Shonti (from AsafNuvio, GPL-3.0): a failure while working out the statuses must not end the app.
+                .catch { error -> log.w(error) { "Library status inputs failed" } }
                 .collect { (token, changes) ->
                     try {
                         LibraryRepository.applyAutomaticStatusChanges(token, changes)

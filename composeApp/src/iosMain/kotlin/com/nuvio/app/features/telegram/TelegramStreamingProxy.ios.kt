@@ -16,11 +16,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -46,7 +44,10 @@ object TelegramStreamingProxy {
      * dropped and the download goes on from where the viewer is now.
      */
     private const val DISK_CAP_BYTES = 100L * 1024 * 1024
+    /** Guards trims and reads: a trim never deletes bytes while another range request reads them. */
     private val trimLock = Mutex()
+    /** The readers of one file (picture, index, subtitles, thumbnails) take turns on its download. */
+    private val fileTurns = TelegramFileTurns(POLL_INTERVAL_MS, DOWNLOAD_TIMEOUT_MS)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var port: Int = 0
@@ -147,7 +148,7 @@ object TelegramStreamingProxy {
                     var offset = start
                     while (offset <= end) {
                         val chunk = minOf(CHUNK_SIZE.toLong(), end - offset + 1).toInt()
-                        val bytes = downloadChunk(fileId, offset, chunk)
+                        val bytes = downloadChunk(fileId, offset, chunk, window = minOf(PREFETCH_SIZE, end - offset + 1))
                         if (bytes == null || bytes.isEmpty()) break
                         writeFully(bytes)
                         offset += bytes.size
@@ -218,37 +219,56 @@ object TelegramStreamingProxy {
         }
     }
 
+    /** [window]: how far ahead TDLib may download, never past the range asked for. */
     @OptIn(ExperimentalEncodingApi::class)
-    private suspend fun downloadChunk(fileId: Int, offset: Long, limit: Int): ByteArray? {
-        trimIfOverCap(fileId, offset, limit)
-        runCatching {
-            TelegramClient.sendRequest(buildJsonObject {
-                put("@type", "downloadFile")
-                put("file_id", fileId)
-                put("priority", DOWNLOAD_PRIORITY)
-                put("offset", offset)
-                put("limit", PREFETCH_SIZE)
-                put("synchronous", false)
-            }, DOWNLOAD_TIMEOUT_MS)
-        }
-        val ready = withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) {
-            var done = false
-            while (!done) {
-                val local = getFile(fileId)?.obj("local")
-                done = local != null && (local.str("is_downloading_completed") == "true" ||
-                    (local["downloaded_prefix_size"].asLong() ?: 0L) >= limit)
-                if (!done) delay(POLL_INTERVAL_MS)
+    private suspend fun downloadChunk(fileId: Int, offset: Long, limit: Int, window: Long): ByteArray? {
+        val turns = fileTurns.of(fileId)
+        val download = TdlibDownload(fileId)
+        // A parallel range request can trim the file between our poll and our read: download once more.
+        repeat(2) {
+            if (!turns.awaitReady(download, offset, limit, window)) return null
+            val part = trimLock.withLock {
+                runCatching {
+                    TelegramClient.sendRequest(buildJsonObject {
+                        put("@type", "readFilePart"); put("file_id", fileId); put("offset", offset); put("count", limit.toLong())
+                    })
+                }.getOrNull()
             }
-            true
+            part?.str("data")
+                ?.let { data -> runCatching { Base64.decode(data) }.getOrNull() }
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { return it }
         }
-        if (ready != true) return null
-        val part = runCatching {
-            TelegramClient.sendRequest(buildJsonObject {
-                put("@type", "readFilePart"); put("file_id", fileId); put("offset", offset); put("count", limit.toLong())
-            })
-        }.getOrNull() ?: return null
-        val data = part.str("data") ?: return null
-        return runCatching { Base64.decode(data) }.getOrNull()?.takeIf { it.isNotEmpty() }
+        return null
+    }
+
+    private class TdlibDownload(private val fileId: Int) : TelegramFileDownload {
+        override suspend fun readyFrom(offset: Long): Long {
+            // From our own position: downloaded_prefix_size counts from wherever the last reader moved the download.
+            val ready = runCatching {
+                TelegramClient.sendRequest(buildJsonObject {
+                    put("@type", "getFileDownloadedPrefixSize"); put("file_id", fileId); put("offset", offset)
+                })?.get("size").asLong()
+            }.getOrNull() ?: 0L
+            if (ready > 0L) return ready
+            val local = getFile(fileId)?.obj("local")
+            return if (local?.str("is_downloading_completed") == "true") Long.MAX_VALUE else 0L
+        }
+
+        override suspend fun download(offset: Long, window: Long) {
+            runCatching {
+                TelegramClient.sendRequest(buildJsonObject {
+                    put("@type", "downloadFile")
+                    put("file_id", fileId)
+                    put("priority", DOWNLOAD_PRIORITY)
+                    put("offset", offset)
+                    put("limit", window)
+                    put("synchronous", false)
+                }, DOWNLOAD_TIMEOUT_MS)
+            }
+        }
+
+        override suspend fun beforeDownload(offset: Long, limit: Int) = trimIfOverCap(fileId, offset, limit)
     }
 
     private fun parseRange(header: String?): Pair<Long?, Long?> {
