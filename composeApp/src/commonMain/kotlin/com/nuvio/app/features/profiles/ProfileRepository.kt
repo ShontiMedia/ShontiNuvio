@@ -217,6 +217,7 @@ object ProfileRepository {
         PlayerSettingsRepository.onProfileChanged()
         StreamBadgeSettingsRepository.onProfileChanged()
         PinnedStreamSourcesRepository.onProfileChanged()
+        com.nuvio.app.features.streams.SmartStreamSettingsRepository.onProfileChanged()
         P2pSettingsRepository.onProfileChanged()
         UsenetRepository.onProfileChanged()
         HomeCatalogSettingsRepository.onProfileChanged()

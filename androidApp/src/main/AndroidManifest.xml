@@ -74,6 +74,13 @@
             </intent-filter>
         </activity>
 
+        <!-- ShontiNuvio: trailers in YouTube's embedded player when in-app extraction fails -->
+        <activity
+            android:name="com.nuvio.app.shonti.YouTubeEmbedActivity"
+            android:exported="false"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|uiMode|keyboardHidden"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+
         <activity
             android:name="com.nuvio.app.LinkActivity"
             android:excludeFromRecents="true"

@@ -1,1 +1,0 @@
-• 🔤 Hebrew names: with the app in Hebrew, names and overviews in TMDB rows come in Hebrew whatever the TMDB language setting says, and a name that came written twice (like "העקידההעקידה") shows once. "Reset to Shonti recommended settings" also keeps TMDB in Hebrew.

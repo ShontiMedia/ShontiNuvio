@@ -1,5 +1,6 @@
 package com.nuvio.app.features.home.netflix
 
+import com.nuvio.app.core.ui.withDuplicateSafeLazyKeys
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -296,6 +297,7 @@ internal fun NetflixBillboard(
         Spacer(Modifier.height(topSpace))
         return
     }
+    val pagerKeys = remember(items) { items.withDuplicateSafeLazyKeys { it.stableKey() }.map { it.lazyKey } }
     val pagerState = rememberPagerState(pageCount = { items.size })
     LaunchedEffect(pagerState, items.size) {
         if (items.size <= 1) return@LaunchedEffect
@@ -328,7 +330,7 @@ internal fun NetflixBillboard(
                 state = pagerState,
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 pageSpacing = 12.dp,
-                key = { index -> items[index].stableKey() },
+                key = { index -> pagerKeys.getOrElse(index) { "billboard#$index" } },
             ) { page ->
                 BillboardCard(
                     item = items[page],
@@ -549,7 +551,9 @@ internal fun NetflixPosterRow(
                 contentPadding = PaddingValues(horizontal = NetflixPhoneTokens.pageStart),
                 horizontalArrangement = Arrangement.spacedBy(NetflixPhoneTokens.tileGap),
             ) {
-                items(entries, key = { it.stableKey() }) { item ->
+                // Catalogs can list a title twice: two equal keys in one row crash the app (the shelves use the same guard).
+                items(entries.withDuplicateSafeLazyKeys { it.stableKey() }, key = { it.lazyKey }) { keyed ->
+                    val item = keyed.value
                     val (width, ratio) = when (item.posterShape) {
                         PosterShape.Poster -> tileWidth to (2f / 3f)
                         PosterShape.Square -> tileWidth * 1.3f to 1f
@@ -611,7 +615,8 @@ internal fun NetflixTop10Row(
                 contentPadding = PaddingValues(horizontal = NetflixPhoneTokens.pageStart),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                itemsIndexed(top, key = { _, it -> it.stableKey() }) { index, item ->
+                itemsIndexed(top.withDuplicateSafeLazyKeys { it.stableKey() }, key = { _, it -> it.lazyKey }) { index, keyed ->
+                    val item = keyed.value
                     val place = if (countsDown) top.size - index else index + 1
                     Row(
                         modifier = Modifier.combinedClickable(
@@ -679,7 +684,8 @@ internal fun NetflixContinueWatchingRow(
                 contentPadding = PaddingValues(horizontal = NetflixPhoneTokens.pageStart),
                 horizontalArrangement = Arrangement.spacedBy(NetflixPhoneTokens.tileGap),
             ) {
-                items(items, key = { "${it.parentMetaId}:${it.videoId}" }) { item ->
+                items(items.withDuplicateSafeLazyKeys { "${it.parentMetaId}:${it.videoId}" }, key = { it.lazyKey }) { keyed ->
+                    val item = keyed.value
                     Column(
                         modifier = Modifier
                             .width(width)
