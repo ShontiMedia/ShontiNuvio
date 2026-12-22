@@ -1189,6 +1189,7 @@ private fun ExoPlayerSurface(
 
                 val isSourceError = error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW ||
                         error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ||
                         error.cause?.toString()?.contains("UnrecognizedInputFormatException") == true ||
                         // A channel link often names no format (or the wrong one): the probe reads what the server sends.
                         (liveStream && error.errorCode in LIVE_PROBE_ERROR_CODES)
