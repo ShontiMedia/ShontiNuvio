@@ -1,6 +1,7 @@
 package com.nuvio.tv.core.plugin
 
 import android.util.Log
+import com.nuvio.tv.core.device.DeviceMemoryTier
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.plugin.cloudstream.toNuvioType
 import com.nuvio.tv.core.plugin.cloudstream.tvTypeFromString
@@ -55,7 +56,7 @@ private const val TAG = "PluginManager"
 // Scrapers are network-bound, not CPU-bound. Running more concurrently lets slow
 // providers overlap with fast ones instead of batching in groups of 5. OkHttp's
 // dispatcher + the providers' own internal parallelism stay the real bottleneck.
-private const val MAX_CONCURRENT_SCRAPERS = 10
+// How many: DeviceMemoryTier.pluginScraperConcurrency (10, fewer on boxes with little memory).
 private const val MAX_RESULT_ITEMS = 150
 private const val MAX_RESPONSE_SIZE = 5 * 1024 * 1024L
 // Outer safety-net timeout for scrapers. The runner now internally caps loadLinks
@@ -215,12 +216,12 @@ class PluginManager @Inject constructor(
     private val inFlightScrapers = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<List<LocalScraperResult>>>()
     
     // Semaphore to limit concurrent scrapers
-    private val scraperSemaphore = Semaphore(MAX_CONCURRENT_SCRAPERS)
+    private val scraperSemaphore = Semaphore(DeviceMemoryTier.pluginScraperConcurrency)
 
     
     @OptIn(ExperimentalCoroutinesApi::class)
     private val pluginDispatcher: CoroutineDispatcher =
-        Executors.newFixedThreadPool(MAX_CONCURRENT_SCRAPERS) { runnable ->
+        Executors.newFixedThreadPool(DeviceMemoryTier.pluginScraperConcurrency) { runnable ->
             Thread({
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                 runnable.run()
@@ -231,7 +232,7 @@ class PluginManager @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val scraperOrchestrationDispatcher: CoroutineDispatcher =
-        Dispatchers.IO.limitedParallelism(MAX_CONCURRENT_SCRAPERS)
+        Dispatchers.IO.limitedParallelism(DeviceMemoryTier.pluginScraperConcurrency)
     
     // Flow of all repositories
     val repositories: Flow<List<PluginRepository>> = dataStore.repositories

@@ -67,6 +67,18 @@ object DeviceMemoryTier {
             else -> 8
         }
 
+    /**
+     * Plugin scrapers running at once. Each holds its own pages, threads and listeners; ten together can fill a
+     * small box's memory and freeze the screen (numbers from ysosrs123/NuvioTV-Fork, GPL-3.0).
+     */
+    val pluginScraperConcurrency: Int get() = computePluginScraperConcurrency(isLowRam, isConstrained)
+
+    internal fun computePluginScraperConcurrency(lowRam: Boolean, constrained: Boolean): Int = when {
+        lowRam -> 3
+        constrained -> 6
+        else -> 10
+    }
+
     /** Home catalog rows loading at once. */
     val catalogLoadConcurrency: Int get() = if (isLowRam) 2 else 3
 
