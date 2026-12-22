@@ -772,8 +772,8 @@
     <string name="smart_streams_hide_low_quality">הסתרת איכות נמוכה</string>
     <string name="smart_streams_hide_low_quality_description">העתקים מצולמים בקולנוע (CAM, TS, Screener)</string>
     <string name="smart_streams_sort_title">מיון מקורות</string>
-    <string name="smart_streams_remember">לכל כותר</string>
-    <string name="smart_streams_remember_description">זכירת המיון והסינון לפעם הבאה</string>
+    <string name="smart_streams_remember">לזכור לכל הכותרים</string>
+    <string name="smart_streams_remember_description">דלוק: המיון והסינון נשמרים לכל סרט וסדרה. כבוי: חוזרים להתאמה הטובה ביותר ביציאה מהמסך.</string>
     <string name="smart_streams_section_resolution">רזולוציה</string>
     <string name="smart_streams_section_hdr">HDR</string>
     <string name="smart_streams_section_video">וידאו</string>
