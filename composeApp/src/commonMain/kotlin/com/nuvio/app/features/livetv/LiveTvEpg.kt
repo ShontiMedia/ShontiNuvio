@@ -20,12 +20,18 @@ internal data class LiveTvEpgGuide(
     val programsByChannelId: Map<String, List<LiveTvEpgProgram>> = emptyMap(),
 )
 
-internal suspend fun fetchXmltvGuide(url: String, nowMillis: Long): LiveTvEpgGuide {
+internal suspend fun fetchXmltvGuide(
+    url: String,
+    nowMillis: Long,
+    archive: LiveTvEpgArchiveRequest? = null,
+): LiveTvEpgGuide {
     val xml = downloadXmltv(url)
     return parseXmltvGuide(
         xml = xml,
         windowStartMillis = nowMillis - LIVE_TV_EPG_PAST_WINDOW_MILLIS,
         windowEndMillis = nowMillis + LIVE_TV_EPG_FUTURE_WINDOW_MILLIS,
+        nowMillis = nowMillis,
+        archive = archive,
     )
 }
 
@@ -53,6 +59,9 @@ internal fun parseXmltvGuide(
     xml: String,
     windowStartMillis: Long,
     windowEndMillis: Long,
+    nowMillis: Long = windowStartMillis,
+    /** ShontiNuvio: channels with catch-up, whose past is kept as far back as it can be played. */
+    archive: LiveTvEpgArchiveRequest? = null,
 ): LiveTvEpgGuide {
     val keysByName = HashMap<String, String>()
     val idKeysByName = HashMap<String, String>()
@@ -80,6 +89,19 @@ internal fun parseXmltvGuide(
         epgIdNameCandidates(id).forEach { candidate -> idKeysByName.getOrPut(candidate) { key } }
     }
 
+    val archiveStartByKey = HashMap<String, Long>()
+    if (archive != null) {
+        fun keep(key: String, pastMillis: Long) {
+            archiveStartByKey[key] = minOf(archiveStartByKey[key] ?: windowStartMillis, nowMillis - pastMillis)
+        }
+        fun keyFor(name: String): String? = keysByName[name] ?: idKeysByName[name]
+        archive.millisByEpgKey.forEach { (key, past) ->
+            keep(key, past)
+            epgIdNameCandidates(key).firstNotNullOfOrNull(::keyFor)?.let { keep(it, past) }
+        }
+        archive.millisByName.forEach { (name, past) -> keyFor(name)?.let { keep(it, past) } }
+    }
+
     val programs = HashMap<String, MutableList<LiveTvEpgProgram>>()
     index = 0
     while (true) {
@@ -100,20 +122,28 @@ internal fun parseXmltvGuide(
         val startMillis = readXmlAttribute(openTag, "start")?.let(::parseXmltvTime) ?: continue
         val stopMillis = readXmlAttribute(openTag, "stop")?.let(::parseXmltvTime)
         if (startMillis > windowEndMillis) continue
-        if (stopMillis != null && stopMillis < windowStartMillis) continue
+        val key = liveTvEpgKey(channel)
+        val keptFrom = archiveStartByKey[key] ?: windowStartMillis
+        if (stopMillis != null && stopMillis < keptFrom) continue
+        // Older days keep their titles only: a week of descriptions is too much for a phone.
+        val archived = stopMillis != null && stopMillis < windowStartMillis
         val body = xml.substring(tagEnd + 1, close)
         val title = readXmlElementTexts(body, "title", limit = 1).firstOrNull() ?: continue
-        programs.getOrPut(liveTvEpgKey(channel)) { mutableListOf() } += LiveTvEpgProgram(
+        programs.getOrPut(key) { mutableListOf() } += LiveTvEpgProgram(
             title = title,
             startMillis = startMillis,
             endMillis = stopMillis ?: -1L,
-            description = readXmlElementTexts(body, "desc", limit = 1).firstOrNull(),
-            category = readXmlElementTexts(body, "category", limit = 1).firstOrNull(),
+            description = if (archived) null else readXmlElementTexts(body, "desc", limit = 1).firstOrNull(),
+            category = if (archived) null else readXmlElementTexts(body, "category", limit = 1).firstOrNull(),
         )
     }
 
     val finalized = programs
-        .mapValues { (_, list) -> finalizeEpgPrograms(list, windowStartMillis) }
+        .mapValues { (key, list) ->
+            val finalizedList = finalizeEpgPrograms(list, archiveStartByKey[key] ?: windowStartMillis)
+            val past = finalizedList.count { it.endMillis < windowStartMillis }
+            finalizedList.drop((past - (archive?.maxPastPerChannel ?: past)).coerceAtLeast(0))
+        }
         .filterValues { it.isNotEmpty() }
     idKeysByName.forEach { (name, key) -> keysByName.getOrPut(name) { key } }
     return LiveTvEpgGuide(

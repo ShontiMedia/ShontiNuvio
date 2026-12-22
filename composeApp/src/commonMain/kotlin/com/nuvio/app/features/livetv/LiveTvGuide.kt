@@ -186,14 +186,20 @@ private fun LiveTvGuideRow(
                     )
                 }
             }
-            Text(
-                text = channel.name,
-                style = MaterialTheme.typography.labelSmall,
-                color = tokens.colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
                 modifier = Modifier.padding(top = 3.dp),
-            )
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (channel.catchup != null) LiveTvArchiveIcon()
+                Text(
+                    text = channel.name,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tokens.colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Box(
             modifier = Modifier
@@ -214,6 +220,7 @@ private fun LiveTvGuideRow(
                     if (width <= 0.dp) return@forEach
                     val airing = program.isAiringAt(nowMillis)
                     val past = program.endMillis <= nowMillis
+                    val replayable = past && channel.canReplay(program, nowMillis)
                     Column(
                         modifier = Modifier
                             .offset(x = minutesToDp(start - windowStart))
@@ -230,6 +237,7 @@ private fun LiveTvGuideRow(
                             style = MaterialTheme.typography.labelLarge,
                             color = when {
                                 airing -> tokens.colors.accent
+                                replayable -> tokens.colors.textSecondary
                                 past -> tokens.colors.textMuted
                                 else -> tokens.colors.textPrimary
                             },

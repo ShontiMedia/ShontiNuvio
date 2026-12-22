@@ -29,7 +29,18 @@ private data class CachedLiveTvChannel(
     val stalkerCommand: String? = null,
     val epgId: String? = null,
     val drm: CachedPlaybackDrm? = null,
+    val catchup: CachedLiveTvCatchup? = null,
 )
+
+@Serializable
+private data class CachedLiveTvCatchup(
+    val kind: String,
+    val days: Int,
+    val template: String? = null,
+)
+
+private fun CachedLiveTvCatchup.toCatchup(): LiveTvCatchup? =
+    LiveTvCatchup.Kind.entries.firstOrNull { it.name == kind }?.let { LiveTvCatchup(it, days, template) }
 
 @Serializable
 private data class CachedPlaybackDrm(
@@ -115,6 +126,7 @@ internal object LiveTvCacheStore {
                     stalkerCommand = channel.stalkerCommand,
                     epgId = channel.epgId,
                     drm = channel.drm?.toPlaybackDrm(),
+                    catchup = channel.catchup?.toCatchup(),
                 )
             },
         )
@@ -140,6 +152,7 @@ internal object LiveTvCacheStore {
                         stalkerCommand = channel.stalkerCommand,
                         epgId = channel.epgId,
                         drm = channel.drm?.toCached(),
+                        catchup = channel.catchup?.let { CachedLiveTvCatchup(it.kind.name, it.days, it.template) },
                     )
                 },
             )
@@ -191,9 +204,10 @@ internal object LiveTvCacheStore {
 
 /**
  * Bumped when the channel list is read differently, so lists saved by an older version are
- * loaded again (3: VLC's user agent by default, Xtream panel links in the account's format).
+ * loaded again (3: VLC's user agent by default, Xtream panel links in the account's format;
+ * 5: channels carry their catch-up).
  */
-private const val ChannelsCacheFormat = 4
+private const val ChannelsCacheFormat = 5
 
 internal fun liveTvChannelSourceSignature(state: LiveTvUiState): String = buildString {
     append("v").append(ChannelsCacheFormat).append(';')

@@ -17,9 +17,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -50,9 +53,12 @@ import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.shonti.heEn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.toLocalDateTime
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.live_tv_button_play
@@ -120,6 +126,8 @@ internal fun LiveTvEpgNowNext(
     programs: List<LiveTvEpgProgram>,
     nowMillis: Long,
     modifier: Modifier = Modifier,
+    /** ShontiNuvio: the provider keeps this channel's past programmes. */
+    hasArchive: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
@@ -140,6 +148,7 @@ internal fun LiveTvEpgNowNext(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (hasArchive) LiveTvArchiveIcon()
                 Text(
                     text = stringResource(Res.string.live_tv_epg_now),
                     style = MaterialTheme.typography.labelSmall,
@@ -175,6 +184,64 @@ internal fun LiveTvEpgNowNext(
     }
 }
 
+/** ShontiNuvio: marks a channel whose past programmes can be played again. */
+@Composable
+internal fun LiveTvArchiveIcon(modifier: Modifier = Modifier) {
+    Icon(
+        imageVector = Icons.Rounded.History,
+        contentDescription = heEn("צפייה חוזרת", "Catch-up"),
+        tint = MaterialTheme.nuvio.colors.textMuted,
+        modifier = modifier.size(14.dp),
+    )
+}
+
+private sealed interface LiveTvSheetRow {
+    val key: String
+
+    data class Day(val date: LocalDate) : LiveTvSheetRow {
+        override val key get() = "day:$date"
+    }
+
+    data class Program(val program: LiveTvEpgProgram) : LiveTvSheetRow {
+        override val key get() = "${program.startMillis}:${program.title}"
+    }
+}
+
+private fun localDateOf(epochMillis: Long): LocalDate =
+    Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault()).date
+
+/** The programmes with a day's label before each day's first one. */
+private fun withDayRows(programs: List<LiveTvEpgProgram>): List<LiveTvSheetRow> = buildList {
+    var day: LocalDate? = null
+    programs.distinctBy { it.startMillis }.forEach { program ->
+        val date = localDateOf(program.startMillis)
+        if (date != day) {
+            day = date
+            add(LiveTvSheetRow.Day(date))
+        }
+        add(LiveTvSheetRow.Program(program))
+    }
+}
+
+private fun dayLabel(date: LocalDate, today: LocalDate): String {
+    val name = when (date.toEpochDays() - today.toEpochDays()) {
+        0L -> heEn("היום", "Today")
+        -1L -> heEn("אתמול", "Yesterday")
+        1L -> heEn("מחר", "Tomorrow")
+        else -> when (date.dayOfWeek.isoDayNumber) {
+            1 -> heEn("יום שני", "Monday")
+            2 -> heEn("יום שלישי", "Tuesday")
+            3 -> heEn("יום רביעי", "Wednesday")
+            4 -> heEn("יום חמישי", "Thursday")
+            5 -> heEn("יום שישי", "Friday")
+            6 -> heEn("שבת", "Saturday")
+            else -> heEn("יום ראשון", "Sunday")
+        }
+    }
+    val (_, month, day) = date.toString().split('-')
+    return "$name · $day/$month"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveTvEpgGuideSheet(
@@ -183,11 +250,30 @@ fun LiveTvEpgGuideSheet(
     nowMillis: Long,
     onPlayClick: () -> Unit,
     onDismiss: () -> Unit,
+    /** ShontiNuvio: plays a programme again from its start, on a channel whose provider keeps it. */
+    onReplayClick: (LiveTvEpgProgram) -> Unit = {},
 ) {
     val tokens = MaterialTheme.nuvio
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
-    val upcoming = remember(programs, nowMillis) { programs.upcomingPrograms(nowMillis) }
+    // What the panel keeps before the guide's first programme, asked for when the sheet opens.
+    var older by remember(channel.id) { mutableStateOf(emptyList<LiveTvEpgProgram>()) }
+    LaunchedEffect(channel.id) { older = LiveTvRepository.olderPrograms(channel, programs) }
+    val rows = remember(channel, programs, older, nowMillis) {
+        if (channel.catchup == null) {
+            programs.upcomingPrograms(nowMillis).map { LiveTvSheetRow.Program(it) }
+        } else {
+            withDayRows(withOlderPrograms(older, programs).filter { it.endMillis > nowMillis || channel.canReplay(it, nowMillis) })
+        }
+    }
+    // Opens on what is on now; the past is above it.
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = remember(channel.id) {
+            val now = rows.indexOfFirst { it is LiveTvSheetRow.Program && it.program.endMillis > nowMillis }
+            (now - 1).coerceAtLeast(0)
+        },
+    )
+    val today = localDateOf(nowMillis)
     val dismiss: () -> Unit = {
         coroutineScope.launch { dismissNuvioBottomSheet(sheetState = sheetState, onDismiss = onDismiss) }
     }
@@ -272,7 +358,7 @@ fun LiveTvEpgGuideSheet(
             }
         }
         NuvioBottomSheetDivider()
-        if (upcoming.isEmpty()) {
+        if (rows.isEmpty()) {
             Text(
                 text = stringResource(Res.string.live_tv_epg_no_programs),
                 style = MaterialTheme.typography.bodyMedium,
@@ -281,6 +367,7 @@ fun LiveTvEpgGuideSheet(
             )
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 560.dp),
@@ -293,13 +380,27 @@ fun LiveTvEpgGuideSheet(
                 ),
             ) {
                 items(
-                    items = upcoming,
-                    key = { program -> "${program.startMillis}:${program.title}" },
-                ) { program ->
-                    LiveTvEpgProgramRow(
-                        program = program,
-                        nowMillis = nowMillis,
-                    )
+                    items = rows,
+                    key = { row -> row.key },
+                ) { row ->
+                    when (row) {
+                        is LiveTvSheetRow.Day -> Text(
+                            text = dayLabel(row.date, today),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = tokens.colors.textMuted,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                        )
+                        is LiveTvSheetRow.Program -> LiveTvEpgProgramRow(
+                            program = row.program,
+                            nowMillis = nowMillis,
+                            onReplayClick = if (channel.canReplay(row.program, nowMillis)) {
+                                { onReplayClick(row.program) }
+                            } else {
+                                null
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -310,11 +411,14 @@ fun LiveTvEpgGuideSheet(
 private fun LiveTvEpgProgramRow(
     program: LiveTvEpgProgram,
     nowMillis: Long,
+    /** Plays it from its start; null when it cannot be. */
+    onReplayClick: (() -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     val isLive = program.isAiringAt(nowMillis)
     var expanded by rememberSaveable(program.startMillis, program.title) { mutableStateOf(false) }
     val hasDescription = !program.description.isNullOrBlank()
+    val hasEnded = program.endMillis <= nowMillis
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -325,7 +429,14 @@ private fun LiveTvEpgProgramRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (hasDescription) Modifier.clickable { expanded = !expanded } else Modifier)
+                .then(
+                    when {
+                        // An ended programme has one thing to do: play it again.
+                        hasEnded && onReplayClick != null -> Modifier.clickable(onClick = onReplayClick)
+                        hasDescription -> Modifier.clickable { expanded = !expanded }
+                        else -> Modifier
+                    },
+                )
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -398,6 +509,31 @@ private fun LiveTvEpgProgramRow(
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (onReplayClick != null) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .clickable(onClick = onReplayClick)
+                        .background(tokens.colors.accent.copy(alpha = 0.18f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Replay,
+                        contentDescription = null,
+                        tint = tokens.colors.accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = if (hasEnded) heEn("צפייה חוזרת", "Watch again") else heEn("מההתחלה", "From the start"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = tokens.colors.accent,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

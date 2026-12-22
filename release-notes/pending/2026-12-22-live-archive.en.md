@@ -1,0 +1,1 @@
+• 📺 Channel catch-up: if the provider of a list you added keeps past broadcasts, you can watch programmes from up to 7 days back. A channel with catch-up has a clock icon, and tapping its "now" line opens the guide with all its days

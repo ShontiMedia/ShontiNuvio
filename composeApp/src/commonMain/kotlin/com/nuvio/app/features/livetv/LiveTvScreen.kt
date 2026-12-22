@@ -299,6 +299,28 @@ fun LiveTvScreen(
         onChannelClick(channel)
     }
 
+    // ShontiNuvio: a past programme, on a channel whose provider keeps it (catch-up).
+    val replayScope = rememberCoroutineScope()
+    var isReplayStarting by remember { mutableStateOf(false) }
+    val replayProgram: (LiveTvChannel, LiveTvEpgProgram) -> Unit = { channel, program ->
+        if (!isReplayStarting) {
+            isReplayStarting = true
+            replayScope.launch {
+                try {
+                    val replay = LiveTvRepository.prepareReplay(channel, program)
+                    if (replay == null) {
+                        NuvioToastController.show(heEn("אי אפשר לנגן שוב את התוכנית הזו", "This programme can't be played again"))
+                    } else {
+                        guideChannelId = null
+                        onVodClick(replay)
+                    }
+                } finally {
+                    isReplayStarting = false
+                }
+            }
+        }
+    }
+
     // Guide ------------------------------------------------------------------------------------
     val guideChannels = remember(visibleChannels, uiState.epgPrograms, guideWindowStart, uiState.favoriteChannelIds) {
         visibleChannels
@@ -676,7 +698,11 @@ fun LiveTvScreen(
                         nowMillis = epgNowMillis,
                         onChannelClick = playChannel,
                         onProgramClick = { channel, program ->
-                            if (program.isAiringAt(epgNowMillis)) playChannel(channel) else guideChannelId = channel.id
+                            when {
+                                program.isAiringAt(epgNowMillis) -> playChannel(channel)
+                                program.endMillis <= epgNowMillis && channel.canReplay(program, epgNowMillis) -> replayProgram(channel, program)
+                                else -> guideChannelId = channel.id
+                            }
                         },
                     )
 
@@ -866,6 +892,7 @@ fun LiveTvScreen(
                     playChannel(guideChannel)
                 },
                 onDismiss = { guideChannelId = null },
+                onReplayClick = { program -> replayProgram(guideChannel, program) },
             )
         }
 
@@ -1371,6 +1398,7 @@ private fun LiveTvRecentChannelCard(
                     LiveTvEpgNowNext(
                         programs = programs,
                         nowMillis = nowMillis,
+                        hasArchive = channel.catchup != null,
                         onClick = onGuideClick,
                     )
                 }
@@ -1567,6 +1595,7 @@ private fun LiveTvChannelCard(
                     LiveTvEpgNowNext(
                         programs = programs,
                         nowMillis = nowMillis,
+                        hasArchive = channel.catchup != null,
                         onClick = onGuideClick,
                     )
                 }

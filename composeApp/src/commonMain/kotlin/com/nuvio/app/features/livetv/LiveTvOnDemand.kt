@@ -124,7 +124,12 @@ data class LiveTvVodPlayback(
     val episodeNumber: Int? = null,
     val episodeTitle: String? = null,
     val episodeThumbnail: String? = null,
+    /** ShontiNuvio: a past programme of a live channel (catch-up). */
+    val isReplay: Boolean = false,
 )
+
+/** The player's content type for a past programme of a live channel. */
+const val LIVE_TV_REPLAY_CONTENT_TYPE = "live-replay"
 
 data class LiveTvVodCatalogState(
     val isLoading: Boolean = false,

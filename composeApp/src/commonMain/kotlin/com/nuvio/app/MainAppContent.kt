@@ -1695,7 +1695,7 @@ internal fun MainAppContent(
                     streamTitle = vod.episodeTitle ?: vod.title,
                     providerName = "Live TV",
                     providerAddonId = "live-tv",
-                    contentType = "vod",
+                    contentType = if (vod.isReplay) com.nuvio.app.features.livetv.LIVE_TV_REPLAY_CONTENT_TYPE else "vod",
                     videoId = null,
                     parentMetaId = vod.id,
                     parentMetaType = "live",
