@@ -44,11 +44,16 @@ jobs:
             echo 'TRAKT_CLIENT_ID=unit-test'
           } > local.properties
 
-      # Compile-time only: the pinned TDLib jar (same bytes as in shonti-build.yml), no native libraries.
-      - name: Download TDLib jar
+      # The pinned TDLib jar (same bytes as in shonti-build.yml, no native libraries), and the speech library
+      # that app/reshaped.gradle otherwise downloads itself, once and without a retry: a single network hiccup
+      # failed the first run. Gradle still verifies its checksum.
+      - name: Download libraries
         run: |
-          curl -L --fail --retry 3 https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/f5d401edf69e528ebc9d6b334073a7d04aeddfc1/composeApp/libs/tdlib.jar -o app/libs/tdlib.jar
+          fetch() { curl -sSL --fail --retry 5 --retry-all-errors --retry-delay 5 "$1" -o "$2"; }
+          fetch https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/f5d401edf69e528ebc9d6b334073a7d04aeddfc1/composeApp/libs/tdlib.jar app/libs/tdlib.jar
           echo 'e041b2903501ad7d57c2660c3d8e2d5f7ee7b760b02cf11053918ed4c0a88993  app/libs/tdlib.jar' | sha256sum -c -
+          v=$(sed -n 's/^def sherpaOnnxVersion = "\(.*\)"$/\1/p' app/reshaped.gradle)
+          fetch "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$v/sherpa-onnx-$v.aar" "app/libs/sherpa-onnx-$v.aar"
 
       - name: Run unit tests
         run: |
