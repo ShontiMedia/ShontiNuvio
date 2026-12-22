@@ -13,8 +13,12 @@ internal object LaunchAnimationGpu {
 
     private const val TAG = "LaunchAnimationGpu"
     private const val PREFERENCES = "launch_animation"
-    private const val KEY_SURFACE_STARTED = "surface_started"
-    private const val KEY_SURFACE_DISABLED = "surface_disabled"
+
+    // Both hold the install stamp of the app build they were written by, so every update tries the surface again.
+    // (The older boolean keys "surface_started" / "surface_disabled" switched it off for good and are ignored.)
+    private const val KEY_SURFACE_STARTED = "surface_started_build"
+    private const val KEY_SURFACE_DISABLED = "surface_disabled_build"
+    private const val NO_BUILD = -1L
     private val UtgardRenderer = Regex("""Mali-[234]\d0""", RegexOption.IGNORE_CASE)
 
     @Volatile
@@ -22,10 +26,11 @@ internal object LaunchAnimationGpu {
 
     fun surfaceSupported(context: Context): Boolean = surfaceSupported ?: run {
         val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-        if (preferences.getBoolean(KEY_SURFACE_STARTED, false)) {
-            preferences.edit().putBoolean(KEY_SURFACE_DISABLED, true).putBoolean(KEY_SURFACE_STARTED, false).apply()
+        val build = installStamp(context)
+        if (preferences.getLong(KEY_SURFACE_STARTED, NO_BUILD) == build) {
+            preferences.edit().putLong(KEY_SURFACE_DISABLED, build).remove(KEY_SURFACE_STARTED).apply()
         }
-        val supported = if (preferences.getBoolean(KEY_SURFACE_DISABLED, false)) {
+        val supported = if (preferences.getLong(KEY_SURFACE_DISABLED, NO_BUILD) == build) {
             Log.i(TAG, "surface=false after an unfinished surface splash")
             false
         } else if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
@@ -42,12 +47,16 @@ internal object LaunchAnimationGpu {
     }
 
     fun markSurfaceStarted(context: Context) {
-        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putBoolean(KEY_SURFACE_STARTED, true).apply()
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putLong(KEY_SURFACE_STARTED, installStamp(context)).apply()
     }
 
     fun markSurfaceFinished(context: Context) {
-        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().putBoolean(KEY_SURFACE_STARTED, false).apply()
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit().remove(KEY_SURFACE_STARTED).apply()
     }
+
+    /** Changes with every install or update of the app. */
+    private fun installStamp(context: Context): Long =
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
 
     private fun renderer(): String? {
         val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
