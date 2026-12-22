@@ -4,4 +4,6 @@
     <string name="settings_integrations_telegram_description">צפייה בסרטים ובסדרות מהערוצים והקבוצות שלכם בטלגרם</string>
     <string name="compose_settings_page_shonti">שונטי</string>
     <string name="compose_settings_root_shonti_description">הבילד של שונטי, חיבור דבריד, כתוביות AI ועוד</string>
+    <string name="shonti_link_addon_confirm_title">להתקין את %1$s?</string>
+    <string name="shonti_link_addon_confirm_body">קישור ביקש להוסיף את התוסף הזה מ-%1$s. כדאי להתקין רק תוספים שסומכים עליהם.</string>
 </resources>

@@ -6,6 +6,8 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.nuvio.app.core.diagnostics.SentryNetworkBreadcrumbInterceptor
 import com.nuvio.app.core.network.IPv4FirstDns
+import com.nuvio.app.core.network.LocalNetworkHosts
+import com.nuvio.app.core.network.LocalTlsFallback
 import com.nuvio.app.core.network.NetworkErrorInterceptor
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
@@ -14,17 +16,13 @@ import okhttp3.Request
 import okhttp3.Response
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
+import javax.net.ssl.SSLException
 
 internal object PlayerPlaybackNetworking {
     internal const val DEFAULT_USER_AGENT =
@@ -34,16 +32,6 @@ internal object PlayerPlaybackNetworking {
     private val DEFAULT_STREAM_HEADERS = mapOf(
         "User-Agent" to DEFAULT_USER_AGENT,
     )
-
-    private val trustAllManager = object : X509TrustManager {
-        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-
-        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-
-        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-    }
-
-    private val playbackHostnameVerifier = HostnameVerifier { _, _ -> true }
 
     internal const val FALLBACK_USER_AGENT = "NuvioPlayer/1.0"
     internal val UA_REJECTION_CODES = setOf(428, 403)
@@ -61,26 +49,27 @@ internal object PlayerPlaybackNetworking {
 
     internal val userAgentFallbackInterceptor: Interceptor = UserAgentFallbackInterceptor()
 
-    private val sslContext: SSLContext by lazy {
-        SSLContext.getInstance("TLS").apply {
-            init(null, arrayOf<TrustManager>(trustAllManager), SecureRandom())
-        }
+    /** For servers on the user's own network with a self-signed certificate; see [LocalTlsFallback]. */
+    private val localUncheckedHttpClient: OkHttpClient by lazy {
+        LocalTlsFallback.localOnlyUncheckedClient(basePlaybackClientBuilder().build())
     }
 
-    internal val playbackHttpClient: OkHttpClient by lazy {
+    private fun basePlaybackClientBuilder(): OkHttpClient.Builder =
         OkHttpClient.Builder()
             .dns(IPv4FirstDns())
-            .sslSocketFactory(sslContext.socketFactory, trustAllManager)
-            .hostnameVerifier(playbackHostnameVerifier)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
+
+    internal val playbackHttpClient: OkHttpClient by lazy {
+        basePlaybackClientBuilder()
             .addInterceptor(userAgentFallbackInterceptor)
             .addInterceptor(NetworkErrorInterceptor())
             .addInterceptor(SentryNetworkBreadcrumbInterceptor())
+            .addInterceptor(LocalTlsFallback.interceptor { localUncheckedHttpClient })
             .build()
     }
 
@@ -190,11 +179,37 @@ internal object PlayerPlaybackNetworking {
         readTimeoutMs: Int,
         range: String?,
     ): HttpURLConnection {
+        val checked = createConnection(url, mergedHeaders, method, connectTimeoutMs, readTimeoutMs, range)
+        if (checked !is HttpsURLConnection || !LocalNetworkHosts.isLocal(checked.url.host)) return checked
+        if (runCatching { checked.responseCode }.exceptionOrNull() !is SSLException) return checked
+        // A self-signed server at home: retried without checks, without credentials and without following a
+        // redirect, which could lead to a public host.
+        checked.disconnect()
+        return createConnection(
+            url = url,
+            mergedHeaders = mergedHeaders.filterKeys { key ->
+                LocalTlsFallback.CREDENTIAL_HEADERS.none { it.equals(key, ignoreCase = true) }
+            },
+            method = method,
+            connectTimeoutMs = connectTimeoutMs,
+            readTimeoutMs = readTimeoutMs,
+            range = range,
+        ).apply {
+            instanceFollowRedirects = false
+            (this as HttpsURLConnection).sslSocketFactory = LocalTlsFallback.uncheckedSslContext.socketFactory
+            hostnameVerifier = HostnameVerifier { _, _ -> true }
+        }
+    }
+
+    private fun createConnection(
+        url: String,
+        mergedHeaders: Map<String, String>,
+        method: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        range: String?,
+    ): HttpURLConnection {
         return (URL(url).openConnection() as HttpURLConnection).apply {
-            if (this is HttpsURLConnection) {
-                sslSocketFactory = sslContext.socketFactory
-                hostnameVerifier = playbackHostnameVerifier
-            }
             instanceFollowRedirects = true
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs

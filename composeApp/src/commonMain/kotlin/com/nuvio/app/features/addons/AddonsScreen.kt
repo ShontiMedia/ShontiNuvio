@@ -108,6 +108,7 @@ private fun AddonsPageHeader(
 ) {
     val uiState by AddonRepository.uiState.collectAsStateWithLifecycle()
     val pendingTrackingConsent by AddonRepository.pendingTrackingConsent.collectAsStateWithLifecycle()
+    val pendingLinkInstall by AddonRepository.pendingLinkInstall.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
     var addonUrl by rememberSaveable { mutableStateOf("") }
     var formMessage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -155,6 +156,8 @@ private fun AddonsPageHeader(
                             null
                         }
 
+                        is AddAddonResult.LinkConfirmationRequired -> null
+
                         is AddAddonResult.Error -> {
                             AddonInstallModalState.Error(result.message)
                         }
@@ -167,6 +170,31 @@ private fun AddonsPageHeader(
         if (uiState.addons.isEmpty()) {
             EmptyStateCard(usePersonalMediaCopy = usePersonalMediaCopy)
         }
+    }
+
+    val linkInstallManifest = pendingLinkInstall
+    if (linkInstallManifest != null) {
+        LinkAddonConfirmDialog(
+            manifest = linkInstallManifest,
+            onInstall = {
+                installModalState = AddonInstallModalState.Checking
+                coroutineScope.launch {
+                    installModalState = when (val result = AddonRepository.installFromLink(linkInstallManifest)) {
+                        is AddAddonResult.Success -> AddonInstallModalState.Success(result.manifest.name)
+
+                        is AddAddonResult.TrackingConsentRequired -> {
+                            AddonRepository.requestTrackingConsent(result.manifest)
+                            null
+                        }
+
+                        is AddAddonResult.LinkConfirmationRequired -> null
+
+                        is AddAddonResult.Error -> AddonInstallModalState.Error(result.message)
+                    }
+                }
+            },
+            onDismiss = AddonRepository::dismissLinkInstall,
+        )
     }
 
     val trackingConsentManifest = pendingTrackingConsent
@@ -182,7 +210,8 @@ private fun AddonsPageHeader(
                             AddonInstallModalState.Success(result.manifest.name)
                         }
 
-                        is AddAddonResult.TrackingConsentRequired -> null
+                        is AddAddonResult.TrackingConsentRequired,
+                        is AddAddonResult.LinkConfirmationRequired -> null
 
                         is AddAddonResult.Error -> AddonInstallModalState.Error(result.message)
                     }
