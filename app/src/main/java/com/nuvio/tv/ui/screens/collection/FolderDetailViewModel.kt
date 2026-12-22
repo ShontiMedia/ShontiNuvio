@@ -1539,7 +1539,8 @@ class FolderDetailViewModel @Inject constructor(
                     title = title,
                     year = extractYear(releaseInfo),
                     tmdbId = tmdbId,
-                    type = apiType
+                    type = apiType,
+                    imdbId = itemId.takeIf { it.startsWith("tt") }
                 )
 
                 val isLatestFocusedItem =

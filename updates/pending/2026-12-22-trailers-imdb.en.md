@@ -1,0 +1,1 @@
+• 🎬 Trailers: when YouTube can't play, the official trailer now comes straight from IMDb (up to 1080p), for the button and for autoplay. A YouTube trailer in your language still comes first when it works

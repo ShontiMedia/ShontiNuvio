@@ -513,7 +513,8 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
                 title = title,
                 year = extractYear(releaseInfo),
                 tmdbId = tmdbId,
-                type = apiType
+                type = apiType,
+                imdbId = itemId.takeIf { it.startsWith("tt") }
             )
 
             withContext(Dispatchers.Main) {

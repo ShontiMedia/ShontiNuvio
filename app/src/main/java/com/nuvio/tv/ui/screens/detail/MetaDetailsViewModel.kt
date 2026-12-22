@@ -3318,7 +3318,8 @@ class MetaDetailsViewModel @Inject constructor(
                     title = meta.name,
                     year = year,
                     tmdbId = tmdbId,
-                    type = meta.apiType
+                    type = meta.apiType,
+                    imdbId = meta.imdbId ?: meta.id.takeIf { it.startsWith("tt") }
                 ) ?: meta.trailerUrls.firstOrNull()?.let { url ->
                     com.nuvio.tv.data.trailer.TrailerPlaybackSource(videoUrl = url)
                 } ?: meta.trailerYtIds.firstOrNull()?.let { ytId ->

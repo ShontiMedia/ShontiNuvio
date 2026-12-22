@@ -43,7 +43,9 @@ class TrailerService(
     private val tmdbSettingsDataStore: TmdbSettingsDataStore,
     private val tmdbService: TmdbService,
     private val clock: Clock = Clock.systemUTC(),
-    private val maxTrailerVideoHeight: suspend () -> Int = { Int.MAX_VALUE }
+    private val maxTrailerVideoHeight: suspend () -> Int = { Int.MAX_VALUE },
+    // ShontiNuvio: IMDb's own trailer files when YouTube fails (no trailer server of our own).
+    private val imdbTrailerClient: ImdbTrailerClient = ImdbTrailerClient()
 ) {
     @Inject
     constructor(
@@ -90,7 +92,8 @@ class TrailerService(
         year: String? = null,
         tmdbId: String? = null,
         type: String? = null,
-        ignoreUseTrailersGate: Boolean = false
+        ignoreUseTrailersGate: Boolean = false,
+        imdbId: String? = null
     ): TrailerPlaybackSource? = withContext(Dispatchers.IO) {
         if (!AppFeaturePolicy.youTubeTrailerPlaybackEnabled) return@withContext null
         // Read the TMDB settings once and reuse for both the "Disable Trailers"
@@ -132,6 +135,9 @@ class TrailerService(
                 cache[cacheKey] = tmdbSource
                 return@withContext tmdbSource
             }
+            // ShontiNuvio: no YouTube trailer played (paused device, or none on TMDB): IMDb's own file.
+            // Not put in [cache]: IMDb links expire, ImdbTrailerClient keeps them until then.
+            imdbFallbackSource(imdbId = imdbId, tmdbId = tmdbId, type = type)?.let { return@withContext it }
             Log.w(TAG, "TMDB path exhausted; no YouTube trailer key resolved for backend /trailer fallback")
             // Only cache negative result if tmdbId was available — if null, enrichment
             // may not have completed yet and a retry with tmdbId could succeed. A miss while
@@ -151,6 +157,20 @@ class TrailerService(
             Log.e(TAG, "Error fetching trailer for $title: ${e.message}", e)
             null
         }
+    }
+
+    /** IMDb trailer for the title; the IMDb id comes from the caller or from TMDB's external ids. */
+    private suspend fun imdbFallbackSource(imdbId: String?, tmdbId: String?, type: String?): TrailerPlaybackSource? {
+        val id = imdbId?.trim()?.takeIf { it.startsWith("tt") } ?: run {
+            val numeric = tmdbId?.toIntOrNull() ?: return null
+            val apiKey = runCatching { tmdbService.apiKey() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+            val response = runCatching {
+                if (normalizeTmdbMediaType(type) == "tv") tmdbApi.getTvExternalIds(numeric, apiKey)
+                else tmdbApi.getMovieExternalIds(numeric, apiKey)
+            }.getOrNull()
+            response?.takeIf { it.isSuccessful }?.body()?.imdbId?.takeIf { it.startsWith("tt") }
+        } ?: return null
+        return imdbTrailerClient.trailer(id, maxTrailerVideoHeight())
     }
 
     /**
