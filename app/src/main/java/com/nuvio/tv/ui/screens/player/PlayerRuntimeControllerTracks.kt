@@ -93,6 +93,7 @@ internal fun PlayerRuntimeController.updateAvailableTracks(tracks: Tracks) {
                                 )
                             }
                         }
+                        matchFieldRateForInterlacedTrack(format)
                     } else {
                         measureLiveTvFrameRate() // Nuvio RS hook: TS channels carry no frame rate
                     }
