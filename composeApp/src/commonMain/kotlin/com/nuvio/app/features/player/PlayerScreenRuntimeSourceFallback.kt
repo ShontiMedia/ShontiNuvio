@@ -35,6 +35,8 @@ internal fun PlayerScreenRuntime.playReplacementSource(stream: StreamItem, url: 
     // Shonti: always kept for the "last played" mark; Reuse Last Link only decides auto-play.
     saveDirectStreamForReuse(stream, url, videoId, activeSeasonNumber, activeEpisodeNumber)
     if (activeSourceUrl == autoSelectedSourceUrl) autoSelectedSourceUrl = url
+    // Shonti: the replacement of a source picked by hand can fail too; it then moves on the same way.
+    if (activeSourceUrl == manualPickedSourceUrl) manualPickedSourceUrl = url
     if (initialLoadCompleted) {
         activeInitialPositionMs = playbackSnapshot.positionMs.coerceAtLeast(0L)
         activeInitialProgressFraction = null
@@ -141,7 +143,6 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
     val season = activeSeasonNumber
     val episode = activeEpisodeNumber
     errorMessage = null
-    NuvioToastController.show(heEn("המקור לא עלה. עובר למקור הבא…", "Source didn't start. Moving to the next source…"))
 
     sourceFallbackJob = scope.launch {
         try {
@@ -157,7 +158,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
             while (sourceFallbackAttempts < playerSettingsUiState.streamAutoPlayFallbackMaxSources) {
                 val state = PlayerStreamsRepository.sourceState.value
                 val next = nextSourceFallbackCandidate(
-                    streams = state.groups.flatMap { it.streams },
+                    streams = state.groups.flatMap { it.streams }.filter { it.canReplaceFailedSource() },
                     settings = playerSettingsUiState,
                     triedKeys = sourceFallbackTriedKeys,
                     failedAddonId = failedAddonId,
@@ -195,6 +196,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
                     continue
                 }
                 log.i { "Source failed to start, falling back to ${playable.streamLabel} from ${playable.addonName}" }
+                NuvioToastController.show(heEn("המקור לא עלה. עובר למקור הבא…", "Source didn't start. Moving to the next source…"))
                 playReplacementSource(playable, url, videoId)
                 return@launch
             }
@@ -208,6 +210,14 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
     }
     return true
 }
+
+/**
+ * Shonti: whether the player can open this source in place of a failed one: it has a link, or one can be made from it.
+ * Torrents without debrid have none. They took all the tries, so sources that do play were never reached (shonti.153).
+ */
+internal fun StreamItem.canReplaceFailedSource(
+    resolvable: (StreamItem) -> Boolean = DirectDebridPlaybackResolver::shouldResolveToPlayableStream,
+): Boolean = playableDirectUrl != null || needsUsenetPreparation || resolvable(this)
 
 /**
  * The best stream auto source selection would pick from [streams], leaving out the sources

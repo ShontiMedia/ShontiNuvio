@@ -180,6 +180,24 @@ class PlayerSourceFallbackTest {
         )
     }
 
+    @Test
+    fun torrentsWithoutDebridAreNotTriedInPlaceOfAFailedSource() {
+        val torrent = StreamItem(name = "Torrent", infoHash = HASH, addonName = "Test", addonId = "addon:test")
+
+        assertFalse(torrent.canReplaceFailedSource { false })
+        assertTrue(torrent.canReplaceFailedSource { true })
+        assertTrue(candidates[0].canReplaceFailedSource { false })
+    }
+
+    @Test
+    fun theReplacementOfASourcePickedByTheUserFallsBackToo() {
+        val runtime = runtime(autoSelected = false)
+
+        runtime.playReplacementSource(candidates[0], candidates[0].url!!, "tt2026")
+
+        assertTrue(runtime.tryFallbackToNextSourceAfterError("failed"))
+    }
+
     private fun settings() = PlayerSettingsUiState(
         streamAutoPlayMode = StreamAutoPlayMode.FIRST_STREAM,
         streamAutoPlayFallbackOnFailure = true,

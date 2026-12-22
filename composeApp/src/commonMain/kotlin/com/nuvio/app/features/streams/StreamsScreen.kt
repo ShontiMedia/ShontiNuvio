@@ -315,7 +315,9 @@ fun StreamsScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        val isTabletLayout = maxWidth >= 768.dp
+        // Shonti: a phone on its side too. The phone layout keeps its title and buttons fixed above the list, which left
+        // no room for the sources; here they scroll with it.
+        val isTabletLayout = maxWidth >= 768.dp || (maxWidth > maxHeight && maxWidth >= 560.dp)
 
         if (isTabletLayout) {
             TabletStreamsLayout(
