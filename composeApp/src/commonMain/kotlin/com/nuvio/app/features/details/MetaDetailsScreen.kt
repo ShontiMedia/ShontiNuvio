@@ -761,7 +761,7 @@ fun MetaDetailsScreen(
                             TrailerPlaybackSource(videoUrl = url)
                         } ?: runCatching {
                             TrailerPlaybackResolver.resolveFromYouTubeUrl(heroTrailerCandidate.youtubePlaybackUrl())
-                        }.getOrNull()
+                        }.getOrNull() ?: com.nuvio.app.features.trailer.ImdbTrailers.resolve(meta.imdbId, meta.id)
                     }
                     if (heroTrailerStartDelaySeconds > 0) {
                         delay(heroTrailerStartDelaySeconds.toLong() * 1000L)

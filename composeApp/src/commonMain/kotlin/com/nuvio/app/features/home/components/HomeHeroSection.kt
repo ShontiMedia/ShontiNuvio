@@ -426,7 +426,7 @@ internal fun HomeHeroSection(
                     val trailer = meta?.trailers?.let(::selectHeroTrailer) ?: return@async null
                     runCatching {
                         TrailerPlaybackResolver.resolveFromYouTubeUrl(trailer.youtubePlaybackUrl())
-                    }.getOrNull()
+                    }.getOrNull() ?: com.nuvio.app.features.trailer.ImdbTrailers.resolve(meta?.imdbId, meta?.id)
                 }
                 if (trailerStartDelaySeconds > 0) {
                     delay(trailerStartDelaySeconds.toLong() * 1000L)
