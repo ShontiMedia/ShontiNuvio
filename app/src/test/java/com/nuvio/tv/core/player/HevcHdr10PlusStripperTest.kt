@@ -8,7 +8,6 @@ import io.mockk.unmockkAll
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -36,17 +35,16 @@ class HevcHdr10PlusStripperTest {
     @Test
     fun `length delimited output matches the allocating version byte for byte`() {
         val random = Random(7)
-        val out = ExposedByteArrayOutputStream(16)
         var stripped = 0
         repeat(3000) {
             val nlf = 1 + random.nextInt(4)
             val sample = randomSample(random, nlf, corrupt = random.nextInt(20) == 0)
             val expected = ReferenceStripper.lengthDelimited(sample, sample.size, nlf)
-            val changed = HevcHdr10PlusStripper.stripHdr10PlusLengthDelimited(sample, sample.size, nlf, out)
-            assertEquals(expected != null, changed)
+            val actual = HevcHdr10PlusStripper.stripHdr10PlusLengthDelimited(sample, sample.size, nlf)
+            assertEquals(expected != null, actual != null)
             if (expected != null) {
                 stripped++
-                assertArrayEquals(expected, out.backingArray().copyOf(out.size()))
+                assertArrayEquals(expected, actual)
             }
         }
         assertTrue("too few samples carried HDR10+: $stripped", stripped > 500)
@@ -55,16 +53,15 @@ class HevcHdr10PlusStripperTest {
     @Test
     fun `annex b output matches the allocating version byte for byte`() {
         val random = Random(11)
-        val out = ExposedByteArrayOutputStream(16)
         var stripped = 0
         repeat(2000) {
             val sample = annexB(random, randomNals(random, maxNalSize = 2000))
             val expected = ReferenceStripper.annexB(sample, sample.size)
-            val changed = HevcHdr10PlusStripper.stripHdr10PlusAnnexB(sample, sample.size, out)
-            assertEquals(expected != null, changed)
+            val actual = HevcHdr10PlusStripper.stripHdr10PlusAnnexB(sample, sample.size)
+            assertEquals(expected != null, actual != null)
             if (expected != null) {
                 stripped++
-                assertArrayEquals(expected, out.backingArray().copyOf(out.size()))
+                assertArrayEquals(expected, actual)
             }
         }
         assertTrue("too few samples carried HDR10+: $stripped", stripped > 300)
@@ -73,14 +70,13 @@ class HevcHdr10PlusStripperTest {
     @Test
     fun `only the valid length counts when the sample array is larger than the sample`() {
         val random = Random(3)
-        val out = ExposedByteArrayOutputStream(16)
         repeat(500) {
             val sample = randomSample(random, 4, corrupt = false)
             val padded = sample.copyOf(sample.size + 1 + random.nextInt(64)).also { random.nextBytes(it, sample.size, it.size) }
             val expected = ReferenceStripper.lengthDelimited(sample, sample.size, 4)
-            val changed = HevcHdr10PlusStripper.stripHdr10PlusLengthDelimited(padded, sample.size, 4, out)
-            assertEquals(expected != null, changed)
-            if (expected != null) assertArrayEquals(expected, out.backingArray().copyOf(out.size()))
+            val actual = HevcHdr10PlusStripper.stripHdr10PlusLengthDelimited(padded, sample.size, 4)
+            assertEquals(expected != null, actual != null)
+            if (expected != null) assertArrayEquals(expected, actual)
         }
     }
 
@@ -110,12 +106,10 @@ class HevcHdr10PlusStripperTest {
 
     @Test
     fun `sample without hdr10 plus is left alone`() {
-        val out = ExposedByteArrayOutputStream(16)
         val sei = seiNal(39, listOf(5 to ByteArray(40) { 7 }, 4 to byteArrayOf(0xB5.toByte(), 0x00, 0x31, 0x47, 0x41)))
         val sample = lengthDelimited(4, listOf(sei, sliceNal(500)))
         assertNull(ReferenceStripper.lengthDelimited(sample, sample.size, 4))
-        assertFalse(HevcHdr10PlusStripper.stripHdr10PlusLengthDelimited(sample, sample.size, 4, out))
-        assertEquals(0, out.size())
+        assertNull(HevcHdr10PlusStripper.stripHdr10PlusLengthDelimited(sample, sample.size, 4))
     }
 
     private fun randomSample(random: Random, nlf: Int, corrupt: Boolean, maxNalSize: Int = 3000): ByteArray {

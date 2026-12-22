@@ -13,6 +13,9 @@ import javax.net.ssl.SSLException
 
 class PlaybackNetworkingSslVerificationTest {
 
+    // Added last, after the channel ticket and User-Agent interceptors, so it sits closest to the network.
+    private fun sslFallbackInterceptor(): Interceptor = PlayerPlaybackNetworking.playbackHttpClient.interceptors.last()
+
     @Test
     fun `verifyPrimaryClientUsesSystemSslAndPreservesSni()`() {
         val primaryClient = PlayerPlaybackNetworking.playbackHttpClient
@@ -60,8 +63,6 @@ class PlaybackNetworkingSslVerificationTest {
 
     @Test
     fun `verifySSLExceptionTriggersAutomaticFallbackToTrustAllClient()`() {
-        val primaryClient = PlayerPlaybackNetworking.playbackHttpClient
-
         var primaryAttempted = false
         var fallbackAttempted = false
 
@@ -86,14 +87,11 @@ class PlaybackNetworkingSslVerificationTest {
             override fun withWriteTimeout(timeout: Int, unit: java.util.concurrent.TimeUnit): Interceptor.Chain = this
         }
 
-        // Find the SSL fallback interceptor in primaryClient (skip the UA fallback interceptor).
-        val fallbackInterceptor = primaryClient.interceptors
-            .firstOrNull { it !is PlayerPlaybackNetworking.UserAgentFallbackInterceptor }
-        assertNotNull("Primary client must contain the SSLException fallback interceptor", fallbackInterceptor)
+        val fallbackInterceptor = sslFallbackInterceptor()
 
         var caughtThrowable: Throwable? = null
         try {
-            fallbackInterceptor!!.intercept(mockChain)
+            fallbackInterceptor.intercept(mockChain)
         } catch (t: Throwable) {
             caughtThrowable = t
             // Interceptor caught SSLException from primary chain and attempted fallback to trustAllClient
@@ -111,8 +109,7 @@ class PlaybackNetworkingSslVerificationTest {
 
     @Test
     fun `sslFailureOnPublicHostIsNotRetriedWithoutCertificateChecks()`() {
-        val fallbackInterceptor = PlayerPlaybackNetworking.playbackHttpClient.interceptors
-            .first { it !is PlayerPlaybackNetworking.UserAgentFallbackInterceptor }
+        val fallbackInterceptor = sslFallbackInterceptor()
         val chain = object : Interceptor.Chain {
             private val req = Request.Builder().url("https://cdn.example.com/movie.mkv")
                 .header("Authorization", "Bearer secret").build()

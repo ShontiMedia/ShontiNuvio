@@ -1,0 +1,69 @@
+name: ShontiNuvio Tests
+
+# The unit tests, next to shonti-build.yml on the same pushes. A separate workflow so that the APK is not
+# delayed by the tests; a red run here means "look before promoting", it does not stop the test build.
+# Uses no secrets.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/**']
+    paths-ignore:
+      - '**/*.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shonti-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: Unit tests (fullDebug)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # Placeholder values: the tests never call these services, but code paths that need a key check it is set.
+      - name: Write test build properties
+        run: |
+          {
+            echo 'NUVIO_SUPABASE_URL=https://supabase.example.test'
+            echo 'NUVIO_SUPABASE_ANON_KEY=unit-test'
+            echo 'TRAKT_CLIENT_ID=unit-test'
+          } > local.properties
+
+      # Compile-time only: the pinned TDLib jar (same bytes as in shonti-build.yml), no native libraries.
+      - name: Download TDLib jar
+        run: |
+          curl -L --fail --retry 3 https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/f5d401edf69e528ebc9d6b334073a7d04aeddfc1/composeApp/libs/tdlib.jar -o app/libs/tdlib.jar
+          echo 'e041b2903501ad7d57c2660c3d8e2d5f7ee7b760b02cf11053918ed4c0a88993  app/libs/tdlib.jar' | sha256sum -c -
+
+      - name: Run unit tests
+        run: |
+          ./gradlew :app:testFullDebugUnitTest -PshontiLite=true --continue --build-cache \
+            --init-script .github/ci/maven-mirror.init.gradle \
+            --init-script .github/ci/unit-tests.init.gradle \
+            -Dorg.gradle.internal.repository.max.retries=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-tests-${{ github.run_number }}
+          path: |
+            app/build/reports/tests/testFullDebugUnitTest/
+            app/build/test-results/testFullDebugUnitTest/*.xml
+          if-no-files-found: ignore
+          retention-days: 14

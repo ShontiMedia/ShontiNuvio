@@ -7,24 +7,12 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Test
 
 class ProxyHeadersProtocolTest {
 
     private val baseInterceptors = PlayerPlaybackNetworking.createHttpClient().interceptors.size
-
-    @Before
-    fun setUp() {
-        PlayerPlaybackNetworking.clearHttp2HostsForTest()
-    }
-
-    @After
-    fun tearDown() {
-        PlayerPlaybackNetworking.clearHttp2HostsForTest()
-    }
 
     private fun isHttp2ClientCall(chain: Interceptor.Chain): Boolean {
         val call = chain.call()
@@ -80,17 +68,17 @@ class ProxyHeadersProtocolTest {
 
     @Test
     fun `withHttp2On403Fallback keeps http 1_1 primary protocol and adds retry interceptor`() {
-        val base = PlayerPlaybackNetworking.playbackHttpClient
+        val base = PlayerPlaybackNetworking.createHttpClient()
         val wrapped = PlayerPlaybackNetworking.withHttp2On403Fallback(base)
         assertEquals(listOf(Protocol.HTTP_1_1), wrapped.protocols)
         assertEquals(base.interceptors.size + 1, wrapped.interceptors.size)
     }
 
     @Test
-    fun `withHttp2On426Fallback retries https 426 over http 2 and caches host`() {
+    fun `withHttp2On403Fallback retries https 426 over http 2 and caches host`() {
         val attempts = mutableListOf<Boolean>()
         val client = moveStubToEnd(
-            PlayerPlaybackNetworking.withHttp2On426Fallback(
+            PlayerPlaybackNetworking.withHttp2On403Fallback(
                 stubClient(attempts) { _, http2 -> if (http2) 200 else 426 }
             )
         )
@@ -111,31 +99,15 @@ class ProxyHeadersProtocolTest {
     }
 
     @Test
-    fun `withHttp2On426Fallback does not retry 403 over http 2`() {
+    fun `withHttp2On403Fallback retries 403 over http 2`() {
         val attempts = mutableListOf<Boolean>()
         val client = moveStubToEnd(
-            PlayerPlaybackNetworking.withHttp2On426Fallback(
+            PlayerPlaybackNetworking.withHttp2On403Fallback(
                 stubClient(attempts) { _, http2 -> if (http2) 200 else 403 }
             )
         )
 
         val req = Request.Builder().url("https://rejects-403.example.test/video.mp4").build()
-        client.newCall(req).execute().use { resp ->
-            assertEquals(403, resp.code)
-        }
-        assertEquals(listOf(false), attempts)
-    }
-
-    @Test
-    fun `withHttp2On403Fallback retries both 403 and 426 over http 2`() {
-        val attempts = mutableListOf<Boolean>()
-        val client = moveStubToEnd(
-            PlayerPlaybackNetworking.withHttp2On403Fallback(
-                stubClient(attempts) { _, http2 -> if (http2) 200 else 426 }
-            )
-        )
-
-        val req = Request.Builder().url("https://proxy-h2-426.example.test/video.mp4").build()
         client.newCall(req).execute().use { resp ->
             assertEquals(200, resp.code)
             assertEquals(Protocol.HTTP_2, resp.protocol)
@@ -146,21 +118,18 @@ class ProxyHeadersProtocolTest {
     @Test
     fun `failed http 2 retry on 426 returns original 426 without double retry or caching`() {
         val attempts = mutableListOf<Boolean>()
-        val base = PlayerPlaybackNetworking.withHttp2On426Fallback(
-            stubClient(attempts) { _, _ -> 426 }
+        val client = moveStubToEnd(
+            PlayerPlaybackNetworking.withHttp2On403Fallback(stubClient(attempts) { _, _ -> 426 })
         )
-        // Layer a caller fallback on top (mirroring createHttpClient(proxyHeaders) over playbackHttpClient)
-        val layered = moveStubToEnd(PlayerPlaybackNetworking.withHttp2On403Fallback(base))
 
         val req = Request.Builder().url("https://still-426.example.test/video.mp4").build()
-        layered.newCall(req).execute().use { resp ->
+        client.newCall(req).execute().use { resp ->
             assertEquals(426, resp.code)
         }
-        // Only 1 HTTP/1.1 attempt + 1 HTTP/2 retry (no duplicate retry from inner interceptor)
         assertEquals(listOf(false, true), attempts)
 
         // Host was not cached as HTTP/2, so next call still tries HTTP/1.1 first
-        layered.newCall(req).execute().use { resp ->
+        client.newCall(req).execute().use { resp ->
             assertEquals(426, resp.code)
         }
         assertEquals(listOf(false, true, false, true), attempts)
@@ -170,7 +139,7 @@ class ProxyHeadersProtocolTest {
     fun `cleartext http 426 is never retried over http 2`() {
         val attempts = mutableListOf<Boolean>()
         val client = moveStubToEnd(
-            PlayerPlaybackNetworking.withHttp2On426Fallback(
+            PlayerPlaybackNetworking.withHttp2On403Fallback(
                 stubClient(attempts) { _, http2 -> if (http2) 200 else 426 }
             )
         )
