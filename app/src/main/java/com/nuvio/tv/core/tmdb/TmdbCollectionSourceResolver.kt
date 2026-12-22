@@ -227,7 +227,29 @@ class TmdbCollectionSourceResolver @Inject constructor(
         )
     }
 
-    private suspend fun resolveDiscover(source: TmdbCollectionSource, language: String, page: Int): CatalogRow {
+    /**
+     * TMDB has no movie networks. Collections made in other apps describe "movies on Netflix" as a MOVIE
+     * source of type NETWORK whose id is a watch provider (Netflix 8) next to a watch region. Read as a TV
+     * network, that id is an unrelated channel. The region is what tells it from a real network source
+     * saved without a media type, which stays a TV network.
+     */
+    private fun TmdbCollectionSource.withProviderMoviesAsDiscover(): TmdbCollectionSource {
+        val providerId = tmdbId ?: return this
+        if (sourceType != TmdbCollectionSourceType.NETWORK ||
+            mediaType != TmdbCollectionMediaType.MOVIE ||
+            filters.watchRegion.isNullOrBlank()
+        ) return this
+        return copy(
+            sourceType = TmdbCollectionSourceType.DISCOVER,
+            tmdbId = null,
+            filters = filters.copy(
+                withWatchProviders = filters.withWatchProviders?.takeIf { it.isNotBlank() } ?: providerId.toString()
+            )
+        )
+    }
+
+    private suspend fun resolveDiscover(requested: TmdbCollectionSource, language: String, page: Int): CatalogRow {
+        val source = requested.withProviderMoviesAsDiscover()
         val mediaType = if (source.sourceType == TmdbCollectionSourceType.NETWORK) {
             TmdbCollectionMediaType.TV
         } else {
@@ -302,7 +324,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
         } ?: error(string(R.string.tmdb_error_discover_no_data))
         val items = response.results.orEmpty().mapNotNull { it.toPreview(mediaType) }.distinctBy { it.id }
         return row(
-            source = source.copy(mediaType = mediaType),
+            source = requested.copy(mediaType = mediaType),
             page = response.page ?: page,
             hasMore = (response.page ?: page) < (response.totalPages ?: page) && items.isNotEmpty(),
             items = items

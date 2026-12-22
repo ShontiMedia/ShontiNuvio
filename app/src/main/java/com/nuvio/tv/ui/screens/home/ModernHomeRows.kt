@@ -118,6 +118,7 @@ import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
 import com.nuvio.tv.domain.model.isPlaceholder
+import com.nuvio.tv.ui.components.CollectionFolderCoverFallback
 import com.nuvio.tv.ui.components.ContinueWatchingCard
 import com.nuvio.tv.ui.components.continueWatchingArtworkWidth
 import com.nuvio.tv.ui.components.continueWatchingImageCacheKey
@@ -1261,6 +1262,7 @@ private fun ModernCarouselCard(
 
     val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl)
     var customPosterLoadFailed by remember(imageUrl) { mutableStateOf(false) }
+    var folderCoverFailed by remember(imageUrl) { mutableStateOf(false) }
     val imageModel = remember(context, imageUrl, requestWidthPx, requestHeightPx, revalidationKey, isCollectionFolder) {
         imageUrl?.let {
             val isLandscapeCustomPoster = useLandscapeOverlayTreatment && !effectiveIgnoreLandscapePoster && !item.metaPreview?.landscapePoster.isNullOrBlank()
@@ -1453,14 +1455,22 @@ private fun ModernCarouselCard(
                     fallback = backgroundPainter,
                     contentScale = imageContentScale,
                     onSuccess = loadedCover?.let { cover ->
-                        { success: AsyncImagePainter.State.Success -> cover.value = success.result.image }
+                        { success: AsyncImagePainter.State.Success ->
+                            folderCoverFailed = false
+                            cover.value = success.result.image
+                        }
                     },
                     onError = {
+                        if (isCollectionFolder) folderCoverFailed = true
                         if (!item.metaPreview?.landscapePoster.isNullOrBlank() || !item.metaPreview?.rawPosterUrl.isNullOrBlank()) {
                             customPosterLoadFailed = true
                         }
                     }
                 )
+                // The label under the card already carries the name when it is shown.
+                if (payload != null && folderCoverFailed && (!showLabels || item.title.isBlank())) {
+                    CollectionFolderCoverFallback(title = payload.folderTitle)
+                }
             } else if (isCollectionFolder && !payload?.coverEmoji.isNullOrBlank()) {
                 Box(
                     modifier = mediaLayerModifier,

@@ -93,6 +93,7 @@ import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.LocalStartupSplashEnabled
 import com.nuvio.tv.ui.components.PosterCardDefaults
 import com.nuvio.tv.ui.components.PosterCardStyle
+import com.nuvio.tv.ui.components.CollectionFolderCoverFallback
 import com.nuvio.tv.ui.components.collectionFolderCardImageUrl
 import com.nuvio.tv.ui.components.nuvioCardDepth
 import com.nuvio.tv.ui.components.rememberArtworkBackedCardGlow
@@ -1022,6 +1023,7 @@ private fun GridCollectionFolderCard(
     val activeImageUrl = collectionFolderCardImageUrl(folder, isFocused)
     val coverRequest = rememberCollectionFolderCover(activeImageUrl)
     val loadedCover = remember(activeImageUrl) { mutableStateOf<Image?>(null) }
+    var coverFailed by remember(activeImageUrl) { mutableStateOf(false) }
     val cardGlow = rememberArtworkBackedCardGlow(
         cover = loadedCover.value,
         isFocused = isFocused,
@@ -1073,8 +1075,16 @@ private fun GridCollectionFolderCard(
                     contentDescription = folder.title,
                     modifier = Modifier.fillMaxSize().clip(cardShape),
                     contentScale = ContentScale.FillBounds,
-                    onSuccess = { loadedCover.value = it.result.image }
+                    onSuccess = {
+                        coverFailed = false
+                        loadedCover.value = it.result.image
+                    },
+                    onError = { coverFailed = true }
                 )
+                // With a visible title the name is already on the tile.
+                if (coverFailed && folder.hideTitle) {
+                    CollectionFolderCoverFallback(title = folder.title)
+                }
             } else if (!folder.coverEmoji.isNullOrBlank()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(text = folder.coverEmoji, fontSize = 36.sp)

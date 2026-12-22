@@ -309,6 +309,7 @@ private fun FolderCard(
     val activeImageUrl = collectionFolderCardImageUrl(folder, isFocused)
     val coverRequest = rememberCollectionFolderCover(activeImageUrl)
     val loadedCover = remember(activeImageUrl) { mutableStateOf<Image?>(null) }
+    var coverFailed by remember(activeImageUrl) { mutableStateOf(false) }
     val cardGlow = rememberArtworkBackedCardGlow(
         cover = loadedCover.value,
         isFocused = isFocused,
@@ -358,8 +359,16 @@ private fun FolderCard(
                         .fillMaxSize()
                         .clip(shape),
                     contentScale = ContentScale.FillBounds,
-                    onSuccess = { loadedCover.value = it.result.image }
+                    onSuccess = {
+                        coverFailed = false
+                        loadedCover.value = it.result.image
+                    },
+                    onError = { coverFailed = true }
                 )
+                // With a visible title the name is already on the tile.
+                if (coverFailed && folder.hideTitle) {
+                    CollectionFolderCoverFallback(title = folder.title)
+                }
             } else if (!folder.coverEmoji.isNullOrBlank()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),

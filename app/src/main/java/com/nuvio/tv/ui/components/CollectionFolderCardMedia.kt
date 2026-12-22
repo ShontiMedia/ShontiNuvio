@@ -1,11 +1,23 @@
 package com.nuvio.tv.ui.components
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import coil3.request.ImageRequest
 import com.nuvio.tv.core.image.collectionCover
 import com.nuvio.tv.domain.model.CollectionFolder
+import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.contentTextDirection
 
 fun collectionFolderCardImageUrl(
     folder: CollectionFolder,
@@ -22,6 +34,32 @@ internal fun rememberCollectionFolderCover(url: String?): ImageRequest? {
     val context = LocalContext.current
     return remember(context, url) {
         url?.let { ImageRequest.Builder(context).data(it).collectionCover().build() }
+    }
+}
+
+/**
+ * Shown in place of a folder cover that could not be loaded: a dead link, or a path that only exists
+ * inside another app (file:///android_asset/...). Without it a folder with a hidden title is a blank tile.
+ */
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+internal fun CollectionFolderCoverFallback(title: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(NuvioTheme.spacing.sm),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(
+                textDirection = title.contentTextDirection()
+            ),
+            color = NuvioTheme.colors.TextPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
