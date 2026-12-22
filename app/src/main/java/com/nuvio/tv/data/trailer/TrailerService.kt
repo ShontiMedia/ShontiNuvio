@@ -164,10 +164,14 @@ class TrailerService(
         val id = imdbId?.trim()?.takeIf { it.startsWith("tt") } ?: run {
             val numeric = tmdbId?.toIntOrNull() ?: return null
             val apiKey = runCatching { tmdbService.apiKey() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
-            val response = runCatching {
+            val response = try {
                 if (normalizeTmdbMediaType(type) == "tv") tmdbApi.getTvExternalIds(numeric, apiKey)
                 else tmdbApi.getMovieExternalIds(numeric, apiKey)
-            }.getOrNull()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             response?.takeIf { it.isSuccessful }?.body()?.imdbId?.takeIf { it.startsWith("tt") }
         } ?: return null
         return imdbTrailerClient.trailer(id, maxTrailerVideoHeight())
