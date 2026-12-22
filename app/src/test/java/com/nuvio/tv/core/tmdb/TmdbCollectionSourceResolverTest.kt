@@ -253,4 +253,41 @@ class TmdbCollectionSourceResolverTest {
         assertEquals("8|337", capturedWithoutWatchProviders)
         assertEquals("tmdb:99", result.data.items.single().id)
     }
+
+    @Test
+    fun `movie network source with a watch region reads the provider's movies`() = runTest {
+        val api = mockk<TmdbApi>()
+        var capturedRegion: String? = null
+        var capturedProviders: String? = null
+        coEvery {
+            api.discoverMovies(
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()
+            )
+        } answers {
+            capturedRegion = arg(15)
+            capturedProviders = arg(16)
+            Response.success(
+                TmdbDiscoverResponse(
+                    page = 1,
+                    totalPages = 1,
+                    results = listOf(TmdbDiscoverResult(id = 7, title = "Movie", posterPath = "/m.jpg"))
+                )
+            )
+        }
+        val resolver = TmdbCollectionSourceResolver(context, api, settings)
+        val result = resolver.resolve(
+            TmdbCollectionSource(
+                sourceType = TmdbCollectionSourceType.NETWORK,
+                title = "Movies",
+                tmdbId = 8,
+                mediaType = TmdbCollectionMediaType.MOVIE,
+                filters = TmdbCollectionFilters(watchRegion = "US", voteCountGte = 100)
+            )
+        ).first { it is NetworkResult.Success } as NetworkResult.Success
+
+        assertEquals("US", capturedRegion)
+        assertEquals("8", capturedProviders)
+        assertEquals("tmdb:7", result.data.items.single().id)
+        assertEquals("movie", result.data.apiType)
+    }
 }
