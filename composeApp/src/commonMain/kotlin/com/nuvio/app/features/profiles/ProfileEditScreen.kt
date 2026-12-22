@@ -203,6 +203,8 @@ fun ProfileEditScreen(
                     stringResource(Res.string.profile_edit_edit_title)
                 },
                 onBack = onBack,
+                // Shonti: keep the title clear of the Save circle drawn over the top-right corner.
+                actions = { Spacer(modifier = Modifier.width(48.dp)) },
             )
         }
 
