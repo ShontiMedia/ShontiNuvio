@@ -259,7 +259,10 @@ fun ProfileSelectionScreen(
                 Spacer(modifier = Modifier.height(if (isTabletLayout) 28.dp else 48.dp))
 
                 val profiles = profileState.profiles
-                val items = profiles.size + if (isEditMode && profiles.size < MAX_PROFILES) 1 else 0
+                // ShontiNuvio: with no profile yet (guest, fresh install) the add card shows without edit mode,
+                // so a new user is never stuck on an empty "Who's watching?" screen.
+                val showAdd = (isEditMode || (profileState.isLoaded && profiles.isEmpty())) && profiles.size < MAX_PROFILES
+                val items = profiles.size + if (showAdd) 1 else 0
 
                 if (isTabletLayout) {
                     Box(
