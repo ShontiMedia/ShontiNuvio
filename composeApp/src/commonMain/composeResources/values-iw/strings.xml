@@ -43,11 +43,11 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="addon_installing">מתקין</string>
     <string name="addon_title">תוספים</string>
     <string name="addons_badge_active">פעיל</string>
-    <string name="addons_badge_catalogs">%1$d קטלוגים</string>
+    <string name="addons_badge_catalogs">קטלוגים: %1$d</string>
     <string name="addons_badge_configurable">ניתן להגדרה</string>
     <string name="addons_badge_disabled">מושבת</string>
     <string name="addons_badge_refreshing">מתרענן</string>
-    <string name="addons_badge_resources">%1$d משאבים</string>
+    <string name="addons_badge_resources">משאבים: %1$d</string>
     <string name="addons_badge_unavailable">לא זמין</string>
     <string name="addons_configure">הגדרת תוסף</string>
     <string name="addons_delete">מחיקת תוסף</string>
@@ -832,7 +832,7 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="settings_show_secret">הצגת ערך</string>
     <string name="settings_continue_watching_resume_prompt_description">הצגת חלון קופץ להמשך מהמקום שבו הפסקת בעת פתיחת האפליקציה לאחר יציאה מהנגן.</string>
     <string name="settings_continue_watching_resume_prompt_title">הודעת המשך בעת הפעלה</string>
-    <string name="settings_continue_watching_blur_next_up_description">טשטוש Thumbnails של הפרק הבא ב"המשך צפייה" כדי למנוע ספוילרים</string>
+    <string name="settings_continue_watching_blur_next_up_description">טשטוש התמונות של הפרק הבא ב"המשך צפייה" כדי למנוע ספוילרים</string>
     <string name="settings_continue_watching_blur_next_up_title">טשטוש פרקים שלא נצפו ב"המשך צפייה"</string>
     <string name="settings_continue_watching_show_unaired_next_up_description">הכללת פרקים עתידיים ב"המשך צפייה" לפני שהם משודרים.</string>
     <string name="settings_continue_watching_show_unaired_next_up_title">הצגת פרקים שטרם שודרו, גם כן</string>
@@ -862,7 +862,7 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="settings_continue_watching_style_card">כרטיס</string>
     <string name="settings_continue_watching_style_card_description">כרטיס לרוחב בסגנון טלוויזיה</string>
     <string name="settings_continue_watching_style_poster">פוסטר</string>
-    <string name="settings_continue_watching_style_poster_description">כרטיס פוסטר שמתמקד בתמונה</string>
+    <string name="settings_continue_watching_style_poster_description">כרטיס עם פוסטר</string>
     <string name="settings_continue_watching_style_wide">רחב</string>
     <string name="settings_continue_watching_style_wide_description">כרטיס אופקי עתיר מידע</string>
     <string name="settings_continue_watching_up_next_description">הפרק הבא יוצג בהתבסס על הפרק הרחוק ביותר שנצפה. השבתה תציג את הפרק האחרון שנצפה במקום זאת (מתאים לצפייה חוזרת).</string>
@@ -1012,7 +1012,7 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="settings_meta_episodes">פרקים</string>
     <string name="settings_meta_episodes_description">רשימת עונות ופרקים לסדרות.</string>
     <string name="settings_meta_blur_unwatched_episodes">טשטוש פרקים שלא נצפו</string>
-    <string name="settings_meta_blur_unwatched_episodes_description">טשטוש Thumbnails של פרקים שטרם נצפו, כדי למנוע ספוילרים</string>
+    <string name="settings_meta_blur_unwatched_episodes_description">טשטוש התמונות של פרקים שטרם נצפו, כדי למנוע ספוילרים</string>
     <string name="settings_meta_group_label">קבוצה %1$d</string>
     <string name="settings_meta_more_like_this">עוד כמו זה</string>
     <string name="settings_meta_more_like_this_description">רקעי המלצות TMDB בדף הפרטים</string>
@@ -2307,10 +2307,10 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="player_error_mpv_unavailable">מנוע הנגן MPV אינו זמין. יש לבנות את האפליקציה מחדש.</string>
     <string name="player_error_unable_to_play_stream">לא ניתן להפעיל זרם זה.</string>
     <string name="plugins_badge_disabled">פלאגינים מושבתים</string>
-    <string name="plugins_badge_enabled">פלאגינים מופעלים</string>
-    <string name="plugins_badge_providers">%1$d ספקים</string>
+    <string name="plugins_badge_enabled">מופעלים</string>
+    <string name="plugins_badge_providers">ספקים: %1$d</string>
     <string name="plugins_badge_refreshing">מתרענן</string>
-    <string name="plugins_badge_repos">%1$d מאגרים</string>
+    <string name="plugins_badge_repos">מאגרים: %1$d</string>
     <string name="plugins_button_install_repo">התקנת מאגר פלאגינים</string>
     <string name="plugins_button_installing">מתקין…</string>
     <string name="plugins_button_test_provider">בדיקת ספק</string>
