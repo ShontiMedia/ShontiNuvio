@@ -169,11 +169,14 @@ internal fun AppGate(
     val gateScope = rememberCoroutineScope()
     var gateScreen by rememberSaveable { mutableStateOf(AppGateScreen.Loading.name) }
     var introHoldElapsed by rememberSaveable { mutableStateOf(false) }
-    // ShontiNuvio: the animated Nuvio logo intro (Enhanced, from official Nuvio) is not played; our splash stays.
-    val playLaunchIntro = remember { false }
+    // ShontiNuvio: the Shonti cat intro plays once, when the app starts. A later return to Loading shows the still logo.
+    var playLaunchIntro by remember { mutableStateOf(!introHoldElapsed) }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(if (playLaunchIntro) AppLaunchIntroMaxDurationMs else AppIntroMinDurationMs)
         introHoldElapsed = true
+    }
+    LaunchedEffect(gateScreen) {
+        if (gateScreen != AppGateScreen.Loading.name) playLaunchIntro = false
     }
     var editingProfile by remember { mutableStateOf<NuvioProfile?>(null) }
     var profileEditReturnScreen by rememberSaveable { mutableStateOf(AppGateScreen.ProfileSelection.name) }
@@ -583,9 +586,11 @@ internal fun AppGate(
         ) { currentGate ->
             when (currentGate) {
                 AppGateScreen.Loading.name -> {
+                    // Fixed for this visit, so the intro does not swap to the still logo while it fades out.
+                    val playIntro = remember { playLaunchIntro }
                     AppIntroContent(
                         modifier = Modifier.fillMaxSize(),
-                        playIntro = playLaunchIntro,
+                        playIntro = playIntro,
                         onIntroFinished = { introHoldElapsed = true },
                     )
                 }
