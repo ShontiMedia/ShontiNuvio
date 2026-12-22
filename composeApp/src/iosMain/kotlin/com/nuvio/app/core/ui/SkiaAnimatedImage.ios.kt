@@ -22,6 +22,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -261,6 +263,7 @@ private fun decodeAnimation(
     targetWidth: Int,
     targetHeight: Int,
     budgetBytes: Long,
+    onNoRoom: () -> Unit,
 ): AnimationFrames? {
     val data = runCatching { Data.makeFromBytes(source) }.getOrNull() ?: return null
     val codec = runCatching { Codec.makeFromData(data) }.getOrNull()
@@ -310,6 +313,7 @@ private fun decodeAnimation(
                         "${budgetBytes / 1024}KB left in budget"
                 )
             }
+            onNoRoom()
             return null
         }
 
@@ -386,6 +390,9 @@ private class SharedAnimation(
     var refCount: Int = 0
     var job: Job? = null
     var idleEviction: Job? = null
+
+    /** Was shown and is no longer: may be evicted at once when another animation needs the room. */
+    var released: Boolean = false
     val frame: MutableState<ImageBitmap?> = mutableStateOf(animation.frames.firstOrNull())
 }
 
@@ -393,6 +400,11 @@ private val registryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 private val registry = mutableMapOf<String, SharedAnimation>()
 private val pending = mutableMapOf<String, Deferred<SharedAnimation?>>()
 private var budgetUsedBytes = 0L
+
+// Shonti: an animation that found the budget full used to stay a still picture for as long as its tile was on
+// screen. These keys wait, and try again each time another animation gives its room back.
+private val waitingForRoom = mutableSetOf<String>()
+private val roomFreed = MutableStateFlow(0)
 private var animationsPaused = false
 
 private var playbackSuspensions = 0
@@ -496,6 +508,7 @@ private suspend fun acquireShared(url: String, targetWidth: Int, targetHeight: I
 
     registry[key]?.let { existing ->
         existing.refCount++
+        existing.released = false
         existing.idleEviction?.cancel()
         existing.idleEviction = null
         startIfNeeded(existing)
@@ -503,21 +516,30 @@ private suspend fun acquireShared(url: String, targetWidth: Int, targetHeight: I
     }
 
     val inFlight = pending[key] ?: registryScope.async {
+        waitingForRoom -= key
         val bytes = fetchSourceBytes(url) ?: return@async null
-        val remaining = MaxAnimationBudgetBytes - budgetUsedBytes
-        if (remaining <= 0) return@async null
 
+        var noRoom = false
         val animation = decodeSemaphore.withPermit {
             if (animationsHeldForPlayback) return@withPermit null
+            if (MaxAnimationBudgetBytes - budgetUsedBytes < MaxPerAnimationBytes) evictReleased()
+            val remaining = MaxAnimationBudgetBytes - budgetUsedBytes
             withContext(Dispatchers.Default) {
-                decodeAnimation(bytes, targetWidth, targetHeight, MaxAnimationBudgetBytes - budgetUsedBytes)
+                decodeAnimation(bytes, targetWidth, targetHeight, remaining, onNoRoom = { noRoom = true })
             }
-        } ?: return@async null
+        }
+        if (animation == null) {
+            if (noRoom) waitingForRoom += key
+            return@async null
+        }
 
         registry[key]?.let { return@async it }
         if (animationsHeldForPlayback) return@async null
 
-        if (budgetUsedBytes + animation.bytes > MaxAnimationBudgetBytes) return@async null
+        if (budgetUsedBytes + animation.bytes > MaxAnimationBudgetBytes) {
+            waitingForRoom += key
+            return@async null
+        }
 
         budgetUsedBytes += animation.bytes
         val shared = SharedAnimation(key, animation)
@@ -537,6 +559,7 @@ private suspend fun acquireShared(url: String, targetWidth: Int, targetHeight: I
     } ?: return null
 
     shared.refCount++
+    shared.released = false
     shared.idleEviction?.cancel()
     shared.idleEviction = null
     startIfNeeded(shared)
@@ -562,12 +585,17 @@ private fun releaseShared(shared: SharedAnimation) {
     shared.refCount--
     if (shared.refCount > 0) return
     if (shared.animation == null || registry[shared.key] !== shared) return
+    shared.released = true
 
     shared.idleEviction?.cancel()
     shared.idleEviction = registryScope.launch {
         delay(IdleRetentionMillis)
         evictIfIdle(shared.key)
     }
+}
+
+private fun evictReleased() {
+    registry.values.filter { it.released && it.refCount <= 0 }.forEach { evictIfIdle(it.key) }
 }
 
 private fun evictIfIdle(key: String) {
@@ -582,6 +610,7 @@ private fun evictIfIdle(key: String) {
     budgetUsedBytes -= shared.animation?.bytes ?: 0L
     shared.animation = null
     if (budgetUsedBytes < 0) budgetUsedBytes = 0
+    roomFreed.value++
 }
 
 // ---------------------------------------------------------------------------
@@ -610,16 +639,23 @@ internal fun rememberAnimatedFrame(
         var acquired: SharedAnimation? = null
 
         val subscription = registryScope.launch {
-            val result = acquireShared(url, width, height)
-            if (result == null) {
+            val key = "$url|${width}x$height"
+            var result: SharedAnimation? = null
+            while (true) {
+                val freedBefore = roomFreed.value
+                result = acquireShared(url, width, height)
+                if (result != null || released) break
                 unavailable = true
-                return@launch
+                if (key !in waitingForRoom) return@launch
+                roomFreed.first { it != freedBefore }
             }
+            if (result == null) return@launch
             if (released) {
                 releaseShared(result)
                 return@launch
             }
             acquired = result
+            unavailable = false
             shared = result
         }
 
