@@ -266,6 +266,26 @@ object AddonRepository {
         _pendingTrackingConsent.value = null
     }
 
+    private val _pendingLinkInstall = MutableStateFlow<AddonManifest?>(null)
+
+    /** An add-on that a stremio:// or nuvio:// link asked for, waiting for the user to say yes. */
+    val pendingLinkInstall: StateFlow<AddonManifest?> = _pendingLinkInstall.asStateFlow()
+
+    fun requestLinkInstall(manifest: AddonManifest) {
+        _pendingLinkInstall.value = manifest
+    }
+
+    fun dismissLinkInstall() {
+        _pendingLinkInstall.value = null
+    }
+
+    /** The user said yes to a link's add-on. Tracking add-ons still ask for their own consent. */
+    suspend fun installFromLink(manifest: AddonManifest): AddAddonResult {
+        _pendingLinkInstall.value = null
+        if (manifest.isTrackingAddon) return AddAddonResult.TrackingConsentRequired(manifest)
+        return installWithTrackingConsent(manifest)
+    }
+
     suspend fun installWithTrackingConsent(manifest: AddonManifest): AddAddonResult {
         _pendingTrackingConsent.value = null
         if (isUsingPrimaryAddonsFromSecondaryProfile()) {
@@ -277,7 +297,11 @@ object AddonRepository {
         return installManifest(manifest.transportUrl, manifest)
     }
 
-    suspend fun addAddon(rawUrl: String): AddAddonResult {
+    /**
+     * [fromLink]: the address came from a stremio:// or nuvio:// link, which any website or app can open. The
+     * manifest is loaded but nothing is installed until the user confirms.
+     */
+    suspend fun addAddon(rawUrl: String, fromLink: Boolean = false): AddAddonResult {
         if (isUsingPrimaryAddonsFromSecondaryProfile()) {
             InAppLogger.warn("Addons/Repository", "addAddon blocked because active profile uses primary addons")
             return AddAddonResult.Error(getString(Res.string.profile_primary_addons_required))
@@ -315,6 +339,9 @@ object AddonRepository {
             return AddAddonResult.Error(error.message ?: getString(Res.string.addon_load_manifest_failed))
         }
 
+        if (fromLink) {
+            return AddAddonResult.LinkConfirmationRequired(manifest)
+        }
         if (manifest.isTrackingAddon) {
             return AddAddonResult.TrackingConsentRequired(manifest)
         }

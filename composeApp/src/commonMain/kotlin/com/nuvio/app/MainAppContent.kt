@@ -976,12 +976,16 @@ internal fun MainAppContent(
                         }
                         NuvioToastController.show(getString(Res.string.addons_modal_checking_title))
                         AddonRepository.initialize()
-                        when (val result = AddonRepository.addAddon(deepLink.manifestUrl)) {
+                        when (val result = AddonRepository.addAddon(deepLink.manifestUrl, fromLink = true)) {
                             is AddAddonResult.Success -> {
                                 InAppLogger.info("App/DeepLink", "addon install success name=${result.manifest.name}")
                                 NuvioToastController.show(
                                     getString(Res.string.addons_modal_success_message, result.manifest.name),
                                 )
+                            }
+
+                            is AddAddonResult.LinkConfirmationRequired -> {
+                                AddonRepository.requestLinkInstall(result.manifest)
                             }
 
                             is AddAddonResult.TrackingConsentRequired -> {

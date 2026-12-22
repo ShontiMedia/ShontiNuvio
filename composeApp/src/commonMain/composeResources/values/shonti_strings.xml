@@ -4,4 +4,6 @@
     <string name="settings_integrations_telegram_description">Stream movies and shows from your own Telegram chats</string>
     <string name="compose_settings_page_shonti">Shonti</string>
     <string name="compose_settings_root_shonti_description">Shonti build, debrid, AI subtitles and more</string>
+    <string name="shonti_link_addon_confirm_title">Install %1$s?</string>
+    <string name="shonti_link_addon_confirm_body">A link asked to add this add-on from %1$s. Install only add-ons you trust.</string>
 </resources>
