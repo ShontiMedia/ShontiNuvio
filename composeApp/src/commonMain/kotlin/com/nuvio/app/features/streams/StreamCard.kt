@@ -80,7 +80,8 @@ internal fun StreamCard(
     outlined: Boolean = false,
     showLastUsedWhenCurrent: Boolean = false,
 ) {
-    val partyLabel = if (isCurrent) null else LocalStreamHighlight.current(stream)
+    // Shonti: "last played" comes through the highlight, so "best match" must not hide it (on its own line then).
+    val partyLabel = if (isCurrent && !showLastUsedWhenCurrent) null else LocalStreamHighlight.current(stream)
     val lastUsed = (!isCurrent || showLastUsedWhenCurrent) && LocalLastUsedStream.current(stream)
     val cardShape = RoundedCornerShape(12.dp)
     val badgeImages = stream.badges.filter { it.imageURL.isNotBlank() }
@@ -156,17 +157,14 @@ internal fun StreamCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     LastUsedStreamBadge()
                 }
-                if (partyLabel != null) {
+                if (partyLabel != null && !isCurrent) {
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = partyLabel,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    StreamHighlightLabel(partyLabel)
                 }
+            }
+            if (partyLabel != null && isCurrent) {
+                Spacer(modifier = Modifier.height(2.dp))
+                StreamHighlightLabel(partyLabel)
             }
 
             val subtitle = stream.streamSubtitle
@@ -338,6 +336,18 @@ private fun CurrentStreamBadge(label: String) {
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+@Composable
+private fun StreamHighlightLabel(text: String) {
+    Text(
+        text = text,
+        color = MaterialTheme.colorScheme.primary,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable

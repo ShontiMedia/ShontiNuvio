@@ -893,6 +893,9 @@ private fun continueWatchingCardBadgeText(
         item.isReleaseAlert && item.isNewSeasonRelease -> stringResource(Res.string.cw_new_season)
         item.isReleaseAlert -> stringResource(Res.string.cw_new_episode)
         airDateText != null -> airDateText
+        // Shonti: a started film with no known duration is not a "next episode".
+        !item.isNextUp && item.seasonNumber == null && item.episodeNumber == null ->
+            com.nuvio.app.shonti.heEn("המשך צפייה", "Resume")
         else -> stringResource(Res.string.home_continue_watching_up_next)
     }
 }

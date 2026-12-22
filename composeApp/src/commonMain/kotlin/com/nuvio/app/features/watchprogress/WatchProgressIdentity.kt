@@ -114,7 +114,23 @@ internal fun Collection<WatchProgressEntry>.resolveIdentityForUpsert(
         .maxWithOrNull(watchProgressEntryFreshnessComparator)
         ?: logicalMatches.maxWithOrNull(watchProgressEntryFreshnessComparator)
     val progressKey = existing?.resolvedProgressKey() ?: candidate.resolvedProgressKey()
-    return candidate.copy(progressKey = progressKey)
+    return candidate.copy(
+        progressKey = progressKey,
+        durationMs = knownDurationForUpsert(existing = existing, candidate = candidate),
+    )
+}
+
+/**
+ * Shonti: a source that fails to open reports the resume position with no duration. Saving that would
+ * drop the duration already known for the title, and with it the progress bar and time left.
+ */
+private fun knownDurationForUpsert(existing: WatchProgressEntry?, candidate: WatchProgressEntry): Long {
+    val knownDurationMs = existing?.durationMs ?: 0L
+    val keepsKnownDuration = candidate.durationMs <= 0L &&
+        !candidate.isCompleted &&
+        candidate.progressPercent == null &&
+        candidate.lastPositionMs < knownDurationMs
+    return if (keepsKnownDuration) knownDurationMs else candidate.durationMs
 }
 
 internal fun Collection<WatchProgressEntry>.resolveProgressForVideo(
