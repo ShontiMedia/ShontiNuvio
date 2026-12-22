@@ -111,6 +111,24 @@ class CollectionSourceSerializationTest {
     }
 
     @Test
+    fun movieNetworkSourceWithWatchRegionReadsProviderMovies() {
+        val source = CollectionSource(
+            provider = "tmdb",
+            tmdbSourceType = "NETWORK",
+            title = "Movies",
+            tmdbId = 8,
+            mediaType = "MOVIE",
+            filters = TmdbCollectionFilters(watchRegion = "US", voteCountGte = 100),
+        )
+        val resolved = with(TmdbCollectionSourceResolver) { source.withProviderMoviesAsDiscover() }
+        assertEquals("DISCOVER", resolved.tmdbSourceType)
+        assertEquals("8", resolved.filters?.withWatchProviders)
+
+        val tvNetwork = source.copy(tmdbId = 213, mediaType = "TV")
+        assertEquals(tvNetwork, with(TmdbCollectionSourceResolver) { tvNetwork.withProviderMoviesAsDiscover() })
+    }
+
+    @Test
     fun importedTraktSourceWithoutListIdIsRejected() {
         val payload = """
             [

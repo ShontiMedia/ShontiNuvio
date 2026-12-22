@@ -32,7 +32,10 @@ object TmdbCollectionSourceResolver {
     private val log = Logger.withTag("TmdbCollectionSource")
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun resolve(source: CollectionSource, page: Int = 1): CatalogPage = withContext(Dispatchers.Default) {
+    suspend fun resolve(source: CollectionSource, page: Int = 1): CatalogPage =
+        resolveSource(source.withProviderMoviesAsDiscover(), page)
+
+    private suspend fun resolveSource(source: CollectionSource, page: Int): CatalogPage = withContext(Dispatchers.Default) {
         val settings = TmdbSettingsRepository.snapshot()
         val apiKey = TmdbSettingsRepository.effectiveApiKey()
         val language = normalizeTmdbLanguage(settings.language)
@@ -47,6 +50,28 @@ object TmdbCollectionSourceResolver {
             TmdbCollectionSourceType.NETWORK,
             TmdbCollectionSourceType.DISCOVER -> resolveDiscover(source, apiKey, language, page)
         }
+    }
+
+    /**
+     * TMDB has no movie networks. Collections made in other apps describe "movies on Netflix" as a MOVIE
+     * source of type NETWORK whose id is a watch provider (Netflix 8) next to a watch region. Read as a TV
+     * network, that id is an unrelated channel.
+     */
+    internal fun CollectionSource.withProviderMoviesAsDiscover(): CollectionSource {
+        val providerId = tmdbId ?: return this
+        val sourceFilters = filters ?: return this
+        if (tmdbType() != TmdbCollectionSourceType.NETWORK ||
+            !mediaType.equals(TmdbCollectionMediaType.MOVIE.name, ignoreCase = true) ||
+            sourceFilters.watchRegion.isNullOrBlank()
+        ) return this
+        return copy(
+            tmdbSourceType = TmdbCollectionSourceType.DISCOVER.name,
+            tmdbId = null,
+            filters = sourceFilters.copy(
+                withWatchProviders = sourceFilters.withWatchProviders?.takeIf { it.isNotBlank() }
+                    ?: providerId.toString(),
+            ),
+        )
     }
 
     suspend fun importMetadata(sourceType: TmdbCollectionSourceType, id: Int): TmdbSourceImportMetadata =

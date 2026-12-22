@@ -1962,17 +1962,20 @@ internal fun MainAppContent(
                                 onCollectionsSettingsClick = { navController.navigate(CollectionsRoute(collectionsTitle)) },
                                 onWatchPartySettingsClick = { navController.navigate(PartyRoute(title = watchPartyTitle)) },
                                 onFolderClick = { collectionId, folderId ->
-                                    val folderTitle = CollectionRepository.collections.value
+                                    val folder = CollectionRepository.collections.value
                                         .firstOrNull { it.id == collectionId }
                                         ?.folders
                                         ?.firstOrNull { it.id == folderId }
-                                        ?.title
-                                        .orEmpty()
+                                    val folderTitle = folder?.title.orEmpty()
+                                    // The iPhone's own bar draws this title on top of the cover, which already
+                                    // carries the logo when the folder hides its title.
+                                    val coverIsTitle = useNativeNavigation && folder != null &&
+                                        folder.hideTitle && !folder.coverImageUrl.isNullOrBlank()
                                     navController.navigate(
                                         FolderDetailRoute(
                                             collectionId = collectionId,
                                             folderId = folderId,
-                                            title = folderTitle.ifBlank { collectionsTitle },
+                                            title = if (coverIsTitle) "" else folderTitle.ifBlank { collectionsTitle },
                                         )
                                     )
                                 },
