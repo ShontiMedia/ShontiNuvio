@@ -21,10 +21,11 @@ internal actual fun NuvioAsyncImage(
     fallbackImageUrl: String?,
     onError: (() -> Unit)?,
 ) {
+    val still = fallbackImageUrl?.takeIf { it.isNotBlank() }
     if (!animateIfPossible || !imageUrl.looksAnimated()) {
         StaticImageWithFallback(
-            imageUrl = imageUrl,
-            fallbackImageUrl = fallbackImageUrl,
+            imageUrl = if (imageUrl.looksAnimated()) still ?: imageUrl else imageUrl,
+            fallbackImageUrl = if (imageUrl.looksAnimated()) imageUrl else fallbackImageUrl,
             contentDescription = contentDescription,
             modifier = modifier,
             contentScale = contentScale,
@@ -44,20 +45,23 @@ internal actual fun NuvioAsyncImage(
         val state = rememberAnimatedFrame(imageUrl, targetWidth, targetHeight)
 
         when {
-            state.unavailable -> StaticImageWithFallback(
-                imageUrl = imageUrl,
-                fallbackImageUrl = fallbackImageUrl,
-                contentDescription = contentDescription,
-                modifier = Modifier.matchParentSize(),
-                contentScale = contentScale,
-                onError = onError,
-            )
-
             state.bitmap != null -> Image(
                 bitmap = state.bitmap,
                 contentDescription = contentDescription,
                 modifier = Modifier.matchParentSize(),
                 contentScale = contentScale,
+            )
+
+            // Without a decoded animation (still loading, or no room left in the animation budget) the
+            // still image is shown: the first frame of an intro is often a plain colour.
+            state.unavailable || still != null -> StaticImageWithFallback(
+                imageUrl = still ?: imageUrl,
+                fallbackImageUrl = imageUrl,
+                contentDescription = contentDescription,
+                modifier = Modifier.matchParentSize(),
+                contentScale = contentScale,
+                // While loading, the animation may still arrive.
+                onError = onError.takeIf { state.unavailable },
             )
         }
     }
