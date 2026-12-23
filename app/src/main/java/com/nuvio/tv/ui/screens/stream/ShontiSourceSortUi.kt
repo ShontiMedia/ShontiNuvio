@@ -4,6 +4,7 @@ package com.nuvio.tv.ui.screens.stream
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,11 +25,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.Stream
+import com.nuvio.tv.shonti.ShontiBestPick
 import com.nuvio.tv.shonti.ShontiHdrBucket
 import com.nuvio.tv.shonti.ShontiResBucket
 import com.nuvio.tv.shonti.ShontiSort
@@ -56,46 +59,59 @@ internal fun ShontiSourceSortBar(
     val best by viewModel.bestForScreen.collectAsState()
     var dialogOpen by remember { mutableStateOf(false) }
 
-    LazyRow(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
-    ) {
-        item(key = "sort") {
-            SettingsChoiceChip(
-                label = "🔃 " + stringResource(sortLabel(state.sort)),
-                selected = state.sort != ShontiSort.BUILD_ORDER,
-                onClick = { dialogOpen = true },
-            )
-        }
-        item(key = "filter") {
-            SettingsChoiceChip(
-                label = "🎚️ " + if (state.filters.active) stringResource(R.string.shonti_sources_filter_count, state.filters.count)
-                    else stringResource(R.string.shonti_sources_filter),
-                selected = state.filters.active,
-                onClick = { dialogOpen = true },
-            )
-        }
-        best?.let { pick ->
-            item(key = "best") {
+    Column(modifier = modifier.fillMaxWidth()) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
+        ) {
+            item(key = "sort") {
                 SettingsChoiceChip(
-                    label = "⭐ " + if (pick.second.isNotBlank()) stringResource(R.string.shonti_sources_best_with, pick.second)
-                        else stringResource(R.string.shonti_sources_best),
-                    selected = false,
-                    onClick = { onPlay(pick.first) },
+                    label = "🔃 " + stringResource(sortLabel(state.sort)),
+                    selected = state.sort != ShontiSort.BUILD_ORDER,
+                    onClick = { dialogOpen = true },
                 )
+            }
+            item(key = "filter") {
+                SettingsChoiceChip(
+                    label = "🎚️ " + if (state.filters.active) stringResource(R.string.shonti_sources_filter_count, state.filters.count)
+                        else stringResource(R.string.shonti_sources_filter),
+                    selected = state.filters.active,
+                    onClick = { dialogOpen = true },
+                )
+            }
+            best?.let { pick ->
+                item(key = "best") {
+                    SettingsChoiceChip(
+                        label = "⭐ " + if (pick.line.isNotBlank()) stringResource(R.string.shonti_sources_best_with, pick.line)
+                            else stringResource(R.string.shonti_sources_best),
+                        selected = false,
+                        onClick = { onPlay(pick.stream) },
+                    )
+                }
+            }
+            if (state.filters.active && state.total > 0) {
+                item(key = "count") {
+                    Text(
+                        text = stringResource(R.string.shonti_sources_shown, state.shown, state.total),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NuvioTheme.colors.TextSecondary,
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                    )
+                }
             }
         }
-        if (state.filters.active && state.total > 0) {
-            item(key = "count") {
-                Text(
-                    text = stringResource(R.string.shonti_sources_shown, state.shown, state.total),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NuvioTheme.colors.TextSecondary,
-                    modifier = Modifier.padding(horizontal = 6.dp),
-                )
-            }
+        val why = best?.let { bestReasons(it) }.orEmpty()
+        if (why.isNotBlank()) {
+            Text(
+                text = stringResource(R.string.shonti_sources_best_why, why),
+                style = MaterialTheme.typography.bodySmall,
+                color = NuvioTheme.colors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 6.dp),
+            )
         }
     }
 
@@ -103,6 +119,23 @@ internal fun ShontiSourceSortBar(
         ShontiSourceSortDialog(viewModel = viewModel, onDismiss = { dialogOpen = false })
     }
 }
+
+/** Why the star chose its link: "starts at once · full 4K for your screen · fits your speed (about 80 Mbps)". */
+@Composable
+private fun bestReasons(pick: ShontiBestPick): String = listOfNotNull(
+    if (pick.startsAtOnce) stringResource(R.string.shonti_sources_why_at_once) else null,
+    when (pick.fullScreenRes) {
+        ShontiResBucket.UHD -> stringResource(R.string.shonti_sources_why_screen, "4K")
+        ShontiResBucket.FHD -> stringResource(R.string.shonti_sources_why_screen, "1080p")
+        else -> null
+    },
+    pick.speedMbps?.let { mbps ->
+        stringResource(
+            if (pick.fitsSpeed == true) R.string.shonti_sources_why_speed else R.string.shonti_sources_why_heavy,
+            mbps,
+        )
+    },
+).joinToString(" · ")
 
 @Composable
 private fun ShontiSourceSortDialog(viewModel: StreamScreenViewModel, onDismiss: () -> Unit) {

@@ -179,9 +179,9 @@ class StreamScreenViewModel @Inject constructor(
     internal val sourceView = com.nuvio.tv.shonti.ShontiSourceView(
         com.nuvio.tv.shonti.ShontiSourceView.prefs(context, playbackProfileId)
     )
-    private val _bestForScreen = MutableStateFlow<Pair<Stream, String>?>(null)
-    /** The link "best for this screen" plays and its short line ("4K · Dolby Vision · 18.4 GB"); null hides the button. */
-    val bestForScreen: StateFlow<Pair<Stream, String>?> = _bestForScreen.asStateFlow()
+    private val _bestForScreen = MutableStateFlow<com.nuvio.tv.shonti.ShontiBestPick?>(null)
+    /** The link "best for this screen" plays, its short line and why; null hides the button. */
+    val bestForScreen: StateFlow<com.nuvio.tv.shonti.ShontiBestPick?> = _bestForScreen.asStateFlow()
     private val partyKey: String = com.nuvio.tv.core.party.partyMediaKey(
         metaType = contentType,
         metaId = contentId ?: videoId.substringBefore(":"),
@@ -644,6 +644,9 @@ class StreamScreenViewModel @Inject constructor(
                     StreamAutoPlaySelector.orderAddonStreams(addonStreamGroups, sourceOrder, preferredServerNames)
                 )
                 val maxQuality = com.nuvio.tv.shonti.ShontiMaxQuality.isEnabled(context).also { maxQualityFirst = it }
+                // Shonti (owner 2026-12-23): "best for this screen" weighs the measured speed; not with "max quality first".
+                sourceView.connection = (if (maxQuality) null else connectionFit)
+                    ?.let { com.nuvio.tv.shonti.ShontiConnection(it.connectionMbps, it.maxBitrateMbps) }
                 val deviceFiltered = com.nuvio.tv.shonti.device.ShontiDeviceFilter.apply(
                     context,
                     com.nuvio.tv.shonti.ShontiHebrewBadge.hebrewFirst(
