@@ -1,6 +1,8 @@
 package com.nuvio.app.features.collection
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +53,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.nuvio.app.core.network.NetworkCondition
+import com.nuvio.app.core.network.NetworkStatusRepository
+import com.nuvio.app.core.network.messageForEmptyState
+import com.nuvio.app.core.ui.NuvioNetworkOfflineCard
 import com.nuvio.app.core.ui.NuvioPosterCard
 import com.nuvio.app.core.ui.NuvioPosterShape
 import com.nuvio.app.core.ui.platformPhysicalTopInset
@@ -65,6 +71,7 @@ import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.home.canOpenCatalog
 import com.nuvio.app.features.home.stableKey
 import com.nuvio.app.features.home.components.HomeCatalogRowSection
+import com.nuvio.app.features.home.components.HomeEmptyStateCard
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watching.application.WatchingState
 import com.nuvio.app.navigation.LocalUseNativeNavigation
@@ -72,6 +79,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.action_retry
+import nuvio.composeapp.generated.resources.catalog_load_failed_title
 import nuvio.composeapp.generated.resources.collections_folder_empty_items
 import nuvio.composeapp.generated.resources.collections_folder_not_found
 import nuvio.composeapp.generated.resources.collections_tab_all
@@ -91,6 +100,28 @@ fun FolderDetailScreen(
         WatchedRepository.ensureLoaded()
         WatchedRepository.uiState
     }.collectAsState()
+    val networkStatusUiState by NetworkStatusRepository.uiState.collectAsState()
+    val networkCondition = networkStatusUiState.condition
+    val hasFailedSource = uiState.tabs.any { it.loadFailed }
+    var observedOfflineState by remember { mutableStateOf(false) }
+    val onRetry: () -> Unit = {
+        NetworkStatusRepository.requestRefresh(force = true)
+        FolderDetailRepository.retryFailed()
+    }
+
+    // The network state is only checked at start and on return to the app, so ask again when a source fails.
+    LaunchedEffect(hasFailedSource) {
+        if (hasFailedSource) NetworkStatusRepository.requestRefresh(force = true)
+    }
+    LaunchedEffect(networkCondition) {
+        if (networkStatusUiState.isOfflineLike) {
+            observedOfflineState = true
+        } else if (networkStatusUiState.isOnline && observedOfflineState) {
+            observedOfflineState = false
+            FolderDetailRepository.retryFailed()
+        }
+    }
+
     val folder = uiState.folder
     val useNativeNavigation = LocalUseNativeNavigation.current
     val coverImageUrl = folder?.coverImageUrl?.takeIf { it.isNotBlank() }
@@ -180,6 +211,8 @@ fun FolderDetailScreen(
         when (uiState.viewMode) {
             FolderViewMode.TABBED_GRID -> TabbedGridContent(
                 uiState = uiState,
+                networkCondition = networkCondition,
+                onRetry = onRetry,
                 watchedKeys = watchedUiState.watchedKeys,
                 modifier = Modifier.weight(1f).then(contentModifier),
                 onTabSelected = { FolderDetailRepository.selectTab(it) },
@@ -188,6 +221,8 @@ fun FolderDetailScreen(
             )
             FolderViewMode.ROWS -> RowsContent(
                 uiState = uiState,
+                networkCondition = networkCondition,
+                onRetry = onRetry,
                 watchedKeys = watchedUiState.watchedKeys,
                 modifier = Modifier.weight(1f).then(contentModifier),
                 onCatalogClick = onCatalogClick,
@@ -196,6 +231,8 @@ fun FolderDetailScreen(
             )
             FolderViewMode.FOLLOW_LAYOUT -> RowsContent(
                 uiState = uiState,
+                networkCondition = networkCondition,
+                onRetry = onRetry,
                 watchedKeys = watchedUiState.watchedKeys,
                 modifier = Modifier.weight(1f).then(contentModifier),
                 onCatalogClick = onCatalogClick,
@@ -227,6 +264,8 @@ private fun FolderCoverImage(
 @Composable
 private fun TabbedGridContent(
     uiState: FolderDetailUiState,
+    networkCondition: NetworkCondition,
+    onRetry: () -> Unit,
     watchedKeys: Set<String>,
     modifier: Modifier = Modifier,
     onTabSelected: (Int) -> Unit,
@@ -300,7 +339,8 @@ private fun TabbedGridContent(
 
             when {
                 selectedTab.isLoading && selectedTab.items.isEmpty() -> LoadingIndicator()
-                selectedTab.error != null && selectedTab.items.isEmpty() -> ErrorMessage(selectedTab.error)
+                selectedTab.error != null && selectedTab.items.isEmpty() ->
+                    LoadFailedMessage(selectedTab.error, networkCondition, onRetry)
                 selectedTab.items.isEmpty() -> EmptyMessage()
                 else -> {
                     LazyVerticalGrid(
@@ -351,6 +391,8 @@ private fun TabbedGridContent(
 @Composable
 private fun RowsContent(
     uiState: FolderDetailUiState,
+    networkCondition: NetworkCondition,
+    onRetry: () -> Unit,
     watchedKeys: Set<String>,
     modifier: Modifier = Modifier,
     onCatalogClick: (HomeCatalogSection) -> Unit,
@@ -365,7 +407,9 @@ private fun RowsContent(
     }
 
     if (sections.isEmpty() && !uiState.isLoading) {
-        EmptyMessage()
+        // Shonti: a folder whose sources all failed (no internet, for example) said "No items found".
+        val loadError = uiState.loadError
+        if (loadError != null) LoadFailedMessage(loadError, networkCondition, onRetry) else EmptyMessage()
         return
     }
 
@@ -464,17 +508,25 @@ private fun LoadingIndicator() {
 }
 
 @Composable
-private fun ErrorMessage(error: String) {
+private fun LoadFailedMessage(
+    error: String,
+    networkCondition: NetworkCondition,
+    onRetry: () -> Unit,
+) {
     Box(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = error,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.error,
-            textAlign = TextAlign.Center,
-        )
+        if (networkCondition == NetworkCondition.NoInternet || networkCondition == NetworkCondition.ServersUnreachable) {
+            NuvioNetworkOfflineCard(condition = networkCondition, onRetry = onRetry)
+        } else {
+            HomeEmptyStateCard(
+                title = stringResource(Res.string.catalog_load_failed_title),
+                message = error.ifBlank { networkCondition.messageForEmptyState() },
+                actionLabel = stringResource(Res.string.action_retry),
+                onActionClick = onRetry,
+            )
+        }
     }
 }
 

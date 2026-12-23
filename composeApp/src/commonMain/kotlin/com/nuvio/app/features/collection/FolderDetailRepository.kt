@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import nuvio.composeapp.generated.resources.Res
@@ -57,6 +58,10 @@ data class FolderTab(
 ) {
     val canLoadMore: Boolean
         get() = supportsPagination && nextSkip != null
+
+    /** The first page failed, as opposed to a catalog that answered with nothing. */
+    val loadFailed: Boolean
+        get() = !isAllTab && !isLoading && error != null && items.isEmpty()
 }
 
 data class FolderDetailUiState(
@@ -70,6 +75,10 @@ data class FolderDetailUiState(
 ) {
     val selectedTab: FolderTab?
         get() = tabs.getOrNull(selectedTabIndex)
+
+    /** Why the folder has nothing to show, or null when it has items, still loads, or is really empty. */
+    val loadError: String?
+        get() = if (isLoading || tabs.any { it.items.isNotEmpty() }) null else tabs.firstOrNull { it.loadFailed }?.error
 
     val selectedTabCanLoadMore: Boolean
         get() {
@@ -303,6 +312,24 @@ object FolderDetailRepository {
         _uiState.value = _uiState.value.copy(selectedTabIndex = index)
     }
 
+    /** Loads again the sources whose first page failed; the ones that loaded stay as they are. */
+    fun retryFailed() {
+        val current = _uiState.value
+        val collectionId = activeCollectionId ?: return
+        val folderId = activeFolderId ?: return
+        if (current.tabs.none { it.loadFailed }) return
+
+        if (current.tabs.all { it.items.isEmpty() && !it.isLoading }) {
+            // Nothing loaded: start over, so add-ons that were missing are looked up again too.
+            clear()
+            initialize(collectionId, folderId)
+            return
+        }
+        current.tabs.forEachIndexed { index, tab ->
+            if (tab.loadFailed) loadTabPage(index, reset = true)
+        }
+    }
+
     fun clear() {
         addonWaitJob?.cancel()
         addonWaitJob = null
@@ -428,13 +455,15 @@ object FolderDetailRepository {
                 }
                 rebuildAllTab()
             }.onFailure { error ->
+                // A cancelled load belongs to a folder that was left; its tab index is another folder's by now.
+                if (!isActive) return@onFailure
                 log.e(error) { "Failed to load source ${currentTab.catalogId}" }
                 updateTab(index) { tab ->
                     tab.copy(
                         isLoading = false,
                         isLoadingMore = false,
                         nextSkip = if (reset) null else tab.nextSkip,
-                        error = error.message,
+                        error = error.message.orEmpty(),
                     )
                 }
                 rebuildAllTab()
