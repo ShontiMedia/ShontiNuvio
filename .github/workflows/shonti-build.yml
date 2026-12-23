@@ -139,6 +139,8 @@ jobs:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID || vars.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH || vars.TELEGRAM_API_HASH }}
           SHONTI_BUILD_NUMBER: ${{ github.run_number }}
+          # Crash reports (project shontinuvio-tv). A DSN can only send reports, not read them, and it ships in the APK.
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN || 'https://85902b6541313a648103ae21e9f68623@o4512649965666304.ingest.de.sentry.io/4512649986441296' }}
         run: |
           if [ -n "$TELEGRAM_API_ID" ] && [ -n "$TELEGRAM_API_HASH" ]; then echo "Telegram credentials: present"; else echo "::warning::Telegram credentials missing: add TELEGRAM_API_ID and TELEGRAM_API_HASH as repository Actions secrets"; fi
           # fullRelease since 2026-12-12 (was fullDebug, unshrunk): R8 shrinks libraries, app classes kept whole and
