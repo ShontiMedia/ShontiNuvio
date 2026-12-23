@@ -28,6 +28,19 @@ private const val SOURCE_FALLBACK_POLL_INTERVAL_MS = 500L
 /** Shonti: after this many failed sources of one add-on, the other add-ons go first. */
 private const val SOURCE_FALLBACK_FAILURES_PER_ADDON = 2
 
+/** Shonti: how long a hand-picked source, or its replacement, may take to start before another one is tried. */
+internal const val HAND_PICKED_STARTUP_LIMIT_SECONDS = 30
+
+/**
+ * Shonti: only a remote server is given up on. Telegram, Usenet and torrents play through this device's own server,
+ * which prepares the file at its own pace and reports its own errors.
+ */
+internal fun hasHandPickedStartupLimit(url: String): Boolean {
+    if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) return false
+    val host = url.substringAfter("://").substringBefore('/').substringAfterLast('@').substringBefore(':').lowercase()
+    return host != "127.0.0.1" && host != "localhost"
+}
+
 private val log = Logger.withTag("PlayerSourceFallback")
 
 /**
@@ -123,15 +136,21 @@ internal fun PlayerScreenRuntime.tryNextUsenetReleaseAfterError(message: String?
  * auto source selection would pick, up to the configured number of further sources. It never
  * applies to a source the user picked, and it excludes the engine switch on error.
  *
+ * Shonti: with [slowStart] the source has not failed, it only takes long. The engine switch is left out (the server is
+ * what doesn't answer), a source that starts meanwhile keeps playing, and without a replacement it goes on loading.
+ *
  * Returns `true` when a fallback was started and the error must not be shown yet.
  */
-internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: String?): Boolean {
-    if (sourceFallbackJob?.isActive == true) return true
+internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: String?, slowStart: Boolean = false): Boolean {
+    if (sourceFallbackJob?.isActive == true) {
+        if (!slowStart) sourceFallbackPendingError = message
+        return true
+    }
     val settings = playerSettingsUiState
     if (!settings.streamAutoPlayFallbackActive) return false
     // Shonti: with "switch engine on error" on (Android default), the other engine is tried first
     // for this source and the next source only after that.
-    if (!isIos && settings.autoSwitchPlaybackEngineOnError && !engineFailoverDisarmed &&
+    if (!slowStart && !isIos && settings.autoSwitchPlaybackEngineOnError && !engineFailoverDisarmed &&
         engineFailoverSourceIdentity != activePlaybackIdentity
     ) return false
     if (initialLoadCompleted) return false
@@ -143,10 +162,14 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
     activeStream?.playerSourceIdentityKey()?.let(sourceFallbackTriedKeys::add)
     val failedInfoHash = activeStream?.p2pInfoHash ?: currentStreamInfoHash
     val failedAddonId = activeProviderAddonId
-    countSourceFallbackFailure(failedAddonId)
+    if (sourceFallbackCountedUrl != failedUrl) {
+        sourceFallbackCountedUrl = failedUrl
+        countSourceFallbackFailure(failedAddonId)
+    }
     val season = activeSeasonNumber
     val episode = activeEpisodeNumber
     errorMessage = null
+    sourceFallbackPendingError = null
 
     sourceFallbackJob = scope.launch {
         try {
@@ -201,6 +224,8 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
                     countSourceFallbackFailure(next.addonId)
                     continue
                 }
+                // It started after all, or the user moved on: that wins.
+                if (slowStart && (initialLoadCompleted || activeSourceUrl != failedUrl)) return@launch
                 log.i { "Source failed to start, falling back to ${playable.streamLabel} from ${playable.addonName}" }
                 NuvioToastController.show(heEn("המקור לא עלה. עובר למקור הבא…", "Source didn't start. Moving to the next source…"))
                 playReplacementSource(playable, url, videoId)
@@ -209,9 +234,11 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
         } finally {
             PlayerStreamsRepository.stopSourcesLoading()
         }
+        // Nothing better than a slow source: let it go on loading, unless it failed meanwhile.
+        if (slowStart && sourceFallbackPendingError == null) return@launch
         // The last source that failed may have been saved for reuse.
         removeFailedStreamFromCache()
-        errorMessage = message
+        errorMessage = if (slowStart) sourceFallbackPendingError else message
         controlsVisible = !playerControlsLocked
     }
     return true

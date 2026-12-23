@@ -169,10 +169,22 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
         // falling back to the next source. It has an effect only where that fallback applies.
         val startupTimeoutSeconds = playerSettingsUiState.streamAutoPlayFallbackStartupTimeoutSeconds
         delay(startupTimeoutSeconds * 1_000L)
-        // Shonti: a source picked by hand may simply be slow; it falls back only on a real error.
+        // Shonti: a source picked by hand may simply be slow, so it gets more time (below).
         if (!initialLoadCompleted && errorMessage == null && activeSourceUrl == autoSelectedSourceUrl) {
             tryFallbackToNextSourceAfterError(
                 getString(Res.string.player_error_source_startup_timeout, startupTimeoutSeconds),
+            )
+        }
+        // Shonti: a server that never answers held a hand-picked source for over a minute (shonti.166).
+        if (startupTimeoutSeconds < HAND_PICKED_STARTUP_LIMIT_SECONDS) {
+            delay((HAND_PICKED_STARTUP_LIMIT_SECONDS - startupTimeoutSeconds) * 1_000L)
+        }
+        if (!initialLoadCompleted && errorMessage == null && activeSourceUrl == manualPickedSourceUrl &&
+            activeTorrentInfoHash == null && hasHandPickedStartupLimit(activeSourceUrl)
+        ) {
+            tryFallbackToNextSourceAfterError(
+                getString(Res.string.player_error_source_startup_timeout, HAND_PICKED_STARTUP_LIMIT_SECONDS),
+                slowStart = true,
             )
         }
     }

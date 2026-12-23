@@ -316,6 +316,10 @@ internal class PlayerScreenRuntime(
     /** Shonti: how many sources of each add-on (by id) failed for this title, see [nextSourceFallbackCandidate]. */
     val sourceFallbackFailuresByAddon = mutableMapOf<String, Int>()
     var sourceFallbackJob: Job? = null
+    /** Shonti: the error of a source that failed while a replacement for its slow start was being looked for. */
+    var sourceFallbackPendingError: String? = null
+    /** Shonti: the last source counted in [sourceFallbackFailuresByAddon], so a slow start and its later error count once. */
+    var sourceFallbackCountedUrl: String? = null
     /** Automatic Usenet fallback of the release playing now, from the stream screen or a source switch. */
     var usenetFallbackSession: UsenetFallbackSession? = null
     var usenetFallbackJob: Job? = null

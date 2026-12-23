@@ -72,5 +72,7 @@ internal fun PlayerScreenRuntime.restartSourceFallback(
     sourceFallbackAttempts = autoSelection?.attempts ?: 0
     sourceFallbackTriedKeys.clear()
     sourceFallbackFailuresByAddon.clear()
+    sourceFallbackCountedUrl = null
+    sourceFallbackPendingError = null
     autoSelection?.let { tried -> sourceFallbackTriedKeys += tried.keys }
 }

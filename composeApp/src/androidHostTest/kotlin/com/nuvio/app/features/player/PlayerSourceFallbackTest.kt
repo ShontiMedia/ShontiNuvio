@@ -218,6 +218,32 @@ class PlayerSourceFallbackTest {
         assertEquals(1, runtime.sourceFallbackFailuresByAddon["test"])
     }
 
+    @Test
+    fun aSlowStartDoesNotWaitForTheEngineSwitch() {
+        val runtime = runtime(autoSelected = false)
+        runtime.playerSettingsUiState = runtime.playerSettingsUiState.copy(autoSwitchPlaybackEngineOnError = true)
+
+        assertFalse(runtime.tryFallbackToNextSourceAfterError("failed"))
+        assertTrue(runtime.tryFallbackToNextSourceAfterError("slow", slowStart = true))
+    }
+
+    @Test
+    fun aSourceThatStartedIsNotReplacedForBeingSlow() {
+        val runtime = runtime(autoSelected = false).apply { initialLoadCompleted = true }
+
+        assertFalse(runtime.tryFallbackToNextSourceAfterError("slow", slowStart = true))
+    }
+
+    @Test
+    fun onlyRemoteServersHaveAStartLimit() {
+        assertTrue(hasHandPickedStartupLimit("https://example.com:8443/film.mkv"))
+        assertTrue(hasHandPickedStartupLimit("http://user:pass@example.com/film.mkv"))
+        assertFalse(hasHandPickedStartupLimit("http://127.0.0.1:37886/file/12"))
+        assertFalse(hasHandPickedStartupLimit("http://localhost:8080/stream"))
+        assertFalse(hasHandPickedStartupLimit("file:///storage/film.mkv"))
+        assertFalse(hasHandPickedStartupLimit(""))
+    }
+
     private fun settings() = PlayerSettingsUiState(
         streamAutoPlayMode = StreamAutoPlayMode.FIRST_STREAM,
         streamAutoPlayFallbackOnFailure = true,
