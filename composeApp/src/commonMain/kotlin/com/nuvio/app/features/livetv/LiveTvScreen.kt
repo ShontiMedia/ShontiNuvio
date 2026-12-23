@@ -111,7 +111,6 @@ import nuvio.composeapp.generated.resources.live_tv_no_matching_channels_message
 import nuvio.composeapp.generated.resources.live_tv_no_matching_channels_title
 import nuvio.composeapp.generated.resources.live_tv_no_playlist_message
 import nuvio.composeapp.generated.resources.live_tv_no_playlist_title
-import nuvio.composeapp.generated.resources.live_tv_search_placeholder
 import nuvio.composeapp.generated.resources.live_tv_title
 import nuvio.composeapp.generated.resources.live_tv_action_clear_recents
 import nuvio.composeapp.generated.resources.live_tv_action_search
@@ -154,6 +153,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.shonti.heEn
+import kotlin.time.Clock
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -204,6 +204,20 @@ fun LiveTvScreen(
         )
     }
 
+    // ShontiNuvio: the search also finds the channels showing a programme by that name, on now or in the next day.
+    var programMatchIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(searchQuery, uiState.epgPrograms) {
+        if (searchQuery.isBlank()) {
+            programMatchIds = emptySet()
+            return@LaunchedEffect
+        }
+        delay(200) // typing
+        val programs = uiState.epgPrograms
+        programMatchIds = withContext(Dispatchers.Default) {
+            liveTvChannelIdsShowing(searchQuery, programs, Clock.System.now().toEpochMilliseconds())
+        }
+    }
+
     val visibleChannels = remember(
         uiState.channels,
         uiState.favoriteChannelIds,
@@ -211,6 +225,7 @@ fun LiveTvScreen(
         filterMode,
         selectedCategoryName,
         searchQuery,
+        programMatchIds,
         uncategorizedLabel,
     ) {
         filterLiveTvChannels(
@@ -220,6 +235,7 @@ fun LiveTvScreen(
             filterMode = filterMode,
             selectedCategoryName = selectedCategoryName,
             searchQuery = searchQuery,
+            programMatchIds = programMatchIds,
             uncategorizedGroupName = uncategorizedLabel,
         )
     }
@@ -260,6 +276,7 @@ fun LiveTvScreen(
         uiState.favoriteChannelIds,
         uiState.recentChannelIds,
         searchQuery,
+        programMatchIds,
         uncategorizedLabel,
     ) {
         val searched = filterLiveTvChannels(
@@ -269,6 +286,7 @@ fun LiveTvScreen(
             filterMode = LiveTvChannelFilterMode.All,
             selectedCategoryName = null,
             searchQuery = searchQuery,
+            programMatchIds = programMatchIds,
             uncategorizedGroupName = uncategorizedLabel,
         )
         val recentIds = uiState.recentChannelIds.toSet()
@@ -1178,7 +1196,7 @@ private fun LiveTvSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = stringResource(Res.string.live_tv_search_placeholder),
+    placeholder: String = heEn("חיפוש ערוץ או תוכנית", "Search channels and programmes"),
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
         NuvioInputField(
@@ -1710,7 +1728,7 @@ private data class LiveTvChannelChipCounts(
     val categories: Map<String, Int>,
 )
 
-private enum class LiveTvChannelFilterMode {
+internal enum class LiveTvChannelFilterMode {
     All,
     Recents,
     Favorites,
@@ -1749,7 +1767,25 @@ private fun buildLiveTvCategoryFilterOptions(
     }
 }
 
-private fun filterLiveTvChannels(
+/** How far ahead a search looks for programmes by the searched name. */
+private const val LiveTvSearchAheadMillis = 24L * 60L * 60L * 1000L
+
+/** The channels showing a programme named like [query] now or by this time tomorrow. */
+internal fun liveTvChannelIdsShowing(
+    query: String,
+    programs: Map<String, List<LiveTvEpgProgram>>,
+    nowMillis: Long,
+): Set<String> {
+    val needle = query.trim()
+    // One letter is in nearly every guide title.
+    if (needle.length < 2) return emptySet()
+    val until = nowMillis + LiveTvSearchAheadMillis
+    return programs.filterValues { list ->
+        list.any { it.endMillis > nowMillis && it.startMillis < until && it.title.contains(needle, ignoreCase = true) }
+    }.keys
+}
+
+internal fun filterLiveTvChannels(
     channels: List<LiveTvChannel>,
     favoriteChannelIds: Set<String>,
     recentChannelIds: List<String>,
@@ -1757,7 +1793,14 @@ private fun filterLiveTvChannels(
     selectedCategoryName: String?,
     searchQuery: String,
     uncategorizedGroupName: String,
+    /** Channels the search also keeps, after the ones it finds by name: see [liveTvChannelIdsShowing]. */
+    programMatchIds: Set<String> = emptySet(),
 ): List<LiveTvChannel> {
+    fun isNamed(channel: LiveTvChannel, normalizedQuery: String) = normalizedQuery.isBlank() ||
+        channel.name.lowercase().contains(normalizedQuery) ||
+        categoryNameForChannel(channel, uncategorizedGroupName).lowercase().contains(normalizedQuery) ||
+        channel.playlistName.orEmpty().lowercase().contains(normalizedQuery)
+
     val normalizedQuery = searchQuery.trim().lowercase()
     val recentOrder = recentChannelIds.withIndex().associate { (index, id) -> id to index }
     val filtered = channels
@@ -1771,16 +1814,12 @@ private fun filterLiveTvChannels(
                     categoryNameForChannel(channel, uncategorizedGroupName).equals(selectedCategoryName, ignoreCase = true)
             }
         }
-        .filter { channel ->
-            normalizedQuery.isBlank() ||
-                channel.name.lowercase().contains(normalizedQuery) ||
-                categoryNameForChannel(channel, uncategorizedGroupName).lowercase().contains(normalizedQuery) ||
-                channel.playlistName.orEmpty().lowercase().contains(normalizedQuery)
-        }
+        .filter { channel -> isNamed(channel, normalizedQuery) || channel.id in programMatchIds }
     return if (filterMode == LiveTvChannelFilterMode.Recents) {
         filtered.sortedBy { recentOrder[it.id] ?: Int.MAX_VALUE }.toList()
     } else {
-        filtered.sortedBy { it.name.lowercase() }.toList()
+        val (named, showing) = filtered.sortedBy { it.name.lowercase() }.partition { isNamed(it, normalizedQuery) }
+        named + showing
     }
 }
 

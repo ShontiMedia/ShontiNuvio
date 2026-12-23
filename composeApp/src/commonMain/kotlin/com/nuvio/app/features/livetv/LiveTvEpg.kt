@@ -18,6 +18,8 @@ internal data class LiveTvEpgGuide(
     val programsByEpgKey: Map<String, List<LiveTvEpgProgram>> = emptyMap(),
     val epgKeysByName: Map<String, String> = emptyMap(),
     val programsByChannelId: Map<String, List<LiveTvEpgProgram>> = emptyMap(),
+    /** The file ended before its end tag: the download was cut off, and what it lists later is missing. */
+    val isCutOff: Boolean = false,
 )
 
 internal suspend fun fetchXmltvGuide(
@@ -38,7 +40,7 @@ internal suspend fun fetchXmltvGuide(
 private suspend fun downloadXmltv(url: String): String {
     val path = url.substringBefore('#').substringBefore('?')
     if (!path.endsWith(".gz", ignoreCase = true)) {
-        val text = httpGetTextWithHeaders(url, epgRequestHeaders)
+        val text = LiveTvXtreamHosts.getText(url, epgRequestHeaders)
         if (!text.startsWith('\u001F')) return text
     }
     val response = httpRequestRaw(
@@ -149,7 +151,35 @@ internal fun parseXmltvGuide(
     return LiveTvEpgGuide(
         programsByEpgKey = finalized,
         epgKeysByName = keysByName.filterValues { it in finalized },
+        isCutOff = isXmltvCutOff(xml),
     )
+}
+
+/** Whether [xml] opens the guide's `<tv>` and never closes it. */
+internal fun isXmltvCutOff(xml: String): Boolean {
+    var start = xml.indexOf("<tv")
+    while (start >= 0 && !isXmlTagBoundary(xml.getOrNull(start + 3))) start = xml.indexOf("<tv", start + 3)
+    if (start < 0) return false
+    val tagEnd = xml.indexOf('>', start)
+    if (tagEnd < 0) return true
+    return xml[tagEnd - 1] != '/' && xml.lastIndexOf("</tv") < tagEnd
+}
+
+/** [loaded], with a channel's programmes from [previous] where those reach further ahead. */
+internal fun keepFullerPrograms(
+    channels: List<LiveTvChannel>,
+    loaded: Map<String, List<LiveTvEpgProgram>>,
+    previous: Map<String, List<LiveTvEpgProgram>>,
+    nowMillis: Long,
+): Map<String, List<LiveTvEpgProgram>> {
+    if (previous.isEmpty()) return loaded
+    val result = HashMap(loaded)
+    channels.forEach { channel ->
+        val before = previous[channel.id] ?: return@forEach
+        val until = before.lastOrNull()?.endMillis ?: return@forEach
+        if (until > nowMillis && until > (loaded[channel.id]?.lastOrNull()?.endMillis ?: 0L)) result[channel.id] = before
+    }
+    return result
 }
 
 internal fun finalizeEpgPrograms(

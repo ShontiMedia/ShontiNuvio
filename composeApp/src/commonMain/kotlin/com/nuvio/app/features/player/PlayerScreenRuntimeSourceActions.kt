@@ -11,8 +11,10 @@ import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadSubtitles
 import com.nuvio.app.features.downloads.DownloadsRepository
+import com.nuvio.app.features.livetv.LIVE_TV_REPLAY_CONTENT_TYPE
 import com.nuvio.app.features.livetv.LiveTvChannel
 import com.nuvio.app.features.livetv.LiveTvRepository
+import com.nuvio.app.features.livetv.LiveTvXtreamHosts
 import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.features.p2p.P2pStreamingEngine
 import com.nuvio.app.features.servers.ServerPlayback
@@ -390,6 +392,40 @@ internal fun PlayerScreenRuntime.switchToLiveChannel(channel: LiveTvChannel) {
         val playableChannel = runCatching { LiveTvRepository.prepareForPlayback(channel) }.getOrDefault(channel)
         switchToPreparedLiveChannel(playableChannel)
     }
+}
+
+/**
+ * ShontiNuvio: after [message] on a link of an Xtream login with backup servers, asks which of its
+ * servers answers and goes on from there. When it is the one that failed, the error is shown.
+ */
+internal fun PlayerScreenRuntime.tryLiveTvBackupServerAfterError(message: String): Boolean {
+    val failedUrl = activeSourceUrl
+    // A film keeps its place through the usual recovery.
+    if (!isLiveTvPlayback && contentType != LIVE_TV_REPLAY_CONTENT_TYPE) return false
+    if (!LiveTvXtreamHosts.hasBackups(failedUrl)) return false
+    scope.launch {
+        val link = LiveTvXtreamHosts.workingLink(failedUrl, recheck = true)
+        // Another channel was picked while the servers were asked.
+        if (activeSourceUrl != failedUrl) return@launch
+        if (link == failedUrl) {
+            errorMessage = message
+            scrubbingPositionMs = null
+            controlsVisible = !playerControlsLocked
+            return@launch
+        }
+        InAppLogger.info("Player/LiveTV", "server not answering, going on from ${InAppLogger.redactUrl(link)}")
+        errorMessage = null
+        initialLoadCompleted = false
+        playbackSnapshot = playbackSnapshot.copy(isLoading = true)
+        if (!isLiveTvPlayback) {
+            activeInitialPositionMs = playbackSnapshot.positionMs
+            initialSeekApplied = false
+        }
+        activeSourceUrl = link
+        activePlaybackSourceUrl = link
+        shouldPlay = true
+    }
+    return true
 }
 
 private fun PlayerScreenRuntime.switchToPreparedLiveChannel(channel: LiveTvChannel) {

@@ -111,11 +111,11 @@ actual object LiveTvStorage {
     actual fun loadXtreamSettings(): LiveTvXtreamSettings =
         preferences?.getString(ProfileScopedKey.of(xtreamSettingsKey), null)
             ?.split('\u001F')
-            ?.let { LiveTvXtreamSettings(it.getOrNull(0).orEmpty(), it.getOrNull(1).orEmpty(), it.getOrNull(2).orEmpty(), it.getOrNull(3) != "false") }
+            ?.let { LiveTvXtreamSettings(it.getOrNull(0).orEmpty(), it.getOrNull(1).orEmpty(), it.getOrNull(2).orEmpty(), it.getOrNull(3) != "false", LiveTvXtreamHosts.parse(it.getOrNull(4).orEmpty())) }
             ?: LiveTvXtreamSettings()
 
     actual fun saveXtreamSettings(settings: LiveTvXtreamSettings) {
-        preferences?.edit()?.putString(ProfileScopedKey.of(xtreamSettingsKey), listOf(settings.serverUrl, settings.username, settings.password, settings.isEnabled).joinToString("\u001F"))?.apply()
+        preferences?.edit()?.putString(ProfileScopedKey.of(xtreamSettingsKey), listOf(settings.serverUrl, settings.username, settings.password, settings.isEnabled, settings.backupServers.joinToString(",")).joinToString("\u001F"))?.apply()
     }
 
     actual fun publishNavigationVisibility(visible: Boolean) = Unit

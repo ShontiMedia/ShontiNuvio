@@ -413,6 +413,8 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     },
                     onError = { message ->
                         if (!active.value || playbackKey != activePlaybackKey) return@PlatformPlayerSurface
+                        // ShontiNuvio: a channel whose server went down goes on from the login's backup server.
+                        if (message != null && tryLiveTvBackupServerAfterError(message)) return@PlatformPlayerSurface
                         if (message != null && tryRefreshExpiredLinkAfterError(message)) {
                             return@PlatformPlayerSurface
                         }

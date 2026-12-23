@@ -50,6 +50,7 @@ import com.nuvio.app.features.livetv.LiveTvPlaylist
 import com.nuvio.app.features.livetv.LiveTvPlaylistType
 import com.nuvio.app.features.livetv.LiveTvRepository
 import com.nuvio.app.features.livetv.LiveTvStalkerSettings
+import com.nuvio.app.features.livetv.LiveTvXtreamHosts
 import com.nuvio.app.features.livetv.LiveTvXtreamSettings
 import com.nuvio.app.features.mdblist.MdbListMetadataService
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
@@ -592,6 +593,7 @@ internal object SettingsConfigTransfer {
                         put("username", xtream.username)
                         put("password", xtream.password)
                         put("enabled", xtream.isEnabled)
+                        if (xtream.backupServers.isNotEmpty()) put("backup_servers", xtream.backupServers.joinToString(","))
                     },
                 )
             }
@@ -643,6 +645,7 @@ internal object SettingsConfigTransfer {
                 username = xtream.string("username").orEmpty(),
                 password = xtream.string("password").orEmpty(),
                 isEnabled = xtream.boolean("enabled") ?: true,
+                backupServers = LiveTvXtreamHosts.parse(xtream.string("backup_servers").orEmpty()),
             ).takeIf { it.isConfigured }?.let(LiveTvRepository::saveXtreamSettings)
         }
         payload.boolean("epg_auto_detect_enabled")?.let(LiveTvRepository::setEpgAutoDetectEnabled)
