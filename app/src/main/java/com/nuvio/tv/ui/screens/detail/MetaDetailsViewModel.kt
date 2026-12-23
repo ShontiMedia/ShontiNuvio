@@ -3395,7 +3395,7 @@ class MetaDetailsViewModel @Inject constructor(
                 }
             }
 
-            if (url != null && isPlayButtonFocused && AppFeaturePolicy.inAppTrailerPlaybackEnabled && !trailerUrlIsExternal) {
+            if (url != null && isPlayButtonFocused && AppFeaturePolicy.inAppTrailerPlaybackEnabled) {
                 startIdleTimer()
             }
             if (inAppMissedWhileRateLimited) {
@@ -3419,13 +3419,30 @@ class MetaDetailsViewModel @Inject constructor(
 
     private fun startIdleTimer() {
         idleTimerJob?.cancel()
-        if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled || trailerUrlIsExternal) return
+        if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled) return
 
         val state = _uiState.value
         if (state.trailerUrl == null || state.isTrailerPlaying || state.isBackgroundTrailerPlaying) return
         if (!trailerAutoplayEnabled) return
         if (trailerHasPlayed) return
         if (!isPlayButtonFocused) return
+        if (trailerUrlIsExternal) {
+            // ShontiNuvio: YouTube paused our extraction, so the trailer is only a YouTube link.
+            // The full-screen autoplay trailer then plays in YouTube's embedded player (any key
+            // closes it). Background trailers stay in-app only: a page-sized WebView behind the
+            // details costs weak boxes too much, so they wait for the extraction retry.
+            if (trailerPlayInBackground) return
+            val externalUrl = state.trailerUrl
+            if (com.nuvio.tv.shonti.trailer.YouTubeEmbedActivity.videoIdFrom(externalUrl) == null) return
+            idleTimerJob = viewModelScope.launch {
+                delay(trailerDelayMs)
+                if (!isPlayButtonFocused || trailerHasPlayed) return@launch
+                trailerHasPlayed = true
+                isPlayButtonFocused = false
+                com.nuvio.tv.shonti.trailer.YouTubeEmbedActivity.openAutoplay(context, externalUrl)
+            }
+            return
+        }
 
         idleTimerJob = viewModelScope.launch {
             delay(trailerDelayMs)

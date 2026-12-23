@@ -31,17 +31,23 @@ import java.util.Locale
  * Remote: OK / play-pause toggles, left / right seek 10 s, Back closes. When the video can't be
  * embedded (owner disabled it, error 101/150/152/153) or WebView is missing, it hands over to the
  * YouTube app as before.
+ *
+ * Autoplay mode ([openAutoplay]): the details page's idle trailer while extraction is paused. No
+ * controls, any key closes it and returns to the page, and a video that can't be embedded just
+ * closes (it never jumps to the YouTube app on its own). The WebView exists only while it plays.
  */
 class YouTubeEmbedActivity : Activity() {
 
     private var webView: WebView? = null
     private var videoId: String = ""
     private var handedOver = false
+    private var autoplay = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         videoId = intent.getStringExtra(EXTRA_VIDEO_ID).orEmpty()
+        autoplay = intent.getBooleanExtra(EXTRA_AUTOPLAY, false)
         if (!VIDEO_ID_REGEX.matches(videoId)) {
             finish()
             return
@@ -56,7 +62,7 @@ class YouTubeEmbedActivity : Activity() {
         } catch (t: Throwable) {
             // No (or a broken) WebView on this device.
             Log.w(TAG, "WebView unavailable, opening YouTube app", t)
-            handOverToYouTubeApp()
+            if (autoplay) finish() else handOverToYouTubeApp()
             return
         }
         view.setBackgroundColor(Color.BLACK)
@@ -85,12 +91,17 @@ class YouTubeEmbedActivity : Activity() {
         )
         webView = view
         // YouTube refuses embeds without a referrer (error 153), so the page gets an https origin.
-        view.loadDataWithBaseURL(EMBED_ORIGIN, playerHtml(videoId), "text/html", "utf-8", null)
+        view.loadDataWithBaseURL(EMBED_ORIGIN, playerHtml(videoId, autoplay), "text/html", "utf-8", null)
         view.requestFocus()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val web = webView ?: return super.dispatchKeyEvent(event)
+        if (autoplay) {
+            // Like the in-app autoplay trailer: any key stops it and gives the page back.
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) finish()
+            return true
+        }
         if (event.action != KeyEvent.ACTION_DOWN) {
             return when (event.keyCode) {
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> super.dispatchKeyEvent(event)
@@ -153,7 +164,7 @@ class YouTubeEmbedActivity : Activity() {
         fun onError(code: Int) {
             Log.w(TAG, "YouTube embed error $code for $videoId")
             runOnUiThread {
-                if (code in NOT_EMBEDDABLE_CODES) handOverToYouTubeApp() else finish()
+                if (code in NOT_EMBEDDABLE_CODES && !autoplay) handOverToYouTubeApp() else finish()
             }
         }
 
@@ -166,6 +177,7 @@ class YouTubeEmbedActivity : Activity() {
     companion object {
         private const val TAG = "YouTubeEmbed"
         private const val EXTRA_VIDEO_ID = "video_id"
+        private const val EXTRA_AUTOPLAY = "autoplay"
         private const val EMBED_ORIGIN = "https://shonti-nuvio.dev/"
         private val VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
         private val NOT_EMBEDDABLE_CODES = setOf(100, 101, 150, 152, 153)
@@ -207,7 +219,21 @@ class YouTubeEmbedActivity : Activity() {
             }.isSuccess
         }
 
-        private fun playerHtml(videoId: String): String {
+        /** Plays [url] as the details page's idle autoplay trailer; false when it isn't a YouTube link. */
+        fun openAutoplay(context: Context, url: String): Boolean {
+            val id = videoIdFrom(url) ?: return false
+            return runCatching {
+                context.startActivity(
+                    Intent(context, YouTubeEmbedActivity::class.java)
+                        .putExtra(EXTRA_VIDEO_ID, id)
+                        .putExtra(EXTRA_AUTOPLAY, true)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.isSuccess
+        }
+
+        private fun playerHtml(videoId: String, autoplay: Boolean): String {
+            val controls = if (autoplay) 0 else 1
             val lang = Locale.getDefault().language.ifBlank { "en" }.let { if (it == "iw") "he" else it }
             return """
 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -219,7 +245,7 @@ function shontiToggle(){if(!player||!player.getPlayerState)return;var s=player.g
 function shontiSeek(d){if(!player||!player.getCurrentTime)return;player.seekTo(Math.max(0,player.getCurrentTime()+d),true)}
 function onYouTubeIframeAPIReady(){
  player=new YT.Player('p',{videoId:'$videoId',host:'https://www.youtube-nocookie.com',
-  playerVars:{autoplay:1,controls:1,rel:0,modestbranding:1,playsinline:1,fs:0,iv_load_policy:3,hl:'$lang',cc_lang_pref:'$lang',origin:'${EMBED_ORIGIN.trimEnd('/')}'},
+  playerVars:{autoplay:1,controls:$controls,rel:0,modestbranding:1,playsinline:1,fs:0,iv_load_policy:3,hl:'$lang',cc_lang_pref:'$lang',origin:'${EMBED_ORIGIN.trimEnd('/')}'},
   events:{onReady:function(e){e.target.playVideo()},
    onStateChange:function(e){if(e.data===0)ShontiBridge.onEnded()},
    onError:function(e){ShontiBridge.onError(e.data)}}});
