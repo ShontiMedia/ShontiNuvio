@@ -1,0 +1,2 @@
+• 🔄 Official Nuvio update (beta.10): intro and credits skip recognises more chapters (also ones named after a song), long press on a media server source opens its actions, and a Simkl anime watched fix.
+• ⚡ From Nuvio Enhanced: a source search you left stops running in the background, a stuck plugin stops before the next one starts, and tall dialogs and menus scroll when they don't fit the screen.

@@ -1100,7 +1100,12 @@ private fun LazyListScope.streamSection(
                     }
                 },
                 onLongClick = {
-                    if (stream.playableDirectUrl != null || stream.shouldOpenExternally || stream.isAddonDebridCandidate) {
+                    if (
+                        stream.playableDirectUrl != null ||
+                        stream.shouldOpenExternally ||
+                        stream.isAddonDebridCandidate ||
+                        stream.needsServerPreparation
+                    ) {
                         onStreamLongPress(stream)
                     }
                 },
@@ -1324,6 +1329,7 @@ private fun StreamActionsSheet(
     val coroutineScope = rememberCoroutineScope()
 
     NuvioModalBottomSheet(
+        scrollContent = false,
         onDismissRequest = {
             coroutineScope.launch {
                 dismissNuvioBottomSheet(sheetState = sheetState, onDismiss = onDismiss)
