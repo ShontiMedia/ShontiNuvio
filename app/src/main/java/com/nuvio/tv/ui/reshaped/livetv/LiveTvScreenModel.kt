@@ -137,11 +137,20 @@ class LiveTvFilterInput(
     val filterKey: String,
     val query: String,
     val customLists: List<com.nuvio.tv.reshaped.livetv.LiveTvCustomList>,
+    /** The guide searched for programmes; empty without a search. */
+    val schedule: Map<String, List<LiveTvProgramme>> = emptyMap(),
 ) {
     fun sameAs(other: LiveTvFilterInput): Boolean =
         channels === other.channels && favoriteUrls === other.favoriteUrls && hiddenGroups === other.hiddenGroups &&
             hiddenChannels === other.hiddenChannels &&
-            filterKey == other.filterKey && query == other.query && customLists === other.customLists
+            filterKey == other.filterKey && query == other.query && customLists === other.customLists &&
+            schedule === other.schedule
+}
+
+/** An effect key that compares [value] by identity: comparing two whole guides would take long. */
+internal class LiveTvIdentity(private val value: Any) {
+    override fun equals(other: Any?): Boolean = other is LiveTvIdentity && other.value === value
+    override fun hashCode(): Int = System.identityHashCode(value)
 }
 
 /**

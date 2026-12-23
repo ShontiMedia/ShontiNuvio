@@ -27,6 +27,7 @@ internal object LiveTvHttp {
             .readTimeout(45, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
+            .addInterceptor(LiveTvXtreamHosts.interceptor)
             .build()
     }
 

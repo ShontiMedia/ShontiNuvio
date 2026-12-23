@@ -748,6 +748,7 @@ object LiveTvRepository {
     /** The channel with a link that plays now: Stalker links are created per play; others are as listed. */
     suspend fun playableChannel(channel: LiveTvChannel): LiveTvChannel {
         val source = _uiState.value.sources.firstOrNull { it.id == channel.sourceId }
+        if (source?.type == LiveTvSourceType.Xtream) return onWorkingServer(channel)
         if (source?.type != LiveTvSourceType.Stalker || channel.stalkerCommand == null) return channel
         return try {
             LiveTvStalker.resolve(source.stalker, channel)
@@ -757,6 +758,30 @@ object LiveTvRepository {
             Log.w(TAG, "Stalker link failed, trying the listed link", error)
             channel
         }
+    }
+
+    /** [channel] on the server of its login that answers now; as it is for logins without backup servers. */
+    private suspend fun onWorkingServer(channel: LiveTvChannel): LiveTvChannel {
+        val link = LiveTvXtreamHosts.workingLink(channel.streamUrl)
+        return if (link == channel.streamUrl) channel else channel.copy(streamUrl = link)
+    }
+
+    /**
+     * The link the player should go on with after [playbackUrl] failed: the same channel (or replay)
+     * on the login's next server that answers, registered like the one it replaces. Null when there
+     * is no other server to go to.
+     */
+    suspend fun otherServerLink(playbackUrl: String): String? {
+        if (!LiveTvPlaybackRegistry.isLiveTv(playbackUrl) || !LiveTvXtreamHosts.hasBackups(playbackUrl)) return null
+        val link = LiveTvXtreamHosts.workingLink(playbackUrl, recheck = true)
+        if (link == playbackUrl) return null
+        LiveTvPlaybackRegistry.register(
+            link,
+            listUrl = LiveTvPlaybackRegistry.listUrlFor(playbackUrl) ?: playbackUrl,
+            catchup = LiveTvPlaybackRegistry.isCatchup(playbackUrl),
+            window = LiveTvPlaybackRegistry.replayWindow(playbackUrl),
+        )
+        return link
     }
 
     /**
@@ -811,7 +836,7 @@ object LiveTvRepository {
             null
         }
         val tsLink = LiveTvCatchupLinks.link(channel.streamUrl, catchup, startMs, stop, now, zone, xtreamPanel)
-        val link = hlsLink ?: tsLink ?: return null
+        val link = LiveTvXtreamHosts.workingLink(hlsLink ?: tsLink ?: return null)
         // A link that stays the same for a later end names none, and plays on to live by itself.
         val tsBounded = tsLink != null &&
             tsLink != LiveTvCatchupLinks.link(channel.streamUrl, catchup, startMs, stop + 120_000L, now, zone, xtreamPanel)
@@ -820,7 +845,7 @@ object LiveTvRepository {
         recordRecentChannel(channel)
         // The panel's playlist answered, yet its parts can still fail (one being recorded): the TS replay then plays.
         val fallback = if (hlsLink != null && tsLink != null) {
-            LiveTvReplay(channel.copy(streamUrl = tsLink), LiveTvReplayWindow(startMs, stop, tsBounded))
+            LiveTvReplay(channel.copy(streamUrl = LiveTvXtreamHosts.workingLink(tsLink)), LiveTvReplayWindow(startMs, stop, tsBounded))
         } else {
             null
         }
@@ -1017,6 +1042,7 @@ object LiveTvRepository {
         LiveTvSourceType.Xtream -> when {
             !source.xtream.isConfigured -> LiveTvError.XtreamRequired
             !source.xtream.serverUrl.isHttpUrl() -> LiveTvError.XtreamInvalidUrl
+            source.xtream.backupServers.any { it.toHttpUrlOrNull() == null } -> LiveTvError.XtreamInvalidUrl
             else -> null
         }
         LiveTvSourceType.Stalker -> when {
@@ -1103,6 +1129,7 @@ object LiveTvRepository {
             }
             LiveTvSourceType.Xtream -> {
                 val settings = source.xtream
+                LiveTvXtreamHosts.loading(settings)
                 val loaded = LiveTvXtream.channels(settings, source.userAgent)
                 val channels = loaded.channels
                 providerOrder = loaded.groupOrder

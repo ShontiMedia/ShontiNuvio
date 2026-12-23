@@ -6,6 +6,7 @@ import com.nuvio.tv.reshaped.livetv.LiveTvSource
 import com.nuvio.tv.reshaped.livetv.LiveTvSourceType
 import com.nuvio.tv.reshaped.livetv.LiveTvStalkerSettings
 import com.nuvio.tv.reshaped.livetv.LiveTvSyncData
+import com.nuvio.tv.reshaped.livetv.LiveTvXtreamHosts
 import com.nuvio.tv.reshaped.livetv.LiveTvXtreamSettings
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -198,6 +199,7 @@ internal object LiveTvSections {
                 put("server", xtream.serverUrl)
                 put("user", xtream.username)
                 put("password", xtream.password)
+                if (xtream.backupServers.isNotEmpty()) put("backups", xtream.backupServers.joinToString(","))
             }
             LiveTvSourceType.Stalker -> {
                 put("portal", stalker.portalUrl)
@@ -239,7 +241,7 @@ internal object LiveTvSections {
             LiveTvSourceType.M3u -> LiveTvSource(text("id"), type, text("url")).takeIf { it.url.isNotBlank() }
             LiveTvSourceType.Xtream -> LiveTvSource(
                 text("id"), type, text("url"),
-                xtream = LiveTvXtreamSettings(text("server"), text("user"), text("password")),
+                xtream = LiveTvXtreamSettings(text("server"), text("user"), text("password"), LiveTvXtreamHosts.parse(text("backups"))),
             ).takeIf { it.xtream.isConfigured }
             LiveTvSourceType.Stalker -> LiveTvSource(
                 text("id"), type, text("url"),

@@ -57,6 +57,7 @@ import com.nuvio.tv.reshaped.livetv.LiveTvSource
 import com.nuvio.tv.reshaped.livetv.LiveTvSourceGuide
 import com.nuvio.tv.reshaped.livetv.LiveTvSourceType
 import com.nuvio.tv.reshaped.livetv.LiveTvStalkerSettings
+import com.nuvio.tv.reshaped.livetv.LiveTvXtreamHosts
 import com.nuvio.tv.reshaped.livetv.LiveTvXtreamSettings
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -78,6 +79,7 @@ internal fun LiveTvSourceDialog(onDismiss: () -> Unit) {
     var xtreamServer by rememberSaveable { mutableStateOf("") }
     var xtreamUser by rememberSaveable { mutableStateOf("") }
     var xtreamPassword by rememberSaveable { mutableStateOf("") }
+    var xtreamBackups by rememberSaveable { mutableStateOf("") }
     var stalkerPortal by rememberSaveable { mutableStateOf("") }
     var stalkerMac by rememberSaveable { mutableStateOf("") }
     var stalkerUser by rememberSaveable { mutableStateOf("") }
@@ -100,7 +102,7 @@ internal fun LiveTvSourceDialog(onDismiss: () -> Unit) {
         if (openedEmpty && uiState.sources.size == 1) onDismiss() else {
             adding = false
             editingId = null
-            m3uUrl = ""; xtreamServer = ""; xtreamUser = ""; xtreamPassword = ""
+            m3uUrl = ""; xtreamServer = ""; xtreamUser = ""; xtreamPassword = ""; xtreamBackups = ""
             stalkerPortal = ""; stalkerMac = ""; stalkerUser = ""; stalkerPassword = ""; epgLink = ""; sourceName = ""; userAgent = ""
         }
     }
@@ -210,6 +212,7 @@ internal fun LiveTvSourceDialog(onDismiss: () -> Unit) {
                                     xtreamServer = source.xtream.serverUrl
                                     xtreamUser = source.xtream.username
                                     xtreamPassword = source.xtream.password
+                                    xtreamBackups = source.xtream.backupServers.joinToString(", ")
                                     stalkerPortal = source.stalker.portalUrl
                                     stalkerMac = source.stalker.macAddress
                                     stalkerUser = source.stalker.username
@@ -298,6 +301,7 @@ internal fun LiveTvSourceDialog(onDismiss: () -> Unit) {
                                 LiveTvTextField(xtreamUser, { xtreamUser = it }, stringResource(R.string.live_tv_username_hint), Modifier.weight(1f), keyboardType = KeyboardType.Text)
                                 LiveTvTextField(xtreamPassword, { xtreamPassword = it }, stringResource(R.string.live_tv_password_hint), Modifier.weight(1f), password = true)
                             }
+                            LiveTvTextField(xtreamBackups, { xtreamBackups = it }, stringResource(R.string.live_tv_xtream_backup_hint))
                         }
                         LiveTvSourceType.Stalker -> {
                             LiveTvTextField(stalkerPortal, { stalkerPortal = it }, stringResource(R.string.live_tv_stalker_portal_hint))
@@ -340,7 +344,7 @@ internal fun LiveTvSourceDialog(onDismiss: () -> Unit) {
                             text = stringResource(if (editing != null) R.string.live_tv_save_source else R.string.live_tv_load),
                             enabled = !uiState.isLoading,
                             onClick = {
-                                val xtream = LiveTvXtreamSettings(xtreamServer, xtreamUser, xtreamPassword)
+                                val xtream = LiveTvXtreamSettings(xtreamServer, xtreamUser, xtreamPassword, LiveTvXtreamHosts.parse(xtreamBackups))
                                 val stalker = LiveTvStalkerSettings(stalkerPortal, stalkerMac, stalkerUser, stalkerPassword)
                                 if (editing != null) {
                                     LiveTvRepository.updateSource(
