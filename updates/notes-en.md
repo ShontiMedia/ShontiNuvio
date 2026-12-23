@@ -1,5 +1,29 @@
 <!-- New items go in updates/pending/ (see README there), not here. English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 🛡️ Stability: a problem reading the watch history no longer closes the app
+
+• 📺 Weaker boxes: fewer source scrapers run at once, so the screen does not freeze while looking for sources
+
+• 🐱 New opening animation: the Shonti cat and the Shonti name instead of the Nuvio logo
+
+• 🎬 If the opening animation was once cut off, the app tries the normal display mode again after every update
+
+• 🎵 The Music page opens with the playing song and its controls, the player is laid out for the TV screen, and the arrows point the right way in Hebrew
+
+• ✈️ Movies and series from Telegram: seek previews should no longer interrupt playback
+
+• 👧 The age level chosen for a kids profile now also applies to the "Tonight (kids)" row
+
+• Folders whose picture cannot load now show their name instead of a blank tile, and streaming-service movie folders made in other apps show their movies.
+
+• 🎬 Trailers: when YouTube briefly blocks our player, the trailer plays in YouTube's own player inside the app (no jump to YouTube or Chrome). OK pauses/plays, left/right skip 10 seconds, Back closes
+
+• 📅 The "When will it be online?" card shows only once in the sources, even with several Shonti sources installed (debrid, mobile, free).
+
+• 🖼️ Folder covers linked from Wikipedia (like Cartoon Network) stayed an empty blue tile. They load now.
+
+• 👤 Cast photos taken from Wikipedia (for example on singing shows) stayed empty. They show now.
+
 • 🔄 Update from official Nuvio (beta.9): the title page, Library and side menu respond faster while scrolling, coming back from the player opens the episode row directly, and right-to-left layout is fixed in more places
 
 • 🔤 Subtitles: styled (ASS) subtitles come back after the end-of-episode "watch next" screen. MDBList syncs watching through the service's new version
