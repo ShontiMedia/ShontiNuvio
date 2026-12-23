@@ -143,7 +143,7 @@ class PlayerSettingsDiagnosticsIsolationTest {
 
             // Exactly 2 emissions: initial + sentinel subtitle size update (0 from diagnostics writes)
             assertEquals(2, playerSettingsEmissions.size)
-            assertEquals(100, playerSettingsEmissions[0].subtitleStyle.size)
+            assertEquals(130, playerSettingsEmissions[0].subtitleStyle.size)
             assertEquals(135, playerSettingsEmissions[1].subtitleStyle.size)
 
             // Now flip useLibass and verify only initial + subtitleSize + useLibass (no diagnostics writes)
@@ -268,7 +268,12 @@ class PlayerSettingsDiagnosticsIsolationTest {
         val profileManager = mockk<ProfileManager>(relaxed = true) {
             every { this@mockk.activeProfileId } returns activeProfileId
         }
-        val context = mockk<Context>(relaxed = true)
+        // The settings flow opens the subtitle font store under filesDir, so it must be a real folder.
+        val filesDir = Files.createTempDirectory("player-settings-test").toFile().apply { deleteOnExit() }
+        val context = mockk<Context>(relaxed = true) {
+            every { applicationContext } returns this@mockk
+            every { this@mockk.filesDir } returns filesDir
+        }
         val dataStore = PlayerSettingsDataStore(factory, profileManager, context)
         return Harness(dataStore, activeProfileId, stores)
     }

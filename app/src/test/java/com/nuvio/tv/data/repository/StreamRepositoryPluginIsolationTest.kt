@@ -441,7 +441,8 @@ class StreamRepositoryPluginIsolationTest {
                     every { isNativeRequest(any()) } returns false
                     every { revision } returns 0
                     every { sources(any(), any(), any(), any(), any(), any()) } returns serverSources
-                }
+                },
+                telegramStreams = mockk { every { sources(any(), any(), any(), any()) } returns emptyList() }
             ),
             api = api,
             tmdbService = tmdbService,

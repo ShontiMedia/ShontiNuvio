@@ -133,8 +133,8 @@ class NewznabProtocolTest {
     @Test fun `an indexer's own categories replace the default ones`() {
         val movie = UsenetSearchRequest(imdbId = "tt1")
         val episode = UsenetSearchRequest(imdbId = "tt1", series = true, season = 1, episode = 2)
-        assertEquals("2000", NewznabProtocol.searchUrl(indexer, movie, NewznabCapabilities())!!.queryParameter("cat"))
-        assertEquals("5000", NewznabProtocol.searchUrl(indexer, episode, NewznabCapabilities())!!.queryParameter("cat"))
+        assertEquals("2000,2010", NewznabProtocol.searchUrl(indexer, movie, NewznabCapabilities())!!.queryParameter("cat"))
+        assertEquals("5000,5020", NewznabProtocol.searchUrl(indexer, episode, NewznabCapabilities())!!.queryParameter("cat"))
         // Regional releases filed under their own top-level categories, outside 2000 and 5000.
         val own = indexer.copy(movieCategories = " 2000, 2100,,", tvCategories = "5100")
         assertEquals("2000,2100", NewznabProtocol.searchUrl(own, movie, NewznabCapabilities())!!.queryParameter("cat"))

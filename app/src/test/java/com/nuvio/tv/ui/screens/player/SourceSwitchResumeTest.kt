@@ -36,6 +36,7 @@ class SourceSwitchResumeTest {
         every { controller._exoPlayer } returns null
         every { controller.sourceStreamsScope } returns null
         every { controller.nextEpisodeAutoPlayJob } returns null
+        every { controller.streamFallbackResumePosition } returns null
         every { controller.contentId } returns null
         every { controller.streamReuseLastLinkEnabled } returns false
         every { controller.currentStreamUrl } answers { currentUrl }

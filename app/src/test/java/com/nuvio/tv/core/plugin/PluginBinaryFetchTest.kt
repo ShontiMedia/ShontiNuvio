@@ -2,12 +2,15 @@ package com.nuvio.tv.core.plugin
 
 import com.google.gson.JsonParser
 import java.util.Base64
+import java.util.concurrent.TimeUnit
 import okhttp3.Call
+import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class PluginBinaryFetchTest {
@@ -23,7 +26,7 @@ class PluginBinaryFetchTest {
                 body = Base64.getEncoder().encodeToString(bytes)
             )
 
-            assertArrayEquals(bytes, server.takeRequest().body.readByteArray())
+            assertArrayEquals(bytes, server.takeRequest(5, TimeUnit.SECONDS)!!.body.readByteArray())
             assertArrayEquals(
                 bytes,
                 Base64.getDecoder().decode(response.get("bodyBase64").asString)
@@ -44,13 +47,39 @@ class PluginBinaryFetchTest {
 
             assertArrayEquals(
                 "café".toByteArray(Charsets.UTF_8),
-                server.takeRequest().body.readByteArray()
+                server.takeRequest(5, TimeUnit.SECONDS)!!.body.readByteArray()
             )
             assertEquals("ok", response.get("body").asString)
         }
     }
 
-    private fun fetch(url: String, bodyKind: String, body: String) =
+    @Test
+    fun `plugins cannot reach a server on this device`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("secret"))
+
+            val response = fetch(server.url("/local").toString(), "text", "", PluginRuntime())
+
+            assertFalse(response.get("ok").asBoolean)
+            assertEquals("", response.get("body").asString)
+            assertEquals(0, server.requestCount)
+        }
+    }
+
+    // The runtime's own client refuses local addresses, and MockWebServer is one: use a plain client
+    // for the tests about the bytes sent and received.
+    private fun runtimeWithPlainClient() = PluginRuntime().also { runtime ->
+        PluginRuntime::class.java.getDeclaredField("httpClient")
+            .apply { isAccessible = true }
+            .set(runtime, OkHttpClient())
+    }
+
+    private fun fetch(
+        url: String,
+        bodyKind: String,
+        body: String,
+        runtime: PluginRuntime = runtimeWithPlainClient()
+    ) =
         PluginRuntime::class.java.getDeclaredMethod(
             "performNativeFetch",
             String::class.java,
@@ -62,7 +91,7 @@ class PluginBinaryFetchTest {
             MutableSet::class.java
         ).apply { isAccessible = true }
             .invoke(
-                PluginRuntime(),
+                runtime,
                 url,
                 "POST",
                 """{"Content-Type":"application/octet-stream"}""",

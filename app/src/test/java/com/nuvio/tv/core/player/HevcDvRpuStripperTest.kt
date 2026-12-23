@@ -16,11 +16,13 @@ class HevcDvRpuStripperTest {
     }
 
     @Test
-    fun `strip keeps only the base layer`() {
+    fun `strip drops the RPU and layered EL but forwards unspec63 wrappers`() {
         val base = nal(1)
-        val sample = base + nal(62) + nal(63) + nal(1, layerId = 1)
+        // Type 63 at layer 0 stays: official NuvioTV stopped dropping it because some DV7 files then loaded forever.
+        val wrapper = nal(63)
+        val sample = base + nal(62) + wrapper + nal(1, layerId = 1)
         val out = ExposedByteArrayOutputStream(sample.size)
         assertTrue(HevcDvRpuStripper.stripRpuLengthDelimited(sample, sample.size, 4, out))
-        assertArrayEquals(base, out.toByteArray())
+        assertArrayEquals(base + wrapper, out.toByteArray())
     }
 }

@@ -1,0 +1,12 @@
+// CI only (shonti-tests.yml passes it with --init-script): how the unit tests run on a GitHub runner
+// (4 cores, 16 GB). Two test processes; three together with the Gradle daemon run out of memory.
+allprojects {
+    tasks.withType(Test).configureEach {
+        maxParallelForks = 2
+        maxHeapSize = '2g'
+        testLogging {
+            events 'failed'
+            exceptionFormat = 'short'
+        }
+    }
+}

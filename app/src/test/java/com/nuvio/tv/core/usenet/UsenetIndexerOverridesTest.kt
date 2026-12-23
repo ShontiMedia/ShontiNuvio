@@ -9,9 +9,9 @@ class UsenetIndexerOverridesTest {
     private val indexer = UsenetIndexer(id = "i1", name = "A", apiUrl = "https://a.test", apiPath = "/api", apiKey = "key")
 
     @Test fun `categories are numbers separated by commas, and blank keeps the defaults`() {
-        assertEquals("2000", indexer.categories(series = false))
-        assertEquals("5000", indexer.categories(series = true))
-        assertEquals("5000", indexer.copy(tvCategories = " , ").categories(series = true))
+        assertEquals("2000,2010", indexer.categories(series = false))
+        assertEquals("5000,5020", indexer.categories(series = true))
+        assertEquals("5000,5020", indexer.copy(tvCategories = " , ").categories(series = true))
         assertEquals("2000,2100", UsenetIndexer.normalizedCategories(" 2000 ,2100,, 2000"))
         assertEquals("", UsenetIndexer.normalizedCategories(" , "))
         for (good in listOf("", "2000", "2000, 2100", "100042")) assertTrue(good, UsenetIndexer.isValidCategories(good))
@@ -38,7 +38,7 @@ class UsenetIndexerOverridesTest {
         val old = json.decodeFromString<UsenetIndexer>("""{"id":"i1","name":"A","apiUrl":"https://a.test","apiKey":"key"}""")
         assertEquals("", old.searchUserAgent)
         assertEquals("", old.downloadUserAgent)
-        assertEquals("2000", old.categories(series = false))
+        assertEquals("2000,2010", old.categories(series = false))
         assertNull(old.timeoutSeconds)
         val edited = old.copy(tvCategories = "5000,5100", timeoutSeconds = 45, downloadUserAgent = "OtherClient/3.0")
         assertEquals(edited, json.decodeFromString<UsenetIndexer>(json.encodeToString(edited)))

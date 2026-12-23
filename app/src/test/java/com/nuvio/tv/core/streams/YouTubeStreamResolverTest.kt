@@ -17,10 +17,10 @@ class YouTubeStreamResolverTest {
     @Test
     fun `a ytId stream resolves to the extracted url`() = runTest {
         val requested = mutableListOf<String>()
-        val resolver = YouTubeStreamResolver(inAppPlaybackEnabled = true) { url ->
+        val resolver = YouTubeStreamResolver(inAppPlaybackEnabled = true, extractSingleUrl = { url ->
             requested += url
             manifestUrl
-        }
+        })
 
         val resolved = resolver.resolve(youTubeStream())
 
@@ -34,7 +34,7 @@ class YouTubeStreamResolverTest {
     @Test
     fun `the resolved stream keeps everything else from the original`() = runTest {
         val original = youTubeStream()
-        val resolver = YouTubeStreamResolver(inAppPlaybackEnabled = true) { manifestUrl }
+        val resolver = YouTubeStreamResolver(inAppPlaybackEnabled = true, extractSingleUrl = { manifestUrl })
 
         val resolved = resolver.resolve(original)
 
@@ -43,14 +43,14 @@ class YouTubeStreamResolverTest {
 
     @Test
     fun `a video that can't be extracted resolves to null`() = runTest {
-        val resolver = YouTubeStreamResolver(inAppPlaybackEnabled = true) { null }
+        val resolver = YouTubeStreamResolver(inAppPlaybackEnabled = true, extractSingleUrl = { null })
 
         assertNull(resolver.resolve(youTubeStream()))
     }
 
     @Test
     fun `a blank extracted url resolves to null`() = runTest {
-        val resolver = YouTubeStreamResolver(inAppPlaybackEnabled = true) { "  " }
+        val resolver = YouTubeStreamResolver(inAppPlaybackEnabled = true, extractSingleUrl = { "  " })
 
         assertNull(resolver.resolve(youTubeStream()))
     }
@@ -58,10 +58,10 @@ class YouTubeStreamResolverTest {
     @Test
     fun `without in-app playback the stream opens the watch page externally`() = runTest {
         var extractorCalled = false
-        val resolver = YouTubeStreamResolver(inAppPlaybackEnabled = false) {
+        val resolver = YouTubeStreamResolver(inAppPlaybackEnabled = false, extractSingleUrl = {
             extractorCalled = true
             manifestUrl
-        }
+        })
 
         val resolved = resolver.resolve(youTubeStream())
 
@@ -75,10 +75,10 @@ class YouTubeStreamResolverTest {
     @Test
     fun `streams that don't need resolving are returned unchanged`() = runTest {
         var extractorCalled = false
-        val resolver = YouTubeStreamResolver(inAppPlaybackEnabled = true) {
+        val resolver = YouTubeStreamResolver(inAppPlaybackEnabled = true, extractSingleUrl = {
             extractorCalled = true
             manifestUrl
-        }
+        })
         val direct = youTubeStream().copy(url = "https://example.com/video.mp4")
         val plain = youTubeStream().copy(ytId = null, url = "https://example.com/other.mp4")
 

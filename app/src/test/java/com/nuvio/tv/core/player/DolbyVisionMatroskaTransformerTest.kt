@@ -102,14 +102,14 @@ class DolbyVisionMatroskaTransformerTest {
             nal(1, 0, 175),  // base-layer slice
             nal(63, 0, 9),   // EL wrapper (header)
             nal(63, 0, 74),  // EL wrapper (payload)
-            nal(62, 0, 377)  // RPU (conversion fails on JVM -> dropped)
+            nal(62, 0, 377)  // RPU (conversion fails on JVM -> the original is forwarded)
         )
         val result = transformer.transformHevcSample(sample, sample.size, 4, null, p7ConfigBytes)
         assertNotNull("transform must engage on a P7 sample", result)
         val outLen = transformer.lastTransformedSampleLength()
         assertEquals(
-            "only AUD + base slice survive (t63 stripped, t62 dropped on JVM)",
-            listOf(35, 1),
+            "t63 is stripped, the unconverted t62 is kept",
+            listOf(35, 1, 62),
             nalTypesOf(result!!, outLen)
         )
     }
