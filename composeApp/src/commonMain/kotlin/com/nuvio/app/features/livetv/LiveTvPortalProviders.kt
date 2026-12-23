@@ -2,7 +2,13 @@ package com.nuvio.app.features.livetv
 
 import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import io.ktor.http.encodeURLParameter
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -46,6 +52,7 @@ internal suspend fun fetchXtreamChannels(settings: LiveTvXtreamSettings): List<L
             headers = streamRequestHeaders,
             streamType = extension,
             epgId = item.string("epg_channel_id"),
+            catchup = xtreamCatchup(item.string("tv_archive"), item.string("tv_archive_duration")),
         )
     }.distinctBy { it.streamUrl }
 }
@@ -57,8 +64,8 @@ internal suspend fun fetchXtreamChannels(settings: LiveTvXtreamSettings): List<L
  */
 private suspend fun xtreamLiveExtension(settings: LiveTvXtreamSettings): String {
     val formats = try {
-        val url = "${settings.serverUrl}/player_api.php?username=${settings.username.encodeURLParameter()}&password=${settings.password.encodeURLParameter()}"
-        val login = portalJson.parseToJsonElement(httpGetTextWithHeaders(url, playlistRequestHeaders)) as? JsonObject
+        val login = xtreamLogin(settings)
+        login?.panelZone()?.let { xtreamZones[settings.serverUrl] = it }
         ((login?.get("user_info") as? JsonObject)?.get("allowed_output_formats") as? JsonArray)
             ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase() }
             .orEmpty()
@@ -69,6 +76,66 @@ private suspend fun xtreamLiveExtension(settings: LiveTvXtreamSettings): String 
     }
     return if (formats.isEmpty() || "ts" in formats || "m3u8" !in formats) "ts" else "m3u8"
 }
+
+private suspend fun xtreamLogin(settings: LiveTvXtreamSettings): JsonObject? {
+    val url = "${settings.serverUrl}/player_api.php?username=${settings.username.encodeURLParameter()}&password=${settings.password.encodeURLParameter()}"
+    return portalJson.parseToJsonElement(httpGetTextWithHeaders(url, playlistRequestHeaders)) as? JsonObject
+}
+
+private fun JsonObject.panelZone(): TimeZone? =
+    (this["server_info"] as? JsonObject)?.string("timezone")?.let { runCatching { TimeZone.of(it) }.getOrNull() }
+
+/** Each panel's time zone, by server: its replay links give their start time in it. */
+private val xtreamZones = PanelZones()
+
+private class PanelZones {
+    private val zones = MutableStateFlow<Map<String, TimeZone>>(emptyMap())
+    operator fun get(server: String): TimeZone? = zones.value[server]
+    operator fun set(server: String, zone: TimeZone) = zones.update { it + (server to zone) }
+}
+
+/** The time zone of the panel [link] plays from; the phone's own when the panel gives none. */
+internal suspend fun xtreamPanelZone(link: XtreamLiveLink): TimeZone {
+    xtreamZones[link.server]?.let { return it }
+    val login = try {
+        withTimeoutOrNull(XTREAM_LOGIN_TIMEOUT_MILLIS) { xtreamLogin(link.settings()) }
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        null
+    } ?: return TimeZone.currentSystemDefault()
+    return (login.panelZone() ?: TimeZone.currentSystemDefault()).also { xtreamZones[link.server] = it }
+}
+
+private const val XTREAM_LOGIN_TIMEOUT_MILLIS = 8_000L
+
+private fun XtreamLiveLink.settings() = LiveTvXtreamSettings(server, username, password)
+
+/**
+ * The programmes of [link]'s channel that ended after [sinceMillis], oldest first, from the panel's
+ * own listing: it covers the whole catch-up even when the panel's guide file goes only a day back.
+ */
+internal suspend fun fetchXtreamPastPrograms(link: XtreamLiveLink, sinceMillis: Long, nowMillis: Long): List<LiveTvEpgProgram> {
+    val response = xtreamRequest(link.settings(), "get_simple_data_table", mapOf("stream_id" to link.streamId))
+    return parseXtreamPastPrograms(response, sinceMillis, nowMillis)
+}
+
+internal fun parseXtreamPastPrograms(response: JsonElement, sinceMillis: Long, nowMillis: Long): List<LiveTvEpgProgram> =
+    (response as? JsonObject)?.array("epg_listings").orEmpty().mapNotNull { element ->
+        val item = element as? JsonObject ?: return@mapNotNull null
+        val start = item.string("start_timestamp")?.toLongOrNull()?.times(1000L) ?: return@mapNotNull null
+        val stop = item.string("stop_timestamp")?.toLongOrNull()?.times(1000L) ?: return@mapNotNull null
+        if (stop <= start || stop <= sinceMillis || stop > nowMillis) return@mapNotNull null
+        val title = item.string("title")?.let(::decodePanelText)?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
+        LiveTvEpgProgram(title = title, startMillis = start, endMillis = stop)
+    }.sortedBy { it.startMillis }.distinctBy { it.startMillis }
+
+/** Panels send titles base64 encoded; one that is not (some send plain text) is kept as it is. */
+@OptIn(ExperimentalEncodingApi::class)
+private fun decodePanelText(value: String): String =
+    runCatching { Base64.Default.decode(value).decodeToString() }.getOrNull()
+        ?.takeIf { decoded -> decoded.none { it == '\uFFFD' || (it < ' ' && it != '\n' && it != '\r' && it != '\t') } }
+        ?: value
 
 internal fun xtreamEpgUrl(settings: LiveTvXtreamSettings): String {
     val normalized = settings.normalized()

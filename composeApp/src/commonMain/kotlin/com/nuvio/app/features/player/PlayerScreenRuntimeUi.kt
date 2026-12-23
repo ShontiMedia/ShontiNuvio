@@ -67,6 +67,7 @@ import com.nuvio.app.features.ratings.rememberCanRate
 import com.nuvio.app.features.ratings.rememberUserRating
 import com.nuvio.app.features.ratings.toUserRatingTarget
 import com.nuvio.app.features.tracking.TrackingRatingTarget
+import com.nuvio.app.features.livetv.LIVE_TV_REPLAY_CONTENT_TYPE
 import com.nuvio.app.features.livetv.LiveTvRepository
 import com.nuvio.app.features.livetv.currentProgram
 import com.nuvio.app.features.livetv.rememberLiveTvEpgNowMillis
@@ -326,7 +327,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         if (!initialLoadCompleted || resolvedAutoEngineState.value == null) {
             // ShontiNuvio: Live TV channels play in libmpv (Android). Some IPTV providers cut their
             // segments mid-packet and ExoPlayer never shows a picture; films keep the setting.
-            resolvedAutoEngineState.value = if (isLiveTvPlayback) AndroidPlaybackEngine.Libmpv else resolveAutoPlaybackEngine(
+            resolvedAutoEngineState.value = if (isLiveTvPlayback || contentType == LIVE_TV_REPLAY_CONTENT_TYPE) AndroidPlaybackEngine.Libmpv else resolveAutoPlaybackEngine(
                 playbackEngineSetting = playerSettingsUiState.androidPlaybackEngine,
                 videoId = activeVideoId,
                 streamFilename = activeTorrentFilename ?: activeStreamFilename,

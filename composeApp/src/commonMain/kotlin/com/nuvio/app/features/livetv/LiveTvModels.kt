@@ -15,6 +15,8 @@ data class LiveTvChannel(
     val stalkerCommand: String? = null,
     val epgId: String? = null,
     val drm: PlaybackDrm? = null,
+    /** ShontiNuvio: set when the provider keeps the channel's past programmes. */
+    val catchup: LiveTvCatchup? = null,
 )
 
 data class LiveTvEpgProgram(

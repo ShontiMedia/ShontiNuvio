@@ -2,6 +2,7 @@ package com.nuvio.app.features.livetv
 
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.httpGetText
+import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.player.PlaybackDrm
 import com.nuvio.app.features.player.PlaybackDrmRegistry
 import com.nuvio.app.features.player.parseKodiDrm
@@ -19,6 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -333,6 +336,94 @@ object LiveTvRepository {
         return playable
     }
 
+    /** Whether [channel] comes from an Xtream panel, which answers only its own replay links. */
+    private fun isXtreamPanelChannel(channel: LiveTvChannel): Boolean =
+        channel.catchup?.kind == LiveTvCatchup.Kind.Xtream ||
+            LiveTvCatchupLinks.isXtreamLiveLink(channel.streamUrl) ||
+            _uiState.value.playlists.any { it.id == channel.playlistId && it.type == LiveTvPlaylistType.Url && "/get.php" in it.source }
+
+    /**
+     * ShontiNuvio: [program] of [channel] played again from its start (one still on air: up to now);
+     * null when the provider does not keep it.
+     */
+    suspend fun prepareReplay(channel: LiveTvChannel, program: LiveTvEpgProgram): LiveTvVodPlayback? {
+        val catchup = channel.catchup ?: return null
+        val nowMillis = Clock.System.now().toEpochMilliseconds()
+        if (!channel.canReplay(program, nowMillis)) return null
+        val stopMillis = minOf(program.endMillis, nowMillis)
+        val xtreamPanel = isXtreamPanelChannel(channel)
+        val panelLink = LiveTvCatchupLinks.xtreamLink(channel.streamUrl)
+            ?.takeIf { LiveTvCatchupLinks.isXtreamReplay(channel.streamUrl, catchup, xtreamPanel) }
+        val zone = panelLink?.let { xtreamPanelZone(it) } ?: TimeZone.currentSystemDefault()
+        fun link(hls: Boolean) = LiveTvCatchupLinks.link(
+            liveUrl = channel.streamUrl,
+            catchup = catchup,
+            startMillis = program.startMillis,
+            stopMillis = stopMillis,
+            nowMillis = nowMillis,
+            panelZone = zone,
+            xtreamPanel = xtreamPanel,
+            hls = hls,
+        )
+        // A panel's HLS replay has a length and can be sought in; its TS one plays when there is none.
+        val hlsLink = if (panelLink != null) link(hls = true)?.takeIf { isHlsPlaylist(it, channel.headers) } else null
+        val url = hlsLink ?: link(hls = false) ?: return null
+        PlaybackDrmRegistry.register(url, channel.drm)
+        return LiveTvVodPlayback(
+            id = "replay:${channel.id}:${program.startMillis}",
+            title = program.title,
+            streamUrl = url,
+            headers = channel.headers,
+            streamType = when {
+                url.substringBefore('?').endsWith(".m3u8", ignoreCase = true) -> "hls"
+                panelLink != null -> "ts"
+                else -> channel.streamType
+            },
+            posterUrl = null,
+            isReplay = true,
+        )
+    }
+
+    /** Whether [url] answers with an HLS playlist, asked once before a replay starts. */
+    private suspend fun isHlsPlaylist(url: String, headers: Map<String, String>): Boolean = try {
+        withTimeoutOrNull(REPLAY_HLS_CHECK_MILLIS) {
+            val response = httpRequestRaw(
+                method = "GET",
+                url = url,
+                headers = headers,
+                body = "",
+                maxResponseBodyBytes = REPLAY_HLS_CHECK_BYTES,
+            )
+            response.status in 200..299 && response.body.trimStart('\uFEFF', ' ', '\r', '\n', '\t').startsWith("#EXTM3U")
+        } ?: false
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        false
+    }
+
+    /**
+     * The past programmes of [channel] that [listed] does not reach, from its Xtream panel; empty for
+     * other kinds, whose past is what their guide lists.
+     */
+    suspend fun olderPrograms(channel: LiveTvChannel, listed: List<LiveTvEpgProgram>): List<LiveTvEpgProgram> {
+        val catchup = channel.catchup ?: return emptyList()
+        if (!LiveTvCatchupLinks.isXtreamReplay(channel.streamUrl, catchup, isXtreamPanelChannel(channel))) return emptyList()
+        val link = LiveTvCatchupLinks.xtreamLink(channel.streamUrl) ?: return emptyList()
+        val nowMillis = Clock.System.now().toEpochMilliseconds()
+        val since = nowMillis - catchup.archiveMillis
+        if ((listed.firstOrNull()?.startMillis ?: nowMillis) - since < OLDER_PROGRAMS_GAP_MILLIS) return emptyList()
+        return try {
+            withContext(Dispatchers.Default) { fetchXtreamPastPrograms(link, since, nowMillis) }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            // Not the error itself: its text may hold the link, and with it the login.
+            log.w { "Could not read a channel's past programmes: ${error::class.simpleName}" }
+            emptyList()
+        }
+    }
+
     fun refresh() {
         ensureLoaded()
         val currentState = _uiState.value
@@ -544,7 +635,10 @@ object LiveTvRepository {
                 )
             }
             val channels = _uiState.value.channels
-            val programs = withContext(Dispatchers.Default) { matchEpgToChannels(channels, guides) }
+            val previousPrograms = restoredEpg?.programs ?: _uiState.value.epgPrograms
+            val programs = withContext(Dispatchers.Default) {
+                keepArchivedPrograms(channels, matchEpgToChannels(channels, guides), previousPrograms, nowMillis)
+            }
             _uiState.value = _uiState.value.copy(
                 epgPrograms = programs,
                 isEpgLoading = false,
@@ -588,9 +682,16 @@ object LiveTvRepository {
                 urls.getOrPut(xtreamEpgUrl(state.xtreamSettings)) { "Xtream" }
             }
         }
+        // ShontiNuvio: a list with catch-up reads its guide further back.
+        val hasArchive = state.allChannels.any { it.catchup != null }
+        val archiveKey = if (hasArchive) "#archive" else ""
         return buildList {
             urls.forEach { (url, label) ->
-                add(LiveTvEpgRequest(cacheKey = "xmltv:$url", label = label) { nowMillis -> fetchXmltvGuide(url, nowMillis) })
+                add(
+                    LiveTvEpgRequest(cacheKey = "xmltv:$url$archiveKey", label = label) { nowMillis ->
+                        fetchXmltvGuide(url, nowMillis, if (hasArchive) LiveTvEpgArchiveRequest(state.allChannels) else null)
+                    },
+                )
             }
             val stalkerSettings = state.stalkerSettings
             if (state.isEpgAutoDetectEnabled && stalkerSettings.isConfigured && stalkerSettings.isEnabled) {
@@ -732,6 +833,11 @@ object LiveTvRepository {
 
 private const val LIVE_TV_MAX_RECENT_CHANNELS = 30
 
+private const val REPLAY_HLS_CHECK_MILLIS = 6_000L
+private const val REPLAY_HLS_CHECK_BYTES = 2 * 1024 * 1024
+/** The panel is asked for older days only when the guide falls this short of its catch-up. */
+private const val OLDER_PROGRAMS_GAP_MILLIS = 3L * 60L * 60L * 1000L
+
 /** How the uncategorised group is saved (an empty line would be dropped). */
 private const val UNGROUPED_KEY = "__shonti_ungrouped__"
 
@@ -774,6 +880,7 @@ internal fun parseM3uPlaylist(
     val pendingHeaders = LinkedHashMap<String, String>()
     var pendingStreamType: String? = null
     val pendingDrm = PendingKodiDrm()
+    var playlistCatchup: Map<String, String> = emptyMap()
     var pendingGroup: String? = null
 
     payload.lineSequence()
@@ -781,6 +888,7 @@ internal fun parseM3uPlaylist(
         .filter(String::isNotBlank)
         .forEach { line ->
             when {
+                line.startsWith("#EXTM3U", ignoreCase = true) -> playlistCatchup = readM3uCatchupAttributes(line)
                 line.startsWith("#EXTINF", ignoreCase = true) -> {
                     val info = parseExtInf(line)
                     pendingInfo = info
@@ -823,6 +931,7 @@ internal fun parseM3uPlaylist(
                         streamType = pendingStreamType,
                         epgId = info?.epgId?.takeIf(String::isNotBlank),
                         drm = pendingDrm.build(),
+                        catchup = m3uCatchup(info?.catchup.orEmpty(), playlistCatchup),
                     )
                     pendingInfo = null
                     pendingGroup = null
@@ -843,6 +952,7 @@ private data class M3uInfo(
     val group: String?,
     val epgId: String? = null,
     val headers: Map<String, String> = emptyMap(),
+    val catchup: Map<String, String> = emptyMap(),
 )
 
 private fun parseExtInf(line: String): M3uInfo {
@@ -867,6 +977,7 @@ private fun parseExtInf(line: String): M3uInfo {
         group = readM3uAttribute(line, "group-title"),
         epgId = readM3uAttribute(line, "tvg-id"),
         headers = headers,
+        catchup = readM3uCatchupAttributes(line),
     )
 }
 
