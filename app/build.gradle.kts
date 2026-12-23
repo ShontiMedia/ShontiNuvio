@@ -498,6 +498,7 @@ dependencies {
     implementation("com.airbnb.android:lottie:6.7.1")
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.profileinstaller)
+    // Used by the player menus in libs/lib-ui-release.aar, which lists no dependencies of its own.
     implementation("androidx.recyclerview:recyclerview:1.4.0")
     implementation(composeBom)
     implementation(libs.androidx.compose.ui)
@@ -647,8 +648,6 @@ dependencies {
     // Performance profiling
     implementation("androidx.metrics:metrics-performance:1.0.0-rc01")  // JankStats
     debugImplementation("androidx.compose.runtime:runtime-tracing")
-
-    add("fullImplementation", "org.webjars.npm:crypto-js:4.2.0")
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
