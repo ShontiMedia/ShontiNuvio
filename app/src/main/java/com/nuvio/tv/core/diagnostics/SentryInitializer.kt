@@ -71,9 +71,10 @@ object SentryInitializer {
             options.setReportHistoricalAnrs(false)
             options.setAttachAnrThreadDump(false)
             options.beforeSend = SentryOptions.BeforeSendCallback { event, _ ->
-                event.request = null
-                event.user = null
-                if (shouldDrop(event)) null else event
+                if (shouldDrop(event)) null else SentryPrivacy.scrub(event)
+            }
+            options.beforeBreadcrumb = SentryOptions.BeforeBreadcrumbCallback { breadcrumb, _ ->
+                SentryPrivacy.scrub(breadcrumb)
             }
         }
 

@@ -644,9 +644,9 @@
     <string name="sentry_help_title">איך זה עוזר</string>
     <string name="sentry_help_body">הדוחות מקובצים לפי גרסת האפליקציה, דגם המכשיר, גרסת Android ומעקב הקריאות (stack trace), כדי שניתן יהיה לתקן קודם את הקריסות הנפוצות ביותר.</string>
     <string name="sentry_sent_title">נשלח</string>
-    <string name="sentry_sent_body">Crashes, current ANRs, stack traces, app version, build type, flavor, device and OS metadata, plus safe network breadcrumbs with method, host, path, status, duration, and exception type.</string>
+    <string name="sentry_sent_body">קריסות ותקיעות של האפליקציה, המקום בקוד שבו קרו, גרסת האפליקציה, דגם המכשיר וגרסת Android. בנוסף, לאילו אתרים האפליקציה פנתה לפני הקריסה: שם האתר, קוד התשובה, משך הזמן וסוג השגיאה.</string>
     <string name="sentry_not_sent_title">לא נשלח</string>
-    <string name="sentry_not_sent_body">Passwords, access tokens, refresh tokens, request bodies, response bodies, headers, cookies, screenshots, view hierarchy, session replay, raw diagnostics, and stream URL query or fragment values.</string>
+    <string name="sentry_not_sent_body">סיסמאות, אסימוני גישה, מפתחות debrid, תוכן הבקשות והתשובות, עוגיות, צילומי מסך, הקלטות מסך וכל מה שמופיע בקישור אחרי שם האתר.</string>
     <string name="sentry_keep_enabled">להשאיר מופעל</string>
     <string name="sentry_turn_off">כיבוי</string>
     <string name="sentry_turn_on">הפעלה</string>

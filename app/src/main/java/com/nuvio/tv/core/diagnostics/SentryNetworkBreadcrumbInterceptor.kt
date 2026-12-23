@@ -53,18 +53,17 @@ class SentryNetworkBreadcrumbInterceptor : Interceptor {
         error: Throwable?
     ) {
         val breadcrumb = if (statusCode == null) {
-            Breadcrumb.http(scrubbedUrl(url), method)
+            Breadcrumb.http(hostOnlyUrl(url), method)
         } else {
-            Breadcrumb.http(scrubbedUrl(url), method, statusCode)
+            Breadcrumb.http(hostOnlyUrl(url), method, statusCode)
         }
         breadcrumb.setCategory("http.client")
         breadcrumb.setLevel(levelFor(statusCode, error))
         breadcrumb.setData("host", url.host)
-        breadcrumb.setData("path", url.encodedPath)
         breadcrumb.setData("elapsed_ms", elapsedMs)
         if (error != null) {
             breadcrumb.setData("error_type", error.javaClass.name)
-            error.message?.let { breadcrumb.setData("error_message", it.take(240)) }
+            error.message?.let { breadcrumb.setData("error_message", SentryPrivacy.scrub(it).take(240)) }
         }
         Sentry.addBreadcrumb(breadcrumb)
     }
@@ -79,13 +78,8 @@ class SentryNetworkBreadcrumbInterceptor : Interceptor {
         }
     }
 
-    private fun scrubbedUrl(url: HttpUrl): String {
-        return url.newBuilder()
-            .query(null)
-            .fragment(null)
-            .build()
-            .toString()
-    }
+    /** No path: add-on links hold the viewer's debrid key or personal token there. */
+    private fun hostOnlyUrl(url: HttpUrl): String = "${url.scheme}://${url.host}"
 
     private fun elapsedMs(startedAtNs: Long): Long {
         return (System.nanoTime() - startedAtNs) / 1_000_000L
