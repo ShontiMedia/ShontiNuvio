@@ -1,5 +1,24 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• ✈️ Telegram: steadier playback, especially after a skip and in long movies
+• ⭐ Sources: "Best match" and "Last played" now show together when they are the same source
+• 🔍 Player: the pinch zoom is kept when you play the same file again
+• 📚 Library: switch the library source right from the Library tab
+• 🍏 iPhone: the app tells you when there is a new version
+• 🔀 Source sorting is kept: a chosen order such as "Add-on order", and your filters, now stay after switching profiles (Android)
+• 🐱 New opening animation: the Shonti cat and the Shonti name instead of the Nuvio logo
+• 👤 An empty "Who's watching?" screen now shows the add-profile card, and the profile edit title no longer runs under the Save button
+• ▶️ A source that does not open: the app now really moves on to the next one it can play, and the sources list can be reached with the phone on its side
+• 🔐 A link that asks to install an add-on now shows its name and address first, and installs it only after you approve
+• iPhone: streaming folders show their cover with the logo until the animation is ready, instead of a grey or plain-colour tile, and the name is no longer drawn over the logo at the top of a folder.
+• iPhone: folder animations that did not start when many were on screen (such as Paramount+ and Peacock) now start as soon as there is room for them.
+• 🌐 Hebrew: about 280 texts that still showed in English are now translated, mostly in settings, the player, downloads and the calendar. Stray backslashes next to quotes and apostrophes are gone in both languages
+• 🌐 The app keeps its language when a source fails to play, and "Last played" stays on the source that worked
+• Folders always open at the first row, also when another row finishes loading before it.
+• Folders whose picture cannot load now show their name instead of a blank tile, and streaming-service movie folders made in other apps show their movies.
+• ⏯️ Continue watching: a film keeps its time left when a source fails to open, and no longer shows as "Up next"
+• 🎬 Trailers: when YouTube briefly blocks our player, the trailer plays in YouTube's own player inside the app instead of an error (on iPhone it opens in the YouTube app)
+• 📱 Shonti as the tablet's home screen (Android, experimental): a new switch in the Shonti settings under "Home screen", off by default. When it is on, the tablet's Home button opens Shonti and the tablet's apps show on Home. Press and hold an app to pin it first or hide it. Turning the switch off brings back the regular home screen.
 • 🔄 Update from official Nuvio: the calendar leaves out series you marked dropped or paused in the library, and each plugin provider keeps its own logo in the sources list.
 • 🇮🇱 Israeli channels (the channel's own site) is first in the sources list, before debrid and Telegram, when it has the episode.
 • 🏠 Home is back to the regular look. The Netflix look is gone from the phone, and with it the crash after tapping "Series" and then the X.
