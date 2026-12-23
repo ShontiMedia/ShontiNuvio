@@ -25,6 +25,9 @@ import com.nuvio.app.shonti.heEn
 private const val SOURCE_FALLBACK_POLL_COUNT = 30
 private const val SOURCE_FALLBACK_POLL_INTERVAL_MS = 500L
 
+/** Shonti: after this many failed sources of one add-on, the other add-ons go first. */
+private const val SOURCE_FALLBACK_FAILURES_PER_ADDON = 2
+
 private val log = Logger.withTag("PlayerSourceFallback")
 
 /**
@@ -140,6 +143,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
     activeStream?.playerSourceIdentityKey()?.let(sourceFallbackTriedKeys::add)
     val failedInfoHash = activeStream?.p2pInfoHash ?: currentStreamInfoHash
     val failedAddonId = activeProviderAddonId
+    countSourceFallbackFailure(failedAddonId)
     val season = activeSeasonNumber
     val episode = activeEpisodeNumber
     errorMessage = null
@@ -163,6 +167,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
                     triedKeys = sourceFallbackTriedKeys,
                     failedAddonId = failedAddonId,
                     failedInfoHash = failedInfoHash,
+                    failuresByAddon = sourceFallbackFailuresByAddon,
                     isEpisode = season != null,
                 )
                 if (next == null) {
@@ -193,6 +198,7 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
                 val url = playable?.playableDirectUrl
                 if (playable == null || url.isNullOrBlank() || url == failedUrl) {
                     log.d { "Fallback source from ${next.addonName} has no playable link, trying the next one" }
+                    countSourceFallbackFailure(next.addonId)
                     continue
                 }
                 log.i { "Source failed to start, falling back to ${playable.streamLabel} from ${playable.addonName}" }
@@ -211,6 +217,11 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
     return true
 }
 
+private fun PlayerScreenRuntime.countSourceFallbackFailure(addonId: String?) {
+    if (addonId == null) return
+    sourceFallbackFailuresByAddon[addonId] = (sourceFallbackFailuresByAddon[addonId] ?: 0) + 1
+}
+
 /**
  * Shonti: whether the player can open this source in place of a failed one: it has a link, or one can be made from it.
  * Torrents without debrid have none. They took all the tries, so sources that do play were never reached (shonti.153).
@@ -222,6 +233,10 @@ internal fun StreamItem.canReplaceFailedSource(
 /**
  * The best stream auto source selection would pick from [streams], leaving out the sources
  * already tried and other copies of the torrent that failed.
+ *
+ * Shonti: an add-on whose server refuses one file usually refuses the rest too, and its sources used up all the
+ * tries (shonti.161). After [SOURCE_FALLBACK_FAILURES_PER_ADDON] failures its other sources wait until no other
+ * add-on, Telegram included, has a source left.
  */
 internal fun nextSourceFallbackCandidate(
     streams: List<StreamItem>,
@@ -229,6 +244,7 @@ internal fun nextSourceFallbackCandidate(
     triedKeys: Set<String>,
     failedAddonId: String?,
     failedInfoHash: String?,
+    failuresByAddon: Map<String, Int> = emptyMap(),
     installedAddonNames: Set<String> = AddonRepository.uiState.value.addons.enabledAddons().map { it.displayTitle }.toSet() +
         UsenetPlayback.autoPlayAddonNames(),
     debridEnabled: Boolean = DebridSettingsRepository.snapshot().canResolvePlayableLinks,
@@ -245,7 +261,8 @@ internal fun nextSourceFallbackCandidate(
     // in list order, the same way "first source" does.
     val smartSettings = SmartStreamSettingsRepository.state.value
     val manual = !smartSettings.autoPlay && settings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL
-    for (tier in ShontiSourceTiers.split(untried)) {
+    val (failing, others) = untried.partition { (failuresByAddon[it.addonId] ?: 0) >= SOURCE_FALLBACK_FAILURES_PER_ADDON }
+    for (tier in ShontiSourceTiers.split(others) + ShontiSourceTiers.split(failing)) {
         if (tier.isEmpty()) continue
         val picked = if (smartSettings.autoPlay) {
             SmartStreamRanking.rankForAutoPlay(

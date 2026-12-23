@@ -313,6 +313,8 @@ internal class PlayerScreenRuntime(
     }
     var sourceFallbackAttempts = 0
     val sourceFallbackTriedKeys = mutableSetOf<String>()
+    /** Shonti: how many sources of each add-on (by id) failed for this title, see [nextSourceFallbackCandidate]. */
+    val sourceFallbackFailuresByAddon = mutableMapOf<String, Int>()
     var sourceFallbackJob: Job? = null
     /** Automatic Usenet fallback of the release playing now, from the stream screen or a source switch. */
     var usenetFallbackSession: UsenetFallbackSession? = null
