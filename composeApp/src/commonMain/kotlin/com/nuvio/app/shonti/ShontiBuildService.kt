@@ -92,6 +92,7 @@ object ShontiBuildService {
                         if (ok || _status.value == "account") break
                     }
                     runCatching { followAppLanguage() }
+                    runCatching { checkExtraDebrid() }.onFailure { log.w(it) { "extra debrid check failed" } }
                 }
         }
         // Safety net: when all of our add-ons vanish (a profile reset), apply again.
@@ -249,7 +250,10 @@ object ShontiBuildService {
                 (instanceId(url)?.let { it in keepIds } ?: true)
         }.map { it.manifestUrl }.toSet() + readList(KEY_APPLIED)
         val kept = addons.map { it.manifestUrl }.filter { it !in replace && it !in wanted }
+        // First with the list as it was: a linked debrid that went missing and comes back now is a new choice.
+        switchOffExtraDebrid()
         AddonRepository.shontiSetAddons(wanted + kept)
+        switchOffExtraDebrid()
         runCatching { applyCollections(build.collectionsUrl) }.onFailure { log.w(it) { "collections" } }
         runCatching { hideFolderCatalogsFromHome(wanted) }.onFailure { log.w(it) { "home rows" } }
         // Remember what we wrote so the next change replaces it, but the account is not marked as built.
@@ -257,6 +261,29 @@ object ShontiBuildService {
         AddonRepository.shontiPushNow()
         setStatus("account")
         true
+    }
+
+    /**
+     * Switches off a second "Shonti Debrid" (a site install, or a link made on another device) next to the one linked on
+     * this phone, and puts it last ([ShontiDebridDuplicates]). The repository pushes the change to a signed-in account.
+     */
+    private fun switchOffExtraDebrid() {
+        val linked = debridManifestUrl ?: return
+        val installed = AddonRepository.uiState.value.addons.associateBy { it.manifestUrl }
+        val urls = installed.keys.toList()
+        val plan = ShontiDebridDuplicates.plan(
+            urls, linked, readList(KEY_EXTRA_DEBRID).toSet(), { installed[it]?.enabled ?: true },
+        ) { installed[it]?.manifest?.name }
+        plan.on.forEach { AddonRepository.setAddonEnabled(it, true) }
+        plan.off.forEach { AddonRepository.setAddonEnabled(it, false) }
+        if (plan.off.isNotEmpty()) AddonRepository.shontiSetAddons(urls - plan.off + plan.off)
+        ShontiStorage.putString(KEY_EXTRA_DEBRID, json.encodeToString(stringList, plan.handled.toList()))
+    }
+
+    /** The same at start, in the account too (owner 2026-12-24): no press needed. */
+    private suspend fun checkExtraDebrid() = mutex.withLock {
+        AddonRepository.initialize()
+        switchOffExtraDebrid()
     }
 
     /** Hosted on our site. */
@@ -344,7 +371,10 @@ object ShontiBuildService {
         // Only what we wrote before is replaced; the viewer's own add-ons stay after ours.
         val previous = readList(KEY_APPLIED)
         val kept = current.filter { it !in previous && it !in wanted }
+        // First with the list as it was: a linked debrid that went missing and comes back now is a new choice.
+        switchOffExtraDebrid()
         AddonRepository.shontiSetAddons(wanted + kept)
+        switchOffExtraDebrid()
 
         runCatching { applyCollections(build.collectionsUrl) }.onFailure { log.w(it) { "collections" } }
         runCatching { applyPluginRepos(repos) }.onFailure { log.w(it) { "plugin repos" } }
@@ -500,6 +530,7 @@ object ShontiBuildService {
     private const val KEY_SIGNATURE = "build_signature"
     private const val KEY_PLUGIN_REPOS = "applied_plugin_repos"
     private const val KEY_DEBRID = "debrid_manifest_url"
+    private const val KEY_EXTRA_DEBRID = "extra_debrid_switched_off"
     private const val KEY_SUBS_TOKEN = "subs_token"
     private const val KEY_META_LANG = "meta_language"
     private const val KEY_APPLIED_UI_LANG = "applied_ui_meta_language"
