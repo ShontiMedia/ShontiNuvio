@@ -1856,7 +1856,9 @@ fun MetaDetailsScreen(
                                                 comments = comments + newComments
                                                 commentsCurrentPage = result.currentPage
                                                 commentsPageCount = result.pageCount
-                                            } catch (_: Exception) { }
+                                            } catch (_: Exception) {
+                                                commentsPageCount = commentsCurrentPage
+                                            }
                                             isCommentsLoadingMore = false
                                         }
                                     }
