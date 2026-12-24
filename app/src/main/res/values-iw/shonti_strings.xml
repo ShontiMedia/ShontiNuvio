@@ -216,6 +216,11 @@
     <string name="shonti_sources_filter_count">סינון (%1$d)</string>
     <string name="shonti_sources_best">הכי טוב למסך</string>
     <string name="shonti_sources_best_with">הכי טוב למסך: %1$s</string>
+    <string name="shonti_sources_best_why">למה: %1$s</string>
+    <string name="shonti_sources_why_at_once">מתחיל מיד</string>
+    <string name="shonti_sources_why_screen">%1$s מלא למסך שלך</string>
+    <string name="shonti_sources_why_speed">מתאים למהירות שלך (כ-%1$d Mbps)</string>
+    <string name="shonti_sources_why_heavy">אולי כבד למהירות שלך (כ-%1$d Mbps)</string>
     <string name="shonti_sources_shown">מוצגים %1$d מתוך %2$d</string>
     <string name="shonti_sources_dialog_title">מיון וסינון מקורות</string>
     <string name="shonti_sources_section_sort">סדר</string>

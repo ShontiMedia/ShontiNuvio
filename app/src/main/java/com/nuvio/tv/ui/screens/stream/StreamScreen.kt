@@ -512,7 +512,7 @@ fun StreamScreen(
                     badgePlacement = streamBadgeSettings.badgePlacement,
                     hasBadgeRules = streamBadgeSettings.rules.hasImport,
                     lastPlayed = uiState.lastPlayed,
-                    bestStreamKey = bestForScreen?.first?.badgeMergeKey(),
+                    bestStreamKey = bestForScreen?.stream?.badgeMergeKey(),
                     sourceSortBar = { onPlay -> ShontiSourceSortBar(viewModel = viewModel, onPlay = onPlay) },
                     onAddonFilterSelected = { viewModel.onEvent(StreamScreenEvent.OnAddonFilterSelected(it)) },
                     onRefresh = { viewModel.onEvent(StreamScreenEvent.OnRefresh) },

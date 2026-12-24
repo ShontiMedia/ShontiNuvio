@@ -62,6 +62,30 @@ class ShontiSourceSortTest {
     }
 
     @Test
+    fun `best match weighs the measured speed`() {
+        val heavy = facts(height = 2160, hdr = ShontiHdrBucket.DV, size = 40L * ShontiSourceRules.GB) // about 48 Mbps
+        fun score(f: ShontiSourceFacts, c: ShontiConnection?) = ShontiSourceRules.matchScore(tv4kDv, true, true, f, 7200, c)
+        val slow = ShontiConnection(mbps = 30.0, maxFileMbps = 20.0)
+        val fast = ShontiConnection(mbps = 300.0, maxFileMbps = 200.0)
+        assertTrue(score(facts(), slow) > score(heavy, slow))
+        assertTrue(score(heavy, fast) > score(facts(), fast))
+        // Speed not learned yet: as before.
+        assertTrue(score(heavy, null) > score(facts(), null))
+        assertEquals(false, ShontiSourceRules.fitsSpeed(slow, heavy, 7200))
+        assertEquals(true, ShontiSourceRules.fitsSpeed(slow, facts(), 7200))
+        assertEquals(null, ShontiSourceRules.fitsSpeed(slow, facts(size = null), 7200))
+        // A season pack's size on one episode says nothing about the episode.
+        assertEquals(null, ShontiSourceRules.fitsSpeed(slow, facts(size = 200L * ShontiSourceRules.GB), 2700))
+    }
+
+    @Test
+    fun `full screen resolution is named only when the file has it`() {
+        assertEquals(ShontiResBucket.UHD, ShontiSourceRules.fullScreenRes(tv4kDv, facts(height = 2160)))
+        assertEquals(null, ShontiSourceRules.fullScreenRes(tv4kDv, facts(height = 1080)))
+        assertEquals(ShontiResBucket.FHD, ShontiSourceRules.fullScreenRes(tv1080, facts(height = 1080)))
+    }
+
+    @Test
     fun `the file's own marked size wins over a pack size`() {
         val size = ShontiSourceRules.sizeOf(null, listOf("Pack 196 GB ... 💾 2.9 GB"), textSize = 196L * ShontiSourceRules.GB)
         assertTrue(size!! in (2_900_000_000L..3_200_000_000L))

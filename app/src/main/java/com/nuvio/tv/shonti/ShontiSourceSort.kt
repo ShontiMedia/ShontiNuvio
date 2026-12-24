@@ -65,6 +65,23 @@ data class ShontiScreen(
     }
 }
 
+/** The measured connection: its speed, and the heaviest average bitrate it plays with headroom. */
+data class ShontiConnection(val mbps: Double, val maxFileMbps: Double)
+
+/**
+ * What "best for this screen" plays, and why (owner 2026-12-23, after Nuvio Arc's "Play best for this TV").
+ * [line] is "4K · Dolby Vision · 18.4 GB". [fitsSpeed] and [speedMbps] are null while the speed or the file's size is unknown.
+ */
+data class ShontiBestPick(
+    val stream: Stream,
+    val line: String,
+    val startsAtOnce: Boolean,
+    /** The screen's resolution, when the file has all of it. */
+    val fullScreenRes: ShontiResBucket?,
+    val fitsSpeed: Boolean?,
+    val speedMbps: Int?,
+)
+
 /** What the rules need about one link; [ShontiSourceRules.factsOf] reads it from the link's texts. */
 data class ShontiSourceFacts(
     val height: Int,
@@ -170,7 +187,7 @@ object ShontiSourceRules {
      * "Best match" for this TV box (after AsafNuvio's score, which follows the phone's Smart Streams): a link that
      * starts at once first, then the sharpest picture the screen shows, an HDR kind the screen takes, a bitrate
      * that suits the resolution, a codec the box decodes in hardware, the release's source and sound. A link this
-     * device can't play well, or a cinema copy, sinks. Higher is better.
+     * device can't play well, a cinema copy, or a file too heavy for the measured [connection] sinks. Higher is better.
      */
     fun matchScore(
         screen: ShontiScreen,
@@ -178,9 +195,12 @@ object ShontiSourceRules {
         playsWell: Boolean,
         facts: ShontiSourceFacts,
         runtimeSeconds: Int,
+        connection: ShontiConnection? = null,
     ): Double {
         var score = if (startsAtOnce) 40.0 else 0.0
         if (!playsWell) score -= 60.0
+        // More than the whole gap between a 4K Dolby Vision file and a plain 1080p one that both start at once.
+        if (fitsSpeed(connection, facts, runtimeSeconds) == false) score -= 45.0
 
         val height = facts.height
         val target = screen.maxHeight.coerceIn(720, 2160)
@@ -188,7 +208,7 @@ object ShontiSourceRules {
         // More lines than the screen shows: the box scales it down and a heavier file buys nothing.
         if (height > target + 100) score -= 25.0
 
-        val mbps = facts.sizeBytes?.takeIf { it > 0 && runtimeSeconds > 0 }?.let { it * 8.0 / runtimeSeconds / 1_000_000.0 }
+        val mbps = bitrateMbps(facts, runtimeSeconds)
         val lines = if (height > 0) minOf(height, target) else target
         val (low, high) = when {
             lines <= 800 -> 1.5 to 5.0
@@ -234,6 +254,22 @@ object ShontiSourceRules {
         return score
     }
 
+    private fun bitrateMbps(facts: ShontiSourceFacts, runtimeSeconds: Int): Double? =
+        facts.sizeBytes?.takeIf { it > 0 && runtimeSeconds > 0 }?.let { it * 8.0 / runtimeSeconds / 1_000_000.0 }
+
+    /** Whether the connection carries this file; null when it can't be told (a season pack's size reads as an absurd bitrate). */
+    fun fitsSpeed(connection: ShontiConnection?, facts: ShontiSourceFacts, runtimeSeconds: Int): Boolean? {
+        val max = connection?.maxFileMbps ?: return null
+        val mbps = bitrateMbps(facts, runtimeSeconds)?.takeIf { it <= MAX_PLAUSIBLE_MBPS } ?: return null
+        return mbps <= max
+    }
+
+    private const val MAX_PLAUSIBLE_MBPS = 200.0
+
+    /** The screen's resolution when the file has all of it, else null. */
+    fun fullScreenRes(screen: ShontiScreen, facts: ShontiSourceFacts): ShontiResBucket? =
+        res(screen.maxHeight)?.takeIf { it != ShontiResBucket.HD_OR_LOWER && it == res(facts.height) }
+
     /** "4K · Dolby Vision · 18.4 GB" for the link the button plays. */
     fun describe(facts: ShontiSourceFacts): String {
         val res = when (res(facts.height)) {
@@ -274,6 +310,9 @@ class ShontiSourceView(private val prefs: SharedPreferences) {
 
     @Volatile var screen: ShontiScreen = ShontiScreen.UNKNOWN
     @Volatile var runtimeSeconds: Int = 120 * 60
+
+    /** The measured connection, taken once per load so the order never shifts; null: unknown, or speed is not to count. */
+    @Volatile var connection: ShontiConnection? = null
 
     private val factsCache = HashMap<String, ShontiSourceFacts>()
 
@@ -367,8 +406,9 @@ class ShontiSourceView(private val prefs: SharedPreferences) {
     ): List<Stream> {
         val screen = screen
         val runtime = runtimeSeconds
+        val connection = connection
         return items
-            .map { it to ShontiSourceRules.matchScore(screen, startsAtOnce(it), playsWell(it), facts(it, keyOf(it)), runtime) }
+            .map { it to ShontiSourceRules.matchScore(screen, startsAtOnce(it), playsWell(it), facts(it, keyOf(it)), runtime, connection) }
             .sortedByDescending { it.second }
             .map { it.first }
     }
@@ -379,12 +419,21 @@ class ShontiSourceView(private val prefs: SharedPreferences) {
         keyOf: (Stream) -> String,
         startsAtOnce: (Stream) -> Boolean,
         playsWell: (Stream) -> Boolean,
-    ): Pair<Stream, String>? {
+    ): ShontiBestPick? {
         if (!enabled) return null
         val candidates = shown.filterNot(ShontiSourceRules::isFixed).filterNot { facts(it, keyOf(it)).cam }
         if (candidates.size < 2) return null
         val best = matchOrder(candidates, keyOf, startsAtOnce, playsWell).first()
-        return best to ShontiSourceRules.describe(facts(best, keyOf(best)))
+        val facts = facts(best, keyOf(best))
+        val fits = ShontiSourceRules.fitsSpeed(connection, facts, runtimeSeconds)
+        return ShontiBestPick(
+            stream = best,
+            line = ShontiSourceRules.describe(facts),
+            startsAtOnce = startsAtOnce(best),
+            fullScreenRes = ShontiSourceRules.fullScreenRes(screen, facts),
+            fitsSpeed = fits,
+            speedMbps = if (fits == null) null else connection?.mbps?.toInt()?.takeIf { it > 0 },
+        )
     }
 
     private fun saveIfRemembered() {

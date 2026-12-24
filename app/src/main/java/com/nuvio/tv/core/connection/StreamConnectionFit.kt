@@ -12,10 +12,10 @@ import com.nuvio.tv.domain.model.Stream
  */
 internal class StreamConnectionFit(
     private val runtimeMinutes: Int,
-    private val connectionMbps: Double,
+    val connectionMbps: Double,
 ) {
     /** Streams whose average bitrate is above this can't sustain playback with headroom. */
-    private val maxBitrateMbps = connectionMbps / BITRATE_HEADROOM
+    val maxBitrateMbps = connectionMbps / BITRATE_HEADROOM
 
     /** Returns [groups] itself, and each unchanged group itself, when nothing needs to move. */
     fun applyToGroups(groups: List<AddonStreams>): List<AddonStreams> {

@@ -216,6 +216,11 @@
     <string name="shonti_sources_filter_count">Filters (%1$d)</string>
     <string name="shonti_sources_best">Best for this screen</string>
     <string name="shonti_sources_best_with">Best for this screen: %1$s</string>
+    <string name="shonti_sources_best_why">Why: %1$s</string>
+    <string name="shonti_sources_why_at_once">starts at once</string>
+    <string name="shonti_sources_why_screen">full %1$s for your screen</string>
+    <string name="shonti_sources_why_speed">fits your speed (about %1$d Mbps)</string>
+    <string name="shonti_sources_why_heavy">may be heavy for your speed (about %1$d Mbps)</string>
     <string name="shonti_sources_shown">%1$d of %2$d shown</string>
     <string name="shonti_sources_dialog_title">Sort and filter sources</string>
     <string name="shonti_sources_section_sort">Order</string>
