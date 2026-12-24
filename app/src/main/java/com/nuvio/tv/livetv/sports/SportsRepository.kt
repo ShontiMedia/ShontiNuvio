@@ -783,6 +783,10 @@ class SportsRepository @Inject constructor(
         playback.gameFailover = ::nextChannelForGame
         playback.onBackupSwitched = { failed -> probeHistory.recordBackup(prefs.currentProfile, failed) }
         watchDelayedScores()
+        // The player needs the memory more than the Sports page behind it does.
+        scope.launch {
+            com.nuvio.tv.core.player.PlayerSessionTracker.isSessionOpen.collect { open -> if (open) matcher.releaseNameIndex() }
+        }
         // A game picked to watch, or streams found in your sports add-ons: the player's score,
         // game card and game panel follow them straight away.
         scope.launch(com.nuvio.tv.livetv.data.BackgroundWork.quiet) {

@@ -121,6 +121,9 @@ internal class SportsMatcher(
     )
     @Volatile private var nameData: NameData? = null
 
+    /** Lets go of the channel name index. A search under way keeps its own copy; the next one builds it again. */
+    fun releaseNameIndex() { nameData = null }
+
     private fun nameData(channels: List<LiveChannel>): NameData {
         checkpoint()
         // The channel list is rebuilt for every search, so it's recognised by its contents.
