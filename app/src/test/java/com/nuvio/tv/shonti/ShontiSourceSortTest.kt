@@ -79,6 +79,38 @@ class ShontiSourceSortTest {
     }
 
     @Test
+    fun `a file that can't hold what its label says loses to a real one`() {
+        val gb = ShontiSourceRules.GB
+        fun score(f: ShontiSourceFacts, known: Boolean = true) =
+            ShontiSourceRules.matchScore(tv4kDv, true, true, f, 7200, runtimeKnown = known)
+        val real4k = facts(height = 2160, hdr = ShontiHdrBucket.DV, size = 20L * gb)
+        val tiny4k = facts(height = 2160, hdr = ShontiHdrBucket.DV, size = 2L * gb) // about 2.4 Mbps
+        assertTrue(score(facts()) > score(tiny4k))
+        assertTrue(score(real4k) > score(facts()))
+        assertTrue(score(facts()) > score(real4k.copy(upscaled = true)))
+        // The length is a guess (a short episode counted as a long one): the size proves nothing.
+        assertFalse(ShontiSourceRules.isDoubtful(tiny4k, 7200, runtimeKnown = false))
+        assertFalse(ShontiSourceRules.isDoubtful(facts(height = 2160, size = null), 7200, runtimeKnown = true))
+        // A 6 GB "4K REMUX" isn't one; a 1080p HEVC web file of 1 GB is only small.
+        assertTrue(ShontiSourceRules.isDoubtful(facts(height = 2160, source = 5, size = 6L * gb), 7200, true))
+        assertFalse(ShontiSourceRules.isDoubtful(facts(size = gb), 7200, true))
+        // A squeezed 1080p loses to its equal, but still beats one that has to be fetched first.
+        val plain = facts(size = 2L * gb)
+        val squeezed = plain.copy(squeezed = true)
+        assertTrue(score(plain) > score(squeezed))
+        assertTrue(score(squeezed) > ShontiSourceRules.matchScore(tv4kDv, false, true, plain, 7200, runtimeKnown = true))
+    }
+
+    @Test
+    fun `enlarged and squeezed releases are read from the name`() {
+        assertTrue(ShontiSourceRules.isUpscaled("Film.1999.2160p.AI.Upscaled.x265"))
+        assertTrue(ShontiSourceRules.isUpscaled("Film 2160p Upscale"))
+        assertFalse(ShontiSourceRules.isUpscaled("Film.2024.2160p.WEB-DL"))
+        assertTrue(ShontiSourceRules.isSqueezed("Film.2020.1080p.BluRay.x264-[YTS.MX]"))
+        assertFalse(ShontiSourceRules.isSqueezed("Film.2020.1080p.BluRay.x264-SPARKS"))
+    }
+
+    @Test
     fun `full screen resolution is named only when the file has it`() {
         assertEquals(ShontiResBucket.UHD, ShontiSourceRules.fullScreenRes(tv4kDv, facts(height = 2160)))
         assertEquals(null, ShontiSourceRules.fullScreenRes(tv4kDv, facts(height = 1080)))

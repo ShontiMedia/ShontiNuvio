@@ -95,6 +95,10 @@ data class ShontiSourceFacts(
     /** 0 none named, 1 lossy (DD, DD+, DTS), 2+ Atmos / lossless. */
     val audio: Int,
     val sizeBytes: Long?,
+    /** The name says the picture was enlarged ("AI upscaled"), so its resolution isn't real. */
+    val upscaled: Boolean = false,
+    /** From a group known for squeezing films into very small files (YTS, MeGusta, ...). */
+    val squeezed: Boolean = false,
 ) {
     val cam: Boolean get() = source < 0
 }
@@ -154,7 +158,41 @@ object ShontiSourceRules {
                 listOf(stream.description, stream.title, stream.name),
                 rank.sizeBytes,
             ),
+            upscaled = isUpscaled(textOf(stream)),
+            squeezed = isSqueezed(textOf(stream)),
         )
+    }
+
+    private fun textOf(stream: Stream): String =
+        listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename).joinToString("\n")
+
+    // Both lists and the smallest believable bitrates below are from NuvioAlpha's RecommendedSource.kt (GPL-3).
+    private val UPSCALED = Regex("(?<![A-Za-z0-9])(ai[ ._-]?)?(upscaled?|ai[ ._-]?enhanced)(?![A-Za-z0-9])", RegexOption.IGNORE_CASE)
+    private val SQUEEZING_GROUP = Regex("(?<![A-Za-z0-9])(yts|yify|megusta|axxo|msd|mhd|nhd|nsd)(?![A-Za-z0-9])", RegexOption.IGNORE_CASE)
+
+    fun isUpscaled(text: String): Boolean = UPSCALED.containsMatchIn(text)
+    fun isSqueezed(text: String): Boolean = SQUEEZING_GROUP.containsMatchIn(text)
+
+    /**
+     * The file can't hold what its label says: an enlarged picture, or far too small for its resolution and source
+     * ("4K REMUX" of 6 GB). The size counts only when the title's real length is known.
+     */
+    fun isDoubtful(facts: ShontiSourceFacts, runtimeSeconds: Int, runtimeKnown: Boolean): Boolean {
+        if (facts.upscaled) return true
+        if (!runtimeKnown) return false
+        val mbps = bitrateMbps(facts, runtimeSeconds) ?: return false
+        val remux = facts.source == 5
+        val bluray = facts.source == 4
+        val least = when {
+            facts.height >= 2160 -> if (remux) 25.0 else if (bluray) 13.6 else 4.6
+            facts.height >= 1080 -> {
+                val full = if (remux) 13.6 else if (bluray) 6.8 else 1.7
+                // The newer codecs need about half as much; 4K always has one of them.
+                if ((facts.hevc || facts.av1) && !remux) full / 2 else full
+            }
+            else -> return false
+        }
+        return mbps < least
     }
 
     /**
@@ -187,7 +225,8 @@ object ShontiSourceRules {
      * "Best match" for this TV box (after AsafNuvio's score, which follows the phone's Smart Streams): a link that
      * starts at once first, then the sharpest picture the screen shows, an HDR kind the screen takes, a bitrate
      * that suits the resolution, a codec the box decodes in hardware, the release's source and sound. A link this
-     * device can't play well, a cinema copy, or a file too heavy for the measured [connection] sinks. Higher is better.
+     * device can't play well, a cinema copy, a file too heavy for the measured [connection], or one that can't
+     * hold what its label says ([isDoubtful]) sinks. Higher is better.
      */
     fun matchScore(
         screen: ShontiScreen,
@@ -196,11 +235,15 @@ object ShontiSourceRules {
         facts: ShontiSourceFacts,
         runtimeSeconds: Int,
         connection: ShontiConnection? = null,
+        runtimeKnown: Boolean = false,
     ): Double {
         var score = if (startsAtOnce) 40.0 else 0.0
         if (!playsWell) score -= 60.0
         // More than the whole gap between a 4K Dolby Vision file and a plain 1080p one that both start at once.
         if (fitsSpeed(connection, facts, runtimeSeconds) == false) score -= 45.0
+        // The same for a false 4K label against a real 1080p file. A squeezed file loses to others that start as fast.
+        if (isDoubtful(facts, runtimeSeconds, runtimeKnown)) score -= 45.0
+        if (facts.squeezed) score -= 12.0
 
         val height = facts.height
         val target = screen.maxHeight.coerceIn(720, 2160)
@@ -311,6 +354,9 @@ class ShontiSourceView(private val prefs: SharedPreferences) {
     @Volatile var screen: ShontiScreen = ShontiScreen.UNKNOWN
     @Volatile var runtimeSeconds: Int = 120 * 60
 
+    /** Whether [runtimeSeconds] is the title's own length, not a guess. */
+    @Volatile var runtimeKnown: Boolean = false
+
     /** The measured connection, taken once per load so the order never shifts; null: unknown, or speed is not to count. */
     @Volatile var connection: ShontiConnection? = null
 
@@ -407,23 +453,29 @@ class ShontiSourceView(private val prefs: SharedPreferences) {
         val screen = screen
         val runtime = runtimeSeconds
         val connection = connection
+        val known = runtimeKnown
         return items
-            .map { it to ShontiSourceRules.matchScore(screen, startsAtOnce(it), playsWell(it), facts(it, keyOf(it)), runtime, connection) }
+            .map { it to ShontiSourceRules.matchScore(screen, startsAtOnce(it), playsWell(it), facts(it, keyOf(it)), runtime, connection, known) }
             .sortedByDescending { it.second }
             .map { it.first }
     }
 
-    /** The best link for this box and screen among [shown] (the same one "best match" puts first), with its line. */
+    /**
+     * The best link for this box and screen among [shown], with its line: the one "best match" puts first, unless it
+     * did not open lately ([failedLately]) and there is another.
+     */
     fun bestForScreen(
         shown: List<Stream>,
         keyOf: (Stream) -> String,
         startsAtOnce: (Stream) -> Boolean,
         playsWell: (Stream) -> Boolean,
+        failedLately: (Stream) -> Boolean = { false },
     ): ShontiBestPick? {
         if (!enabled) return null
         val candidates = shown.filterNot(ShontiSourceRules::isFixed).filterNot { facts(it, keyOf(it)).cam }
         if (candidates.size < 2) return null
-        val best = matchOrder(candidates, keyOf, startsAtOnce, playsWell).first()
+        val ranked = matchOrder(candidates, keyOf, startsAtOnce, playsWell)
+        val best = ranked.firstOrNull { !failedLately(it) } ?: ranked.first()
         val facts = facts(best, keyOf(best))
         val fits = ShontiSourceRules.fitsSpeed(connection, facts, runtimeSeconds)
         return ShontiBestPick(

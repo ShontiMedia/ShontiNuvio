@@ -103,7 +103,7 @@ object StreamAutoPlaySelector {
      */
     fun selectEarlyBingeGroupMatch(streams: List<Stream>, targetBingeGroup: String): Stream? {
         if (targetBingeGroup.isBlank()) return null
-        val visible = streams.filter { !it.isExternal() }
+        val visible = streams.filter { !it.isExternal() && !FailedSources.contains(it) }
         val exact = visible.firstOrNull { it.behaviorHints?.bingeGroup == targetBingeGroup }
         if (exact != null) return exact
         if (scraperIdFromPluginBingeGroup(targetBingeGroup) == null) return null
@@ -159,6 +159,40 @@ object StreamAutoPlaySelector {
         rankedRegexPatterns: List<String> = emptyList(),
         rankedRegexCheckCancelled: () -> Unit = {},
         bingeKeepsFilters: Boolean = false // Nuvio RS: source recovery retries stay inside the user's filters
+    ): Stream? {
+        if (streams.isEmpty()) return null
+
+        // Shonti: a source that did not open in the last hours is picked only when nothing else fits. The release
+        // of the last episode is never forced this way: without another match the usual pick or the list follows.
+        val (failed, usable) = streams.partition(FailedSources::contains)
+        if (failed.isNotEmpty()) {
+            fun pickFrom(from: List<Stream>, bingeGroup: String?) = selectFrom(
+                from, mode, regexPattern, source, installedAddonNames, selectedAddons, selectedPlugins, bingeGroup,
+                preferBingeGroupInSelection, bingeGroupOnly, rankedRegexPatterns, rankedRegexCheckCancelled, bingeKeepsFilters
+            )
+            return pickFrom(usable, preferredBingeGroup)
+                ?: if (bingeGroupOnly) null else pickFrom(failed, null)
+        }
+        return selectFrom(
+            streams, mode, regexPattern, source, installedAddonNames, selectedAddons, selectedPlugins, preferredBingeGroup,
+            preferBingeGroupInSelection, bingeGroupOnly, rankedRegexPatterns, rankedRegexCheckCancelled, bingeKeepsFilters
+        )
+    }
+
+    private fun selectFrom(
+        streams: List<Stream>,
+        mode: StreamAutoPlayMode,
+        regexPattern: String,
+        source: StreamAutoPlaySource,
+        installedAddonNames: Set<String>,
+        selectedAddons: Set<String>,
+        selectedPlugins: Set<String>,
+        preferredBingeGroup: String?,
+        preferBingeGroupInSelection: Boolean,
+        bingeGroupOnly: Boolean,
+        rankedRegexPatterns: List<String>,
+        rankedRegexCheckCancelled: () -> Unit,
+        bingeKeepsFilters: Boolean
     ): Stream? {
         if (streams.isEmpty()) return null
 

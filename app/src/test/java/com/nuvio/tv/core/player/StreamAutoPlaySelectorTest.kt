@@ -61,6 +61,35 @@ class StreamAutoPlaySelectorTest {
     }
 
     @Test
+    fun `a source that did not open lately is picked only when nothing else is there`() {
+        val failed = stream(addonName = "AddonA", url = "https://example.com/dead.mkv", name = "4K", bingeGroup = "same-group")
+        val other = stream(addonName = "AddonA", url = "https://example.com/other.mkv", name = "1080p")
+        fun pick(streams: List<Stream>, bingeGroupOnly: Boolean = false) = StreamAutoPlaySelector.selectAutoPlayStream(
+            streams = streams,
+            mode = StreamAutoPlayMode.FIRST_STREAM,
+            regexPattern = "",
+            source = StreamAutoPlaySource.ALL_SOURCES,
+            installedAddonNames = setOf("AddonA"),
+            selectedAddons = emptySet(),
+            selectedPlugins = emptySet(),
+            preferredBingeGroup = "same-group",
+            preferBingeGroupInSelection = true,
+            bingeGroupOnly = bingeGroupOnly
+        )
+        assertEquals(failed, pick(listOf(other, failed)))
+        FailedSources.record(SourceTraces.of(failed))
+        try {
+            assertEquals(other, pick(listOf(failed, other)))
+            assertEquals(failed, pick(listOf(failed)))
+            assertNull(pick(listOf(failed), bingeGroupOnly = true))
+            assertNull(StreamAutoPlaySelector.selectEarlyBingeGroupMatch(listOf(failed), "same-group"))
+        } finally {
+            FailedSources.forget(SourceTraces.of(failed))
+        }
+        assertEquals(failed, StreamAutoPlaySelector.selectEarlyBingeGroupMatch(listOf(failed), "same-group"))
+    }
+
+    @Test
     fun `bingeGroup-first selects matching stream before first stream mode`() {
         val first = stream(
             addonName = "AddonA",

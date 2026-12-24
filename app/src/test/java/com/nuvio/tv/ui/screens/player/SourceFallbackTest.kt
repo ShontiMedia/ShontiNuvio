@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.player.FailedSources
+import com.nuvio.tv.core.player.SourceTraces
 import com.nuvio.tv.data.local.PlayerPreference
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.data.local.StreamAutoPlayMode
@@ -124,6 +126,20 @@ class SourceFallbackTest {
         val manual = settings.copy(streamAutoPlayMode = StreamAutoPlayMode.MANUAL)
 
         assertEquals(candidates[1], next(candidates, settings = manual, triedKeys = setOf(candidates[0].sourceFallbackKey())))
+    }
+
+    @Test
+    fun aSourceThatDidNotOpenLatelyWaitsForAllTheOthers() {
+        val failed = SourceTraces.of(candidates[0])
+        FailedSources.record(failed)
+        try {
+            assertEquals(candidates[1], next(candidates))
+            // Nothing else left: it is still better than an error.
+            assertEquals(candidates[0], next(candidates, triedKeys = candidates.drop(1).map { it.sourceFallbackKey() }.toSet()))
+        } finally {
+            FailedSources.forget(failed)
+        }
+        assertEquals(candidates[0], next(candidates))
     }
 
     private fun next(
