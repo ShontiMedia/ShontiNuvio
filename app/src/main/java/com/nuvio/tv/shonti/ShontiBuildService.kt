@@ -104,7 +104,7 @@ class ShontiBuildService @Inject constructor(
                         runCatching { tidyAccountOnce() }
                             .onFailure { setStatus("error:${it.javaClass.simpleName}: ${it.message}") }
                     }
-                    runCatching { dropExtraDebrid() }.onFailure { Log.w(TAG, "extra debrid check failed", it) }
+                    runCatching { checkExtraDebrid() }.onFailure { Log.w(TAG, "extra debrid check failed", it) }
                 }
         }
         // Safety net: if something wipes the add-ons after we applied them (a late sign-out reset, a
@@ -145,7 +145,7 @@ class ShontiBuildService @Inject constructor(
                     if (authManager.authState.first { it !is AuthState.Loading } !is AuthState.FullAccount) return@collect
                     runCatching { tidyAccountOnce() }
                         .onFailure { setStatus("error:${it.javaClass.simpleName}: ${it.message}") }
-                    runCatching { dropExtraDebrid() }.onFailure { Log.w(TAG, "extra debrid check failed", it) }
+                    runCatching { checkExtraDebrid() }.onFailure { Log.w(TAG, "extra debrid check failed", it) }
                 }
         }
         // Kids profiles carry their own build: switching into one (re)applies it on that profile.
@@ -524,7 +524,10 @@ class ShontiBuildService @Inject constructor(
             else current.filter { url ->
                 keepsTv(url) || (ours.none { it.equals(url, true) } && wanted.none { it.equals(url, true) })
             }
-        addonPreferences.setAddonOrder(withoutExtraDebrid(wanted + kept))
+        // First with the list as it was: a linked debrid that went missing and comes back now is a new choice.
+        switchOffExtraDebrid()
+        addonPreferences.setAddonOrder(wanted + kept)
+        switchOffExtraDebrid()
 
         applyCollections(build.collectionsUrl, keepLive = account != null && !kidsInAccount)
         applyPluginRepos(repos)
@@ -551,7 +554,7 @@ class ShontiBuildService @Inject constructor(
      * order and ahead of the account's own add-ons, which stay as they were. The Shonti TV add-on and its live folders
      * stay in any account (owner 2026-12-11: users with only the site build keep their IPTV). Nuvio's stock Cinemeta
      * and OpenSubtitles make way, as in the built-in build. A personal AIOStreams from our site is the account's own
-     * and stays, except a second "Shonti Debrid" next to the one linked on this TV. The folders and plugin
+     * and stays; a second "Shonti Debrid" next to the one linked on this TV is switched off. The folders and plugin
      * repositories are updated too, and all of it is pushed to the account.
      */
     suspend fun updateAccount(): Boolean = withContext(Dispatchers.IO) {
@@ -563,7 +566,7 @@ class ShontiBuildService @Inject constructor(
         val build = fetchBuild() ?: return@withContext false
         // The account's own AIOStreams instance (not one of the build's, not this TV's debrid) is theirs to keep.
         val keep = (build.addons.map { it.url } + listOfNotNull(debridManifestUrl)).mapNotNull(::instanceId).toSet()
-        // A second "Shonti Debrid" next to the one linked on this TV goes in applyIfSignedOut ([withoutExtraDebrid]).
+        // A second "Shonti Debrid" next to the one linked on this TV is switched off in applyIfSignedOut ([switchOffExtraDebrid]).
         val replace = ours.filter { url -> instanceId(url)?.let { it in keep } ?: true }
         runCatching { applyIfSignedOut(force = true, accountAddons = replace) }.getOrDefault(false)
     }
@@ -599,31 +602,38 @@ class ShontiBuildService @Inject constructor(
         }
     }
 
-    /** [urls] with only one "Shonti Debrid", the one linked on this TV ([ShontiDebridDuplicates]). */
-    private suspend fun withoutExtraDebrid(urls: List<String>): List<String> {
-        val linked = debridManifestUrl ?: return urls
+    /**
+     * Switches off a second "Shonti Debrid" (a site install, or a link made on another device) next to the one linked on
+     * this TV, and puts it last ([ShontiDebridDuplicates]). Returns whether something changed.
+     */
+    private suspend fun switchOffExtraDebrid(): Boolean {
+        val linked = debridManifestUrl ?: return false
         val names = addonNames()
+        val urls = addonPreferences.installedAddonUrls.first().map(::canonical)
         val enabled = addonPreferences.addonEnabledStates.first().mapKeys { canonical(it.key).lowercase() }
-        return urls - ShontiDebridDuplicates.extras(urls, linked, { enabled[it.lowercase()] ?: true }) { names[it.lowercase()] }
+        val plan = ShontiDebridDuplicates.plan(
+            urls, linked, readList(scopedKey(KEY_EXTRA_DEBRID)).toSet(), { enabled[it.lowercase()] ?: true },
+        ) { names[it.lowercase()] }
+        plan.on.forEach { addonPreferences.setAddonEnabled(it, true) }
+        plan.off.forEach { addonPreferences.setAddonEnabled(it, false) }
+        if (plan.off.isNotEmpty()) addonPreferences.setAddonOrder(urls - plan.off + plan.off)
+        prefs.edit().putString(scopedKey(KEY_EXTRA_DEBRID), gson.toJson(plan.handled)).apply()
+        return plan.on.isNotEmpty() || plan.off.isNotEmpty()
     }
 
     /**
-     * A second "Shonti Debrid" (a site install, or a link made on another device) leaves the active profile's list by
-     * itself, in the account too (owner 2026-12-24). Runs at start and when a profile opens; the rest stays as it is.
+     * The same at start and when a profile opens, in the account too (owner 2026-12-24): no press needed.
      */
-    private suspend fun dropExtraDebrid() {
+    private suspend fun checkExtraDebrid() {
         if (debridManifestUrl == null) return
-        // The names come from the manifests: without them nothing is dropped.
+        // The names come from the manifests: without them nothing is switched off.
         kotlinx.coroutines.withTimeoutOrNull(NAMES_WAIT_MS) { addonRepository.installedAddonsLoaded.first { it } } ?: return
         mutex.withLock {
             addonPreferences.ensureMigrated()
-            val current = addonPreferences.installedAddonUrls.first().map(::canonical)
-            val single = withoutExtraDebrid(current)
-            if (single.size == current.size) return@withLock
-            addonPreferences.setAddonOrder(single)
+            if (!switchOffExtraDebrid()) return@withLock
             val account = authManager.authState.first { it !is AuthState.Loading } is AuthState.FullAccount
             val pushed = !account || addonSyncService.pushToRemote().isSuccess
-            Log.d(TAG, "extra Shonti Debrid removed: ${current.size - single.size}, push=$pushed")
+            Log.d(TAG, "extra Shonti Debrid switched off, push=$pushed")
         }
     }
 
@@ -901,6 +911,7 @@ class ShontiBuildService @Inject constructor(
         private const val KEY_APPLIED_UI_LANG = "applied_ui_meta_language"
         const val KEY_SIGNATURE = "applied_signature"
         const val KEY_DEBRID = "debrid_manifest_url"
+        const val KEY_EXTRA_DEBRID = "extra_debrid_switched_off"
         const val KEY_STATUS = "last_status"
         const val KEY_ACCOUNT_USER = "built_account_user_id"
         const val KEY_TIDIED_ACCOUNTS = "tidied_account_user_ids"
