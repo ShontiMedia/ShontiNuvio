@@ -2,9 +2,12 @@ package com.nuvio.tv
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.setMain
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
@@ -20,5 +23,18 @@ class MainDispatcherRule(
 
     override fun finished(description: Description) {
         Dispatchers.resetMain()
+    }
+}
+
+/**
+ * Waits for a cleared view model's [job] to stop. Work it does on Dispatchers.IO, outside the test
+ * scheduler, still resumes on Main once cancelled: after Main is reset that fails whichever test runs next.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+fun TestScope.awaitStopped(job: Job) {
+    repeat(200) {
+        runCurrent()
+        if (job.isCompleted) return
+        Thread.sleep(10)
     }
 }

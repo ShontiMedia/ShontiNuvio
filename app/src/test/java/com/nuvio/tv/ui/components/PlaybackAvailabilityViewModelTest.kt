@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.components
 
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
+import com.nuvio.tv.awaitStopped
 import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.data.local.PluginDataStore
 import com.nuvio.tv.data.mediaserver.ServerRepository
@@ -162,11 +163,10 @@ class PlaybackAvailabilityViewModelTest {
         }
     }
 
-    /** Also waits for the settings read on Dispatchers.IO to stop: it still resumes on Main, which must be set until then. */
     private fun TestScope.finish(viewModelStore: ViewModelStore) {
         val job = viewModelStore["availability"]?.viewModelScope?.coroutineContext?.job
         viewModelStore.clear()
-        settle { job?.isCompleted != false }
+        job?.let { awaitStopped(it) }
         Dispatchers.resetMain()
     }
 

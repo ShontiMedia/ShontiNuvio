@@ -3,7 +3,9 @@ package com.nuvio.tv.ui.screens.addon
 import android.content.Context
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.MainDispatcherRule
+import com.nuvio.tv.awaitStopped
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.sync.CollectionSyncService
 import com.nuvio.tv.core.sync.HomeCatalogSettingsSyncService
@@ -31,6 +33,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -190,6 +193,7 @@ class AddonManagerViewModelReorderTest {
         runCurrent()
 
         assertTrue("setAddonOrder should finish uncancellably after ViewModel clear", writeCompleted)
+        awaitStopped(vm.viewModelScope.coroutineContext.job)
     }
 
     @Test
