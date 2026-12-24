@@ -869,6 +869,11 @@ private fun BoxScope.LiveTvPlayerOverlayContent(state: LiveTvPlayerState, uiStat
         if (!liveState.isLoaded && !liveState.isLoading && !liveState.hasSource) LiveTvRepository.reloadIfReleased()
     }
     val clock = rememberLiveTvMinuteClock()
+    // Sports: no goal card for the game on this channel while it plays (SportsLive.silenced).
+    androidx.compose.runtime.DisposableEffect(state.currentListUrl) {
+        com.nuvio.tv.livetv.sports.SportsLive.watching.value = state.currentListUrl
+        onDispose { com.nuvio.tv.livetv.sports.SportsLive.watching.value = null }
+    }
     // Numbered within the list being zapped (a category keeps its own 1, 2, 3...).
     val zapList = remember(state.currentListUrl, liveState.shownChannels) { state.zapList() }
     val currentIndex = remember(state.currentListUrl, zapList) { zapList.indexOfFirst { it.streamUrl == state.currentListUrl } }

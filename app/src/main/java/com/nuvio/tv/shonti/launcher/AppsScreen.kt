@@ -58,6 +58,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.shonti.heEn
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 /** The Apps page's route (side menu entry in launcher mode). */
@@ -165,6 +166,15 @@ fun AppsScreen(viewModel: InstalledAppsViewModel = hiltViewModel()) {
                 Toast.makeText(context, R.string.shonti_launcher_move_hint, Toast.LENGTH_LONG).show()
             },
             onToggleHidden = { viewModel.setHidden(app, !app.hidden) },
+            onTogglePinned = {
+                if (!viewModel.setPinned(app, !app.pinned)) {
+                    Toast.makeText(
+                        context,
+                        heEn("אפשר להצמיד לתפריט עד ${InstalledAppsRepository.MAX_PINNED} אפליקציות", "Up to ${InstalledAppsRepository.MAX_PINNED} apps can be pinned to the menu"),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            },
             onAppInfo = { viewModel.openAppInfo(app) },
             onDismiss = { actionsFor = null }
         )
@@ -239,6 +249,7 @@ private fun AppActionsDialog(
     onOpen: () -> Unit,
     onMove: () -> Unit,
     onToggleHidden: () -> Unit,
+    onTogglePinned: () -> Unit,
     onAppInfo: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -271,6 +282,9 @@ private fun AppActionsDialog(
                         if (app.hidden) R.string.shonti_launcher_app_show_on_home else R.string.shonti_launcher_app_hide_from_home
                     )
                 )
+            }
+            Button(onClick = { onDismiss(); onTogglePinned() }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (app.pinned) heEn("הסרה מהתפריט", "Unpin from the menu") else heEn("הצמדה לתפריט", "Pin to the menu"))
             }
             Button(onClick = { onDismiss(); onAppInfo() }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.shonti_launcher_app_info))

@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
@@ -41,6 +42,8 @@ data class InstalledApp(
     val isTvApp: Boolean,
     /** Hidden from the Home row (still on the Apps page, dimmed, so it can be shown again). */
     val hidden: Boolean = false,
+    /** Has its own icon in the app's menu. */
+    val pinned: Boolean = false,
 )
 
 /**
@@ -59,6 +62,8 @@ class InstalledAppsRepository @Inject constructor(
     private val savedOrder = MutableStateFlow(decodeList(prefs.getString(KEY_ORDER, null)))
     private val savedHidden = MutableStateFlow(decodeList(prefs.getString(KEY_HIDDEN, null)).toSet())
 
+    private val savedPinned = MutableStateFlow(decodeList(prefs.getString(KEY_PINNED, null)))
+
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
 
     /**
@@ -69,9 +74,9 @@ class InstalledAppsRepository @Inject constructor(
         .stateIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 10_000), null)
 
     /** Every app, in the user's order (apps not placed yet follow A to Z). */
-    val apps: Flow<List<InstalledApp>> = combine(installedApps.filterNotNull(), savedOrder, savedHidden) { list, order, hidden ->
+    val apps: Flow<List<InstalledApp>> = combine(installedApps.filterNotNull(), savedOrder, savedHidden, savedPinned) { list, order, hidden, pinned ->
         val rank = order.withIndex().associate { it.value to it.index }
-        list.map { it.copy(hidden = it.packageName in hidden) }
+        list.map { it.copy(hidden = it.packageName in hidden, pinned = it.packageName in pinned) }
             .sortedWith(compareBy<InstalledApp> { rank[it.packageName] ?: Int.MAX_VALUE }.thenBy { it.label.lowercase() })
     }
 
@@ -82,6 +87,29 @@ class InstalledAppsRepository @Inject constructor(
         val updated = if (hidden) savedHidden.value + app.packageName else savedHidden.value - app.packageName
         prefs.edit().putString(KEY_HIDDEN, updated.sorted().joinToString("\n")).apply()
         savedHidden.value = updated
+    }
+
+    /** The apps pinned to the menu, in the order they were pinned (package names, some may be gone by now). */
+    val pinned: StateFlow<List<String>> = savedPinned.asStateFlow()
+
+    /** False when [MAX_PINNED] apps are pinned already. */
+    fun setPinned(app: InstalledApp, pinned: Boolean): Boolean {
+        val before = savedPinned.value - app.packageName
+        // Apps removed from the TV don't take a place.
+        val present = before.filter { pkg -> runCatching { pm.getApplicationInfo(pkg, 0) }.isSuccess }
+        if (pinned && present.size >= MAX_PINNED) return false
+        val updated = if (pinned) present + app.packageName else present
+        prefs.edit().putString(KEY_PINNED, updated.joinToString("\n")).apply()
+        savedPinned.value = updated
+        return true
+    }
+
+    /** A pinned app's name and square icon for the menu; null when it isn't on the TV any more. */
+    suspend fun menuIcon(packageName: String): Pair<String, Bitmap>? = withContext(Dispatchers.IO) {
+        runCatching {
+            val info = pm.getApplicationInfo(packageName, 0)
+            info.loadLabel(pm).toString() to info.loadIcon(pm).toBitmap(96, 96)
+        }.getOrNull()
     }
 
     /** Moves [app] one place earlier (-1) or later (+1) in [shown]. */
@@ -150,9 +178,11 @@ class InstalledAppsRepository @Inject constructor(
     }
 
     /** Opens the app. False when it has nothing to open. */
-    fun launch(app: InstalledApp): Boolean {
-        val intent = pm.getLeanbackLaunchIntentForPackage(app.packageName)
-            ?: pm.getLaunchIntentForPackage(app.packageName)
+    fun launch(app: InstalledApp): Boolean = launch(app.packageName)
+
+    fun launch(packageName: String): Boolean {
+        val intent = pm.getLeanbackLaunchIntentForPackage(packageName)
+            ?: pm.getLaunchIntentForPackage(packageName)
             ?: return false
         return runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
@@ -177,11 +207,14 @@ class InstalledAppsRepository @Inject constructor(
         )
     }.isSuccess
 
-    private companion object {
-        const val KEY_ORDER = "order"
-        const val KEY_HIDDEN = "hidden"
+    companion object {
+        /** More would push the menu's own tabs off the screen. */
+        const val MAX_PINNED = 3
+        private const val KEY_PINNED = "pinned"
+        private const val KEY_ORDER = "order"
+        private const val KEY_HIDDEN = "hidden"
 
-        fun decodeList(saved: String?): List<String> =
+        private fun decodeList(saved: String?): List<String> =
             saved?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct().orEmpty()
     }
 }
@@ -201,6 +234,7 @@ class InstalledAppsViewModel @Inject constructor(
     fun launch(app: InstalledApp) = repository.launch(app)
     fun openAppInfo(app: InstalledApp) = repository.openAppInfo(app)
     fun setHidden(app: InstalledApp, hidden: Boolean) = repository.setHidden(app, hidden)
+    fun setPinned(app: InstalledApp, pinned: Boolean): Boolean = repository.setPinned(app, pinned)
     fun move(app: InstalledApp, delta: Int) = repository.move(apps.value, app, delta)
     fun openTvSettings() = repository.openTvSettings()
     fun openInputs() = repository.openInputs()

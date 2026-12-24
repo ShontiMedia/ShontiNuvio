@@ -925,6 +925,8 @@ class SportsRepository @Inject constructor(
     val updatedAt: StateFlow<Long> = _updatedAt.asStateFlow()
 
     private val viewers = MutableStateFlow(0)
+    /** ShontiNuvio: Home shows a followed team's live score (see [setGlancing]). */
+    private val glancers = MutableStateFlow(0)
     private val foreground = MutableStateFlow(true)
     private val kick = MutableStateFlow(0)
     @Volatile private var started = false
@@ -1018,6 +1020,15 @@ class SportsRepository @Inject constructor(
             // hours old).
             if (_matches.value.isEmpty() || matchMissed || System.currentTimeMillis() - lastMatchAt > SAFETY_ROUND) kickMatch("Sports page opened")
         }
+    }
+
+    /**
+     * ShontiNuvio: a followed team's live game is on Home's top card. Its scores are kept fresher than in the
+     * background, without what the Sports page also starts (loading channels, looking for each game's channel).
+     */
+    fun setGlancing(on: Boolean) {
+        glancers.update { (it + if (on) 1 else -1).coerceAtLeast(0) }
+        if (on) kick.value++
     }
 
     fun setForeground(on: Boolean) {
@@ -1151,6 +1162,7 @@ class SportsRepository @Inject constructor(
             val wait = when {
                 viewers.value > 0 && !watching() -> 10_000L
                 viewers.value > 0 -> 20_000L
+                glancers.value > 0 -> 15_000L
                 else -> 30_000L
             }
             lastKick = kick.value
@@ -1193,6 +1205,7 @@ class SportsRepository @Inject constructor(
                 viewing && (live || nearNow) -> age > (if (live) 30_000 else 5 * MINUTE)
                 viewing && fastLeague(l) -> age > (if (live) 30_000 else 5 * MINUTE)
                 l.id in playingLeagues && s.scoreOnInfoBar -> age > 60_000
+                mine && live && glancers.value > 0 -> age > 25_000
                 mine && live -> age > (if (s.scoringAlerts || l.id in alertLeagueIds(f)) 45_000 else 90_000)
                 mine -> age > 30 * MINUTE
                 // Nobody's watching it and it isn't yours: a slow trickle through the shared
@@ -3543,6 +3556,18 @@ object SportsLive {
     val cardByChannel = MutableStateFlow<Map<String, SportsEvent>>(emptyMap())
     /** Channel key to the game picked to watch on it (set by [SportsLaunch.pickGame]). */
     val picked = MutableStateFlow<Pair<String, String>?>(null)
+    /** ShontiNuvio: the live channel in the app's own player (its key, the list's stream address), while one plays. */
+    val watching = MutableStateFlow<String?>(null)
+    /** ShontiNuvio: the games on Home's top card while it's on screen: the card shows their goals itself. */
+    val onHomeCard = MutableStateFlow<Set<String>>(emptySet())
+
+    /**
+     * ShontiNuvio: no goal card for the game being watched (the broadcast runs behind the score, so it would
+     * tell the goal first), nor on Home for a game its top card already shows.
+     */
+    internal fun silenced(eventId: String, watchedKeys: List<String>, cards: Map<String, SportsEvent>, homeCard: Set<String>): Boolean =
+        eventId in homeCard || watchedKeys.any { key -> SportsLaunch.pickedGame(key) == eventId || cards[key]?.id == eventId }
+
     /** The alert on screen now; others wait their turn (several games can score or finish in one update). */
     val alerts = MutableStateFlow<SportsAlert?>(null)
     private val waiting = ArrayDeque<SportsAlert>()

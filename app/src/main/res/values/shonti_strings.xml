@@ -145,6 +145,14 @@
     <string name="shonti_hebrew_first_description">In each add-on\'s list, releases with Hebrew subtitles or dubbing come first.</string>
     <string name="shonti_home_clock_title">Clock on Home</string>
     <string name="shonti_home_clock_description">The time in the top corner of the Home screen.</string>
+    <string name="shonti_home_card_title">Music and live score on Home</string>
+    <string name="shonti_home_card_description">A small card at the top of Home: the song playing now, and your followed teams\' scores. Reach it from the menu: keep going past the last item (with a side menu: Up from the top of the page). Hold OK to stop the music or hide a finished game.</string>
+    <string name="shonti_home_weather_title">Weather beside the clock</string>
+    <string name="shonti_home_weather_description">The temperature in the city you pick. Your location is never looked up.</string>
+    <string name="shonti_home_weather_off">Off</string>
+    <string name="shonti_home_weather_search">Search another city</string>
+    <string name="shonti_home_weather_none">No city found with that name</string>
+    <string name="shonti_home_weather_failed">The search didn\'t work. Check the connection and try again.</string>
     <string name="theme_color_shonti">Shonti</string>
     <string name="shonti_share_profiles_title">Connections for all profiles</string>
     <string name="shonti_share_profiles_description">The Gemini key and debrid linked on this TV work in every profile, without linking again in each one. Telegram is already one connection for the whole TV.</string>

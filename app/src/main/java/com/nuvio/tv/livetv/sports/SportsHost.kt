@@ -214,14 +214,23 @@ fun SportsHost(navController: NavController) {
 
     // ---- scoring alerts (still shown when the Sports page itself is off)
     val alert by SportsLive.alerts.collectAsState()
-    LaunchedEffect(alert) {
+    // ShontiNuvio: not for the game being watched, nor for one Home's top card shows (see SportsLive.silenced).
+    val watching by SportsLive.watching.collectAsState()
+    val playback by remember { entry.sportsPlayback().state }.collectAsState()
+    val gameCards by SportsLive.cardByChannel.collectAsState()
+    val homeCard by SportsLive.onHomeCard.collectAsState()
+    val silenced = alert?.let { a ->
+        val keys = listOfNotNull(watching, playback.channelKey.takeIf { playback.isPlaying || playback.isBuffering || playback.userPaused })
+        SportsLive.silenced(a.event.id, keys, gameCards, homeCard)
+    } == true
+    LaunchedEffect(alert, silenced) {
         val a = alert ?: return@LaunchedEffect
-        delay(7_000)
+        if (!silenced) delay(7_000)
         SportsLive.done(a)
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
         AnimatedVisibility(
-            visible = alert != null && !settings.hideScores,
+            visible = alert != null && !silenced && !settings.hideScores,
             enter = slideInHorizontally { it } + fadeIn(),
             exit = slideOutHorizontally { it } + fadeOut()
         ) {

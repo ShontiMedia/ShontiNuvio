@@ -1368,6 +1368,7 @@ internal class SportsFeeds {
  *  - "hockeytech/<code>": AHL, ECHL, PWHL, OHL, WHL, QMJHL, USHL, from HockeyTech (the stats
  *    system those leagues' own sites use; the keys are the public ones in those sites).
  *  - "milb/<sportId>": Minor League Baseball, from MLB's own stats service.
+ *  - "365/<competition>": the Israeli leagues, from 365Scores (ShontiNuvio, see [Sports365Feed]).
  * Whole seasons are kept for a few minutes, so a page of days asks once.
  */
 internal object OtherFeeds {
@@ -1390,7 +1391,7 @@ internal object OtherFeeds {
     private fun colourOf(name: String) = COLOURS[Math.floorMod(name.lowercase(Locale.ROOT).hashCode(), COLOURS.size)]
 
     fun handles(path: String?): Boolean = path != null &&
-        (path.startsWith("cricket/") || path.startsWith("hockeytech/") || path.startsWith("milb/"))
+        (path.startsWith("cricket/") || path.startsWith("hockeytech/") || path.startsWith("milb/") || Sports365Feed.handles(path))
 
     /** Whether a game page can be had (international cricket: ESPN has none behind its score panel). */
     fun espnExtras(path: String?): Boolean = path != null && path != "cricket/panel"
@@ -1429,6 +1430,7 @@ internal object OtherFeeds {
     fun scoreboard(path: String, from: String, to: String, get: (String) -> String): String {
         val span = span(from, to)
         return when {
+            Sports365Feed.handles(path) -> eventsJson(Sports365Feed.events(path, span, get))
             path == "cricket/panel" -> eventsJson(cricketPanel(span, get))
             path.startsWith("cricket/") -> eventsJson(cricketSeason(path.removePrefix("cricket/"), span, get).filter { inSpan(isoMs(it.optString("date")), span) })
             path.startsWith("hockeytech/") -> eventsJson(hockeyTech(path.removePrefix("hockeytech/"), span, get))
@@ -1445,6 +1447,7 @@ internal object OtherFeeds {
     /** A league's teams, in the shape of ESPN's teams list. */
     fun teams(path: String, get: (String) -> String): String {
         val teams: List<JSONObject> = when {
+            Sports365Feed.handles(path) -> Sports365Feed.teams(path, get)
             // International cricket: the countries playing in the last and next fortnight.
             path == "cricket/panel" -> panelDays(-14, 14, get)
                 .flatMap { ev -> competitorsOf(ev).mapNotNull { it.optJSONObject("team") } }.distinctBy { it.optString("id") }
@@ -1466,6 +1469,7 @@ internal object OtherFeeds {
         val now = System.currentTimeMillis()
         val span = dayKey(now - 21 * 86_400_000L) to dayKey(now + 75 * 86_400_000L)
         val all: List<JSONObject> = when {
+            Sports365Feed.handles(path) -> Sports365Feed.teamEvents(path, teamId, get)
             path == "cricket/panel" -> panelDays(-3, 21, get)
             path.startsWith("cricket/") -> cricketSeason(path.removePrefix("cricket/"), span, get).filter { inSpan(isoMs(it.optString("date")), span) }
             path.startsWith("hockeytech/") -> hockeyTech(path.removePrefix("hockeytech/"), span, get)
@@ -1764,6 +1768,7 @@ internal object OtherFeeds {
 
     /** A game's details in the shape of ESPN's game summary (scoring, team stats, stars, officials). */
     fun summary(path: String, eventId: String, get: (String) -> String): JSONObject = when {
+        Sports365Feed.handles(path) -> Sports365Feed.summary(eventId, get)
         path.startsWith("hockeytech/") -> htSummary(path.removePrefix("hockeytech/"), eventId, get)
         path.startsWith("milb/") -> milbSummary(eventId, get)
         else -> JSONObject(get("${ESPN}$path/summary?event=$eventId"))
@@ -1771,6 +1776,7 @@ internal object OtherFeeds {
 
     /** A league's table in the shape of ESPN's standings, or null when the league has none. */
     fun standings(path: String, get: (String) -> String): String? = when {
+        Sports365Feed.handles(path) -> Sports365Feed.standings(path, get)
         path.startsWith("hockeytech/") -> htStandings(path.removePrefix("hockeytech/"), get)
         path.startsWith("milb/") -> milbStandings(path.removePrefix("milb/"), get)
         else -> null

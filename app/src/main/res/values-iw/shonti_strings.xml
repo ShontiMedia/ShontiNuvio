@@ -145,6 +145,14 @@
     <string name="shonti_hebrew_first_description">בכל תוסף, מקורות עם כתוביות עבריות מובנות או דיבוב לעברית מופיעים ראשונים ברשימה.</string>
     <string name="shonti_home_clock_title">שעון בדף הבית</string>
     <string name="shonti_home_clock_description">השעה בפינה העליונה של דף הבית.</string>
+    <string name="shonti_home_card_title">מוזיקה ותוצאות חיות בדף הבית</string>
+    <string name="shonti_home_card_description">כרטיס קטן למעלה בדף הבית: השיר שמתנגן עכשיו, והתוצאות של הקבוצות במעקב. מגיעים אליו מהתפריט: ממשיכים אחרי הפריט האחרון (עם תפריט צד: למעלה מראש הדף). לחיצה ארוכה על OK עוצרת את המוזיקה או מסתירה משחק שנגמר.</string>
+    <string name="shonti_home_weather_title">מזג אוויר ליד השעון</string>
+    <string name="shonti_home_weather_description">הטמפרטורה בעיר שתבחרו. המיקום שלכם לא נבדק אף פעם.</string>
+    <string name="shonti_home_weather_off">כבוי</string>
+    <string name="shonti_home_weather_search">חיפוש עיר אחרת</string>
+    <string name="shonti_home_weather_none">לא נמצאה עיר בשם הזה</string>
+    <string name="shonti_home_weather_failed">החיפוש לא הצליח. בדקו את החיבור ונסו שוב.</string>
     <string name="theme_color_shonti">שונטי</string>
     <string name="shonti_share_profiles_title">חיבורים לכל הפרופילים</string>
     <string name="shonti_share_profiles_description">מפתח הג\'מיני והדבריד שחוברו בטלוויזיה הזו עובדים בכל הפרופילים, בלי לחבר שוב בכל פרופיל. טלגרם כבר מחובר פעם אחת לכל הטלוויזיה.</string>
