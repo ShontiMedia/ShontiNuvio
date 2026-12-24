@@ -37787,3 +37787,20 @@ Lretrofit2/http/DELETE;
 Lretrofit2/http/GET;
 Lretrofit2/http/Path;
 Lretrofit2/http/Url;
+# ShontiNuvio: the generated profile is recorded on the upstream app, so it has nothing for our default Home
+# (ui/reshaped/netflix) and ran it interpreted until Android compiled it in the background. Wildcards, so rows we
+# add later are covered too.
+HSPLcom/nuvio/tv/ui/reshaped/netflix/**->**(**)**
+Lcom/nuvio/tv/ui/reshaped/netflix/**;
+HSPLcom/nuvio/tv/ui/reshaped/pillnav/**->**(**)**
+Lcom/nuvio/tv/ui/reshaped/pillnav/**;
+HSPLcom/nuvio/tv/ui/components/**->**(**)**
+Lcom/nuvio/tv/ui/components/**;
+HSPLcom/nuvio/tv/ui/screens/home/**->**(**)**
+Lcom/nuvio/tv/ui/screens/home/**;
+HSPLcom/nuvio/tv/ui/util/**->**(**)**
+Lcom/nuvio/tv/ui/util/**;
+HSPLcom/nuvio/tv/shonti/launcher/Launcher**->**(**)**
+Lcom/nuvio/tv/shonti/launcher/Launcher**;
+HSPLcom/nuvio/tv/shonti/ShontiFolderCarousel**->**(**)**
+Lcom/nuvio/tv/shonti/ShontiFolderCarousel**;
