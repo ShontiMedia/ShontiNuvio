@@ -17,6 +17,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.StatFs;
 import android.provider.Settings;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -29,6 +30,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.ByteArrayOutputStream;
+import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -82,6 +85,10 @@ public class InstallerActivity extends Activity {
     private static final long INSTALL_EXTRA_BYTES = 250L * 1024 * 1024;
     /** Used when the server does not say how big the file is (the universal file is ~177 MB). */
     private static final long UNKNOWN_APK_BYTES = 180L * 1024 * 1024;
+
+    private static final String TAG = "ShontiInstaller";
+    /** Set once Android refused the profile next to the APK. Static: the result can arrive in a new activity. */
+    private static volatile boolean skipDexMetadata;
 
     private static final String ACTION_INSTALL_RESULT = "com.shontinuvio.installer.INSTALL_RESULT";
 
@@ -251,6 +258,7 @@ public class InstallerActivity extends Activity {
     private void downloadAndInstall() {
         PackageInstaller installer = getPackageManager().getPackageInstaller();
         int sessionId = -1;
+        boolean skippedDexMetadata = skipDexMetadata;
         try {
             HttpURLConnection connection = open();
             long total = connection.getContentLengthLong();
@@ -302,6 +310,7 @@ public class InstallerActivity extends Activity {
                 }
 
                 runOnUiThread(() -> showProgress(getString(R.string.installing), -1));
+                addDexMetadata(session);
                 Intent result = new Intent(this, InstallerActivity.class).setAction(ACTION_INSTALL_RESULT);
                 int flags = PendingIntent.FLAG_UPDATE_CURRENT;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) flags |= PendingIntent.FLAG_MUTABLE;
@@ -315,12 +324,43 @@ public class InstallerActivity extends Activity {
                 } catch (Exception ignored) {
                 }
             }
+            if (skipDexMetadata && !skippedDexMetadata) {
+                Log.w(TAG, "Dex metadata not added, installing without it", e);
+                downloadAndInstall();
+                return;
+            }
             final String detail = e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : "");
             if (looksLikeNoSpace(detail)) {
                 runOnUiThread(() -> showNoSpace(-1, -1));
             } else {
                 runOnUiThread(() -> showError(detail));
             }
+        }
+    }
+
+    /**
+     * Adds the app's own speed-up profile to the install, as the in-app updater does. Best effort: without it the app
+     * only starts slower until Android compiles it in the background.
+     */
+    private void addDexMetadata(PackageInstaller.Session session) throws IOException {
+        // Install sessions accept dex metadata from Android 9.
+        if (skipDexMetadata || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return;
+        byte[] dm = null;
+        try (InputStream apk = session.openRead("base.apk")) {
+            if (apk instanceof FileInputStream) {
+                dm = DexMetadata.read(((FileInputStream) apk).getChannel(), Build.VERSION.SDK_INT);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "No dex metadata read from the APK", e);
+        }
+        if (dm == null) return;
+        try (OutputStream out = session.openWrite("base.dm", 0, dm.length)) {
+            out.write(dm);
+            session.fsync(out);
+        } catch (IOException e) {
+            // A half-written .dm fails the whole install and can't be taken out of the session: start over without it.
+            skipDexMetadata = true;
+            throw e;
         }
     }
 
@@ -527,7 +567,12 @@ public class InstallerActivity extends Activity {
                 break;
             default:
                 String detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-                if (detail != null && (detail.contains("VERSION_DOWNGRADE") || detail.contains("UPDATE_INCOMPATIBLE"))) {
+                if (!skipDexMetadata && detail != null && detail.contains("DEX_METADATA")) {
+                    // Android refused the profile, not the app: once more without it.
+                    skipDexMetadata = true;
+                    busy = false;
+                    startInstall();
+                } else if (detail != null && (detail.contains("VERSION_DOWNGRADE") || detail.contains("UPDATE_INCOMPATIBLE"))) {
                     showBlockedByInstalled(detail);
                 } else if (looksLikeNoSpace(detail)) {
                     showNoSpace(-1, -1);
