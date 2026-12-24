@@ -257,7 +257,9 @@ data class DrawerItem(
     val route: String,
     val label: String,
     val iconRes: Int? = null,
-    val icon: ImageVector? = null
+    val icon: ImageVector? = null,
+    /** Shonti: a pinned app's own icon, in its own colours. */
+    val image: androidx.compose.ui.graphics.ImageBitmap? = null
 )
 
 private data class MainUiPrefs(
@@ -1227,6 +1229,7 @@ open class MainActivity : ComponentActivity() {
                     val telegramMenuItem = com.nuvio.tv.ui.screens.telegram.rememberTelegramMenuItem(currentRoute, navController) // Shonti: Telegram screen
                     val sportsMenuItem = com.nuvio.tv.shonti.sports.rememberSportsMenuItem(currentRoute, navController) // Shonti: Sports page
                     val launcherAppsMenuItem = com.nuvio.tv.shonti.launcher.LauncherHooks.rememberAppsMenuItem() // Shonti: launcher mode
+                    val pinnedAppItems = com.nuvio.tv.shonti.launcher.LauncherHooks.rememberPinnedAppItems() // Shonti: launcher mode
                     val musicMenuItem = com.nuvio.tv.shonti.music.rememberMusicMenuItem(currentRoute, navController) // Shonti: music
                     val rootRoutes = remember(discoverLocation, hideCalendar, liveTvMenuItem, telegramMenuItem, sportsMenuItem, launcherAppsMenuItem, musicMenuItem) {
                         buildSet {
@@ -1267,6 +1270,7 @@ open class MainActivity : ComponentActivity() {
                         telegramMenuItem,
                         sportsMenuItem,
                         launcherAppsMenuItem,
+                        pinnedAppItems,
                         musicMenuItem
                     ) {
                         buildList {
@@ -1314,6 +1318,7 @@ open class MainActivity : ComponentActivity() {
                             telegramMenuItem?.let(::add) // Shonti: Telegram screen
                             musicMenuItem?.let(::add) // Shonti: music
                             launcherAppsMenuItem?.let(::add) // Shonti: launcher mode
+                            addAll(pinnedAppItems) // Shonti: launcher mode
                             add(
                                 DrawerItem(
                                     route = Screen.Settings.route,
@@ -1702,6 +1707,7 @@ private fun LegacySidebarScaffold(
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerItemFocusRequesters = rememberDrawerItemFocusRequesters(drawerItems)
+    val pinnedContext = LocalContext.current
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val showSidebar = currentRoute in rootRoutes
     val legacySidebarPresence by animateFloatAsState(
@@ -1893,10 +1899,17 @@ private fun LegacySidebarScaffold(
                                     label = item.label,
                                     iconRes = item.iconRes,
                                     icon = item.icon,
+                                    image = item.image,
                                     selected = selectedDrawerRoute == item.route,
                                     expanded = isExpanded,
                                     onClick = {
                                         keyboardController?.hide()
+                                        // Shonti: a pinned app opens over ours, which stays where it was.
+                                        if (com.nuvio.tv.shonti.launcher.LauncherHooks.openPinnedApp(pinnedContext, item.route)) {
+                                            drawerState.setValue(DrawerValue.Closed)
+                                            pendingContentFocusTransfer = true
+                                            return@LegacySidebarButton
+                                        }
                                         onNavigate(item.route)
                                         navigateToDrawerRoute(
                                             navController = navController,
@@ -1959,6 +1972,11 @@ private fun LegacySidebarScaffold(
                     false
                 }
                 .onKeyEvent { keyEvent ->
+                    // Shonti: Up with nothing above it goes to Home's top strip.
+                    if (
+                        drawerState.currentValue == DrawerValue.Closed &&
+                        com.nuvio.tv.ui.screens.home.ShontiHomeStrip.onUnusedUp(keyEvent, currentRoute, focusManager)
+                    ) return@onKeyEvent true
                     val openKey = if (isRtl) Key.DirectionRight else Key.DirectionLeft
                     if (
                         showSidebar &&
@@ -1999,6 +2017,7 @@ private fun LegacySidebarButton(
     label: String,
     iconRes: Int?,
     icon: ImageVector?,
+    image: androidx.compose.ui.graphics.ImageBitmap? = null,
     selected: Boolean,
     expanded: Boolean,
     modifier: Modifier = Modifier,
@@ -2080,6 +2099,7 @@ private fun LegacySidebarButton(
         DrawerItemIcon(
             iconRes = iconRes,
             icon = icon,
+            image = image,
             tint = iconTint,
             brush = selectedCollapsedIconBrush,
             modifier = Modifier
@@ -2154,6 +2174,7 @@ private fun ModernSidebarScaffold(
     val isRtl = isRtlLayout()
     val contentFocusRequester = remember { FocusRequester() }
     val drawerItemFocusRequesters = rememberDrawerItemFocusRequesters(drawerItems)
+    val pinnedContext = LocalContext.current
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
     var isSidebarExpanded by remember { mutableStateOf(false) }
@@ -2393,6 +2414,8 @@ private fun ModernSidebarScaffold(
                                 else -> Unit
                             }
                         }
+                        // Shonti: Up with nothing above it goes to Home's top strip.
+                        if (com.nuvio.tv.ui.screens.home.ShontiHomeStrip.onUnusedUp(keyEvent, currentRoute, focusManager)) return@onKeyEvent true
                         val openKey = if (isRtl) Key.DirectionRight else Key.DirectionLeft
                         if (keyEvent.key == openKey) {
                             if (focusManager.moveFocus(if (isRtl) FocusDirection.Right else FocusDirection.Left)) {
@@ -2507,8 +2530,16 @@ private fun ModernSidebarScaffold(
                         panelShape = panelShape,
                         drawerItemFocusRequesters = drawerItemFocusRequesters,
                         onDrawerItemFocused = { focusedDrawerIndexState.intValue = it },
-                        onDrawerItemClick = { targetRoute ->
+                        onDrawerItemClick = click@{ targetRoute ->
                             keyboardController?.hide()
+                            // Shonti: a pinned app opens over ours, which stays where it was.
+                            if (com.nuvio.tv.shonti.launcher.LauncherHooks.openPinnedApp(pinnedContext, targetRoute)) {
+                                pendingSidebarFocusRequest = false
+                                isSidebarExpanded = false
+                                sidebarCollapsePending = false
+                                pendingContentFocusTransfer = true
+                                return@click
+                            }
                             onNavigate(targetRoute)
                             navigateToDrawerRoute(
                                 navController = navController,
@@ -2721,8 +2752,13 @@ private fun DrawerItemIcon(
     icon: ImageVector?,
     modifier: Modifier = Modifier,
     tint: Color = androidx.tv.material3.LocalContentColor.current,
-    brush: Brush? = null
+    brush: Brush? = null,
+    image: androidx.compose.ui.graphics.ImageBitmap? = null
 ) {
+    if (image != null) {
+        androidx.compose.foundation.Image(image, contentDescription = null, modifier = modifier)
+        return
+    }
     val iconModifier = if (brush == null) {
         modifier
     } else {

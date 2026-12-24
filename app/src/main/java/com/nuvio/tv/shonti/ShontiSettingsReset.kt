@@ -64,6 +64,8 @@ class ShontiSettingsReset @Inject constructor(
             ShontiDns.setEncrypted(true)
             ShontiCastPortrait.setEnabled(context, true)
             ShontiFolderCarousel.setEnabled(context, false)
+            // The weather's city stays: it's the user's own, not a recommendation.
+            com.nuvio.tv.ui.screens.home.ShontiHomeCard.setEnabled(context, true)
             com.nuvio.tv.ui.screens.home.ShontiCinemaMode.set(context, com.nuvio.tv.ui.screens.home.ShontiCinemaMode.DEFAULT_SECONDS)
             com.nuvio.tv.ui.screens.player.autosync.AutoSyncPreferences.setEnabled(context, true)
         }.onFailure { Log.e(TAG, "reset failed", it) }.isSuccess.also { ok ->

@@ -115,11 +115,14 @@ internal fun PillNavScaffold(
     var pendingBarFocus by remember { mutableStateOf(false) }
     var pendingContentFocus by remember { mutableStateOf(false) }
 
+    val pinnedContext = androidx.compose.ui.platform.LocalContext.current
     val showProfile = showProfileSelector && activeProfileName.isNotEmpty()
     val entries = remember(drawerItems, showProfile, activeProfileName) {
         buildList {
             drawerItems.filter { it.route != Screen.Settings.route }.forEach { item ->
-                add(PillNavEntry(item.route, PillNavEntryKind.Tab, item.route, item.label, item.iconRes, item.icon))
+                // Shonti: a pinned app is its icon alone, so it takes little of the pill's room.
+                val kind = if (item.image != null) PillNavEntryKind.App else PillNavEntryKind.Tab
+                add(PillNavEntry(item.route, kind, item.route, item.label, item.iconRes, item.icon, item.image))
             }
             drawerItems.firstOrNull { it.route == Screen.Settings.route }?.let { item ->
                 add(PillNavEntry(item.route, PillNavEntryKind.Settings, item.route, item.label, item.iconRes, item.icon))
@@ -150,6 +153,15 @@ internal fun PillNavScaffold(
     val requestBarFocus = {
         state.show()
         pendingBarFocus = true
+    }
+
+    // Shonti: back from Home's top strip to the menu.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val toMenu = requestBarFocus
+        com.nuvio.tv.ui.screens.home.ShontiHomeStrip.exitToMenu = toMenu
+        onDispose {
+            if (com.nuvio.tv.ui.screens.home.ShontiHomeStrip.exitToMenu === toMenu) com.nuvio.tv.ui.screens.home.ShontiHomeStrip.exitToMenu = null
+        }
     }
 
     BackHandler(enabled = showBar && !state.hasFocus) {
@@ -301,7 +313,7 @@ internal fun PillNavScaffold(
                     val route = entry.route
                     if (entry.kind == PillNavEntryKind.Profile || route == null) {
                         onSwitchProfile()
-                    } else {
+                    } else if (!com.nuvio.tv.shonti.launcher.LauncherHooks.openPinnedApp(pinnedContext, route)) {
                         keyboardController?.hide()
                         val reselect = currentRoute == route
                         onNavigate(route)
@@ -314,6 +326,8 @@ internal fun PillNavScaffold(
                         runCatching { contentFocusRequester.requestFocus() }
                     }
                 },
+                // Shonti: past the last item, on to Home's top strip (music, live score, quick settings).
+                onExitEnd = { if (currentRoute == Screen.Home.route) com.nuvio.tv.ui.screens.home.ShontiHomeStrip.enter() },
                 onExitUp = { focusManager.moveFocus(FocusDirection.Up) },
                 backdrop = glassBackdrop,
                 // The Netflix look uses clear glass: no grey or black body, just the bend, rim and lens.

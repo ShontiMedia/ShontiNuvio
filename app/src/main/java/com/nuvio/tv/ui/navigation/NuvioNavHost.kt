@@ -301,6 +301,17 @@ private fun PlaybackNavHost(
             }
 
             HomeScreen(
+                // Shonti: as the menu itself opens its pages.
+                onOpenMenuPage = { route ->
+                    runCatching {
+                        navController.navigate(route) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            // Sports opens on the game that was pressed, not where it was left.
+                            restoreState = route != Screen.Sports.route
+                        }
+                    }
+                },
                 onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
                     val heroBackdrop = HeroBackdropState.consumeAndClear()
                     navController.navigate(

@@ -163,6 +163,7 @@ fun ClassicHomeContent(
         initialFirstVisibleItemScrollOffset = focusState.verticalScrollOffset,
         prefetchStrategy = nestedPrefetchStrategy
     )
+    ShontiHomeStripScroll(columnListState)
     val verticalBringIntoViewSpec = remember(density, defaultBringIntoViewSpec, columnListState) {
         val topInsetPx = with(density) { CLASSIC_ROW_HEADER_FOCUS_INSET.toPx() }
         @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")

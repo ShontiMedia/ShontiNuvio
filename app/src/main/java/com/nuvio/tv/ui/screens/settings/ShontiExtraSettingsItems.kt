@@ -247,6 +247,18 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             },
         )
     }
+    item(key = "shonti_home_top_card") {
+        // Home's top corner: the music playing now, or a followed team's score (idea from NuvioTVLauncher).
+        val context = LocalContext.current
+        val on by remember { com.nuvio.tv.ui.screens.home.ShontiHomeCard.enabled(context) }.collectAsState()
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_home_card_title),
+            subtitle = stringResource(R.string.shonti_home_card_description),
+            checked = on,
+            onToggle = { com.nuvio.tv.ui.screens.home.ShontiHomeCard.setEnabled(context, !on) },
+        )
+    }
+    item(key = "shonti_home_weather") { ShontiHomeWeatherRow() }
     item(key = "shonti_cinema_mode") {
         // "מצב קולנוע" (idea from Eclipse TV): the focused Home title full screen when the remote is left alone.
         val context = LocalContext.current

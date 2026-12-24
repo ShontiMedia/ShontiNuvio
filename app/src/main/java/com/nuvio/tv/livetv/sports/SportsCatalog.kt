@@ -15,6 +15,10 @@ object SportsCatalog {
      */
     const val SHARED_DATA_ENABLED = true
 
+    /** ShontiNuvio: ליגת העל and ליגת ווינר (365Scores' competition ids, see [Sports365Feed]). */
+    const val ISRAEL_FOOTBALL = "365/42"
+    const val ISRAEL_BASKETBALL = "365/47"
+
     private val US = setOf("US")
     private val UK = setOf("UK", "IE")
     private val NA = setOf("US", "CA")
@@ -75,6 +79,11 @@ object SportsCatalog {
             regions = setOf("UK", "IE", "US", "AU", "OTHER"), minutes = 115, color = 0xFFD20515),
         League("soccer/fra.1", Sport.FOOTBALL, "Ligue 1", "LIGUE 1", "soccer/fra.1", guideWords = listOf("Ligue 1"),
             regions = setOf("UK", "IE", "OTHER"), minutes = 115, color = 0xFF091C3E),
+        // ShontiNuvio: the Israeli leagues, from 365Scores.
+        League(ISRAEL_FOOTBALL, Sport.FOOTBALL, "Israeli Premier League", "ISRAEL", ISRAEL_FOOTBALL,
+            guideWords = listOf("Israeli Premier League", "Ligat Ha'Al"), regions = EVERYWHERE, minutes = 115, color = 0xFF0B5ED7),
+        League(ISRAEL_BASKETBALL, Sport.BASKETBALL, "Winner League", "WINNER", ISRAEL_BASKETBALL,
+            guideWords = listOf("Winner League", "Israeli Basketball"), regions = EVERYWHERE, minutes = 120, color = 0xFFF28C28),
         League("soccer/usa.1", Sport.FOOTBALL, "MLS", "MLS", "soccer/usa.1", guideWords = listOf("MLS"),
             regions = NA, minutes = 115, color = 0xFF001F5B),
         League("soccer/usa.nwsl", Sport.FOOTBALL, "NWSL", "NWSL", "soccer/usa.nwsl", guideWords = listOf("NWSL"),

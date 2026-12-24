@@ -7,7 +7,8 @@ import androidx.compose.ui.platform.LocalConfiguration
  * ShontiNuvio: the Sports page (ported from NuvioTVLauncher) writes its words in English in the code, and some of
  * them also act as keys ("Today", "Tomorrow"). So the words are translated only where they are drawn: every text
  * on the page goes through [sportsText], which swaps a whole known phrase (or a known pattern, such as
- * "Matchday 5") for its Hebrew when the app is in Hebrew. Team, league and player names are left as they are.
+ * "Matchday 5") for its Hebrew when the app is in Hebrew. Player names, and team and league names
+ * other than the Israeli ones, are left as they are.
  */
 @Composable
 internal fun sportsText(text: String): String {
@@ -77,17 +78,17 @@ internal object SportsHebrew {
         Regex("in 1 day(?: (\\d+) h)?") to { m -> "בעוד יום" + m.groupValues[1].let { if (it.isEmpty()) "" else " ו-$it ש'" } },
         Regex("in (\\d+) days(?: (\\d+) h)?") to { m -> "בעוד ${m.groupValues[1]} ימים" + m.groupValues[2].let { if (it.isEmpty()) "" else " ו-$it ש'" } },
         Regex("(\\d+)(?:st|nd|rd|th)") to { m -> "מקום ${m.groupValues[1]}" },
-        Regex("NEXT FOR (.+)", RegexOption.IGNORE_CASE) to { m -> "המשחק הבא של ${m.groupValues[1]}" },
+        Regex("NEXT FOR (.+)", RegexOption.IGNORE_CASE) to { m -> "המשחק הבא של ${sub(m.groupValues[1])}" },
         Regex("(Today|Tomorrow|Yesterday|Tonight) (\\d.*)", RegexOption.IGNORE_CASE) to { m -> "${sub(m.groupValues[1])} ${m.groupValues[2]}" },
-        Regex("(\\d+)(?:st|nd|rd|th) in (.+)") to { m -> "מקום ${m.groupValues[1]} ב-${m.groupValues[2]}" },
+        Regex("(\\d+)(?:st|nd|rd|th) in (.+)") to { m -> "מקום ${m.groupValues[1]} ב-${sub(m.groupValues[2])}" },
         Regex("1 games? ahead") to { _ -> "עוד משחק אחד" },
         Regex("(\\d+) games ahead") to { m -> "עוד ${m.groupValues[1]} משחקים" },
         Regex("1 game") to { _ -> "משחק אחד" },
         Regex("(\\d+) games") to { m -> "${m.groupValues[1]} משחקים" },
-        Regex("(.+) table") to { m -> "טבלת ${m.groupValues[1]}" },
-        Regex("(.+) standings") to { m -> "דירוג ${m.groupValues[1]}" },
+        Regex("(.+) table") to { m -> "טבלת ${sub(m.groupValues[1])}" },
+        Regex("(.+) standings") to { m -> "דירוג ${sub(m.groupValues[1])}" },
         Regex("FOLLOWING · (\\d+)", RegexOption.IGNORE_CASE) to { m -> "במעקב · ${m.groupValues[1]}" },
-        Regex("Follow (.+)") to { m -> "לעקוב אחרי ${m.groupValues[1]}" },
+        Regex("Follow (.+)") to { m -> "לעקוב אחרי ${sub(m.groupValues[1])}" },
         Regex("Matchday (\\d+)", RegexOption.IGNORE_CASE) to { m -> "מחזור ${m.groupValues[1]}" },
         Regex("Round (\\d.*)", RegexOption.IGNORE_CASE) to { m -> "סיבוב ${m.groupValues[1]}" },
         Regex("Week (\\d+)", RegexOption.IGNORE_CASE) to { m -> "שבוע ${m.groupValues[1]}" },
@@ -106,7 +107,12 @@ internal object SportsHebrew {
         Regex("(.+) · the next 7 days") to { m -> "${m.groupValues[1]} · 7 הימים הקרובים" },
         Regex("Getting the (.+)…") to { m -> "טוען את ${m.groupValues[1]}…" },
         Regex("Add-on stream · (.+)") to { m -> "שידור מתוסף · ${m.groupValues[1]}" },
-        Regex("(.+) SCORE!") to { m -> "${m.groupValues[1]} כובשת!" },
+        Regex("(.+) SCORE!") to { m -> "${sub(m.groupValues[1])} כובשת!" },
+        // A game's title: only the Israeli teams have Hebrew names here.
+        Regex("(.+) v (.+)") to { m ->
+            val (a, b) = m.destructured
+            if (sub(a) == a && sub(b) == b) m.value else "${sub(a)} - ${sub(b)}"
+        },
         Regex("LIVE (.+)") to { m -> "חי ${m.groupValues[1]}" },
         Regex("‹\\s+(.+)") to { m -> "‹  ${sub(m.groupValues[1])}" },
         Regex("(.+?)\\s+›") to { m -> "${sub(m.groupValues[1])}  ›" },
@@ -138,6 +144,37 @@ internal object SportsHebrew {
         "Handball" to "כדוריד",
         "More Sports" to "ענפים נוספים",
         "Sports" to "ספורט",
+        // The Israeli leagues and their teams (365Scores' English names)
+        "Israeli Premier League" to "ליגת העל",
+        "Winner League" to "ליגת ווינר",
+        "Maccabi Tel Aviv" to "מכבי תל אביב",
+        "Hapoel Tel Aviv" to "הפועל תל אביב",
+        "Hapoel Beer Sheva" to "הפועל באר שבע",
+        "Hapoel Be'er Sheva" to "הפועל באר שבע",
+        "Maccabi Netanya" to "מכבי נתניה",
+        "Maccabi Haifa" to "מכבי חיפה",
+        "Beitar Jerusalem" to "בית\"ר ירושלים",
+        "Bnei Sakhnin" to "בני סכנין",
+        "Hapoel Haifa" to "הפועל חיפה",
+        "Maccabi Petah Tikva" to "מכבי פתח תקווה",
+        "Hapoel Ramat Gan" to "הפועל רמת גן",
+        "Kiryat Shmona" to "עירוני קריית שמונה",
+        "Hapoel Petah Tikva" to "הפועל פתח תקווה",
+        "Hapoel Jerusalem" to "הפועל ירושלים",
+        "Ironi Tiberias" to "עירוני טבריה",
+        "Maccabi Bnei Raina" to "מכבי בני ריינה",
+        "FC Ashdod" to "מ.ס. אשדוד",
+        "Maccabi Rishon Lezion" to "מכבי ראשון לציון",
+        "Hapoel Galil Elion" to "הפועל גליל עליון",
+        "Maccabi Ashdod" to "מכבי אשדוד",
+        "Ironi Ness Ziona" to "עירוני נס ציונה",
+        "Hapoel Holon" to "הפועל חולון",
+        "Bnei Hertzliya" to "בני הרצליה",
+        "Hapoel Ironi Eilat" to "הפועל אילת",
+        "Maccabi Ironi Ramat Gan" to "מכבי רמת גן",
+        "Ironi Kiryat Ata" to "עירוני קריית אתא",
+        "Hapoel HaEmek" to "הפועל העמק",
+        "Hapoel Beer Sheva/Dimona" to "הפועל באר שבע/דימונה",
         // Page and tabs
         "My Sports" to "הספורט שלי",
         "All Events" to "כל האירועים",

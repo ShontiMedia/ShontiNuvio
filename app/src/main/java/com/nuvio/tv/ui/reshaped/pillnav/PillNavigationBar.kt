@@ -115,7 +115,7 @@ internal object PillNavMetrics {
     var barWidthPx by mutableIntStateOf(0)
 }
 
-internal enum class PillNavEntryKind { Tab, Settings, Profile }
+internal enum class PillNavEntryKind { Tab, App, Settings, Profile }
 
 /** One focusable slot of the pill. [key] is the route for tabs and settings. */
 internal data class PillNavEntry(
@@ -125,6 +125,8 @@ internal data class PillNavEntry(
     val label: String,
     val iconRes: Int? = null,
     val icon: ImageVector? = null,
+    /** Shonti: a pinned app's own icon ([PillNavEntryKind.App]). */
+    val image: androidx.compose.ui.graphics.ImageBitmap? = null,
 )
 
 /** Focus and hide-on-scroll state shared between the pill and the scaffold. */
@@ -172,6 +174,8 @@ internal fun PillNavigationBar(
     onEntryClick: (PillNavEntry) -> Unit,
     onExitDown: () -> Unit,
     onExitUp: () -> Unit,
+    /** Shonti: Left/Right past the last item (Home's top strip sits there). */
+    onExitEnd: () -> Unit = {},
     modifier: Modifier = Modifier,
     backdrop: PillGlassBackdrop? = null,
     clear: Boolean = false,
@@ -310,6 +314,8 @@ internal fun PillNavigationBar(
                                 val target = entries.getOrNull(if (forward) index + 1 else index - 1)
                                 if (index >= 0 && target != null) {
                                     runCatching { requesterFor(target.key).requestFocus() }
+                                } else if (index >= 0 && forward && event.nativeKeyEvent.repeatCount == 0) {
+                                    onExitEnd()
                                 }
                                 true
                             }
@@ -401,6 +407,12 @@ private fun PillItem(
                 maxLines = 1,
                 softWrap = false,
             )
+            PillNavEntryKind.App -> entry.image?.let {
+                androidx.compose.foundation.Image(
+                    it, contentDescription = entry.label,
+                    modifier = Modifier.size(PillNavTokens.iconSize + 4.dp),
+                )
+            }
             PillNavEntryKind.Settings -> when {
                 entry.icon != null -> Icon(
                     imageVector = entry.icon,

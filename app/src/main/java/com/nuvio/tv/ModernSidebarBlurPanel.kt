@@ -218,6 +218,7 @@ internal fun ModernSidebarBlurPanel(
                             label = item.label,
                             iconRes = item.iconRes,
                             icon = item.icon,
+                            image = item.image,
                             selected = selectedDrawerRoute == item.route,
                             focusEnabled = keepSidebarFocusDuringCollapse,
                             labelAlpha = sidebarLabelAlpha,
@@ -244,6 +245,7 @@ private fun SidebarNavigationItem(
     label: String,
     iconRes: Int?,
     icon: ImageVector?,
+    image: androidx.compose.ui.graphics.ImageBitmap? = null,
     selected: Boolean,
     focusEnabled: Boolean,
     labelAlpha: Float,
@@ -361,6 +363,10 @@ private fun SidebarNavigationItem(
                 Modifier.size(NuvioComponents.tokens.sidebar.iconSize)
             }
             when {
+                // Shonti: a pinned app's own icon.
+                image != null -> androidx.compose.foundation.Image(
+                    image, contentDescription = null, modifier = Modifier.size(NuvioComponents.tokens.sidebar.iconSize)
+                )
                 icon != null -> Icon(
                     imageVector = icon,
                     contentDescription = null,

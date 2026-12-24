@@ -183,6 +183,7 @@ private fun NetflixHomeContent(
         initialFirstVisibleItemScrollOffset = focusState.verticalScrollOffset,
         prefetchStrategy = nestedPrefetchStrategy
     )
+    com.nuvio.tv.ui.screens.home.ShontiHomeStripScroll(columnListState)
 
     val heroVisible = uiState.heroSectionEnabled && uiState.heroItems.isNotEmpty()
     var billboardFocused by remember { mutableStateOf(false) }
