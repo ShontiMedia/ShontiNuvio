@@ -8,7 +8,7 @@
     <string name="live_tv_all_channels">All channels</string>
     <string name="live_tv_favorites">Favorites</string>
     <string name="live_tv_channel_count">%1$d channels</string>
-    <string name="live_tv_search">Search channels</string>
+    <string name="live_tv_search">Search channels and programmes</string>
     <string name="live_tv_refresh">Refresh</string>
     <string name="live_tv_sources">Sources</string>
     <string name="live_tv_categories">Categories</string>
@@ -43,6 +43,7 @@
     <string name="live_tv_m3u_hint">Playlist link (https://…)</string>
     <string name="live_tv_xtream_server_hint">Server URL</string>
     <string name="live_tv_username_hint">Username</string>
+    <string name="live_tv_xtream_backup_hint">Backup servers (optional, separated by commas)</string>
     <string name="live_tv_password_hint">Password</string>
     <string name="live_tv_optional_username_hint">Username (optional)</string>
     <string name="live_tv_optional_password_hint">Password (optional)</string>

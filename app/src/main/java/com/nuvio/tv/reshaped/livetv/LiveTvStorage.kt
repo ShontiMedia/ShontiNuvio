@@ -60,7 +60,7 @@ internal class LiveTvStorage(context: Context, private val profileId: Int) {
             type = type,
             url = optString("url"),
             stalker = LiveTvStalkerSettings(optString("portal"), optString("mac"), optString("stalkerUser"), optString("stalkerPassword")),
-            xtream = LiveTvXtreamSettings(optString("server"), optString("xtreamUser"), optString("xtreamPassword")),
+            xtream = LiveTvXtreamSettings(optString("server"), optString("xtreamUser"), optString("xtreamPassword"), LiveTvXtreamHosts.parse(optString("xtreamBackups"))),
             epgUrl = optString("epg"),
             name = optString("name"),
             userAgent = optString("ua"),
@@ -86,6 +86,7 @@ internal class LiveTvStorage(context: Context, private val profileId: Int) {
                 put("server", xtream.serverUrl)
                 put("xtreamUser", xtream.username)
                 put("xtreamPassword", xtream.password)
+                if (xtream.backupServers.isNotEmpty()) put("xtreamBackups", xtream.backupServers.joinToString(","))
             }
         }
     }

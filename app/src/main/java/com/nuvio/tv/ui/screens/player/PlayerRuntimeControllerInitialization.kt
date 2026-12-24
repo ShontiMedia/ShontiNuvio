@@ -181,6 +181,29 @@ private fun PlayerRuntimeController.disposeExoPlayerBeforeRebuild() {
  * stream changes. Without it, the restart would fall back to the settings' engine.
  */
 internal fun PlayerRuntimeController.reinitializeCurrentStream(startPaused: Boolean = false) {
+    if (com.nuvio.tv.reshaped.livetv.LiveTvXtreamHosts.hasBackups(currentStreamUrl)) { // ShontiNuvio: a channel whose server is down goes on from the login's backup server
+        reopenLiveTvOnWorkingServer(startPaused)
+        return
+    }
+    reopenCurrentStream(startPaused)
+}
+
+private fun PlayerRuntimeController.reopenLiveTvOnWorkingServer(startPaused: Boolean) {
+    val failedUrl = currentStreamUrl
+    scope.launch {
+        val link = com.nuvio.tv.reshaped.livetv.LiveTvRepository.otherServerLink(failedUrl)
+        // Another channel was picked while the servers were asked.
+        if (currentStreamUrl != failedUrl) return@launch
+        if (link != null) {
+            Log.w(PlayerRuntimeController.TAG, "Live TV: server not answering, going on from the backup server")
+            currentStreamUrl = link
+            _uiState.update { it.copy(currentStreamUrl = link) }
+        }
+        reopenCurrentStream(startPaused)
+    }
+}
+
+private fun PlayerRuntimeController.reopenCurrentStream(startPaused: Boolean) {
     initializePlayer(
         url = currentStreamUrl,
         headers = currentHeaders,

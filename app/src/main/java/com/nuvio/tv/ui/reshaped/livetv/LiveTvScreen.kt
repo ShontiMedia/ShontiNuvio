@@ -102,6 +102,7 @@ import com.nuvio.tv.reshaped.livetv.LiveTvCustomList
 import com.nuvio.tv.reshaped.livetv.LiveTvPreferences
 import com.nuvio.tv.reshaped.livetv.LiveTvProgramme
 import com.nuvio.tv.reshaped.livetv.LiveTvRepository
+import com.nuvio.tv.reshaped.livetv.LiveTvSchedule
 import com.nuvio.tv.reshaped.livetv.rememberLiveTvPreviewSoundEnabled
 import com.nuvio.tv.reshaped.livetv.rememberLiveTvPreviewsEnabled
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -133,7 +134,9 @@ internal fun sourceGroupKey(sourceId: String, group: String): String = "$FILTER_
 
 /**
  * The channels a filter key shows: hidden categories and hidden channels leave everything but
- * favorites, and a search matches names. Slow for big lists: call off the main thread.
+ * favorites. A search matches channel names, and then (after them) the channels whose guide in
+ * [schedule] has a programme by that name on now or in the next day. Slow for big lists: call off
+ * the main thread.
  */
 internal fun filterChannels(
     channels: List<LiveTvChannel>,
@@ -143,6 +146,8 @@ internal fun filterChannels(
     key: String,
     query: String = "",
     customLists: List<LiveTvCustomList> = emptyList(),
+    schedule: LiveTvSchedule = emptyMap(),
+    nowEpochMs: Long = LiveTvClock.nowEpochMs(),
 ): List<LiveTvChannel> {
     val filter = filterFor(key)
     val needle = query.trim()
@@ -153,9 +158,9 @@ internal fun filterChannels(
         val wanted = urls.toHashSet()
         val byUrl = HashMap<String, LiveTvChannel>(urls.size * 2)
         channels.forEach { if (it.streamUrl in wanted) byUrl.putIfAbsent(it.streamUrl, it) }
-        return urls.mapNotNull(byUrl::get).filter { needle.isEmpty() || it.name.contains(needle, ignoreCase = true) }
+        return searchChannels(urls.mapNotNull(byUrl::get), needle, schedule, nowEpochMs)
     }
-    return channels.filter { channel ->
+    val shown = channels.filter { channel ->
         when (filter) {
             LiveTvFilter.All -> channel.group !in hidden && channel.hideKey !in hiddenChannels
             LiveTvFilter.Favorites -> channel.streamUrl in favorites
@@ -164,7 +169,34 @@ internal fun filterChannels(
             is LiveTvFilter.Group -> channel.group == filter.name && channel.hideKey !in hiddenChannels
             is LiveTvFilter.SourceGroup ->
                 channel.sourceId == filter.id && channel.group == filter.name && channel.hideKey !in hiddenChannels
-        } && (needle.isEmpty() || channel.name.contains(needle, ignoreCase = true))
+        }
+    }
+    return searchChannels(shown, needle, schedule, nowEpochMs)
+}
+
+/** How far ahead a search looks for programmes by the searched name. */
+private const val SEARCH_PROGRAMMES_AHEAD_MS = 24L * 60 * 60 * 1000
+
+/** The [channels] named like [needle], then the ones showing a programme named like it by this time tomorrow. */
+private fun searchChannels(
+    channels: List<LiveTvChannel>,
+    needle: String,
+    schedule: LiveTvSchedule,
+    nowEpochMs: Long,
+): List<LiveTvChannel> {
+    if (needle.isEmpty()) return channels
+    val (named, others) = channels.partition { it.name.contains(needle, ignoreCase = true) }
+    // One letter is in nearly every guide title.
+    if (needle.length < 2 || schedule.isEmpty()) return named
+    val until = nowEpochMs + SEARCH_PROGRAMMES_AHEAD_MS
+    // Copies of a channel share their guide: each guide is looked through once.
+    val byGuide = HashMap<String, Boolean>()
+    return named + others.filter { channel ->
+        byGuide.getOrPut(channel.guideKey) {
+            schedule[channel.guideKey].orEmpty().any {
+                it.stopEpochMs > nowEpochMs && it.startEpochMs < until && it.title.contains(needle, ignoreCase = true)
+            }
+        }
     }
 }
 
@@ -281,18 +313,20 @@ fun LiveTvScreen(
     }
 
     val filter = filterFor(filterKey)
+    // The guide a search looks through; read again when a newer guide was loaded, and not at all without a search.
+    val searchedGuide = if (query.isBlank()) emptyMap() else remember(uiState.guideVersion) { LiveTvRepository.guideSnapshot() }
     // Filtered off the main thread: lists can hold tens of thousands of channels.
-    val filterInput = LiveTvFilterInput(uiState.channels, uiState.favoriteUrls, uiState.hiddenGroups, uiState.hiddenChannelKeys, filterKey, query, uiState.customLists)
+    val filterInput = LiveTvFilterInput(uiState.channels, uiState.favoriteUrls, uiState.hiddenGroups, uiState.hiddenChannelKeys, filterKey, query, uiState.customLists, searchedGuide)
     val visibleChannels = viewModel.visibleChannels
     val filtering = !viewModel.isFilteredFor(filterInput)
-    LaunchedEffect(uiState.channels, uiState.favoriteUrls, uiState.hiddenGroups, uiState.hiddenChannelKeys, filterKey, query, uiState.customLists) {
+    LaunchedEffect(uiState.channels, uiState.favoriteUrls, uiState.hiddenGroups, uiState.hiddenChannelKeys, filterKey, query, uiState.customLists, LiveTvIdentity(searchedGuide)) {
         if (viewModel.isFilteredFor(filterInput)) return@LaunchedEffect
         if (query.isNotEmpty()) delay(200) // typing
         val filtered = withContext(Dispatchers.Default) {
             filterChannels(
                 filterInput.channels, filterInput.favoriteUrls, filterInput.hiddenGroups, filterInput.hiddenChannels,
-                filterInput.filterKey, filterInput.query, filterInput.customLists,
-            )
+                filterInput.filterKey, filterInput.query, filterInput.customLists, filterInput.schedule,
+            ).let { found -> if (found == visibleChannels) visibleChannels else found }
         }
         viewModel.setVisible(filterInput, filtered)
     }

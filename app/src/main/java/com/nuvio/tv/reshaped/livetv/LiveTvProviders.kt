@@ -23,11 +23,17 @@ private fun String.isHttp(): Boolean = isHttpUrl()
 
 // region Xtream
 
-internal fun LiveTvXtreamSettings.normalized(): LiveTvXtreamSettings = copy(
-    serverUrl = serverUrl.trim().trimEnd('/').substringBefore("/player_api.php").trimEnd('/'),
-    username = username.trim(),
-    password = password.trim(),
-)
+internal fun LiveTvXtreamSettings.normalized(): LiveTvXtreamSettings = xtreamServerAddress(serverUrl).let { server ->
+    copy(
+        serverUrl = server,
+        username = username.trim(),
+        password = password.trim(),
+        backupServers = LiveTvXtreamHosts.parse(backupServers.joinToString(","), server),
+    )
+}
+
+internal fun xtreamServerAddress(text: String): String =
+    text.trim().trimEnd('/').substringBefore("/player_api.php").trimEnd('/')
 
 /** A provider's channels and its categories in the provider's own order. */
 internal class ProviderChannels(val channels: List<LiveTvChannel>, val groupOrder: List<String>, val incomplete: Boolean = false)

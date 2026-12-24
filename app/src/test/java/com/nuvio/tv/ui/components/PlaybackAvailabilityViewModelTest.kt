@@ -1,6 +1,8 @@
 package com.nuvio.tv.ui.components
 
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
+import com.nuvio.tv.awaitStopped
 import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.data.local.PluginDataStore
 import com.nuvio.tv.data.mediaserver.ServerRepository
@@ -24,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -109,9 +112,7 @@ class PlaybackAvailabilityViewModelTest {
             verify(exactly = 0) { metaRepository.getMetaFromAllAddons(any(), any(), any()) }
             verify(exactly = 0) { metaRepository.getMeta(any(), any(), any()) }
         } finally {
-            viewModelStore.clear()
-            runCurrent()
-            Dispatchers.resetMain()
+            finish(viewModelStore)
         }
     }
 
@@ -158,10 +159,15 @@ class PlaybackAvailabilityViewModelTest {
             assertFalse(viewModel.availability.value.canStream("movie", "tt123"))
             assertTrue(viewModel.availability.value.canStream("movie", "server-item"))
         } finally {
-            viewModelStore.clear()
-            runCurrent()
-            Dispatchers.resetMain()
+            finish(viewModelStore)
         }
+    }
+
+    private fun TestScope.finish(viewModelStore: ViewModelStore) {
+        val job = viewModelStore["availability"]?.viewModelScope?.coroutineContext?.job
+        viewModelStore.clear()
+        job?.let { awaitStopped(it) }
+        Dispatchers.resetMain()
     }
 
     /** The Usenet settings are read on Dispatchers.IO, outside the test scheduler: wait for them. */

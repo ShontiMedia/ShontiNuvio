@@ -120,6 +120,11 @@ data class LiveTvXtreamSettings(
     val serverUrl: String = "",
     val username: String = "",
     val password: String = "",
+    /**
+     * Other addresses of the same provider, for when [serverUrl] is down (see [LiveTvXtreamHosts]).
+     * Not part of what a source is: links, favourites and identity stay on [serverUrl].
+     */
+    val backupServers: List<String> = emptyList(),
 ) {
     val isConfigured: Boolean get() = serverUrl.isNotBlank() && username.isNotBlank() && password.isNotBlank()
 }

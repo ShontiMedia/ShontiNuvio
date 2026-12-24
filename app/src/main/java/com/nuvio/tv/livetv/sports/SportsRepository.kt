@@ -291,6 +291,9 @@ class SportsRepository @Inject constructor(
 
     /** Score Delay (Sports settings), see [SportsScoreDelay]. */
     private val scoreDelay = SportsScoreDelay()
+    /** The guide offset, for comparing what is on now with a game in [rebuildLiveScores]. */
+    private val guideShiftMs: StateFlow<Long> = prefs.settings.map { it.epgOffsetMinutes * MINUTE }.distinctUntilChanged()
+        .stateIn(scope, SharingStarted.Eagerly, 0L)
     private val scoreDelayMs: StateFlow<Long> = settings.map { it.scoreDelaySeconds * 1_000L }.distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, settings.value.scoreDelaySeconds * 1_000L)
     /** Moves on when a held-back change is due, so it shows without waiting for new data. */
@@ -1252,7 +1255,7 @@ class SportsRepository @Inject constructor(
                         scoreCheckpoint(l.id)
                         if (compact != null) compact.games
                         else {
-                            val raws = if (useDirect) fetchScoreboard(l, from, to, days) else fetchViaSharedCache(l, days, now)
+                            val raws = if (useDirect) fetchDirectOrShared(l, from, to, days, now) else fetchViaSharedCache(l, days, now)
                             // Same answer as last time (or the shared file hasn't changed): nothing to read or save.
                             if (raws == null || sameAsLast("sb|" + l.id, raws) && leagueData.value[l.id] != null) null
                             else withContext(if (useDirect) Dispatchers.IO else com.nuvio.tv.livetv.data.BackgroundWork.quiet) {
@@ -1867,6 +1870,21 @@ class SportsRepository @Inject constructor(
         sportsCatching { feeds.scoreboardDefaultRaw(l) }.getOrNull()?.let { return listOf(it) }
         throw firstError ?: java.io.IOException("no answer")
     }
+
+    /**
+     * [l] asked directly; when only this league is turned away (ESPN refuses some leagues at times),
+     * the shared copy of it, so its games still show and the other leagues go on as they are.
+     */
+    private fun fetchDirectOrShared(l: League, from: String, to: String, days: List<String>, now: Long): List<String>? =
+        sportsCatching { fetchScoreboard(l, from, to, days) }.getOrElse { problem ->
+            if (problem is ScoreRefreshDeferred) throw problem
+            val shared = sportsCatching {
+                feeds.espnSharedRead(l.id, "day", days, now) { i -> if (i == 1) 20 * MINUTE else 90 * MINUTE }
+            }.getOrNull() ?: throw problem
+            // Unchanged since it was last read: what is shown came from it already.
+            if (shared.unchanged) return if (leagueData.value[l.id] != null) null else throw problem
+            days.mapNotNull { shared.raws[it] }.ifEmpty { throw problem }
+        }
 
     /**
      * [l]'s scoreboard for [days], from the shared cache nuvio-data's own job keeps (one GitHub
@@ -2812,11 +2830,23 @@ class SportsRepository @Inject constructor(
     private fun rebuildLiveScores() {
         val evs = events.value.associateBy { it.id }
         val perChannel = HashMap<String, MutableList<Pair<SportsEvent, ChannelMatch>>>()
+        val guideNow = System.currentTimeMillis() - guideShiftMs.value
+        // A channel found through its guide or its network drops the game once its guide has had
+        // something else entirely on for a while (Saturday Night Live after the game was matched).
+        fun somethingElseOn(ev: SportsEvent, m: ChannelMatch): Boolean {
+            if (!m.how.startsWith("Guide: ") && !m.how.endsWith(" listed by ESPN")) return false
+            val guideKey = com.nuvio.tv.livetv.data.ShontiLiveTvBridge.all()[m.channel.key]?.guideKey ?: return false
+            val show = com.nuvio.tv.reshaped.livetv.LiveTvRepository.schedule(guideKey)
+                .firstOrNull { guideNow >= it.startEpochMs && guideNow < it.stopEpochMs } ?: return false
+            // A game often runs past its slot in the guide: give it a while before believing the guide.
+            if (guideNow - show.startEpochMs < OVERRUN_GRACE_MS) return false
+            return !SportsMatcher.couldBeGame(ev, show.title)
+        }
         fun collect(all: Map<String, List<ChannelMatch>>) {
             for ((id, list) in all) {
                 val ev = evs[id] ?: continue
                 if (ev.state != GameState.LIVE) continue
-                list.forEach { m -> if (m.score > 0) perChannel.getOrPut(m.channel.key) { ArrayList() } += ev to m }
+                list.forEach { m -> if (m.score > 0 && !somethingElseOn(ev, m)) perChannel.getOrPut(m.channel.key) { ArrayList() } += ev to m }
             }
         }
         collect(_matches.value)
@@ -3500,6 +3530,8 @@ data class SportsAlert(val event: SportsEvent, val team: TeamInfo, val league: L
 /** Sports data the rest of the app shows: scores on Live TV's info bar, scoring alerts. */
 /** A "maybe" channel match good enough to show its game's score when nothing else could be on it. */
 private const val LIKELY_SCORE = 52
+/** How long a show that is not sports must have been on before its channel stops showing a game. */
+private const val OVERRUN_GRACE_MS = 15 * 60_000L
 
 object SportsLive {
     val byChannel = MutableStateFlow<Map<String, SportsEvent>>(emptyMap())

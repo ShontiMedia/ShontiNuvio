@@ -59,7 +59,7 @@ internal class LiveTvSetupServer(
                 LiveTvRepository.loadM3uUrl(url)
             }
             "xtream" -> {
-                val settings = LiveTvXtreamSettings(field("server"), field("username"), field("password")).normalized()
+                val settings = LiveTvXtreamSettings(field("server"), field("username"), field("password"), LiveTvXtreamHosts.parse(field("backups"))).normalized()
                 if (!settings.isConfigured || !settings.serverUrl.isHttpUrl()) {
                     return json(Response.Status.BAD_REQUEST, """{"error":"invalid"}""")
                 }
@@ -187,6 +187,7 @@ private object LiveTvSetupWebPage {
         val linkHint = text(R.string.live_tv_m3u_hint)
         val serverHint = text(R.string.live_tv_xtream_server_hint)
         val userHint = text(R.string.live_tv_username_hint)
+        val backupHint = text(R.string.live_tv_xtream_backup_hint)
         val passHint = text(R.string.live_tv_password_hint)
         val optUserHint = text(R.string.live_tv_optional_username_hint)
         val optPassHint = text(R.string.live_tv_optional_password_hint)
@@ -251,6 +252,7 @@ font-size:15px;font-weight:600;cursor:pointer}
     <label for="xs">$serverHint</label><input id="xs" type="url" autocapitalize="off" placeholder="http://">
     <label for="xu">$userHint</label><input id="xu" autocapitalize="off">
     <label for="xp">$passHint</label><input id="xp" type="password">
+    <label for="xb">$backupHint</label><input id="xb" autocapitalize="off" placeholder="http://">
   </div>
   <div class="pane" id="stalker">
     <label for="sp">$portalHint</label><input id="sp" type="url" autocapitalize="off" placeholder="http://">
@@ -276,7 +278,7 @@ if(f){if(f.size>$maxBytes){msg('$tooLarge',false);return}
 res=await post('$playlistApi?name='+encodeURIComponent(f.name),f,'application/octet-stream')}
 else if(v('url')){res=await post('$sourceApi',JSON.stringify({type:'m3u',url:v('url')}),'application/json')}
 else{msg('$chooseFile',false);return}}
-else if(tab==='xtream'){res=await post('$sourceApi',JSON.stringify({type:'xtream',server:v('xs'),username:v('xu'),password:v('xp')}),'application/json')}
+else if(tab==='xtream'){res=await post('$sourceApi',JSON.stringify({type:'xtream',server:v('xs'),username:v('xu'),password:v('xp'),backups:v('xb')}),'application/json')}
 else{res=await post('$sourceApi',JSON.stringify({type:'stalker',portal:v('sp'),mac:v('sm'),username:v('su'),password:v('sw')}),'application/json')}
 if(res.ok)msg('$sent',true);else msg(res.d.error==='too_large'?'$tooLarge':'$failed',false)}
 catch(e){msg('$connection',false)}finally{btn.disabled=false}};

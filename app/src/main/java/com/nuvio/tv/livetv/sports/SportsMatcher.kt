@@ -512,7 +512,11 @@ internal class SportsMatcher(
             // real channel name; requiring every distinctive word in it (dropping "sports",
             // "network" and the like) does, and needs no per-network brand list to keep working
             // through a rebrand.
-            val words = if (mapped == null) n.split(' ').filter { it.length >= 3 && it !in GENERIC_NETWORK_WORDS } else emptyList()
+            val kept = if (mapped == null) n.split(' ').filter { it.length >= 3 && it !in GENERIC_NETWORK_WORDS } else emptyList()
+            // A regional network that comes down to a broadcast network's name alone ("NBC Sports
+            // CA" -> "nbc") would match every local station of it. Ask for its whole name instead:
+            // dropping the short market code would select every market.
+            val words = if (kept.isNotEmpty() && kept.all { it in BROADCAST_BRANDS } && hasWord(" $n ", "sports")) listOf(n) else kept
             val pats = mapped ?: (words.ifEmpty { listOf(n).filter { it.length >= 3 } })
             if (pats.isEmpty()) return@forEach
             val not = NETWORK_NOT[n].orEmpty()
@@ -1658,8 +1662,8 @@ internal class SportsMatcher(
         // (it's deleted when the new one is first saved; see saveLines).
         private const val SLOTS_FILE = "matcher_slots.txt"
         private const val DAYS_FILE = "matcher_days.txt"
-        private const val SLOTS_KIND = "SLOTS2"
-        private const val DAYS_KIND = "DAYS2"
+        private const val SLOTS_KIND = "SLOTS3"
+        private const val DAYS_KIND = "DAYS3"
 
         private val NAME_PREFIX = Regex("""^\s*[A-Za-z]{2,3}\s*[:|\-]\s*""")
         private val NAME_NOISE = Regex(""" (fhd|uhd|hd|sd|4k|hevc|raw|backup|vip) """)
@@ -1731,7 +1735,8 @@ internal class SportsMatcher(
 
         /** Words that make a show on a sports network look like a game (not news or a talk show). */
         private val SPORT_WORDS = listOf(
-            "football", "basketball", "hockey", "baseball", "soccer", "game", "live", "ncaa", "college", "sports",
+            // No "live" on its own: "Saturday Night Live" on a local NBC station looked like a game.
+            "football", "basketball", "hockey", "baseball", "soccer", "game", "ncaa", "college", "sports",
             "nfl", "nba", "nhl", "mlb", "mls", "playoff", "playoffs", "bowl", "series"
         )
 
@@ -1774,6 +1779,26 @@ internal class SportsMatcher(
         /** Words a network's own name is never worth searching on (too common to mean anything alone). */
         private val GENERIC_NETWORK_WORDS = setOf("sports", "network", "tv", "channel", "the", "regional", "home", "plus")
 
+        /** Broadcast networks with local stations everywhere. */
+        private val BROADCAST_BRANDS = setOf("nbc", "abc", "cbs", "fox", "cw", "pbs")
+
+        /**
+         * Whether a show with this [title] (and [episode]) could still be [ev] or its coverage: the
+         * league's words, a sport word, or a team's name in it. False for something else entirely
+         * ("Saturday Night Live"). A title in Hebrew or another script is never ruled out: the words
+         * looked for are English ones.
+         */
+        fun couldBeGame(ev: SportsEvent, title: String, episode: String? = null): Boolean {
+            val text = norm(title + " " + (episode ?: ""))
+            if (text.none { it in 'a'..'z' } || text.any { it.isLetter() && it.code >= 0x370 }) return true
+            val words = (SportsCatalog.league(ev.leagueId)?.guideWords.orEmpty() + SPORT_WORDS).map { norm(it).trim() }
+            if (words.any { it.isNotEmpty() && hasWord(text, it) }) return true
+            return ev.sides.any { side ->
+                listOfNotNull(side.team.name, side.team.location, side.team.fullName)
+                    .map { norm(it).trim() }.any { it.length >= 3 && hasWord(text, it) }
+            }
+        }
+
         /**
          * ShontiNuvio: Israeli channels as 365Scores names them (see SportsIsraelTv), and how playlists name them
          * ("Sport 5 Stars HD", "ספורט 5"). Exact: "Sport 5" is not "Sport 5+" or "Sport 5 Live".
@@ -1799,8 +1824,15 @@ internal class SportsMatcher(
         /** Israeli networks, which 365Scores lists for the game itself: no guide needed to trust them. */
         private val ISRAELI = ISRAELI_NETWORKS.keys
 
+        private val NBC_CALIFORNIA = listOf("nbc sports ca", "nbc sports california", "nbcs ca", "nbcsca")
+        private val NBC_BAY_AREA = listOf("nbc sports ba", "nbc sports bay area", "nbcs ba", "nbcsba")
+
         /** How each network appears in channel names. */
         private val NETWORKS: Map<String, List<String>> = mapOf(
+            "nbc sports ca" to NBC_CALIFORNIA,
+            "nbc sports california" to NBC_CALIFORNIA,
+            "nbc sports ba" to NBC_BAY_AREA,
+            "nbc sports bay area" to NBC_BAY_AREA,
             "fox" to listOf("fox"),
             "cbs" to listOf("cbs"),
             "nbc" to listOf("nbc"),
