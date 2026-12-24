@@ -12,8 +12,8 @@ object ShontiDebridDuplicates {
 
     /**
      * The add-ons to drop from [urls]. Nothing unless the [linked] instance is itself in the list and switched on
-     * ([isEnabled]), so the viewer never ends up without debrid. Only another instance whose manifest name ([nameOf]) is exactly "Shonti Debrid" goes: the Mobile and 1080p Max ones, and any add-on whose
-     * name is not known yet, stay.
+     * ([isEnabled]), so the viewer never ends up without debrid. Only another instance whose manifest name ([nameOf])
+     * is exactly "Shonti Debrid" goes: the Mobile and 1080p Max ones, and any add-on whose name is not known yet, stay.
      */
     fun extras(
         urls: List<String>,
