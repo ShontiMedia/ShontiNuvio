@@ -17,6 +17,14 @@ internal fun sportsText(text: String): String {
     return androidx.compose.runtime.remember(text, hebrew) { if (hebrew) SportsHebrew.translate(text) else text }
 }
 
+/** A live game's status ("1st · 4:12", "Halftime"), its part of the game named as [sport] calls it. */
+@Composable
+internal fun sportsStatusText(status: String, sport: com.nuvio.tv.livetv.sports.Sport): String {
+    val lang = LocalConfiguration.current.locales[0]?.language
+    val hebrew = lang == "iw" || lang == "he"
+    return androidx.compose.runtime.remember(status, sport, hebrew) { if (hebrew) SportsHebrew.status(status, sport) else status }
+}
+
 internal object SportsHebrew {
 
     /**
@@ -31,9 +39,33 @@ internal object SportsHebrew {
         return work(text).also { done.put(text, it) }
     }
 
+    fun status(text: String, sport: com.nuvio.tv.livetv.sports.Sport): String {
+        val word = when (sport) {
+            com.nuvio.tv.livetv.sports.Sport.BASKETBALL, com.nuvio.tv.livetv.sports.Sport.AMERICAN_FOOTBALL -> "רבע"
+            com.nuvio.tv.livetv.sports.Sport.HOCKEY -> "שליש"
+            com.nuvio.tv.livetv.sports.Sport.BASEBALL -> "אינינג"
+            else -> "חלק"
+        }
+        return text.split(" · ").joinToString(" · ") { part(it.trim(), word) ?: whole(it) ?: it }
+    }
+
+    /** The part of the game being played ("1st", "Q3", "End of 2nd", "OT"), or null. */
+    private fun part(text: String, word: String): String? {
+        if (text.equals("OT", true)) return "הארכה"
+        val m = PART.matchEntire(text) ?: return null
+        val name = "$word ${m.groupValues[2]}"
+        return if (m.groupValues[1].isEmpty()) name else "סוף $name"
+    }
+
+    private val PART = Regex("(End(?: of)? )?(?:Q)?(\\d+)(?:st|nd|rd|th)?", RegexOption.IGNORE_CASE)
+    private val CLOCK = Regex("\\d{1,2}:\\d{2}|\\d{1,2}\\.\\d")
+
     private fun work(text: String): String {
         val trimmed = text.trim()
         EXACT[trimmed.uppercase()]?.let { return text.replace(trimmed, it) }
+        // "1st · 4:12": beside a game clock it's a part of the game, not a place in the table.
+        val parts = trimmed.split(" · ")
+        if (parts.size == 2 && CLOCK.matches(parts[1])) part(parts[0], "חלק")?.let { return "$it · ${parts[1]}" }
         // Joined parts ("NEXT FOR BAYERN · TODAY", "OK: game info  ·  Hold OK: watch it"): each part on its own.
         if (text.contains(" · ") || text.contains("  ·  ")) {
             return SEPARATOR.split(text).let { parts ->

@@ -24,13 +24,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -117,12 +119,18 @@ private fun CityDialog(current: ShontiHomeWeather.City?, onPick: (ShontiHomeWeat
             item(key = "off") {
                 CityRow(stringResource(R.string.shonti_home_weather_off), current == null, Modifier.focusRequester(first)) { onPick(null) }
             }
-            itemsIndexed(results?.takeIf { it.isNotEmpty() } ?: israel) { _, city ->
-                CityRow(city.name, city == current, Modifier) { onPick(city) }
+            // A city found by a search isn't on the list: it goes on top, so the current choice always shows.
+            val list = results?.takeIf { it.isNotEmpty() }
+                ?: (listOfNotNull(current?.takeIf { c -> israel.none { it.isAt(c) } }) + israel)
+            itemsIndexed(list) { _, city ->
+                CityRow(city.name, current != null && city.isAt(current), Modifier) { onPick(city) }
             }
         }
     }
 }
+
+/** The same place, whatever language its name was saved in. */
+private fun ShontiHomeWeather.City.isAt(other: ShontiHomeWeather.City) = lat == other.lat && lon == other.lon
 
 @Composable
 private fun CityRow(name: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
@@ -148,6 +156,8 @@ private fun CityRow(name: String, selected: Boolean, modifier: Modifier, onClick
 @Composable
 private fun SearchField(value: String, onChange: (String) -> Unit, onSearch: () -> Unit) {
     val input = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     var focused by remember { mutableStateOf(false) }
     Card(
         onClick = { input.requestFocus() },
@@ -164,8 +174,15 @@ private fun SearchField(value: String, onChange: (String) -> Unit, onSearch: () 
             BasicTextField(
                 value = value,
                 onValueChange = onChange,
-                modifier = Modifier.fillMaxWidth().focusRequester(input).onKeyEvent {
-                    it.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER && it.nativeKeyEvent.action == KeyEvent.ACTION_DOWN
+                modifier = Modifier.fillMaxWidth().focusRequester(input).onPreviewKeyEvent {
+                    // With the keyboard closed the field would keep the arrows and OK to itself.
+                    val down = it.nativeKeyEvent.action == KeyEvent.ACTION_DOWN
+                    when (it.nativeKeyEvent.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_DOWN -> { if (down) focusManager.moveFocus(FocusDirection.Down); true }
+                        KeyEvent.KEYCODE_DPAD_UP -> { if (down) focusManager.moveFocus(FocusDirection.Up); true }
+                        KeyEvent.KEYCODE_DPAD_CENTER -> { if (down) keyboard?.show(); true }
+                        else -> false
+                    }
                 },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

@@ -9,6 +9,7 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
+import com.nuvio.tv.core.network.IPv4FirstDns
 import com.nuvio.tv.livetv.data.ForkHttp
 
 /** A goal, touchdown or basket worth listing on the game page. */
@@ -26,6 +27,8 @@ internal class SportsFeeds {
         .callTimeout(40, TimeUnit.SECONDS)
         .followRedirects(true)
         .retryOnConnectionFailure(true)
+        // ShontiNuvio: the app's encrypted DNS setting, like the add-ons: some home DNS filters block 365Scores.
+        .dns(IPv4FirstDns())
         .build()
 
     private fun get(url: String): String {

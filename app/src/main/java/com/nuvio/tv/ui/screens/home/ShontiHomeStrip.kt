@@ -92,6 +92,7 @@ import com.nuvio.tv.livetv.sports.SportsCatalog
 import com.nuvio.tv.livetv.sports.SportsEvent
 import com.nuvio.tv.livetv.sports.SportsLaunch
 import com.nuvio.tv.livetv.sports.TeamLogo
+import com.nuvio.tv.livetv.ui.sportsStatusText
 import com.nuvio.tv.livetv.ui.sportsText
 import com.nuvio.tv.shonti.heEn
 import com.nuvio.tv.shonti.launcher.ShontiLauncher
@@ -334,7 +335,7 @@ private fun ActionsRow(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val requesters = remember { List(4) { FocusRequester() } }
     var focusedIndex by remember { mutableIntStateOf(-1) }
-    var hadFocus by remember { mutableStateOf(false) }
+    var rowFocused by remember { mutableStateOf(false) }
 
     // In order from the menu outwards: the card's buttons, then quick settings.
     val cardButtons = when (card) {
@@ -356,8 +357,15 @@ private fun ActionsRow(
         if (!entered) return@LaunchedEffect
         repeat(2) { withFrameNanos { } }
         runCatching { requesters[0].requestFocus() }
-        withFrameNanos { }
-        if (focusedIndex < 0) ShontiHomeStrip.entered = false
+        delay(FOCUS_SETTLE_MS)
+        if (!rowFocused) ShontiHomeStrip.entered = false
+    }
+    // Moving between two buttons passes through "nothing focused": closing the strip right then would take the
+    // focus away from the next button too. So only when it stays out.
+    LaunchedEffect(rowFocused) {
+        if (rowFocused || !ShontiHomeStrip.entered) return@LaunchedEffect
+        delay(FOCUS_SETTLE_MS)
+        ShontiHomeStrip.entered = false
     }
     // The last song has no "next" button: step off it before it's gone.
     LaunchedEffect(count) {
@@ -371,10 +379,7 @@ private fun ActionsRow(
 
     Row(
         Modifier
-            .onFocusChanged {
-                if (hadFocus && !it.hasFocus) ShontiHomeStrip.entered = false
-                hadFocus = it.hasFocus
-            }
+            .onFocusChanged { rowFocused = it.hasFocus }
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
@@ -595,7 +600,7 @@ private fun GameCard(ev: SportsEvent, goal: HomeGoal?, buttonModifier: Modifier,
                     Text(
                         text = when {
                             upcoming -> DateFormat.getTimeFormat(context).format(Date(ev.startMs))
-                            live -> ev.status?.takeIf { it.isNotBlank() }?.let { sportsText(it) } ?: heEn("חי", "LIVE")
+                            live -> ev.status?.takeIf { it.isNotBlank() }?.let { sportsStatusText(it, sport) } ?: heEn("חי", "LIVE")
                             else -> heEn("סופי", "Final")
                         },
                         color = if (live) Color(0xFFFF5A5A) else Color.White.copy(alpha = 0.7f),
@@ -650,6 +655,7 @@ private fun ScoreFigure(score: String, lost: Boolean, rollFrom: String?, pop: Fl
     }
 }
 
+private const val FOCUS_SETTLE_MS = 120L
 private const val TURN_MS = 12_000L
 private const val GOAL_FRESH_MS = 6_000L
 private const val GOAL_SHOW_MS = 8_000L
