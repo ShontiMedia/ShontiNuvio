@@ -3,7 +3,10 @@ package com.nuvio.tv.ui.screens.player
 import android.util.Log
 import com.nuvio.tv.R
 import com.nuvio.tv.core.debrid.DirectDebridPlayableResult
+import com.nuvio.tv.core.player.FailedSources
+import com.nuvio.tv.core.player.SourceTraces
 import com.nuvio.tv.core.player.StreamAutoPlaySelector
+import com.nuvio.tv.core.usenet.UsenetSidecar
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.domain.model.Stream
 import kotlinx.coroutines.delay
@@ -87,6 +90,7 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(
     onFallbackFailure: (() -> Unit)? = null
 ): Boolean {
     if (currentStreamUrl == sourceFallbackExhaustedUrl) return false
+    rememberFailedSource()
     if (!streamAutoPlayFallbackActive || autoSwitchInternalPlayerOnErrorEnabled) return false
     if (hasRenderedFirstFrame && !tunneledFirstFrameAssumed) return false
     val failedUrl = currentStreamUrl
@@ -187,6 +191,28 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(
     return true
 }
 
+/** Shonti: auto-play and "best for this screen" leave a source that gave no picture for last; [recordPlayedRelease] undoes it. */
+private fun PlayerRuntimeController.rememberFailedSource() {
+    if (hasRenderedFirstFrame && !tunneledFirstFrameAssumed) return
+    val url = currentStreamUrl
+    // Usenet has its own memory (UnplayableReleases); a Live TV channel is not a release.
+    if (isInBackground || url.isBlank() || UsenetSidecar.isSessionUrl(url)) return
+    if (com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry.isLiveTv(url)) return
+    if (FailedSources.isOnline(context)) FailedSources.record(playingSourceTraces())
+}
+
+internal fun PlayerRuntimeController.playingSourceTraces(): SourceTraces {
+    val state = _uiState.value
+    return SourceTraces(
+        addonName = currentAddonName,
+        name = state.currentStreamName ?: currentAddonName,
+        infoHash = state.currentStreamInfoHash,
+        filename = currentFilename,
+        url = currentStreamUrl,
+        description = currentStreamDescription
+    )
+}
+
 /**
  * The best stream auto source selection would pick from [streams], leaving out the sources
  * already tried and other copies of the torrent that failed.
@@ -209,7 +235,10 @@ internal fun nextSourceFallbackCandidate(
     // in list order, the same way "first source" does.
     val manual = settings.streamAutoPlayMode == com.nuvio.tv.data.local.StreamAutoPlayMode.MANUAL
     val mode = if (manual) com.nuvio.tv.data.local.StreamAutoPlayMode.FIRST_STREAM else settings.streamAutoPlayMode
-    for (tier in com.nuvio.tv.shonti.ShontiSourceTiers.split(untried)) {
+    // One that did not open lately waits until every tier has been tried.
+    val (failedLately, usable) = untried.partition(FailedSources::contains)
+    val tiers = com.nuvio.tv.shonti.ShontiSourceTiers.split(usable) + com.nuvio.tv.shonti.ShontiSourceTiers.split(failedLately)
+    for (tier in tiers) {
         if (tier.isEmpty()) continue
         val picked = StreamAutoPlaySelector.selectAutoPlayStream(
             streams = tier,

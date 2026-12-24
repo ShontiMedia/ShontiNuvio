@@ -2907,6 +2907,11 @@ private fun MetaDetailsContent(
             val showEpisodesRow = isSeries && seasons.isNotEmpty()
             if (showSeasonTabs) {
                 item(key = "season_tabs", contentType = "season_tabs") {
+                    val seasonProgress = remember(meta.videos, episodeProgressMap, watchedEpisodes) {
+                        seasonWatchedFractions(meta.videos) { key ->
+                            episodeProgressMap[key]?.isCompleted() == true || key in watchedEpisodes
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .onSizeChanged { seasonTabsHeightPx = it.height }
@@ -2932,7 +2937,8 @@ private fun MetaDetailsContent(
                             downFocusRequester = seasonDownFocusRequester,
                             isFocusEnabled = pendingRestoreType != RestoreTarget.EPISODE &&
                                 !awaitingEntryEpisodeFocus && !returnEpisodeRowPending,
-                            posterStyle = seasonPosterStyle
+                            posterStyle = seasonPosterStyle,
+                            seasonProgress = seasonProgress
                         )
                     }
                 }

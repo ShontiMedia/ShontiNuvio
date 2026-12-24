@@ -160,6 +160,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         com.nuvio.tv.reshaped.sync.ReshapedSync.onAppStart(this) // Nuvio RS hook: sync through the viewer's Google account
         shontiBuildService.start() // ShontiNuvio hook: built-in Shonti build while signed out
         shontiAccountInstaller.get().start() // ShontiNuvio hook: backup of Trakt + Shonti connections (account + Google)
+        appStartupScope.launch { com.nuvio.tv.core.player.FailedSources.load(this@NuvioApplication) } // Shonti: sources that did not open lately
         runCatching { com.nuvio.tv.features.telegram.TelegramRepository.initialize(this) } // ShontiNuvio hook: Telegram source
         com.nuvio.tv.features.telegram.series.TelegramSeriesCloud.onAppStart(this) // ShontiNuvio hook: Telegram series shared with the viewer's phone
         com.nuvio.tv.shonti.ShontiStorage.sweepOnStart(this) // ShontiNuvio hook: drop half-written downloads from app data

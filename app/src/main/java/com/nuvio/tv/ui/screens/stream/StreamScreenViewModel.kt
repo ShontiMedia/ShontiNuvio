@@ -330,6 +330,13 @@ class StreamScreenViewModel @Inject constructor(
             unplayable.revision.drop(1).collect { arrangeUsenetOutcomes(unplayable) }
         }
         viewModelScope.launch {
+            // Shonti: back from a source that did not open, the star moves on to another one. The list stays as it is.
+            com.nuvio.tv.core.player.FailedSources.revision.drop(1).collect {
+                val state = _uiState.value
+                if (state.allStreams.isNotEmpty()) sourcesListFor(state.allStreams, state.selectedAddonFilter)
+            }
+        }
+        viewModelScope.launch {
             _uiState
                 .map { state -> state.directAutoPlayMessage to state.directAutoPlayProgress }
                 .distinctUntilChanged()
@@ -1466,12 +1473,16 @@ class StreamScreenViewModel @Inject constructor(
     private fun sourceViewOf(streams: List<Stream>): List<Stream> {
         if (!sourceView.enabled) return streams
         sourceView.screen = screenForMatch
-        sourceView.runtimeSeconds = (_uiState.value.runtime ?: runtime)?.takeIf { it in 5..600 }?.times(60)
+        val knownRuntime = (_uiState.value.runtime ?: runtime)?.takeIf { it in 5..600 }
+        sourceView.runtimeKnown = knownRuntime != null
+        sourceView.runtimeSeconds = knownRuntime?.times(60)
             ?: if (season != null) 45 * 60 else 120 * 60
         val startsAtOnce: (Stream) -> Boolean = { com.nuvio.tv.shonti.ShontiSourceTiers.isCachedDebrid(it) }
         val playsWell: (Stream) -> Boolean = { com.nuvio.tv.shonti.device.ShontiDeviceFilter.fits(context, it) }
         val out = sourceView.apply(streams, { it.badgeMergeKey() }, startsAtOnce, playsWell)
-        _bestForScreen.value = sourceView.bestForScreen(out, { it.badgeMergeKey() }, startsAtOnce, playsWell)
+        _bestForScreen.value = sourceView.bestForScreen(
+            out, { it.badgeMergeKey() }, startsAtOnce, playsWell, com.nuvio.tv.core.player.FailedSources::contains
+        )
         return out
     }
 

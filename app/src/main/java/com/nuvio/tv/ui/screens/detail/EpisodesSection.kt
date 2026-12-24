@@ -51,6 +51,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.focus.FocusRequester
@@ -169,7 +171,8 @@ fun SeasonTabs(
     upFocusRequester: FocusRequester? = null,
     downFocusRequester: FocusRequester? = null,
     isFocusEnabled: Boolean = true,
-    posterStyle: SeasonPosterTabsStyle? = null
+    posterStyle: SeasonPosterTabsStyle? = null,
+    seasonProgress: Map<Int, Float> = emptyMap()
 ) {
     // Move season 0 (specials) to the end
     val sortedSeasons = remember(seasons) { seasonTabOrder(seasons) }
@@ -280,6 +283,7 @@ fun SeasonTabs(
                     rowHasFocus = isSelected && seasonRowHasFocus,
                     isPosterMode = posterStyle != null,
                     posterUrl = posterStyle?.posters?.get(season),
+                    watchedFraction = seasonProgress[season] ?: 0f,
                     focusRequester = seasonFocusRequester,
                     upFocusRequester = upFocusRequester,
                     downFocusRequester = downFocusRequester,
@@ -303,6 +307,7 @@ private fun SeasonTab(
     rowHasFocus: Boolean,
     isPosterMode: Boolean,
     posterUrl: String?,
+    watchedFraction: Float,
     focusRequester: FocusRequester,
     upFocusRequester: FocusRequester?,
     downFocusRequester: FocusRequester?,
@@ -420,14 +425,44 @@ private fun SeasonTab(
             border = if (isPosterMode && isSelected && !rowHasFocus) selectedPosterTabBorder else tabBorder,
             scale = tabScale
         ) {
+            // One mark at most: a line while the season is under way, a tick once all of it is watched.
+            val fullyWatched = watchedFraction >= 1f
             if (isPosterMode) {
-                SeasonPosterImage(posterUrl = posterUrl, shape = tabShape)
+                Box(
+                    modifier = Modifier.seasonProgressLine(
+                        fraction = if (fullyWatched) 0f else watchedFraction,
+                        color = NuvioTheme.colors.Secondary,
+                        trackColor = Color.Black.copy(alpha = 0.55f),
+                        horizontalInset = 8.dp,
+                        bottomInset = 8.dp
+                    )
+                ) {
+                    SeasonPosterImage(posterUrl = posterUrl, shape = tabShape)
+                    if (fullyWatched) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                        ) {
+                            WatchedMarker(size = 20.dp, iconSize = 14.dp)
+                        }
+                    }
+                }
             } else {
                 Text(
-                    text = label,
+                    text = if (fullyWatched) "✓ $label" else label,
                     style = MaterialTheme.typography.titleMedium,
                     color = textColor,
-                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 20.dp)
+                    modifier = Modifier
+                        .seasonProgressLine(
+                            fraction = if (fullyWatched) 0f else watchedFraction,
+                            // The focused tab is filled with the accent, so the line takes the text color there.
+                            color = if (isFocused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.Secondary,
+                            trackColor = textColor.copy(alpha = 0.2f),
+                            horizontalInset = 20.dp,
+                            bottomInset = 5.dp
+                        )
+                        .padding(vertical = 10.dp, horizontal = 20.dp)
                 )
             }
         }
@@ -447,6 +482,37 @@ private fun SeasonTab(
         }
     }
 }
+
+/** After NuvioAlpha (GPL-3): thin line showing how much of a season is watched; an unwatched season draws nothing. */
+private fun Modifier.seasonProgressLine(
+    fraction: Float,
+    color: Color,
+    trackColor: Color,
+    horizontalInset: Dp,
+    bottomInset: Dp
+): Modifier = if (fraction <= 0f) this else drawWithContent {
+    drawContent()
+    val lineHeight = 2.dp.toPx()
+    val inset = horizontalInset.toPx()
+    val trackWidth = size.width - inset * 2
+    if (trackWidth <= 0f) return@drawWithContent
+    val top = size.height - bottomInset.toPx() - lineHeight
+    val radius = CornerRadius(lineHeight / 2f)
+    val filled = trackWidth * fraction.coerceAtMost(1f)
+    val filledStart = if (layoutDirection == LayoutDirection.Rtl) inset + trackWidth - filled else inset
+    drawRoundRect(trackColor, Offset(inset, top), Size(trackWidth, lineHeight), radius)
+    drawRoundRect(color, Offset(filledStart, top), Size(filled, lineHeight), radius)
+}
+
+/** Watched share (0..1) of each season's episodes, by the same rule as the "season watched" check. */
+internal fun seasonWatchedFractions(
+    videos: List<Video>,
+    isWatched: (Pair<Int, Int>) -> Boolean
+): Map<Int, Float> = videos
+    .mapNotNull { video -> video.season?.let { season -> video.episode?.let { season to it } } }
+    .distinct()
+    .groupBy { it.first }
+    .mapValues { (_, episodes) -> episodes.count(isWatched).toFloat() / episodes.size }
 
 @Composable
 private fun SeasonPosterImage(posterUrl: String?, shape: Shape) {

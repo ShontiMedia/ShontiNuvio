@@ -70,8 +70,9 @@ internal suspend fun PlayerRuntimeController.resolveSelectedStreamWithFallback(
     return resolved
 }
 
-/** A Usenet release showed its first frame: results label it and fallback prefers it. */
+/** The first frame showed. Usenet: results label the release and fallback prefers it. */
 internal fun PlayerRuntimeController.recordPlayedRelease() {
+    com.nuvio.tv.core.player.FailedSources.forget(playingSourceTraces()) // Shonti: it opens after all
     val stream = streamFallbackSession?.current ?: return
     if (!stream.isUsenet() || !UsenetSidecar.isSessionUrl(currentStreamUrl)) return
     runCatching { UnplayableReleases.get(context).recordPlayed(stream) }
