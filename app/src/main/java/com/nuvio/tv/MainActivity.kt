@@ -1890,7 +1890,8 @@ private fun LegacySidebarScaffold(
                             .align(Alignment.CenterStart)
                             .offset(y = 28.dp)
                             .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        // Shonti: closer together with many items (music, sports, pinned apps), or the last one is cut off.
+                        verticalArrangement = Arrangement.spacedBy(if (drawerItems.size > 8) 2.dp else 10.dp),
                         horizontalAlignment = Alignment.Start
                     ) {
                         drawerItems.forEach { item ->

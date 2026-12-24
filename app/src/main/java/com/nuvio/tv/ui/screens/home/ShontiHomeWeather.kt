@@ -18,6 +18,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.nuvio.tv.core.network.IPv4FirstDns
+import com.nuvio.tv.livetv.data.ForkHttp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -25,10 +27,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
 
 /**
  * ShontiNuvio: the temperature beside Home's clock (idea from NuvioTVLauncher). Off until a city is picked in the
@@ -135,16 +137,14 @@ internal object ShontiHomeWeather {
         }
     }
 
-    private fun get(url: String): String {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 10_000
-        c.readTimeout = 10_000
-        try {
-            if (c.responseCode != 200) throw java.io.IOException("HTTP ${c.responseCode}")
-            return c.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            c.disconnect()
-        }
+    // With the app's encrypted DNS setting, like the add-ons.
+    private val http by lazy {
+        ForkHttp.builder().dns(IPv4FirstDns()).callTimeout(15, TimeUnit.SECONDS).build()
+    }
+
+    private fun get(url: String): String = http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+        if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
+        r.body.string()
     }
 
     /** The cities offered in Settings without a search: Hebrew name, English name, place. */
