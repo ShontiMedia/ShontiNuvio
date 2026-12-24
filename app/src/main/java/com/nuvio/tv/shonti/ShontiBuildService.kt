@@ -104,6 +104,7 @@ class ShontiBuildService @Inject constructor(
                         runCatching { tidyAccountOnce() }
                             .onFailure { setStatus("error:${it.javaClass.simpleName}: ${it.message}") }
                     }
+                    runCatching { dropExtraDebrid() }.onFailure { Log.w(TAG, "extra debrid check failed", it) }
                 }
         }
         // Safety net: if something wipes the add-ons after we applied them (a late sign-out reset, a
@@ -144,6 +145,7 @@ class ShontiBuildService @Inject constructor(
                     if (authManager.authState.first { it !is AuthState.Loading } !is AuthState.FullAccount) return@collect
                     runCatching { tidyAccountOnce() }
                         .onFailure { setStatus("error:${it.javaClass.simpleName}: ${it.message}") }
+                    runCatching { dropExtraDebrid() }.onFailure { Log.w(TAG, "extra debrid check failed", it) }
                 }
         }
         // Kids profiles carry their own build: switching into one (re)applies it on that profile.
@@ -522,7 +524,7 @@ class ShontiBuildService @Inject constructor(
             else current.filter { url ->
                 keepsTv(url) || (ours.none { it.equals(url, true) } && wanted.none { it.equals(url, true) })
             }
-        addonPreferences.setAddonOrder(wanted + kept)
+        addonPreferences.setAddonOrder(withoutExtraDebrid(wanted + kept))
 
         applyCollections(build.collectionsUrl, keepLive = account != null && !kidsInAccount)
         applyPluginRepos(repos)
@@ -549,8 +551,8 @@ class ShontiBuildService @Inject constructor(
      * order and ahead of the account's own add-ons, which stay as they were. The Shonti TV add-on and its live folders
      * stay in any account (owner 2026-12-11: users with only the site build keep their IPTV). Nuvio's stock Cinemeta
      * and OpenSubtitles make way, as in the built-in build. A personal AIOStreams from our site is the account's own
-     * and stays. The folders and plugin repositories are updated too, and all of it is
-     * pushed to the account.
+     * and stays, except a second "Shonti Debrid" next to the one linked on this TV. The folders and plugin
+     * repositories are updated too, and all of it is pushed to the account.
      */
     suspend fun updateAccount(): Boolean = withContext(Dispatchers.IO) {
         val account = authManager.authState.first { it !is AuthState.Loading } as? AuthState.FullAccount
@@ -561,12 +563,8 @@ class ShontiBuildService @Inject constructor(
         val build = fetchBuild() ?: return@withContext false
         // The account's own AIOStreams instance (not one of the build's, not this TV's debrid) is theirs to keep.
         val keep = (build.addons.map { it.url } + listOfNotNull(debridManifestUrl)).mapNotNull(::instanceId).toSet()
-        // Debrid linked on this TV: the build brings its own "Shonti Debrid", so the account's site-made one goes, or the
-        // sources list shows "Shonti Debrid" twice (2026-12-15). The 1080p Max one and other instances stay.
-        val names = if (debridManifestUrl != null) addonNames() else emptyMap()
-        val replace = ours.filter { url ->
-            instanceId(url)?.let { it in keep || isMainShontiDebrid(names[url.lowercase()]) } ?: true
-        }
+        // A second "Shonti Debrid" next to the one linked on this TV goes in applyIfSignedOut ([withoutExtraDebrid]).
+        val replace = ours.filter { url -> instanceId(url)?.let { it in keep } ?: true }
         runCatching { applyIfSignedOut(force = true, accountAddons = replace) }.getOrDefault(false)
     }
 
@@ -598,6 +596,34 @@ class ShontiBuildService @Inject constructor(
             val pushed = addonSyncService.pushToRemote()
             Log.d(TAG, "tidied account profile: ${ours.size} ours first, ${tv.size} Shonti TV kept, push=${pushed.isSuccess}")
             pushed.isSuccess
+        }
+    }
+
+    /** [urls] with only one "Shonti Debrid", the one linked on this TV ([ShontiDebridDuplicates]). */
+    private suspend fun withoutExtraDebrid(urls: List<String>): List<String> {
+        val linked = debridManifestUrl ?: return urls
+        val names = addonNames()
+        val enabled = addonPreferences.addonEnabledStates.first().mapKeys { canonical(it.key).lowercase() }
+        return urls - ShontiDebridDuplicates.extras(urls, linked, { enabled[it.lowercase()] ?: true }) { names[it.lowercase()] }
+    }
+
+    /**
+     * A second "Shonti Debrid" (a site install, or a link made on another device) leaves the active profile's list by
+     * itself, in the account too (owner 2026-12-24). Runs at start and when a profile opens; the rest stays as it is.
+     */
+    private suspend fun dropExtraDebrid() {
+        if (debridManifestUrl == null) return
+        // The names come from the manifests: without them nothing is dropped.
+        kotlinx.coroutines.withTimeoutOrNull(NAMES_WAIT_MS) { addonRepository.installedAddonsLoaded.first { it } } ?: return
+        mutex.withLock {
+            addonPreferences.ensureMigrated()
+            val current = addonPreferences.installedAddonUrls.first().map(::canonical)
+            val single = withoutExtraDebrid(current)
+            if (single.size == current.size) return@withLock
+            addonPreferences.setAddonOrder(single)
+            val account = authManager.authState.first { it !is AuthState.Loading } is AuthState.FullAccount
+            val pushed = !account || addonSyncService.pushToRemote().isSuccess
+            Log.d(TAG, "extra Shonti Debrid removed: ${current.size - single.size}, push=$pushed")
         }
     }
 
@@ -639,9 +665,6 @@ class ShontiBuildService @Inject constructor(
     private fun isShontiTv(url: String, name: String?): Boolean =
         (url.contains("/shonti-tv", true) && !url.contains("/shonti-tv/sports", true)) ||
             (name != null && SHONTI_TV_NAME.containsMatchIn(name))
-
-    /** The site's main debrid AIOStreams by its manifest name ("Shonti Debrid", not "Shonti Debrid (1080p Max)"). */
-    private fun isMainShontiDebrid(name: String?): Boolean = name?.trim().equals(SHONTI_DEBRID_NAME, ignoreCase = true)
 
     /** The instance id in an AIOStreams address (".../stremio/<uuid>/..."), or null for anything else. */
     private fun instanceId(url: String): String? =
@@ -885,6 +908,7 @@ class ShontiBuildService @Inject constructor(
         val SHONTI_TV_NAME = Regex("(?i)shonti[ _-]*(live[ _-]*)?tv")
         val AIOSTREAMS_INSTANCE = Regex("(?i)/stremio/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
         const val SIGN_IN_SETTLE_MS = 12_000L
+        const val NAMES_WAIT_MS = 60_000L
         const val KEY_KIDS_PROFILES = "kids_profile_ids"
         const val KEY_KIDS_RELEASE = "kids_profile_release_ids"
         const val KEY_KIDS_AGE = "kids_profile_age_"
@@ -895,7 +919,6 @@ class ShontiBuildService @Inject constructor(
         const val WIPE_DEBOUNCE_MS = 5_000L
         val RETRY_DELAYS_MS = listOf(0L, 10_000L, 30_000L, 90_000L, 300_000L)
         const val MANIFEST = "/manifest.json"
-        const val SHONTI_DEBRID_NAME = "Shonti Debrid"
         const val BUILD_URL = "https://shonti-nuvio.dev/api/public/app/build"
         const val PAIR_URL = "https://shonti-nuvio.dev/api/public/app/pair"
         val STOCK_DEFAULTS = setOf("https://v3-cinemeta.strem.io", "https://opensubtitles-v3.strem.io")
