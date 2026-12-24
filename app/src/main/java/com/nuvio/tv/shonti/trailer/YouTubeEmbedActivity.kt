@@ -65,6 +65,10 @@ class YouTubeEmbedActivity : Activity() {
             if (autoplay) finish() else handOverToYouTubeApp()
             return
         }
+        // Creating the first WebView resets the JVM default locale to the device's, so dates and
+        // runtimes on the details page turned English (device in English, app in Hebrew) until a
+        // restart. Put the app's language back right away.
+        restoreAppDefaultLocale()
         view.setBackgroundColor(Color.BLACK)
         view.isFocusable = true
         view.isFocusableInTouchMode = true
@@ -80,6 +84,10 @@ class YouTubeEmbedActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 // A tap on the YouTube logo or a suggestion would leave the player: stay put.
                 return request.isForMainFrame
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                restoreAppDefaultLocale()
             }
         }
         view.addJavascriptInterface(Bridge(), "ShontiBridge")
@@ -144,7 +152,15 @@ class YouTubeEmbedActivity : Activity() {
             web.destroy()
         }
         webView = null
+        restoreAppDefaultLocale()
         super.onDestroy()
+    }
+
+    private fun restoreAppDefaultLocale() {
+        val tag = com.nuvio.tv.LocaleCache.localeTag
+            .takeIf { it != com.nuvio.tv.LocaleCache.UNSET && it.isNotEmpty() } ?: return
+        val locale = Locale.forLanguageTag(tag)
+        if (locale.language.isNotEmpty() && Locale.getDefault() != locale) Locale.setDefault(locale)
     }
 
     private fun handOverToYouTubeApp() {
