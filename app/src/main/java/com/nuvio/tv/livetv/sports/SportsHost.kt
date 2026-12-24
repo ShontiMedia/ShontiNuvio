@@ -320,7 +320,7 @@ private fun ScoringAlertCard(a: SportsAlert) {
             if (a.final) SportsBadge(if (a.league.sport == Sport.FOOTBALL || a.league.sport == Sport.HANDBALL) "FULL TIME" else "FINAL", Color.White, SportsLook.Ink)
             else SportsBadge("${a.team.name.uppercase()} SCORE!", SportsLook.Flash, SportsLook.Ink)
             Spacer(Modifier.weight(1f))
-            if (!a.final) ev.status?.let { LiveText(it, color = Color.White, size = 11.sp, weight = FontWeight.Black) }
+            if (!a.final) ev.status?.let { LiveText(com.nuvio.tv.livetv.ui.gameStatusText(ev, it), color = Color.White, size = 11.sp, weight = FontWeight.Black) }
         }
         if (sides.size == 2) {
             val lead = sides.maxByOrNull { it.score?.toDoubleOrNull() ?: 0.0 }
@@ -366,7 +366,7 @@ fun SportsScoreTag(channelKey: String?) {
             }
             if (i == 0) Box(Modifier.width(1.dp).height(14.dp).background(SportsLook.Divider))
         }
-        ev.status?.let { LiveText(it, color = Color.White, size = 10.sp, weight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp)) }
+        ev.status?.let { LiveText(com.nuvio.tv.livetv.ui.gameStatusText(ev, it), color = Color.White, size = 10.sp, weight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp)) }
     }
 }
 
@@ -493,7 +493,7 @@ fun SportsPosterCard(ev: SportsEvent, modifier: Modifier = Modifier) {
                                 if (status != null) Spacer(Modifier.width(6.dp))
                             }
                             status?.let {
-                                LiveText(it, color = Color.White, size = (h.value * 0.055f).coerceAtLeast(9f).sp, weight = FontWeight.Bold, maxLines = 1, shadow = true)
+                                LiveText(com.nuvio.tv.livetv.ui.gameStatusText(ev, it), color = Color.White, size = (h.value * 0.055f).coerceAtLeast(9f).sp, weight = FontWeight.Bold, maxLines = 1, shadow = true)
                             }
                         }
                     }

@@ -1890,7 +1890,8 @@ private fun LegacySidebarScaffold(
                             .align(Alignment.CenterStart)
                             .offset(y = 28.dp)
                             .fillMaxWidth(),
-                        // Shonti: closer together with many items (music, sports, pinned apps), or the last one is cut off.
+                        // Shonti: smaller and closer together with many items (music, sports, pinned apps), or the
+                        // first one covers the logo and the last one is cut off.
                         verticalArrangement = Arrangement.spacedBy(if (drawerItems.size > 8) 2.dp else 10.dp),
                         horizontalAlignment = Alignment.Start
                     ) {
@@ -1924,6 +1925,7 @@ private fun LegacySidebarScaffold(
                                         drawerItemFocusRequesters.getValue(item.route)
                                     )
                                         .width(itemWidth)
+                                        .then(if (drawerItems.size > 8) Modifier.height(40.dp) else Modifier)
                                         .offset(x = NuvioTheme.spacing.md)
                                 )
                         }

@@ -61,6 +61,8 @@ object MusicPlayer : MusicEngineListener {
     private var tickJob: Job? = null
     private var listenerSet = false
     private var skipsInARow = 0
+    /** The engine holds the current song. While false (loading, or it failed) it still holds the one before. */
+    private var engineHasCurrent = false
     private var originalOrder: List<MusicTrack> = emptyList()
 
     private fun ensureListener() {
@@ -117,8 +119,11 @@ object MusicPlayer : MusicEngineListener {
         when {
             s.current == null -> Unit
             s.isLoading -> Unit
-            MusicAudioEngine.isPlaying() -> MusicAudioEngine.pause()
-            s.positionMs == 0L && !s.isPlaying && s.error != null -> startCurrent()
+            engineHasCurrent && MusicAudioEngine.isPlaying() -> MusicAudioEngine.pause()
+            !engineHasCurrent -> {
+                skipsInARow = 0
+                startCurrent()
+            }
             else -> MusicAudioEngine.resume()
         }
         refreshNow()
@@ -168,6 +173,7 @@ object MusicPlayer : MusicEngineListener {
     fun stop() {
         loadJob?.cancel()
         tickJob?.cancel()
+        engineHasCurrent = false
         MusicAudioEngine.stop()
         stateFlow.value = MusicPlayerState()
     }
@@ -175,6 +181,7 @@ object MusicPlayer : MusicEngineListener {
     private fun startCurrent() {
         val track = stateFlow.value.current ?: return
         loadJob?.cancel()
+        engineHasCurrent = false
         MusicAudioEngine.pause()
         stateFlow.value = stateFlow.value.copy(isLoading = true, isPlaying = false, positionMs = 0, durationMs = track.durationSec * 1000L, error = null, youtubeId = null)
         loadJob = scope.launch {
@@ -195,6 +202,7 @@ object MusicPlayer : MusicEngineListener {
                 url,
                 MusicNowPlaying(track.title, track.artist, track.album, track.artworkUrl, track.durationSec * 1000L),
             )
+            engineHasCurrent = true
             MusicLibrary.notePlayed(track)
             skipsInARow = 0
             stateFlow.value = stateFlow.value.copy(isLoading = false)
@@ -223,7 +231,7 @@ object MusicPlayer : MusicEngineListener {
     }
 
     fun resumeAfterClip(positionMs: Long) {
-        if (stateFlow.value.current == null) return
+        if (stateFlow.value.current == null || !engineHasCurrent) return
         MusicAudioEngine.seekTo(positionMs)
         MusicAudioEngine.resume()
     }
@@ -241,10 +249,10 @@ object MusicPlayer : MusicEngineListener {
     private fun refreshNow() {
         val s = stateFlow.value
         if (s.current == null) return
-        val duration = MusicAudioEngine.durationMs().takeIf { it > 0 } ?: s.durationMs
+        val duration = MusicAudioEngine.durationMs().takeIf { it > 0 && engineHasCurrent } ?: s.durationMs
         stateFlow.value = s.copy(
             isPlaying = MusicAudioEngine.isPlaying(),
-            positionMs = if (s.isLoading) 0 else MusicAudioEngine.positionMs(),
+            positionMs = if (!engineHasCurrent) 0 else MusicAudioEngine.positionMs(),
             durationMs = duration,
         )
     }
@@ -266,6 +274,7 @@ object MusicPlayer : MusicEngineListener {
     override fun onError(message: String) {
         val s = stateFlow.value
         Log.w(TAG, "playback error: $message")
+        engineHasCurrent = false
         stateFlow.value = s.copy(isLoading = false, isPlaying = false, error = message)
         // a song with no source is skipped, but at most 2 in a row: when YouTube blocks for a while
         // ("confirm you're not a bot") every song fails, so stop instead of racing through the queue

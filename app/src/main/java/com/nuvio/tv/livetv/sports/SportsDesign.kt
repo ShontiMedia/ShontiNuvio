@@ -432,7 +432,7 @@ internal fun StatusColumn(ev: SportsEvent, playing: Boolean, now: Long, use24h: 
         StateBadge(ev, playing, use24h)
         Spacer(Modifier.height(4.dp))
         val clockText = when (ev.state) {
-            GameState.LIVE -> cornerStatus(ev, use24h, hideScores)
+            GameState.LIVE -> com.nuvio.tv.livetv.ui.gameStatusText(ev, cornerStatus(ev, use24h, hideScores))
             GameState.POST -> ev.status?.takeIf { it != "Final" && it != "FT" } ?: if (ev.hasTime) formatClock(ev.startMs, use24h) else ""
             GameState.PRE -> (if (ev.hasTime && ev.startMs - now < 6 * 3_600_000L) untilLabel(ev.startMs, now, Long.MAX_VALUE) else "").ifBlank { ev.note.orEmpty() }
             GameState.OFF -> ""
@@ -1296,11 +1296,13 @@ internal fun Modifier.steadyRowKeys(
     requesterAt: (Int) -> androidx.compose.ui.focus.FocusRequester
 ): Modifier {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // In Hebrew the row runs right to left: ◀ is the next card.
+    val next = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1 else 1
     return onPreviewKeyEvent { e ->
         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
         val target = when (e.key) {
-            androidx.compose.ui.input.key.Key.DirectionLeft -> index - 1
-            androidx.compose.ui.input.key.Key.DirectionRight -> index + 1
+            androidx.compose.ui.input.key.Key.DirectionLeft -> index - next
+            androidx.compose.ui.input.key.Key.DirectionRight -> index + next
             else -> return@onPreviewKeyEvent false
         }
         // At the end: a held button stops there (a single press still moves on, as usual).

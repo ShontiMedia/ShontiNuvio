@@ -126,7 +126,7 @@ internal fun LiveHeroCard(
                     if (playing) PlayingBadge() else {
                         Box(Modifier.size(7.dp).clip(CircleShape).background(SportsLook.Live))
                         Spacer(Modifier.width(5.dp))
-                        LiveText(cornerStatus(ev, use24h, hideScores).ifBlank { "LIVE" }, color = Color.White, size = 11.sp, weight = FontWeight.Black)
+                        LiveText(com.nuvio.tv.livetv.ui.gameStatusText(ev, cornerStatus(ev, use24h, hideScores)).ifBlank { "LIVE" }, color = Color.White, size = 11.sp, weight = FontWeight.Black)
                     }
                 }
                 channel?.let {

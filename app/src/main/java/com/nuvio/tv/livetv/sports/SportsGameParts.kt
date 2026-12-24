@@ -185,7 +185,7 @@ private fun StripCard(ev: SportsEvent, open: Boolean, hideScores: Boolean, use24
         Row(verticalAlignment = Alignment.CenterVertically) {
             LiveText(league?.name ?: "", color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
             val live = ev.state == GameState.LIVE
-            val status = cornerStatus(ev, use24h, hideScores)
+            val status = com.nuvio.tv.livetv.ui.gameStatusText(ev, cornerStatus(ev, use24h, hideScores))
             LiveText(
                 if (live) "● $status" else status,
                 color = if (live) SportsLook.Live else Color(0xFFC9CCD6), size = 9.sp, weight = FontWeight.Black

@@ -141,7 +141,7 @@ private fun PinStrip(ev: SportsEvent) {
         val status = if (ev.state == GameState.POST) "Final" else ev.status
         if (!status.isNullOrBlank()) {
             LiveText(
-                status,
+                com.nuvio.tv.livetv.ui.gameStatusText(ev, status),
                 color = Color.White, size = 10.sp, weight = FontWeight.Bold, maxLines = 1,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
             )

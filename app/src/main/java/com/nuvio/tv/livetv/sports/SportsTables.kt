@@ -586,7 +586,7 @@ private fun TeamSummary(table: Standings, row: StandingsRow, mine: Boolean, view
             val other = ev.sides.firstOrNull { it.team.id != row.id }?.team?.name
             val home = ev.sides.firstOrNull { it.team.id == row.id }?.home == true
             val text = when {
-                ev.state == GameState.LIVE -> "Now: " + (if (home) "v " else "@ ") + (other ?: ev.title) + (ev.status?.let { " · $it" } ?: "")
+                ev.state == GameState.LIVE -> "Now: " + (if (home) "v " else "@ ") + (other ?: ev.title) + (ev.status?.let { " · " + com.nuvio.tv.livetv.ui.gameStatusText(ev, it) } ?: "")
                 else -> "Next: " + (if (home) "v " else "@ ") + (other ?: ev.title) + " · " + dayWord(ev.startMs, now) + " " + startLabel(ev, use24h)
             }
             Spacer(Modifier.height(2.dp))
@@ -880,7 +880,7 @@ private fun CardGame(ev: SportsEvent, team: TeamInfo, hide: Boolean, now: Long, 
         val vs = if (us?.home == true) (if (sport.homeFirst) "v " else "v ") else "@ "
         LiveText(vs + (them?.team?.name ?: ev.title), size = 12.sp, weight = FontWeight.ExtraBold)
         val whenText = when (ev.state) {
-            GameState.LIVE -> ev.status.orEmpty()
+            GameState.LIVE -> com.nuvio.tv.livetv.ui.gameStatusText(ev, ev.status.orEmpty())
             GameState.PRE -> dayWord(ev.startMs, now) + " " + startLabel(ev, use24h)
             else -> SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(ev.startMs))
         }
@@ -982,12 +982,13 @@ private fun AllGames(team: TeamInfo, games: List<SportsEvent>, hide: Boolean, no
     }
 }
 
+@Composable
 private fun gameLine(ev: SportsEvent, team: TeamInfo, hide: Boolean, now: Long, use24h: Boolean): String {
     val us = ev.sides.firstOrNull { it.team.id == team.id }
     val them = ev.sides.firstOrNull { it.team.id != team.id }
     val vs = (if (us?.home == true) "v " else "@ ") + (them?.team?.name ?: ev.title)
     val whenText = when (ev.state) {
-        GameState.LIVE -> "LIVE " + ev.status.orEmpty()
+        GameState.LIVE -> "LIVE " + com.nuvio.tv.livetv.ui.gameStatusText(ev, ev.status.orEmpty())
         GameState.PRE -> dayWord(ev.startMs, now) + " " + startLabel(ev, use24h)
         else -> SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(ev.startMs))
     }

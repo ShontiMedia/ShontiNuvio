@@ -296,7 +296,7 @@ private fun PanelHeader(game: SportsEvent, sport: Sport?, hideScores: Boolean) {
         }
         Spacer(Modifier.weight(1f))
         if (game.state == GameState.LIVE) {
-            SportsBadge(listOfNotNull("LIVE", game.status?.takeIf { !hideScores }).joinToString(" · "), SportsLook.Live, Color.White)
+            SportsBadge(listOfNotNull("LIVE", game.status?.takeIf { !hideScores }?.let { com.nuvio.tv.livetv.ui.gameStatusText(game, it) }).joinToString(" · "), SportsLook.Live, Color.White)
         }
     }
 }
@@ -548,7 +548,7 @@ internal fun GoalPopup(ev: SportsEvent, team: TeamInfo, table: LiveTable?, modif
             val goal = sport == Sport.FOOTBALL || sport == Sport.HOCKEY || sport == Sport.HANDBALL
             SportsBadge(if (goal) "GOAL · ${team.name.uppercase()}" else "${team.name.uppercase()} SCORE!", SportsLook.Flash, SportsLook.Ink)
             Spacer(Modifier.weight(1f))
-            ev.status?.let { LiveText(it, color = Color.White, size = 11.sp, weight = FontWeight.Black) }
+            ev.status?.let { LiveText(com.nuvio.tv.livetv.ui.gameStatusText(ev, it), color = Color.White, size = 11.sp, weight = FontWeight.Black) }
         }
         if (sides.size == 2) {
             val lead = sides.maxByOrNull { it.score?.toDoubleOrNull() ?: 0.0 }

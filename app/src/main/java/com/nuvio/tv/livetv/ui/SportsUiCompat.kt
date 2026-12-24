@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -119,6 +121,22 @@ internal fun LiveTextField(
     onDone: () -> Unit = {}
 ) {
     var focused by remember { mutableStateOf(false) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    // With the keyboard closed the field would keep the remote's arrows and OK to itself, with no way out but Back.
+    val remoteKeys = Modifier.onPreviewKeyEvent {
+        val down = it.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN
+        val way = when (it.nativeKeyEvent.keyCode) {
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> FocusDirection.Down
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> FocusDirection.Up
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> FocusDirection.Left
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> FocusDirection.Right
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER -> { if (down) keyboard?.show(); return@onPreviewKeyEvent true }
+            else -> return@onPreviewKeyEvent false
+        }
+        if (down) focusManager.moveFocus(way)
+        true
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -144,6 +162,7 @@ internal fun LiveTextField(
                 .fillMaxWidth()
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
+                .then(remoteKeys)
         )
     }
 }

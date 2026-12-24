@@ -155,7 +155,7 @@ internal fun ShontiHomeStripScroll(list: androidx.compose.foundation.lazy.LazyLi
 }
 
 private sealed interface TopCard {
-    data class Music(val track: MusicTrack, val playing: Boolean, val hasNext: Boolean) : TopCard
+    data class Music(val track: MusicTrack, val playing: Boolean, val hasNext: Boolean, val error: String?) : TopCard
     data class Game(val event: SportsEvent) : TopCard
 }
 
@@ -315,7 +315,7 @@ private fun InfoRow(clockOn: Boolean, weather: ShontiHomeWeather.Reading?, pillN
 @Composable
 private fun rememberMusicCard(): TopCard.Music? {
     val flow = remember {
-        MusicPlayer.state.map { s -> s.current?.let { TopCard.Music(it, s.isPlaying || s.isLoading, s.hasNext) } }.distinctUntilChanged()
+        MusicPlayer.state.map { s -> s.current?.let { TopCard.Music(it, s.isPlaying || s.isLoading, s.hasNext, s.error) } }.distinctUntilChanged()
     }
     val music by flow.collectAsStateWithLifecycle(null)
     return music
@@ -496,7 +496,7 @@ private fun MusicCard(card: TopCard.Music, item: @Composable (Int) -> Modifier, 
                     }
                 }
                 Text(
-                    listOf(card.track.title, card.track.artist).filter { it.isNotBlank() }.joinToString(" · "),
+                    card.error ?: listOf(card.track.title, card.track.artist).filter { it.isNotBlank() }.joinToString(" · "),
                     color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 210.dp),
                 )
