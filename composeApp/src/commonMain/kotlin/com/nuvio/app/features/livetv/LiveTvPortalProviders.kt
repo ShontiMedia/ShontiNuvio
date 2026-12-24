@@ -293,7 +293,11 @@ private fun LiveTvStalkerSettings.portalBaseUrl(): String {
         .removeSuffix("/c")
     return "$base/c/"
 }
-private fun String.playableUrl() = trim().removePrefix("ffmpeg ").removePrefix("auto ").substringBefore(' ').trim()
+/** "ffmpeg http://…", "ffrt2 http://…", "'ffmpeg' http://…": the link part. */
+internal fun String.playableUrl(): String {
+    val parts = trim().split(' ', '\t').filter(String::isNotBlank)
+    return (parts.firstOrNull { "://" in it } ?: parts.lastOrNull()).orEmpty()
+}
 private fun JsonObject.js() = (this["js"] as? JsonObject) ?: this
 private fun JsonObject.string(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotBlank)
 private fun JsonObject.array(key: String) = (this[key] as? JsonArray)?.toList().orEmpty()
