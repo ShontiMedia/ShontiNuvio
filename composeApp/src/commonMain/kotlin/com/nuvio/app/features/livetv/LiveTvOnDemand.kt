@@ -245,7 +245,7 @@ object LiveTvOnDemandRepository {
         return LiveTvVodPlayback(
             id = item.id,
             title = item.name,
-            streamUrl = xtreamMovieStreamUrl(settings, item),
+            streamUrl = LiveTvXtreamHosts.currentLink(xtreamMovieStreamUrl(settings, item)),
             headers = liveTvVodRequestHeaders,
             streamType = item.extension ?: "mp4",
             posterUrl = item.posterUrl,
@@ -256,7 +256,7 @@ object LiveTvOnDemandRepository {
         LiveTvVodPlayback(
             id = "${series.id}:${episode.id}",
             title = series.name,
-            streamUrl = episode.streamUrl,
+            streamUrl = LiveTvXtreamHosts.currentLink(episode.streamUrl),
             headers = liveTvVodRequestHeaders,
             streamType = episode.extension,
             posterUrl = series.posterUrl,

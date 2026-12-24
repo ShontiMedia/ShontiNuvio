@@ -307,11 +307,14 @@ object LiveTvRepository {
 
     fun saveXtreamSettings(settings: LiveTvXtreamSettings) {
         ensureLoaded()
+        val serverUrl = xtreamServerAddress(settings.serverUrl)
         val normalized = settings.copy(
-            serverUrl = settings.serverUrl.trim().trimEnd('/').substringBefore("/player_api.php").trimEnd('/'),
+            serverUrl = serverUrl,
             username = settings.username.trim(),
             password = settings.password.trim(),
+            backupServers = LiveTvXtreamHosts.parse(settings.backupServers.joinToString(","), serverUrl),
         )
+        LiveTvXtreamHosts.reset()
         LiveTvStorage.saveXtreamSettings(normalized)
         _uiState.value = _uiState.value.copy(xtreamSettings = normalized, errorMessage = null)
         publishNavigationVisibility()
@@ -330,10 +333,16 @@ object LiveTvRepository {
     }
 
     suspend fun prepareForPlayback(channel: LiveTvChannel): LiveTvChannel {
-        val playable = if (channel.stalkerCommand.isNullOrBlank()) channel
+        val playable = if (channel.stalkerCommand.isNullOrBlank()) onWorkingServer(channel)
         else preparePortalChannelForPlayback(channel, _uiState.value.stalkerSettings)
         PlaybackDrmRegistry.register(playable.streamUrl, playable.drm)
         return playable
+    }
+
+    /** ShontiNuvio: [channel] on the server of its login that answers now; as it is for logins without backup servers. */
+    private suspend fun onWorkingServer(channel: LiveTvChannel): LiveTvChannel {
+        val link = LiveTvXtreamHosts.workingLink(channel.streamUrl)
+        return if (link == channel.streamUrl) channel else channel.copy(streamUrl = link)
     }
 
     /** Whether [channel] comes from an Xtream panel, which answers only its own replay links. */
@@ -366,8 +375,12 @@ object LiveTvRepository {
             hls = hls,
         )
         // A panel's HLS replay has a length and can be sought in; its TS one plays when there is none.
-        val hlsLink = if (panelLink != null) link(hls = true)?.takeIf { isHlsPlaylist(it, channel.headers) } else null
-        val url = hlsLink ?: link(hls = false) ?: return null
+        val hlsLink = if (panelLink != null) {
+            link(hls = true)?.let { LiveTvXtreamHosts.workingLink(it) }?.takeIf { isHlsPlaylist(it, channel.headers) }
+        } else {
+            null
+        }
+        val url = hlsLink ?: link(hls = false)?.let { LiveTvXtreamHosts.workingLink(it) } ?: return null
         PlaybackDrmRegistry.register(url, channel.drm)
         return LiveTvVodPlayback(
             id = "replay:${channel.id}:${program.startMillis}",
@@ -636,8 +649,15 @@ object LiveTvRepository {
             }
             val channels = _uiState.value.channels
             val previousPrograms = restoredEpg?.programs ?: _uiState.value.epgPrograms
+            // ShontiNuvio: a guide whose download was cut off keeps what the one before listed further ahead.
+            val fullerPrograms = if (guides.any { it.isCutOff }) {
+                restoredEpg?.takeIf { it.signature == epgSignature }?.programs.orEmpty()
+            } else {
+                emptyMap()
+            }
             val programs = withContext(Dispatchers.Default) {
-                keepArchivedPrograms(channels, matchEpgToChannels(channels, guides), previousPrograms, nowMillis)
+                val loaded = keepFullerPrograms(channels, matchEpgToChannels(channels, guides), fullerPrograms, nowMillis)
+                keepArchivedPrograms(channels, loaded, previousPrograms, nowMillis)
             }
             _uiState.value = _uiState.value.copy(
                 epgPrograms = programs,

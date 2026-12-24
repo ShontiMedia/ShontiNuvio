@@ -57,6 +57,8 @@ data class LiveTvXtreamSettings(
     val username: String = "",
     val password: String = "",
     val isEnabled: Boolean = true,
+    /** ShontiNuvio: other addresses of the same provider, for when [serverUrl] is down (see [LiveTvXtreamHosts]). */
+    val backupServers: List<String> = emptyList(),
 ) {
     val isConfigured: Boolean get() = serverUrl.isNotBlank() && username.isNotBlank() && password.isNotBlank()
 }

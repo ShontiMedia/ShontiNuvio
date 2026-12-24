@@ -79,7 +79,7 @@ private suspend fun xtreamLiveExtension(settings: LiveTvXtreamSettings): String 
 
 private suspend fun xtreamLogin(settings: LiveTvXtreamSettings): JsonObject? {
     val url = "${settings.serverUrl}/player_api.php?username=${settings.username.encodeURLParameter()}&password=${settings.password.encodeURLParameter()}"
-    return portalJson.parseToJsonElement(httpGetTextWithHeaders(url, playlistRequestHeaders)) as? JsonObject
+    return portalJson.parseToJsonElement(LiveTvXtreamHosts.getText(url, playlistRequestHeaders)) as? JsonObject
 }
 
 private fun JsonObject.panelZone(): TimeZone? =
@@ -149,7 +149,7 @@ private suspend fun xtreamRequest(
 ): JsonElement {
     val extra = params.entries.joinToString("") { (key, value) -> "&${key.encodeURLParameter()}=${value.encodeURLParameter()}" }
     val url = "${settings.serverUrl}/player_api.php?username=${settings.username.encodeURLParameter()}&password=${settings.password.encodeURLParameter()}&action=${action.encodeURLParameter()}$extra"
-    return portalJson.parseToJsonElement(httpGetTextWithHeaders(url, playlistRequestHeaders))
+    return portalJson.parseToJsonElement(LiveTvXtreamHosts.getText(url, playlistRequestHeaders))
 }
 
 private data class StalkerSession(val settings: LiveTvStalkerSettings, val token: String)
@@ -267,7 +267,7 @@ private fun stalkerHeaders(settings: LiveTvStalkerSettings, token: String?): Map
 }
 
 private fun LiveTvXtreamSettings.normalized() = copy(
-    serverUrl = serverUrl.trim().trimEnd('/').substringBefore("/player_api.php").trimEnd('/'),
+    serverUrl = xtreamServerAddress(serverUrl),
     username = username.trim(), password = password.trim(),
 )
 private fun LiveTvXtreamSettings.liveStreamUrl(id: String, extension: String) =
