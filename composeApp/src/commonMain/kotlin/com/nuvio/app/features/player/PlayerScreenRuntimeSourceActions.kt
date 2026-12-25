@@ -28,6 +28,7 @@ import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watchprogress.buildPlaybackVideoId
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.youtube_resolution_failed
@@ -388,8 +389,13 @@ internal fun PlayerScreenRuntime.switchToP2pEpisodeStream(
 }
 
 internal fun PlayerScreenRuntime.switchToLiveChannel(channel: LiveTvChannel) {
-    scope.launch {
+    // Only the last channel asked for is opened.
+    liveChannelSwitchJob?.cancel()
+    pendingLiveChannelId = channel.id
+    liveChannelSwitchJob = scope.launch {
         val playableChannel = runCatching { LiveTvRepository.prepareForPlayback(channel) }.getOrDefault(channel)
+        ensureActive()
+        pendingLiveChannelId = null
         switchToPreparedLiveChannel(playableChannel)
     }
 }

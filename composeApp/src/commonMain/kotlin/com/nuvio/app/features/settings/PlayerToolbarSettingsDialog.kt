@@ -65,6 +65,7 @@ internal val PlayerToolbarButton.labelRes: StringResource
         PlayerToolbarButton.SWITCH_ENGINE -> Res.string.cd_switch_player_engine
         PlayerToolbarButton.VIDEO_SETTINGS -> Res.string.player_action_video_settings
         PlayerToolbarButton.SUBMIT_INTRO -> Res.string.submit_intro_action
+        PlayerToolbarButton.LIVE_CHANNELS -> Res.string.compose_player_channels
     }
 
 internal val PlayerControlBarAlignment.labelRes: StringResource

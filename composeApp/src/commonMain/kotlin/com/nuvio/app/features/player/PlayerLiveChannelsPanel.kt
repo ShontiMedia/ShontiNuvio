@@ -65,6 +65,7 @@ import com.nuvio.app.features.livetv.LiveTvChannel
 import com.nuvio.app.features.livetv.LiveTvEpgProgram
 import com.nuvio.app.features.livetv.LiveTvEpgProgressBar
 import com.nuvio.app.features.livetv.LiveTvRepository
+import com.nuvio.app.features.livetv.LiveTvZapList
 import com.nuvio.app.features.livetv.currentProgram
 import com.nuvio.app.features.livetv.formatLiveTvEpgTime
 import com.nuvio.app.features.livetv.nextProgram
@@ -286,7 +287,10 @@ fun PlayerLiveChannelsPanel(
                                         LiveChannelRow(
                                             channel = channel,
                                             isCurrent = channel.streamUrl == currentStreamUrl,
-                                            onClick = { onChannelSelected(channel) },
+                                            onClick = {
+                                                LiveTvZapList.remember(visibleChannels)
+                                                onChannelSelected(channel)
+                                            },
                                             programs = liveTvUiState.epgPrograms[channel.id].orEmpty(),
                                             nowMillis = epgNowMillis,
                                         )

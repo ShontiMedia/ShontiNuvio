@@ -36,6 +36,8 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Icon
@@ -135,6 +137,9 @@ internal fun FoldControls(
     onStreamInfoClick: () -> Unit,
     onSubmitIntroClick: (() -> Unit)?,
     onSwitchEngineClick: (() -> Unit)?,
+    onLiveChannelsClick: (() -> Unit)? = null,
+    onPreviousChannelClick: (() -> Unit)? = null,
+    onNextChannelClick: (() -> Unit)? = null,
     gestureController: PlayerGestureController?,
     dimmed: Boolean,
     onWake: () -> Unit,
@@ -165,6 +170,12 @@ internal fun FoldControls(
         onStreamInfoClick = onStreamInfoClick,
         onSubmitIntroClick = onSubmitIntroClick,
     ) + listOfNotNull(
+        onLiveChannelsClick?.let {
+            PlayerControlAction(
+                stringResource(Res.string.compose_player_channels), it,
+                icon = Icons.Rounded.Tv,
+            )
+        },
         onSwitchEngineClick?.let {
             PlayerControlAction(
                 stringResource(Res.string.cd_switch_player_engine), it,
@@ -255,10 +266,10 @@ internal fun FoldControls(
                     modifier = Modifier.width(SideTileWidth),
                 )
             }
-            Tile(onClick = interact(onSeekBack), modifier = Modifier.weight(1f).fillMaxHeight()) {
+            Tile(onClick = interact(onPreviousChannelClick ?: onSeekBack), modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Icon(
-                    imageVector = Icons.Rounded.Replay10,
-                    contentDescription = stringResource(Res.string.compose_player_seek_back_10),
+                    imageVector = if (onPreviousChannelClick != null) Icons.Rounded.SkipPrevious else Icons.Rounded.Replay10,
+                    contentDescription = if (onPreviousChannelClick != null) previousChannelLabel() else stringResource(Res.string.compose_player_seek_back_10),
                     tint = Color.White,
                     modifier = Modifier.size(NuvioTokens.Icon.xl),
                 )
@@ -283,10 +294,10 @@ internal fun FoldControls(
                     )
                 }
             }
-            Tile(onClick = interact(onSeekForward), modifier = Modifier.weight(1f).fillMaxHeight()) {
+            Tile(onClick = interact(onNextChannelClick ?: onSeekForward), modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Icon(
-                    imageVector = Icons.Rounded.Forward10,
-                    contentDescription = stringResource(Res.string.compose_player_seek_forward_10),
+                    imageVector = if (onNextChannelClick != null) Icons.Rounded.SkipNext else Icons.Rounded.Forward10,
+                    contentDescription = if (onNextChannelClick != null) nextChannelLabel() else stringResource(Res.string.compose_player_seek_forward_10),
                     tint = Color.White,
                     modifier = Modifier.size(NuvioTokens.Icon.xl),
                 )

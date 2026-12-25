@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -200,6 +201,7 @@ internal fun PlayerControlActions(
     onInfoClick: (() -> Unit)? = null,
     onRateClick: (() -> Unit)? = null,
     userRating: Int? = null,
+    onLiveChannelsClick: (() -> Unit)? = null,
     onInteraction: () -> Unit,
 ) {
     val availableActions = buildMap<PlayerToolbarButton, PlayerControlAction> {
@@ -207,6 +209,12 @@ internal fun PlayerControlActions(
             this[PlayerToolbarButton.NEXT_EPISODE] = PlayerControlAction(
                 stringResource(Res.string.player_next_episode), it,
                 icon = Icons.Rounded.SkipNext, iconSize = 40.dp,
+            )
+        }
+        onLiveChannelsClick?.let {
+            this[PlayerToolbarButton.LIVE_CHANNELS] = PlayerControlAction(
+                stringResource(Res.string.compose_player_channels), it,
+                icon = Icons.Rounded.Tv,
             )
         }
         this[PlayerToolbarButton.SPEED] = PlayerControlAction(

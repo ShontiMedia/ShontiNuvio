@@ -237,6 +237,9 @@ internal class PlayerScreenRuntime(
     var showChaptersPanel by mutableStateOf(false)
     var showDiscTitlesPanel by mutableStateOf(false)
     var showLiveChannelsPanel by mutableStateOf(false)
+    /** The channel being opened, until it replaces the one on screen. */
+    var pendingLiveChannelId: String? = null
+    var liveChannelSwitchJob: Job? = null
     /** The file's chapters, sorted; empty when it has fewer than two. */
     var chapters by mutableStateOf<List<PlayerChapter>>(emptyList())
     /** The source whose chapters [chapters] holds, so a rebuffer does not read them again. */

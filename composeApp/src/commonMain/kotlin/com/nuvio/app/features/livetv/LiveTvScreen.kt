@@ -313,6 +313,7 @@ fun LiveTvScreen(
     }
 
     val playChannel: (LiveTvChannel) -> Unit = { channel ->
+        LiveTvZapList.remember(visibleChannels)
         LiveTvRepository.markChannelWatched(channel)
         onChannelClick(channel)
     }

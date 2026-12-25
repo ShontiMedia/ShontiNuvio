@@ -16,6 +16,7 @@ enum class PlayerToolbarButton(val storageId: String) {
     SWITCH_ENGINE("switch_engine"),
     VIDEO_SETTINGS("video_settings"),
     SUBMIT_INTRO("submit_intro"),
+    LIVE_CHANNELS("live_channels"),
     ;
 
     companion object {
@@ -108,6 +109,7 @@ data class PlayerToolbarLayout(
         val Default = PlayerToolbarLayout(
             listOf(
                 PlayerToolbarButton.NEXT_EPISODE,
+                PlayerToolbarButton.LIVE_CHANNELS,
                 PlayerToolbarButton.SPEED,
                 PlayerToolbarButton.RESIZE,
                 PlayerToolbarButton.SUBTITLES,

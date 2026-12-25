@@ -602,6 +602,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     } else {
         null
     }
+    val canZapLiveChannels = rememberCanZapLiveChannels()
     val partyState by PartyRepository.state.collectAsStateWithLifecycle()
     val partyActive = partyState.party != null
     val playerBadges = rememberPlayerBadges()
@@ -673,7 +674,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         val pipAvailable = isIos && playerSettingsUiState.miniPlayerEnabled &&
             playerController?.isPictureInPictureSupported() == true
         PlayerControlsShell(
-            title = title,
+            title = if (isLiveTvPlayback) activeStreamTitle else title,
             titleLogo = playerTitleLogo,
             showTitleLogo = showPlayerTitleLogo,
             streamTitle = activeStreamTitle,
@@ -819,6 +820,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                     showLiveChannelsPanel = true
                 }
             } else null,
+            onPreviousChannelClick = if (canZapLiveChannels) ({ zapLiveChannel(-1) }) else null,
+            onNextChannelClick = if (canZapLiveChannels) ({ zapLiveChannel(1) }) else null,
             qualityLabel = playerQualityControlLabel(),
             onQualityClick = {
                 openQualityPanel()
@@ -1084,6 +1087,14 @@ private fun BoxScope.RenderPlaybackOverlays(
                 exitPlayer()
             },
         )
+        if (rememberCanZapLiveChannels() && !folded && !playerControlsLocked && (openingOverlayVisible || errorMessage != null)) {
+            LiveChannelZapBar(
+                onPrevious = { zapLiveChannel(-1) },
+                onNext = { zapLiveChannel(1) },
+                metrics = metrics,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
 }
 
