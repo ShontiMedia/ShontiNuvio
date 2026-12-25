@@ -1395,6 +1395,10 @@ fun PlayerScreen(
             description = uiState.description,
             cast = uiState.castMembers,
             showClock = !uiState.isLive,
+            remainingMs = {
+                val timeline by viewModel.playbackTimeline.collectAsState()
+                remainingPlaybackMs(timeline.currentPosition, timeline.duration, uiState.playbackSpeed)
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(2.5f)
@@ -3989,14 +3993,9 @@ private fun PlayerClockOverlay(
         }
     }
 
-    val effectiveSpeed = playbackSpeed.takeIf { it > 0f } ?: 1f
-    val remainingMediaMs = (duration - currentPosition).coerceAtLeast(0L)
-    val remainingMs = kotlin.math.ceil(remainingMediaMs.toDouble() / effectiveSpeed.toDouble()).toLong()
-    val endTimeText = if (duration > 0L) {
-        timeFormatter.format(Date(nowMs + remainingMs))
-    } else {
-        "--:--"
-    }
+    val endTimeText = remainingPlaybackMs(currentPosition, duration, playbackSpeed)
+        ?.let { timeFormatter.format(Date(nowMs + it)) }
+        ?: "--:--"
 
     Column(
         modifier = Modifier

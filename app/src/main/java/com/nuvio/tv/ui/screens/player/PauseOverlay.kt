@@ -71,7 +71,8 @@ fun PauseOverlay(
     description: String?,
     cast: List<MetaCastMember>,
     modifier: Modifier = Modifier,
-    showClock: Boolean = true
+    showClock: Boolean = true,
+    remainingMs: @Composable () -> Long? = { null }
 ) {
     var selectedCastMember by remember { mutableStateOf<MetaCastMember?>(null) }
 
@@ -89,7 +90,7 @@ fun PauseOverlay(
         ),
         topEndContent = {
             if (showClock) {
-                PauseOverlayClock()
+                PauseOverlayClock(remainingMs = remainingMs())
             }
         }
     ) {
@@ -121,7 +122,7 @@ fun PauseOverlay(
 }
 
 @Composable
-private fun PauseOverlayClock(modifier: Modifier = Modifier) {
+private fun PauseOverlayClock(remainingMs: Long?, modifier: Modifier = Modifier) {
     var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val context = LocalContext.current
     val formatter = remember(context) { DateFormat.getTimeFormat(context) }
@@ -130,20 +131,29 @@ private fun PauseOverlayClock(modifier: Modifier = Modifier) {
         while (true) {
             val current = System.currentTimeMillis()
             nowMillis = current
-            val delayMs = (60_000L - (current % 60_000L)).coerceAtLeast(1_000L)
+            // The end time can turn over at any second of the minute, so tick every second like the controls clock.
+            val delayMs = (1_000L - (current % 1_000L)).coerceAtLeast(250L)
             delay(delayMs)
         }
     }
 
-    Text(
-        text = formatter.format(Date(nowMillis)),
-        style = MaterialTheme.typography.headlineSmall.copy(
-            fontWeight = FontWeight.Normal,
-            fontSize = 34.sp
-        ),
-        color = Color.White.copy(alpha = 0.95f),
-        modifier = modifier
-    )
+    Column(modifier = modifier, horizontalAlignment = Alignment.End) {
+        Text(
+            text = formatter.format(Date(nowMillis)),
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontWeight = FontWeight.Normal,
+                fontSize = 34.sp
+            ),
+            color = Color.White.copy(alpha = 0.95f)
+        )
+        if (remainingMs != null) {
+            Text(
+                text = stringResource(R.string.player_ends_at, formatter.format(Date(nowMillis + remainingMs))),
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
+                color = Color.White.copy(alpha = 0.78f)
+            )
+        }
+    }
 }
 
 @Composable
