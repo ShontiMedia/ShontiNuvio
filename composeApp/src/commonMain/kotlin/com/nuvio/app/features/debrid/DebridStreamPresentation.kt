@@ -173,9 +173,11 @@ internal object DebridStreamMetadata {
     private val nonAlphanumericRegex = Regex("[^a-z0-9]")
     private val nonAlphanumericOrPlusRegex = Regex("[^a-z0-9+]")
     private val explicitResolutionTokens = listOf(
-        resolutionRegex("2160[pi]?", "4k", "uhd") to DebridStreamResolution.P2160,
+        resolutionRegex("2160[pi]?") to DebridStreamResolution.P2160,
         resolutionRegex("1440[pi]?", "2k") to DebridStreamResolution.P1440,
         resolutionRegex("1080[pi]?", "fhd") to DebridStreamResolution.P1080,
+        // Below 1080p: "1080p.UHD.BluRay" is a 1080p file ripped from a 4K disc.
+        resolutionRegex("4k", "uhd") to DebridStreamResolution.P2160,
         resolutionRegex("720[pi]?") to DebridStreamResolution.P720,
         resolutionRegex("576[pi]?") to DebridStreamResolution.P576,
         resolutionRegex("480[pi]?") to DebridStreamResolution.P480,

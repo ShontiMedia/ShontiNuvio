@@ -31,4 +31,10 @@ class ShontiMaxQualityTest {
         assertEquals(-1, ShontiMaxQuality.rankText("2160p HDCAM").source)
         assertEquals(0, ShontiMaxQuality.rankText("2160p DV", showsPicture = { false }).picture)
     }
+
+    @Test
+    fun a1080pFileFromA4kDiscIs1080p() {
+        assertEquals(3, ShontiMaxQuality.rankText("Dune.Part.Two.2024.1080p.UHD.BluRay.DV.HDR.x265").resolution)
+        assertEquals(4, ShontiMaxQuality.rankText("Dune Part Two UHD BluRay").resolution)
+    }
 }

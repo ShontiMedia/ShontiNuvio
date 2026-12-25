@@ -75,9 +75,11 @@ internal object SmartStreamQuality {
     private const val B = "(?<![a-z0-9])"
     private const val E = "(?![a-z0-9])"
 
-    private val res4k = Regex("${B}(2160p|4k|uhd|3840x2160)$E")
-    private val res1080 = Regex("${B}(1080p|1080i|fhd|1920x1080)$E")
+    private val res2160 = Regex("${B}(2160p|3840x2160)$E")
+    private val res1080 = Regex("${B}(1080p|1080i|1920x1080)$E")
     private val res720 = Regex("${B}(720p|1280x720)$E")
+    private val word4k = Regex("${B}(4k|uhd)$E")
+    private val wordFhd = Regex("${B}fhd$E")
     private val resSd = Regex("${B}(480p|576p|360p|sd|dvdrip|dvd)$E")
 
     private val dolbyVision = Regex("${B}(dv|dovi|dolby ?vision)$E")
@@ -162,12 +164,16 @@ internal object SmartStreamQuality {
     }
 
     private fun readResolution(text: String, parsed: String?): SmartResolution? {
-        val p = parsed?.lowercase().orEmpty()
+        val all = parsed?.lowercase().orEmpty() + " " + text
+        // Shonti: a written size wins over the words. A 1080p file ripped from a 4K disc is named "1080p.UHD.BluRay",
+        // and was read as 4K: best match put it above the real 4K files and the button said "4K".
         return when {
-            res4k.containsMatchIn(p) || res4k.containsMatchIn(text) -> SmartResolution.UHD4K
-            res1080.containsMatchIn(p) || res1080.containsMatchIn(text) -> SmartResolution.FHD1080
-            res720.containsMatchIn(p) || res720.containsMatchIn(text) -> SmartResolution.HD720
-            resSd.containsMatchIn(p) || resSd.containsMatchIn(text) -> SmartResolution.SD
+            res2160.containsMatchIn(all) -> SmartResolution.UHD4K
+            res1080.containsMatchIn(all) -> SmartResolution.FHD1080
+            res720.containsMatchIn(all) -> SmartResolution.HD720
+            word4k.containsMatchIn(all) -> SmartResolution.UHD4K
+            wordFhd.containsMatchIn(all) -> SmartResolution.FHD1080
+            resSd.containsMatchIn(all) -> SmartResolution.SD
             else -> null
         }
     }

@@ -34,7 +34,9 @@ object ShontiMaxQuality {
         .thenByDescending { it.imax }
         .thenByDescending { it.sizeBytes }
 
-    private val R2160 = Regex("""(?i)(2160p|\b4k\b|\buhd\b)""")
+    private val R2160 = Regex("""(?i)2160p""")
+    // A 1080p file ripped from a 4K disc is named "1080p.UHD.BluRay": these words count only when no size is written.
+    private val WORD_4K = Regex("""(?i)(\b4k\b|\buhd\b)""")
     private val R1080 = Regex("""(?i)1080[pi]""")
     private val R720 = Regex("""(?i)720p""")
     private val R480 = Regex("""(?i)(480p|576p|360p|\bsd\b)""")
@@ -71,6 +73,7 @@ object ShontiMaxQuality {
             R2160.containsMatchIn(text) -> 4
             R1080.containsMatchIn(text) -> 3
             R720.containsMatchIn(text) -> 2
+            WORD_4K.containsMatchIn(text) -> 4
             R480.containsMatchIn(text) -> 1
             else -> 0
         }
