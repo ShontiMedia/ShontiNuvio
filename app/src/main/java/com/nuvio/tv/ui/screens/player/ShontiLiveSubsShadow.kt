@@ -6,17 +6,24 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.util.TimestampAdjuster
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.dash.DashMediaSource
+import androidx.media3.exoplayer.hls.HlsExtractorFactory
+import androidx.media3.exoplayer.hls.HlsMediaChunkExtractor
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.extractor.ExtractorInput
 import com.nuvio.tv.ui.screens.player.audiosync.PlaybackAudioTap
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -39,6 +46,8 @@ internal class ShontiLiveSubsShadow(
     enum class Kind { Hls, Dash, SingleStream, Unknown }
 
     private var player: ExoPlayer? = null
+    /** The newest clock conversion of the HLS copy (its time = the broadcast's own time + offset). */
+    @Volatile private var clock: TimestampAdjuster? = null
     @Volatile var failed = false
         private set
 
@@ -73,7 +82,10 @@ internal class ShontiLiveSubsShadow(
             }
         val item = MediaItem.Builder().setUri(Uri.parse(resolvedUrl)).setMimeType(mime).build()
         val source = if (kind == Kind.Hls) {
-            HlsMediaSource.Factory(http).setAllowChunklessPreparation(true).createMediaSource(item)
+            HlsMediaSource.Factory(http)
+                .setExtractorFactory(clockReadingExtractors())
+                .setAllowChunklessPreparation(true)
+                .createMediaSource(item)
         } else {
             DashMediaSource.Factory(http).createMediaSource(item)
         }
@@ -100,6 +112,34 @@ internal class ShontiLiveSubsShadow(
         built.playWhenReady = true
         player = built
         Log.i(TAG, "silent audio copy started ($kind)")
+    }
+
+    /** Hands every extractor on unchanged and only keeps its clock, for [broadcastClockMs]. */
+    private fun clockReadingExtractors(): HlsExtractorFactory = object : HlsExtractorFactory by HlsExtractorFactory.DEFAULT {
+        override fun createExtractor(
+            uri: Uri,
+            format: Format,
+            muxedCaptionFormats: List<Format>?,
+            timestampAdjuster: TimestampAdjuster,
+            responseHeaders: Map<String, List<String>>,
+            sniffingExtractorInput: ExtractorInput,
+            playerId: PlayerId,
+        ): HlsMediaChunkExtractor {
+            clock = timestampAdjuster
+            return HlsExtractorFactory.DEFAULT.createExtractor(
+                uri, format, muxedCaptionFormats, timestampAdjuster, responseHeaders, sniffingExtractorInput, playerId,
+            )
+        }
+    }
+
+    /** Where the copy is now on the broadcast's own clock (the timestamps in the stream), or null when not known. */
+    fun broadcastClockMs(): Long? {
+        val playing = player?.takeIf { it.isPlaying } ?: return null
+        val offsetUs = clock?.timestampOffsetUs?.takeIf { it != C.TIME_UNSET } ?: return null
+        val timeline = playing.currentTimeline
+        if (timeline.isEmpty) return null
+        val window = timeline.getWindow(playing.currentMediaItemIndex, Timeline.Window())
+        return window.positionInFirstPeriodMs + playing.currentPosition - offsetUs / 1_000L
     }
 
     fun release() {

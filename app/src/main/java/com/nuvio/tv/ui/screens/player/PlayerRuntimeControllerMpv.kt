@@ -48,6 +48,7 @@ internal fun PlayerRuntimeController.attachMpvView(view: NuvioMpvSurfaceView?) {
         applyPendingMpvSeekIfNeeded(view)
         installMpvMediaSession()
         hasRenderedFirstFrame = false
+        resetShontiDubPictureHold()
         endDetectionArmed = false
         mpvEofSeenClear = false
         exoEndOverrunHandled = false
@@ -175,6 +176,7 @@ internal fun PlayerRuntimeController.initializeMpvPlayer(
         installMpvMediaSession()
 
         hasRenderedFirstFrame = false
+        resetShontiDubPictureHold()
         endDetectionArmed = false
         mpvEofSeenClear = false
         exoEndOverrunHandled = false

@@ -755,6 +755,12 @@ class PlayerRuntimeController(
     internal var shontiLiveSubsShadow: ShontiLiveSubsShadow? = null
     internal var shontiLiveSubsProbe: Job? = null
     internal var shontiLiveSubsShadowStarts = 0
+    // The picture was already held back for the live dub since this channel was (re)opened.
+    internal var shontiDubPictureHeld = false
+    internal var shontiDubPictureHoldJob: Job? = null
+    /** How far the sound the live dub hears is ahead of the picture, and the last single reading of it. */
+    internal var shontiDubLeadMs: Long? = null
+    internal var shontiDubLastLeadMs: Long? = null
     // The channel url already reopened in ExoPlayer for live subtitles, so a failover back to mpv doesn't loop.
     internal var shontiLiveSubsExoTriedUrl: String? = null
     internal var mpvView: NuvioMpvSurfaceView? = null

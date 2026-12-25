@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -784,6 +785,20 @@ private fun AudioControlsContent(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                     )
                 }
+                // Small warning under the dub (owner 2026-12-25): it is never at the same moment as the broadcast.
+                val dubContext = LocalContext.current
+                Text(
+                    text = stringResource(
+                        if (ShontiLiveDub.isSyncPicture(dubContext)) {
+                            R.string.shonti_live_dub_delay_warning_sync
+                        } else {
+                            R.string.shonti_live_dub_delay_warning
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 10.dp)
+                )
             }
 
             Card(

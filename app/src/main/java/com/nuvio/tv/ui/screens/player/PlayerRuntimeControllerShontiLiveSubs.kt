@@ -65,8 +65,88 @@ private fun PlayerRuntimeController.tickShontiLiveSubsAudio() {
                 reopenInExoPlayerForLiveSubs(url)
             }
         }
-        else -> ShontiLiveSubs.audioRoute = ShontiLiveSubs.AudioRoute.Shadow
+        else -> {
+            ShontiLiveSubs.audioRoute = ShontiLiveSubs.AudioRoute.Shadow
+            measureShontiDubLead(current)
+            maybeHoldPictureForLiveDub()
+        }
     }
+}
+
+/**
+ * How far the silent copy the dub hears is ahead of the picture, so the voice can wait for it. Read again every tick:
+ * a stall of either one changes it. Not known for DASH, and then the voice plays as it arrives.
+ */
+private fun PlayerRuntimeController.measureShontiDubLead(shadow: ShontiLiveSubsShadow) {
+    if (ShontiLiveDub.status.value != ShontiLiveDub.Status.Dubbing) return
+    val view = mpvView ?: return
+    if (!hasRenderedFirstFrame || !view.isPlayingNow() || view.isPausedForCacheNow()) return
+    val copy = shadow.broadcastClockMs() ?: return
+    val picture = view.broadcastClockMs() ?: return
+    val lead = ShontiLiveDubSync.lead(copy, picture)
+    val steady = lead != null && ShontiLiveDubSync.isSteady(shontiDubLastLeadMs, lead)
+    shontiDubLastLeadMs = lead
+    if (!steady) return
+    shontiDubLeadMs = lead
+    ShontiLiveDub.setLead(context, lead)
+}
+
+/** When to hold the picture back for the live dub: once per opened channel, and never against the viewer's own pause. */
+internal fun shouldHoldPictureForLiveDub(
+    syncOn: Boolean,
+    dubbing: Boolean,
+    alreadyHeld: Boolean,
+    pictureShown: Boolean,
+    pausedByViewer: Boolean,
+    inBackground: Boolean,
+): Boolean = syncOn && dubbing && !alreadyHeld && pictureShown && !pausedByViewer && !inBackground
+
+/**
+ * Pauses only the picture (mpv), by as much as the voice would come after it, and not at all where it comes first. The dub hears the channel through the silent copy, which stays
+ * live, so afterwards the picture and its original sound run that much later and the Hebrew voice lands closer to them.
+ * Only on this route: where the dub listens to the player itself, a pause would stop the dub as well. Turning the dub
+ * off and on again doesn't hold twice: the picture is still behind.
+ */
+private fun PlayerRuntimeController.maybeHoldPictureForLiveDub() {
+    val view = mpvView ?: return
+    val lead = shontiDubLeadMs ?: return
+    val hold = shouldHoldPictureForLiveDub(
+        syncOn = ShontiLiveDub.isSyncPicture(context),
+        dubbing = ShontiLiveDub.status.value == ShontiLiveDub.Status.Dubbing,
+        alreadyHeld = shontiDubPictureHeld,
+        pictureShown = hasRenderedFirstFrame && view.isPlayingNow(),
+        pausedByViewer = userPausedManually,
+        inBackground = isInBackground,
+    )
+    if (!hold) return
+    val holdMs = ShontiLiveDubSync.pictureHoldMs(lead, ShontiLiveDub.syncTrim(context))
+    if (holdMs == 0L) return
+    shontiDubPictureHeld = true
+    Log.i(PlayerRuntimeController.TAG, "live dub: holding the picture back ${holdMs}ms")
+    shontiDubPictureHoldJob = scope.launch {
+        view.setPaused(true)
+        ShontiLiveDub.pictureHold.value = ((holdMs + 500L) / 1_000L).toInt().coerceAtLeast(1)
+        try {
+            delay(holdMs)
+        } finally {
+            ShontiLiveDub.pictureHold.value = 0
+            if (mpvView === view && !userPausedManually && !isInBackground) view.setPaused(false)
+        }
+    }
+}
+
+/** The channel was opened (again) at the live edge: the next dub on it holds the picture back anew. */
+internal fun PlayerRuntimeController.resetShontiDubPictureHold() {
+    shontiDubPictureHoldJob?.cancel()
+    shontiDubPictureHoldJob = null
+    shontiDubPictureHeld = false
+    forgetShontiDubLead()
+}
+
+private fun PlayerRuntimeController.forgetShontiDubLead() {
+    shontiDubLeadMs = null
+    shontiDubLastLeadMs = null
+    ShontiLiveDub.setLead(context, null)
 }
 
 private fun PlayerRuntimeController.startShontiLiveSubsShadow(url: String) {
@@ -117,6 +197,8 @@ private fun PlayerRuntimeController.reopenInExoPlayerForLiveSubs(url: String) {
 private fun PlayerRuntimeController.releaseShontiLiveSubsShadow() {
     shontiLiveSubsProbe?.cancel()
     shontiLiveSubsProbe = null
+    // Called every tick outside mpv too: only a copy that ran has a lead to forget.
+    if (shontiLiveSubsShadow != null) forgetShontiDubLead()
     shontiLiveSubsShadow?.release()
     shontiLiveSubsShadow = null
 }
@@ -153,6 +235,9 @@ private fun PlayerRuntimeController.applyShontiLiveDubDuck(on: Boolean) {
 
 internal fun PlayerRuntimeController.stopShontiLiveSubsAudio() {
     applyShontiLiveDubDuck(false)
+    // Dub switched off in the middle of a hold: the picture goes on right away.
+    shontiDubPictureHoldJob?.cancel()
+    shontiDubPictureHoldJob = null
     releaseShontiLiveSubsShadow()
     applyShontiLiveSubsPcm(false)
     ShontiLiveSubs.audioRoute = ShontiLiveSubs.AudioRoute.Player
