@@ -61,6 +61,10 @@ object MusicPlayer : MusicEngineListener {
     private var tickJob: Job? = null
     private var listenerSet = false
     private var skipsInARow = 0
+    /** The song the skipping began at: the player goes back to it when the songs after it fail too. */
+    private var firstFailed = -1
+    /** Play was pressed on a song that failed: only that one is tried again. */
+    private var retrying = false
     /** The engine holds the current song. While false (loading, or it failed) it still holds the one before. */
     private var engineHasCurrent = false
     private var originalOrder: List<MusicTrack> = emptyList()
@@ -89,6 +93,7 @@ object MusicPlayer : MusicEngineListener {
         }
         stateFlow.value = stateFlow.value.copy(queue = queue, index = index, shuffle = shuffle, error = null)
         skipsInARow = 0
+        retrying = false
         startCurrent()
     }
 
@@ -111,6 +116,7 @@ object MusicPlayer : MusicEngineListener {
         if (index !in s.queue.indices) return
         stateFlow.value = s.copy(index = index)
         skipsInARow = 0
+        retrying = false
         startCurrent()
     }
 
@@ -122,6 +128,7 @@ object MusicPlayer : MusicEngineListener {
             engineHasCurrent && MusicAudioEngine.isPlaying() -> MusicAudioEngine.pause()
             !engineHasCurrent -> {
                 skipsInARow = 0
+                retrying = true
                 startCurrent()
             }
             else -> MusicAudioEngine.resume()
@@ -205,6 +212,7 @@ object MusicPlayer : MusicEngineListener {
             engineHasCurrent = true
             MusicLibrary.notePlayed(track)
             skipsInARow = 0
+            retrying = false
             stateFlow.value = stateFlow.value.copy(isLoading = false)
             startTicker()
         }
@@ -277,13 +285,21 @@ object MusicPlayer : MusicEngineListener {
         engineHasCurrent = false
         stateFlow.value = s.copy(isLoading = false, isPlaying = false, error = message)
         // a song with no source is skipped, but at most 2 in a row: when YouTube blocks for a while
-        // ("confirm you're not a bot") every song fails, so stop instead of racing through the queue
+        // ("confirm you're not a bot") every song fails, so go back to the first one and stop there
+        // instead of racing through the queue
+        if (retrying) return
         if (s.hasNext && skipsInARow < 2) {
+            if (skipsInARow == 0) firstFailed = s.index
             skipsInARow++
             stateFlow.value = stateFlow.value.copy(index = s.index + 1)
             startCurrent()
         } else if (skipsInARow >= 2) {
+            val back = firstFailed.takeIf { it in s.queue.indices } ?: s.index
             stateFlow.value = stateFlow.value.copy(
+                index = back,
+                positionMs = 0,
+                durationMs = s.queue[back].durationSec * 1000L,
+                youtubeId = null,
                 error = heEn("יוטיוב חוסם כרגע. נסו שוב בעוד כמה דקות", "YouTube is blocking for now. Try again in a few minutes")
             )
         }

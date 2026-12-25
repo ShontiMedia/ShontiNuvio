@@ -498,7 +498,7 @@ private fun MusicCard(card: TopCard.Music, item: @Composable (Int) -> Modifier, 
                 Text(
                     card.error ?: listOf(card.track.title, card.track.artist).filter { it.isNotBlank() }.joinToString(" · "),
                     color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 210.dp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = if (card.error != null) 300.dp else 210.dp),
                 )
             }
         }
