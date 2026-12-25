@@ -66,4 +66,10 @@ class ShontiMaxQualityTest {
         val ok = s("🏆 מאוחסן • 1080p • TB", "WEB-DL")
         assertEquals(listOf(ok, heavy), ShontiMaxQuality.sort(listOf(heavy, ok)) { it === ok })
     }
+
+    @Test fun a1080pFileFromA4kDiscIs1080p() {
+        assertEquals(3, ShontiMaxQuality.rankText("Dune.Part.Two.2024.1080p.UHD.BluRay.DV.HDR.x265").resolution)
+        assertEquals(4, ShontiMaxQuality.rankText("Dune.Part.Two.2024.2160p.UHD.BluRay.x265").resolution)
+        assertEquals(4, ShontiMaxQuality.rankText("Dune Part Two UHD BluRay").resolution)
+    }
 }

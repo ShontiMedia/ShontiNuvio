@@ -66,4 +66,7 @@ class ShontiDeviceFilterTest {
 
     @Test fun truehdWithoutDecoderLowered() =
         assertEquals(Verdict.LOWER, v(caps(truehd = Audio.NONE), "Movie.1080p.BluRay.x264.TrueHD.7.1"))
+
+    @Test fun a1080pFileFromA4kDiscIsNotLowered() =
+        assertEquals(Verdict.OK, v(caps(screenHeight = 1080), "Movie.1080p.UHD.BluRay.HDR10.HEVC.DDP5.1"))
 }
