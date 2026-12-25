@@ -225,6 +225,7 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             } else {
                 stringResource(R.string.shonti_live_subs_need_key_setting)
             },
+            expandSubtitleOnFocus = true,
             checked = on,
             enabled = linked || on,
             onToggle = {
@@ -241,6 +242,7 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
         SettingsToggleRow(
             title = stringResource(R.string.shonti_live_dub_speaker_voice_title),
             subtitle = stringResource(R.string.shonti_live_dub_speaker_voice_description),
+            expandSubtitleOnFocus = true,
             checked = on,
             enabled = linked || on,
             onToggle = {
@@ -259,6 +261,7 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             SettingsToggleRow(
                 title = stringResource(R.string.shonti_live_dub_sync_title),
                 subtitle = stringResource(R.string.shonti_live_dub_sync_description),
+                expandSubtitleOnFocus = true,
                 checked = on,
                 enabled = linked || on,
                 onToggle = {
