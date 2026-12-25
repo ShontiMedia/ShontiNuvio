@@ -233,6 +233,22 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             },
         )
     }
+    item(key = "shonti_live_dub_speaker_voice") {
+        // The dub in a voice like the speaker's instead of the one fixed voice (owner 2026-12-25), off by default.
+        val context = LocalContext.current
+        val linked = remember { com.nuvio.tv.ui.screens.player.ShontiLiveSubs.token(context) != null }
+        var on by remember { mutableStateOf(com.nuvio.tv.ui.screens.player.ShontiLiveDub.isSpeakerVoice(context)) }
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_live_dub_speaker_voice_title),
+            subtitle = stringResource(R.string.shonti_live_dub_speaker_voice_description),
+            checked = on,
+            enabled = linked || on,
+            onToggle = {
+                on = !on
+                com.nuvio.tv.ui.screens.player.ShontiLiveDub.setSpeakerVoice(context, on)
+            },
+        )
+    }
     item(key = "shonti_home_clock") {
         // The time in the top corner of Home (idea from Nuvio Cha1m), on by default; applies when Home opens again.
         val context = LocalContext.current

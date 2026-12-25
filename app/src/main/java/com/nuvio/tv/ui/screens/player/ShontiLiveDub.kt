@@ -36,6 +36,7 @@ internal object ShontiLiveDub {
     private const val TAG = "ShontiLiveDub"
     private const val PREFS = "shonti_live_dub"
     private const val KEY_ENABLED = "enabled"
+    private const val KEY_SPEAKER_VOICE = "speaker_voice"
     private const val KEY_DAY = "day"
     private const val KEY_SECONDS = "seconds"
     private const val TOKEN_URL = "https://shonti-nuvio.dev/api/public/hebsubs/live-dub-token"
@@ -75,6 +76,17 @@ internal object ShontiLiveDub {
     fun setEnabled(context: Context, on: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, on).apply()
         (enabledFlow ?: MutableStateFlow(on).also { enabledFlow = it }).value = on
+    }
+
+    /**
+     * The dub copies each speaker's own voice (a man sounds like a man, a woman like a woman) instead of the one fixed
+     * Hebrew voice. Off by default: a copied voice can bring its foreign accent along. Read at the next connection.
+     */
+    fun isSpeakerVoice(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SPEAKER_VOICE, false)
+
+    fun setSpeakerVoice(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SPEAKER_VOICE, on).apply()
     }
 
     /** Whether the channel should be turned down now: dubbing is connected and running. */
@@ -171,7 +183,10 @@ internal object ShontiLiveDub {
                 finish(Status.Failed)
                 return
             }
-            val body = JSONObject().put("token", token).toString().toRequestBody("application/json".toMediaType())
+            // The server locks the voice into the Live token, so the choice goes with the token request.
+            val body = JSONObject().put("token", token)
+                .apply { if (isSpeakerVoice(context)) put("voice", "speaker") }
+                .toString().toRequestBody("application/json".toMediaType())
             val json = runCatching {
                 http.newCall(Request.Builder().url(TOKEN_URL).post(body).build()).execute().use { r ->
                     JSONObject(r.body?.string().orEmpty().ifBlank { "{}" })
