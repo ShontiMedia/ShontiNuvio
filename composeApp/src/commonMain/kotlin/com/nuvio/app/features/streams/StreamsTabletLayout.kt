@@ -251,6 +251,7 @@ internal fun TabletStreamsLayout(
                                             state = state,
                                             onPlay = { stream -> onStreamSelected(stream, resumePositionMs, resumeProgressFraction) },
                                             modifier = Modifier.padding(bottom = 8.dp),
+                                            onLongPress = onStreamLongPress,
                                         )
                                     }
 

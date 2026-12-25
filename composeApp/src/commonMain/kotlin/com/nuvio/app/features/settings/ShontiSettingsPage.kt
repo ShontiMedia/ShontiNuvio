@@ -370,6 +370,18 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                         com.nuvio.app.features.streams.SmartStreamSettingsRepository.update { it.copy(maxQualityFirst = on) }
                     },
                 )
+                SettingsSwitchRow(
+                    title = heEn("כרטיסי מקור נקיים", "Clean source cards"),
+                    description = heEn(
+                        "כל מקור מוצג בכרטיס קצר: איכות, תמונה ושמע, כתוביות וגודל, והחץ פותח את כל הפרטים. המקור המומלץ מופיע בכרטיס \"שונטי בחרה בשבילך\". כיבוי מחזיר את הכרטיסים המלאים. פועל כברירת מחדל.",
+                        "Each source is a short card: quality, picture and sound, subtitles and size, and the arrow opens all the details. The recommended source is the \"Shonti picked this for you\" card. Turn off for the full cards. On by default.",
+                    ),
+                    checked = smartSettings.cleanCards,
+                    isTablet = isTablet,
+                    onCheckedChange = { on ->
+                        com.nuvio.app.features.streams.SmartStreamSettingsRepository.update { it.copy(cleanCards = on) }
+                    },
+                )
             }
         }
 
@@ -446,7 +458,7 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                         run {
                             val ok = com.nuvio.app.core.sync.ProfileSettingsSync.resetToShontiDefaults()
                             if (ok) {
-                                com.nuvio.app.features.streams.SmartStreamSettingsRepository.update { it.copy(maxQualityFirst = false) }
+                                com.nuvio.app.features.streams.SmartStreamSettingsRepository.update { it.copy(maxQualityFirst = false, cleanCards = true) }
                                 com.nuvio.app.shonti.ShontiCatalogTranslator.enabled = true
                                 com.nuvio.app.shonti.ShontiNetflixLook.setEnabled(false)
                                 catalogHe = true

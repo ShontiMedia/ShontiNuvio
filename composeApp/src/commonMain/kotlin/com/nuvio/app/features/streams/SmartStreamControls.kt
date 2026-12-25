@@ -127,6 +127,7 @@ internal fun SmartStreamControls(
     state: SmartStreamsState,
     onPlay: (StreamItem) -> Unit,
     modifier: Modifier = Modifier,
+    onLongPress: ((StreamItem) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.nuvio.colors
     var showSort by remember { mutableStateOf(false) }
@@ -137,7 +138,14 @@ internal fun SmartStreamControls(
     val filters = state.settings.filters
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (best != null) {
+        if (best != null && state.settings.cleanCards) {
+            ShontiPickCard(
+                best = best,
+                onPlay = { onPlay(best.stream) },
+                onDetails = { showBest = true },
+                onLongPress = { if (onLongPress != null) onLongPress(best.stream) else showBest = true },
+            )
+        } else if (best != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -298,12 +306,21 @@ internal fun SmartStreamControls(
                 SmartSortMode.LARGEST_FILE -> stringResource(Res.string.smart_streams_order_largest)
                 SmartSortMode.ADDON_ORDER -> stringResource(Res.string.smart_streams_order_addon)
             }
-            Text(
-                text = stringResource(Res.string.smart_streams_count, result.shownCount, result.totalCount, order),
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
-                color = colors.textMuted,
-                modifier = Modifier.padding(top = 2.dp),
-            )
+            if (state.settings.cleanCards) {
+                ShontiFoundLine(
+                    shown = result.shownCount,
+                    total = result.totalCount,
+                    order = order,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            } else {
+                Text(
+                    text = stringResource(Res.string.smart_streams_count, result.shownCount, result.totalCount, order),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
+                    color = colors.textMuted,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
     }
 
@@ -1031,29 +1048,54 @@ internal fun LazyListScope.smartSortedStreamSection(
             stream.needsLocalDebridResolve &&
                 !AppFeaturePolicy.p2pEnabled &&
                 !(debridEnabled && stream.isAddonDebridCandidate)
-        StreamCard(
-            stream = stream,
-            enabled = isSelectable || isUnsupportedTorrentStream,
-            appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
-            showFileSizeBadges = showFileSizeBadges,
-            showAddonLogo = showAddonLogo,
-            badgePlacement = badgePlacement,
-            isCurrent = stream == bestStream,
-            currentLabel = if (stream == bestStream) stringResource(Res.string.smart_streams_best_match) else null,
-            showLastUsedWhenCurrent = true,
-            onClick = {
-                if (isSelectable) {
-                    onStreamSelected(stream, resumePositionMs, resumeProgressFraction)
-                } else if (isUnsupportedTorrentStream) {
-                    NuvioToastController.show(torrentNotSupportedText)
-                }
-            },
-            onLongClick = {
-                if (stream.playableDirectUrl != null || stream.shouldOpenExternally || stream.isAddonDebridCandidate) {
-                    onStreamLongPress(stream)
-                }
-            },
-        )
-        Spacer(modifier = Modifier.height(10.dp))
+        val smartSettings by SmartStreamSettingsRepository.state.collectAsStateWithLifecycle()
+        if (smartSettings.cleanCards) {
+            // The recommended source is the "Shonti picked this for you" card above the list, so it is not repeated here.
+            if (stream != bestStream) {
+                ShontiCleanStreamCard(
+                    stream = stream,
+                    bestInfo = bestStream?.let { SmartStreamQuality.cached(it) },
+                    enabled = isSelectable || isUnsupportedTorrentStream,
+                    onClick = {
+                        if (isSelectable) {
+                            onStreamSelected(stream, resumePositionMs, resumeProgressFraction)
+                        } else if (isUnsupportedTorrentStream) {
+                            NuvioToastController.show(torrentNotSupportedText)
+                        }
+                    },
+                    onLongClick = {
+                        if (stream.playableDirectUrl != null || stream.shouldOpenExternally || stream.isAddonDebridCandidate) {
+                            onStreamLongPress(stream)
+                        }
+                    },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+        } else {
+            StreamCard(
+                stream = stream,
+                enabled = isSelectable || isUnsupportedTorrentStream,
+                appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
+                showFileSizeBadges = showFileSizeBadges,
+                showAddonLogo = showAddonLogo,
+                badgePlacement = badgePlacement,
+                isCurrent = stream == bestStream,
+                currentLabel = if (stream == bestStream) stringResource(Res.string.smart_streams_best_match) else null,
+                showLastUsedWhenCurrent = true,
+                onClick = {
+                    if (isSelectable) {
+                        onStreamSelected(stream, resumePositionMs, resumeProgressFraction)
+                    } else if (isUnsupportedTorrentStream) {
+                        NuvioToastController.show(torrentNotSupportedText)
+                    }
+                },
+                onLongClick = {
+                    if (stream.playableDirectUrl != null || stream.shouldOpenExternally || stream.isAddonDebridCandidate) {
+                        onStreamLongPress(stream)
+                    }
+                },
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+        }
     }
 }
