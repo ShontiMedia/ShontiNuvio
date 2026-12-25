@@ -109,6 +109,10 @@ internal fun List<ManagedAddon>.enabledAddons(): List<ManagedAddon> =
 internal fun List<ManagedAddon>.hasPendingEnabledManifests(): Boolean =
     any { addon -> addon.enabled && addon.isRefreshing }
 
+/** Enabled add-ons that have no manifest and are not loading one now: their last try failed. */
+internal fun List<ManagedAddon>.missingManifestUrls(): List<String> =
+    filter { it.enabled && it.manifest == null && !it.isRefreshing }.map { it.manifestUrl }.distinct()
+
 internal fun List<ManagedAddon>.isWaitingForFirstEnabledManifest(): Boolean {
     val enabledAddons = enabledAddons()
     return enabledAddons.isNotEmpty() &&

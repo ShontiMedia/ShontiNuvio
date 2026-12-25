@@ -159,6 +159,8 @@ object FolderDetailRepository {
         if (!waitedForAddons && addonSources.isNotEmpty() && !allResolved(addons)) {
             _uiState.value = FolderDetailUiState(folder = folder, collectionTitle = collection.title, isLoading = true)
             addonWaitJob?.cancel()
+            // An add-on that failed at start (no internet) is not loading any more, so ask for it again.
+            AddonRepository.retryMissingManifests()
             addonWaitJob = scope.launch {
                 kotlinx.coroutines.withTimeoutOrNull(8_000) {
                     AddonRepository.uiState.first { allResolved(it.addons) }

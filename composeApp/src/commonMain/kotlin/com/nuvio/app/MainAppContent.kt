@@ -756,6 +756,7 @@ internal fun MainAppContent(
             }
 
             NetworkCondition.Online -> {
+                AddonRepository.retryMissingManifests()
                 if (!watchSourceReconnectPending) return@LaunchedEffect
 
                 val profileId = activeProfileIndex
