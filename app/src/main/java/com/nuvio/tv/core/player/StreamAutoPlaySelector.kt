@@ -30,7 +30,8 @@ object StreamAutoPlaySelector {
         }
 
         val addonRankByName = HashMap<String, Int>(installedOrder.size)
-        installedOrder.forEachIndexed { index, addonName ->
+        // Shonti: Shonti Debrid before Shonti Mobile, whatever the install order.
+        com.nuvio.tv.shonti.ShontiSourceTiers.mobileAfterDebrid(installedOrder).forEachIndexed { index, addonName ->
             if (addonName !in addonRankByName) {
                 addonRankByName[addonName] = index
             }

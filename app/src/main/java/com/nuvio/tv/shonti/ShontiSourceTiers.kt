@@ -59,6 +59,21 @@ object ShontiSourceTiers {
             .sortedWith(compareBy<IndexedValue<AddonStreams>> { groupTier(it.value) }.thenBy { it.index })
             .map { it.value }
 
+    private val mobileName = Regex("(?i)^shonti\\b.*(\\bmobile\\b|\\b(1080|720)p\\b)")
+    private val debridName = Regex("(?i)^shonti debrid\\b")
+
+    /**
+     * Owner 2026-12-25: on TV the full debrid add-on (Shonti Debrid, up to 4K) comes before Shonti Mobile (up to 1080p),
+     * also when Mobile was installed first. Only Mobile moves, to right after the last Shonti Debrid in [names].
+     */
+    fun mobileAfterDebrid(names: List<String>): List<String> {
+        val lastDebrid = names.indexOfLast { debridName.containsMatchIn(it) && !mobileName.containsMatchIn(it) }
+        val early = names.take(maxOf(lastDebrid, 0)).filter { mobileName.containsMatchIn(it) }
+        if (early.isEmpty()) return names
+        val head = names.take(lastDebrid + 1).filterNot { mobileName.containsMatchIn(it) }
+        return head + early + names.drop(lastDebrid + 1)
+    }
+
     /**
      * The flat "הכול" list in the same tiers, one file at a time (owner 2026-12-18): an add-on that mixes free files with
      * a few debrid ones (Shonti Data / Anime Data with a user's own "TB Instant") must not pull its free files above

@@ -47,7 +47,10 @@ object ShontiDeviceFilter {
         val dvOnly: Boolean get() = dv && !hdr10 && !hdr10Plus && !remux
     }
 
-    private val UHD = Regex("""(?i)(2160p|\b4k\b|\buhd\b)""")
+    private val UHD = Regex("""(?i)2160p""")
+    // "1080p.UHD.BluRay" is a 1080p file ripped from a 4K disc: these words count only when no size is written.
+    private val UHD_WORD = Regex("""(?i)(\b4k\b|\buhd\b)""")
+    private val BELOW_UHD = Regex("""(?i)(1080[pi]|720p)""")
     private val HEVC = Regex("""(?i)(\bhevc\b|\bx\.?265\b|\bh\.?265\b)""")
     private val AV1 = Regex("""(?i)\bav1\b""")
     private val AVC = Regex("""(?i)(\bavc\b|\bx\.?264\b|\bh\.?264\b)""")
@@ -64,7 +67,7 @@ object ShontiDeviceFilter {
         val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename)
             .joinToString(" ")
         return Info(
-            uhd = UHD.containsMatchIn(text),
+            uhd = UHD.containsMatchIn(text) || (UHD_WORD.containsMatchIn(text) && !BELOW_UHD.containsMatchIn(text)),
             hevc = HEVC.containsMatchIn(text),
             av1 = AV1.containsMatchIn(text),
             avc = AVC.containsMatchIn(text),

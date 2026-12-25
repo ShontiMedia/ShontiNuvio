@@ -105,4 +105,32 @@ class ShontiSourceTiersTest {
         assertEquals(listOf(hebrew, foreign, free), ShontiSourceTiers.orderFlat(listOf(foreign, free, hebrew)))
         assertEquals(listOf(foreign, hebrew, free), ShontiSourceTiers.orderFlat(listOf(foreign, free, hebrew), hebrewDubFirst = false))
     }
+
+    @Test fun shontiDebridComesBeforeShontiMobile() {
+        assertEquals(
+            listOf("A", "Shonti Debrid", "Shonti Debrid (2)", "Shonti Mobile", "B"),
+            ShontiSourceTiers.mobileAfterDebrid(listOf("Shonti Mobile", "A", "Shonti Debrid", "Shonti Debrid (2)", "B")),
+        )
+        // The 1080p instance's own name, and lists where nothing has to move.
+        assertEquals(
+            listOf("Shonti Debrid", "Shonti Debrid (1080p Max)"),
+            ShontiSourceTiers.mobileAfterDebrid(listOf("Shonti Debrid (1080p Max)", "Shonti Debrid")),
+        )
+        for (same in listOf(listOf("Shonti Mobile", "A"), listOf("Shonti Debrid", "A", "Shonti Mobile"), emptyList())) {
+            assertEquals(same, ShontiSourceTiers.mobileAfterDebrid(same))
+        }
+
+        val mobile = group("Shonti Mobile", s("🏆 מאוחסן • 1080p • TB", "Shonti Mobile"))
+        val debrid = group("Shonti Debrid", s("🏆 מאוחסן • 4K • TB", "Shonti Debrid"))
+        val ordered = ShontiSourceTiers.orderGroups(
+            com.nuvio.tv.core.player.StreamAutoPlaySelector.orderAddonStreams(
+                listOf(mobile, debrid), listOf("Shonti Mobile", "Shonti Debrid"),
+            ),
+        )
+        assertEquals(listOf("Shonti Debrid", "Shonti Mobile"), ordered.map { it.addonName })
+        assertEquals(
+            listOf("Shonti Debrid", "Shonti Mobile"),
+            ShontiSourceTiers.orderFlat(ordered.flatMap { it.streams }).map { it.addonName },
+        )
+    }
 }

@@ -30,9 +30,11 @@ object DirectDebridStreamFilter {
     private val nonAlphanumericOrPlusRegex = Regex("[^a-z0-9+]")
     private val nonAlphanumericRunRegex = Regex("[^a-z0-9]+")
     private val resolutionTokens = listOf(
-        resolutionRegex("2160p?", "4k", "uhd") to DebridStreamResolution.P2160,
+        resolutionRegex("2160p?") to DebridStreamResolution.P2160,
         resolutionRegex("1440p?", "2k") to DebridStreamResolution.P1440,
         resolutionRegex("1080p?", "fhd") to DebridStreamResolution.P1080,
+        // Below 1080p: "1080p.UHD.BluRay" is a 1080p file ripped from a 4K disc.
+        resolutionRegex("4k", "uhd") to DebridStreamResolution.P2160,
         resolutionRegex("720p?", "hd") to DebridStreamResolution.P720,
         resolutionRegex("576p?") to DebridStreamResolution.P576,
         resolutionRegex("480p?", "sd") to DebridStreamResolution.P480,
