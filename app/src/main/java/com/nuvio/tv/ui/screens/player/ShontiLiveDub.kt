@@ -37,6 +37,8 @@ internal object ShontiLiveDub {
     private const val PREFS = "shonti_live_dub"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_SPEAKER_VOICE = "speaker_voice"
+    private const val KEY_SYNC_PICTURE = "sync_picture"
+    private const val KEY_SYNC_SECONDS = "sync_seconds"
     private const val KEY_DAY = "day"
     private const val KEY_SECONDS = "seconds"
     private const val TOKEN_URL = "https://shonti-nuvio.dev/api/public/hebsubs/live-dub-token"
@@ -88,6 +90,34 @@ internal object ShontiLiveDub {
     fun setSpeakerVoice(context: Context, on: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SPEAKER_VOICE, on).apply()
     }
+
+    const val SYNC_SECONDS_DEFAULT = 5
+    const val SYNC_SECONDS_MIN = 2
+    const val SYNC_SECONDS_MAX = 12
+
+    /**
+     * Holds the picture back once per channel so the Hebrew voice, which comes a few seconds after the speech, lands
+     * closer to it (user idea, owner 2026-12-25). Off by default: the viewer then watches that much behind the live
+     * broadcast. A fixed delay, because Google's answers don't say which moment of the sound they belong to.
+     */
+    fun isSyncPicture(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SYNC_PICTURE, false)
+
+    fun setSyncPicture(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SYNC_PICTURE, on).apply()
+    }
+
+    fun syncSeconds(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_SYNC_SECONDS, SYNC_SECONDS_DEFAULT)
+            .coerceIn(SYNC_SECONDS_MIN, SYNC_SECONDS_MAX)
+
+    fun setSyncSeconds(context: Context, seconds: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_SYNC_SECONDS, seconds.coerceIn(SYNC_SECONDS_MIN, SYNC_SECONDS_MAX)).apply()
+    }
+
+    /** Seconds the picture is being held back right now (0 = not), for the line on the screen. */
+    val pictureHold = MutableStateFlow(0)
 
     /** Whether the channel should be turned down now: dubbing is connected and running. */
     val ducking: Boolean get() = session?.let { !it.closed && _status.value == Status.Dubbing } == true

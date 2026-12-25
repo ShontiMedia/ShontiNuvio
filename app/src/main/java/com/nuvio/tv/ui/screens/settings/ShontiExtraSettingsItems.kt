@@ -249,6 +249,40 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             },
         )
     }
+    item(key = "shonti_live_dub_sync_picture") {
+        // Holds the picture back so the dub lands closer to the speech (user idea, owner 2026-12-25), off by default.
+        val context = LocalContext.current
+        val linked = remember { com.nuvio.tv.ui.screens.player.ShontiLiveSubs.token(context) != null }
+        var on by remember { mutableStateOf(com.nuvio.tv.ui.screens.player.ShontiLiveDub.isSyncPicture(context)) }
+        var seconds by remember { mutableStateOf(com.nuvio.tv.ui.screens.player.ShontiLiveDub.syncSeconds(context)) }
+        Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+            SettingsToggleRow(
+                title = stringResource(R.string.shonti_live_dub_sync_title),
+                subtitle = stringResource(R.string.shonti_live_dub_sync_description),
+                checked = on,
+                enabled = linked || on,
+                onToggle = {
+                    on = !on
+                    com.nuvio.tv.ui.screens.player.ShontiLiveDub.setSyncPicture(context, on)
+                },
+            )
+            if (on) {
+                SliderSettingsItem(
+                    title = stringResource(R.string.shonti_live_dub_sync_seconds_title),
+                    subtitle = stringResource(R.string.shonti_live_dub_sync_seconds_description),
+                    value = seconds,
+                    valueText = stringResource(R.string.shonti_live_dub_sync_seconds_value, seconds),
+                    minValue = com.nuvio.tv.ui.screens.player.ShontiLiveDub.SYNC_SECONDS_MIN,
+                    maxValue = com.nuvio.tv.ui.screens.player.ShontiLiveDub.SYNC_SECONDS_MAX,
+                    step = 1,
+                    onValueChange = {
+                        seconds = it
+                        com.nuvio.tv.ui.screens.player.ShontiLiveDub.setSyncSeconds(context, it)
+                    },
+                )
+            }
+        }
+    }
     item(key = "shonti_home_clock") {
         // The time in the top corner of Home (idea from Nuvio Cha1m), on by default; applies when Home opens again.
         val context = LocalContext.current

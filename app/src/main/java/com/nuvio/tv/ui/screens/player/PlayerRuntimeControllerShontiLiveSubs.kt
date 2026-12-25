@@ -65,8 +65,60 @@ private fun PlayerRuntimeController.tickShontiLiveSubsAudio() {
                 reopenInExoPlayerForLiveSubs(url)
             }
         }
-        else -> ShontiLiveSubs.audioRoute = ShontiLiveSubs.AudioRoute.Shadow
+        else -> {
+            ShontiLiveSubs.audioRoute = ShontiLiveSubs.AudioRoute.Shadow
+            maybeHoldPictureForLiveDub()
+        }
     }
+}
+
+/** When to hold the picture back for the live dub: once per opened channel, and never against the viewer's own pause. */
+internal fun shouldHoldPictureForLiveDub(
+    syncOn: Boolean,
+    dubbing: Boolean,
+    alreadyHeld: Boolean,
+    pictureShown: Boolean,
+    pausedByViewer: Boolean,
+    inBackground: Boolean,
+): Boolean = syncOn && dubbing && !alreadyHeld && pictureShown && !pausedByViewer && !inBackground
+
+/**
+ * Pauses only the picture (mpv) for the chosen seconds. The dub hears the channel through the silent copy, which stays
+ * live, so afterwards the picture and its original sound run that much later and the Hebrew voice lands closer to them.
+ * Only on this route: where the dub listens to the player itself, a pause would stop the dub as well. Turning the dub
+ * off and on again doesn't hold twice: the picture is still behind.
+ */
+private fun PlayerRuntimeController.maybeHoldPictureForLiveDub() {
+    val view = mpvView ?: return
+    val hold = shouldHoldPictureForLiveDub(
+        syncOn = ShontiLiveDub.isSyncPicture(context),
+        dubbing = ShontiLiveDub.status.value == ShontiLiveDub.Status.Dubbing,
+        alreadyHeld = shontiDubPictureHeld,
+        pictureShown = hasRenderedFirstFrame && view.isPlayingNow(),
+        pausedByViewer = userPausedManually,
+        inBackground = isInBackground,
+    )
+    if (!hold) return
+    shontiDubPictureHeld = true
+    val seconds = ShontiLiveDub.syncSeconds(context)
+    Log.i(PlayerRuntimeController.TAG, "live dub: holding the picture back ${seconds}s")
+    shontiDubPictureHoldJob = scope.launch {
+        view.setPaused(true)
+        ShontiLiveDub.pictureHold.value = seconds
+        try {
+            delay(seconds * 1_000L)
+        } finally {
+            ShontiLiveDub.pictureHold.value = 0
+            if (mpvView === view && !userPausedManually && !isInBackground) view.setPaused(false)
+        }
+    }
+}
+
+/** The channel was opened (again) at the live edge: the next dub on it holds the picture back anew. */
+internal fun PlayerRuntimeController.resetShontiDubPictureHold() {
+    shontiDubPictureHoldJob?.cancel()
+    shontiDubPictureHoldJob = null
+    shontiDubPictureHeld = false
 }
 
 private fun PlayerRuntimeController.startShontiLiveSubsShadow(url: String) {
@@ -153,6 +205,9 @@ private fun PlayerRuntimeController.applyShontiLiveDubDuck(on: Boolean) {
 
 internal fun PlayerRuntimeController.stopShontiLiveSubsAudio() {
     applyShontiLiveDubDuck(false)
+    // Dub switched off in the middle of a hold: the picture goes on right away.
+    shontiDubPictureHoldJob?.cancel()
+    shontiDubPictureHoldJob = null
     releaseShontiLiveSubsShadow()
     applyShontiLiveSubsPcm(false)
     ShontiLiveSubs.audioRoute = ShontiLiveSubs.AudioRoute.Player
