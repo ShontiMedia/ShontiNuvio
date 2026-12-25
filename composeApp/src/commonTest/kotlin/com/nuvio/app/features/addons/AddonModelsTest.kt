@@ -84,6 +84,22 @@ class AddonModelsTest {
             listOf(disabledFailure, resolvedFailure, unresolvedFailure).firstEnabledManifestError(),
         )
     }
+
+    @Test
+    fun `only enabled addons whose manifest failed are tried again`() {
+        val failed = ManagedAddon(manifestUrl = "https://failed.example/manifest.json", errorMessage = "offline")
+        val loading = ManagedAddon(manifestUrl = "https://loading.example/manifest.json", isRefreshing = true)
+        val loaded = ManagedAddon(manifestUrl = "https://loaded.example/manifest.json", manifest = manifest())
+        // A refresh that failed keeps the manifest it had, so its catalogs still work.
+        val staleButUsable = loaded.copy(manifestUrl = "https://stale.example/manifest.json", errorMessage = "offline")
+        val disabled = failed.copy(manifestUrl = "https://disabled.example/manifest.json", enabled = false)
+
+        assertEquals(
+            listOf(failed.manifestUrl),
+            listOf(failed, loading, loaded, staleButUsable, disabled).missingManifestUrls(),
+        )
+        assertEquals(emptyList(), listOf(loading, loaded).missingManifestUrls())
+    }
 }
 
 private fun manifest(id: String = "addon") = AddonManifest(

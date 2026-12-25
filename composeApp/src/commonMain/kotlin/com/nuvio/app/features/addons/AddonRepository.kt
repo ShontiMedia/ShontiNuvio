@@ -486,6 +486,17 @@ object AddonRepository {
         }
     }
 
+    /**
+     * Shonti: loads again only the add-ons whose manifest never arrived, for example because the app was opened
+     * without internet. Nothing else asks for them again until the next start, so their catalogs stayed "not found".
+     */
+    fun retryMissingManifests() {
+        val missing = _uiState.value.addons.missingManifestUrls()
+        if (missing.isEmpty()) return
+        InAppLogger.info("Addons/Repository", "retryMissingManifests count=${missing.size}")
+        missing.forEach { manifestUrl -> refreshAddon(manifestUrl) }
+    }
+
     fun refreshAddon(
         manifestUrl: String,
         forceRefresh: Boolean = false,

@@ -1,5 +1,17 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• When a show gets a new episode, your Trakt and other tracker history is no longer removed
+• 📡 Live TV: channels from a Stalker portal that did not open because the portal sends its link in a slightly different format now open.
+• ⚡ Shonti Debrid shows once in the sources list. If there were two, the one linked in the app is on; the other is switched off and can be turned back on in the add-ons list.
+• 🔄 Official Nuvio update (beta.10): intro and credits skip recognises more chapters (also ones named after a song), long press on a media server source opens its actions, and a Simkl anime watched fix.
+• ⚡ From Nuvio Enhanced: a source search you left stops running in the background, a stuck plugin stops before the next one starts, and tall dialogs and menus scroll when they don't fit the screen.
+• ⏱️ A source you picked whose server doesn't answer: the app moves to the next source after 30 seconds instead of waiting over a minute.
+• ⏭️ Failed source, continued: after two failures from the same add-on, the app moves on to another add-on instead of trying the same server again and again.
+• 🔎 Live TV search by programme: search now also finds the channels showing it now or in the next 24 hours, not only by channel name
+• 📡 Backup servers for Xtream: add other addresses of the same provider, and the app moves to the next one by itself when the main server does not answer
+• 🗓️ A TV guide whose download was cut off no longer replaces the fuller guide you already had
+• 📶 A folder that could not load (no internet, for example) says so and has a retry button, instead of "No items found". It loads by itself when the app sees the connection is back.
+• 📺 Channel catch-up: if the provider of a list you added keeps past broadcasts, you can watch programmes from up to 7 days back. A channel with catch-up has a clock icon, and tapping its "now" line opens the guide with all its days
 • ✈️ Telegram: steadier playback, especially after a skip and in long movies
 • ⭐ Sources: "Best match" and "Last played" now show together when they are the same source
 • 🔍 Player: the pinch zoom is kept when you play the same file again
