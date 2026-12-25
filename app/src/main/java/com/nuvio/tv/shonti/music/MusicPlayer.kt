@@ -65,6 +65,8 @@ object MusicPlayer : MusicEngineListener {
     private var firstFailed = -1
     /** Play was pressed on a song that failed: only that one is tried again. */
     private var retrying = false
+    /** Several songs in a row failed: YouTube is blocking, and a retry that fails says so too. */
+    private var blocked = false
     /** The engine holds the current song. While false (loading, or it failed) it still holds the one before. */
     private var engineHasCurrent = false
     private var originalOrder: List<MusicTrack> = emptyList()
@@ -94,6 +96,7 @@ object MusicPlayer : MusicEngineListener {
         stateFlow.value = stateFlow.value.copy(queue = queue, index = index, shuffle = shuffle, error = null)
         skipsInARow = 0
         retrying = false
+        blocked = false
         startCurrent()
     }
 
@@ -117,6 +120,7 @@ object MusicPlayer : MusicEngineListener {
         stateFlow.value = s.copy(index = index)
         skipsInARow = 0
         retrying = false
+        blocked = false
         startCurrent()
     }
 
@@ -213,6 +217,7 @@ object MusicPlayer : MusicEngineListener {
             MusicLibrary.notePlayed(track)
             skipsInARow = 0
             retrying = false
+            blocked = false
             stateFlow.value = stateFlow.value.copy(isLoading = false)
             startTicker()
         }
@@ -287,23 +292,29 @@ object MusicPlayer : MusicEngineListener {
         // a song with no source is skipped, but at most 2 in a row: when YouTube blocks for a while
         // ("confirm you're not a bot") every song fails, so go back to the first one and stop there
         // instead of racing through the queue
-        if (retrying) return
+        if (retrying) {
+            if (blocked) stateFlow.value = stateFlow.value.copy(error = blockedMessage())
+            return
+        }
         if (s.hasNext && skipsInARow < 2) {
             if (skipsInARow == 0) firstFailed = s.index
             skipsInARow++
             stateFlow.value = stateFlow.value.copy(index = s.index + 1)
             startCurrent()
         } else if (skipsInARow >= 2) {
+            blocked = true
             val back = firstFailed.takeIf { it in s.queue.indices } ?: s.index
             stateFlow.value = stateFlow.value.copy(
                 index = back,
                 positionMs = 0,
                 durationMs = s.queue[back].durationSec * 1000L,
                 youtubeId = null,
-                error = heEn("יוטיוב חוסם כרגע. נסו שוב בעוד כמה דקות", "YouTube is blocking for now. Try again in a few minutes")
+                error = blockedMessage()
             )
         }
     }
+
+    private fun blockedMessage() = heEn("יוטיוב חוסם כרגע. נסו שוב בעוד כמה דקות", "YouTube is blocking for now. Try again in a few minutes")
 
     override fun onRemoteNext() = next()
     override fun onRemotePrevious() = previous()

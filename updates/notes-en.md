@@ -1,5 +1,59 @@
 <!-- New items go in updates/pending/ (see README there), not here. English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• Nuvio base updated to 1.2.0-beta.10
+
+• The subtitle you picked stays on when the player is rebuilt (for example with ASS subtitles)
+
+• 🕒 When you pause a movie or episode, the pause screen now also shows what time it will end, under the clock.
+
+• 🎵 Music: when YouTube blocks, the player goes back to the song you picked instead of ending up two songs ahead.
+
+• 🗣️ Live dubbing (AI): you can choose "voice like the speaker" in the Shonti settings, so a man sounds like a man and a woman like a woman. A trial, off by default.
+
+• 📺 Playback on weaker devices: when the streamer is almost out of memory, the player loads less ahead and frees space, to reduce pauses while watching.
+
+• 🏀 Sports: the quarter of a basketball or football game is named right everywhere, the arrows leave the team search, and the row of leagues follows the remote in Hebrew.
+
+• 🎵 Music: play on a song that YouTube blocked tries that song again.
+
+• 🧠 A source that did not open is not recommended again for 6 hours: "Best for this screen" and auto-play move on to another one. The order of the list does not change.
+
+• 🔍 "Best for this screen" spots doubtful files, such as an upscaled or far too small "4K", and prefers a real one.
+
+• 📺 Season tabs show how much you have watched, and a ✓ on a finished season.
+
+• ⚡ Shonti Debrid shows once in the sources list. If there were two, the one linked in the app is on; the other is switched off and can be turned back on in the add-ons list.
+
+• 🎵 A new card at the top of Home: the song playing now, with pause and next, and live scores of the teams you follow. On a goal the card glows and the score rolls. Reach it from the menu, past the last item. It can be turned off in the Shonti settings.
+
+• ⚽ Sports page: the Israeli Premier League (football) and the Winner League (basketball), with fixtures, live scores and tables.
+
+• 🤫 No more goal alert for the game you're watching, so the alert doesn't get ahead of the broadcast.
+
+• 🌤️ Weather beside Home's clock. Pick a city in the Shonti settings; your location is never looked up.
+
+• 🚀 When Shonti is the home screen: a quick settings button (Wi-Fi, Bluetooth, sound, display, inputs), and up to 3 apps can be pinned to the menu by holding OK on them in the Apps page.
+
+• ⚡ Home is prepared for speed at install time: smoother scrolling in the first launches, mostly on weaker streamers.
+
+• 🇮🇱 After a trailer in YouTube's player, dates and runtimes on details pages stay in the app's language (they switched to the device language until a restart).
+
+• 🔄 Official Nuvio update: the player rebuilds itself when playback stalls, the next episode card shows after short credits, intro and credits skip recognises more chapters, and Details and folders no longer flicker when opening or leaving.
+
+• 🎬 Picture fixes: correct frame rate for MKV files and interlaced broadcasts, Dolby Vision on Philips TVs no longer freezes on seek, and add-on trailers show their description.
+
+• 🎬 The automatic trailer on the details page also works while YouTube blocks us for a while: it plays in YouTube's player inside the app, and any remote key closes it and returns to the page.
+
+• 🔎 Live TV search by programme: search now also finds the channels showing it now or in the next 24 hours, not only by channel name
+
+• 📡 Backup servers for Xtream: add other addresses of the same provider, and the app moves to the next one by itself when the main server does not answer
+
+• 🏟️ Sports: teams with dots in their name are matched better, and a regional game no longer shows on the wrong local station or on a programme that is not a game
+
+• 🛠️ Crash reports: when the app crashes, a technical report is sent to us so we can fix it. No passwords, no debrid keys and no full links. You can turn it off in Settings > Advanced.
+
+• ⭐ "Best for this screen" on the sources page now also weighs your connection speed, and says in short why it chose that source.
+
 • 🛡️ Stability: a problem reading the watch history no longer closes the app
 
 • 📺 Weaker boxes: fewer source scrapers run at once, so the screen does not freeze while looking for sources
