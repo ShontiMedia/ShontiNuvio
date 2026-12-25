@@ -2594,7 +2594,7 @@ private fun GameScoreColumn(
                     LiveText(ev.title, color = Color.White, size = 13.sp, weight = FontWeight.ExtraBold, maxLines = 3)
                 }
                 LiveText(
-                    (if (live) "● " else "") + cornerStatus(ev, use24h, hideScores),
+                    (if (live) "● " else "") + com.nuvio.tv.livetv.ui.gameStatusText(ev, cornerStatus(ev, use24h, hideScores)),
                     color = if (live) SportsLook.Live else SportsLook.Dim, size = 11.sp, weight = FontWeight.Black, maxLines = 2
                 )
                 if (live) GameProgress(progressOf(ev, now))
@@ -2627,7 +2627,7 @@ private fun GameScoreColumn(
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LiveText(
-                    (if (live) "● " else "") + cornerStatus(ev, use24h, hideScores).uppercase(),
+                    (if (live) "● " else "") + com.nuvio.tv.livetv.ui.gameStatusText(ev, cornerStatus(ev, use24h, hideScores)).uppercase(),
                     color = Color.White, size = 10.sp, weight = FontWeight.Black, maxLines = 1,
                     modifier = Modifier.clip(RoundedCornerShape(5.dp))
                         .background(if (live) SportsLook.Live else Color.Black.copy(alpha = 0.42f))

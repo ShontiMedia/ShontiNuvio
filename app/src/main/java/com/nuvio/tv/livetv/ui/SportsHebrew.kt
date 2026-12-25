@@ -25,6 +25,11 @@ internal fun sportsStatusText(status: String, sport: com.nuvio.tv.livetv.sports.
     return androidx.compose.runtime.remember(status, sport, hebrew) { if (hebrew) SportsHebrew.status(status, sport) else status }
 }
 
+/** [text], built from [ev]'s status ("3rd · 6:06"), its part of the game named as the game's sport calls it. */
+@Composable
+internal fun gameStatusText(ev: com.nuvio.tv.livetv.sports.SportsEvent, text: String): String =
+    com.nuvio.tv.livetv.sports.SportsCatalog.league(ev.leagueId)?.sport?.let { sportsStatusText(text, it) } ?: sportsText(text)
+
 internal object SportsHebrew {
 
     /**
@@ -57,7 +62,7 @@ internal object SportsHebrew {
         return if (m.groupValues[1].isEmpty()) name else "סוף $name"
     }
 
-    private val PART = Regex("(End(?: of)? )?(?:Q)?(\\d+)(?:st|nd|rd|th)?", RegexOption.IGNORE_CASE)
+    private val PART = Regex("(End(?: of)? )?(?:Q(?=\\d+$)|(?=\\d+(?:st|nd|rd|th)$))(\\d+)(?:st|nd|rd|th)?", RegexOption.IGNORE_CASE)
     private val CLOCK = Regex("\\d{1,2}:\\d{2}|\\d{1,2}\\.\\d")
 
     private fun work(text: String): String {

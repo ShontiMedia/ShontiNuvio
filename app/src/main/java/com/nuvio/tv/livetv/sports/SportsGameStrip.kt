@@ -708,7 +708,7 @@ internal fun StripGameCard(
         }
         Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 9.dp, vertical = 3.dp),
             verticalArrangement = Arrangement.Center) {
-            LiveText(status, size = 10.sp, color = Color.White.copy(alpha = 0.78f))
+            LiveText(com.nuvio.tv.livetv.ui.gameStatusText(event, status), size = 10.sp, color = Color.White.copy(alpha = 0.78f))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 LiveText(channel?.channel?.name ?: (if (upcoming != null) event.broadcasts.take(3).joinToString(" · ") else "No matched channel"), Modifier.weight(1f, fill = false), size = 11.sp,
                     color = if (available) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary,
