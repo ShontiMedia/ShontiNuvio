@@ -15,6 +15,9 @@ internal object TelegramLocalUrls {
     /** The Telegram file id of a file-proxy link, or null. */
     fun fileId(url: String): Int? = fileUrl.matchEntire(url)?.groupValues?.get(2)?.toIntOrNull()
 
+    /** A file played from this device's own Telegram server: all its readers share one download. */
+    fun isFile(url: String): Boolean = fileUrl.matches(url)
+
     /** The path of a live-broadcast link (/tglive/...), or null. */
     fun livePath(url: String): String? = liveUrl.matchEntire(url)?.groupValues?.get(2)
 
