@@ -6,6 +6,7 @@ import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.player.MinSeekPreviewMakers
 import com.nuvio.app.features.player.MaxSeekPreviewMakers
 import com.nuvio.app.features.streams.StreamLinkCacheRepository
+import com.nuvio.app.features.telegram.TelegramLocalUrls
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -71,6 +72,10 @@ private const val IdleHangUpMs = 20_000L
 /** The video plays smoothly this long before the picture-makers start (heavy files stuttered at start). */
 private const val SettleBeforeStartMs = 10_000L
 private const val Workers = MaxSeekPreviewMakers
+
+/** Telegram: the rest between two background pictures (at least as long as the last one took). */
+private const val SharedDownloadRestMs = 2_000L
+private const val SharedDownloadRestPollMs = 200L
 private const val Tag = "Player/SeekPreview/Full"
 private const val BufferingReason = "the video is buffering"
 private const val SettlingReason = "letting the video settle first"
@@ -91,6 +96,9 @@ internal val SeekPreviewDetailedLogs: Boolean
  * Low Power Mode, below 20% battery, when very hot, and on mobile data unless "Seek-bar previews on
  * mobile data" is on (while paused, the picture under the finger is still made, as before). Files on
  * the phone are always allowed.
+ *
+ * Telegram files have one download that the video needs too, so they get a single picture-maker:
+ * a picture every minute across the bar with a rest after each, every 10 s only around your finger.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class SeekPreviewFullSet(
@@ -102,6 +110,8 @@ internal class SeekPreviewFullSet(
     private val isBuffering: () -> Boolean,
 ) {
     private val local = url.startsWith("file:") || url.startsWith("/")
+    private val sharesDownload = TelegramLocalUrls.isFile(url)
+    private val workers = if (sharesDownload) 1 else Workers
     private val urlKey = url.substringBefore('?').substringBefore('#')
     private val linkKey: String = contentKey?.let { key -> rememberedLink(key)?.let(::linkIdentity) }.orEmpty()
     val setId: String = hash64("${contentKey.orEmpty()}|$urlKey|$linkKey")
@@ -168,13 +178,14 @@ internal class SeekPreviewFullSet(
             Tag,
             "set $setId: ${available.size} pictures already on the phone (${baseLine()}), " +
                 "${if (local) "file on the phone" else if (linkKey.isNotEmpty()) "kept while the link is remembered" else "no remembered link, kept 24 h"}; " +
-                "up to ${PlayerSettingsRepository.uiState.value.seekPreviewMakers} picture-makers at ${FullSetWidthPx}px (they wait when there's nothing to do); " +
+                (if (sharesDownload) "Telegram file, 1 picture-maker" else "up to ${PlayerSettingsRepository.uiState.value.seekPreviewMakers} picture-makers") +
+                " at ${FullSetWidthPx}px (they wait when there's nothing to do); " +
                 "whole-bar pass ${if (covered) "already done" else "${sweep.size} pictures to go"}; " +
                 "detailed logs ${if (verbose) "on" else "off"}",
         )
-        aliveWorkers = Workers
+        aliveWorkers = workers
         job = scope.launch {
-            repeat(Workers) { index ->
+            repeat(workers) { index ->
                 launch {
                     val wait = (index / 2) * WorkerStartStaggerMs
                     if (wait > 0) delay(wait)
@@ -288,7 +299,9 @@ internal class SeekPreviewFullSet(
                     delay(PausePollMs)
                     continue
                 }
-                val sweeper = !covered && (number == 1 || (number == 2 && limit >= 5))
+                // A single picture-maker leaves the whole-bar pass while you're dragging.
+                val sweeper = !covered && (number == 1 || (number == 2 && limit >= 5)) &&
+                    !(sharesDownload && isScrubbing())
                 val second = queueLock.withLock {
                     if (sweeper) {
                         var next: Int? = null
@@ -309,6 +322,8 @@ internal class SeekPreviewFullSet(
                             )
                         }
                     }
+                    // Telegram: beyond a picture every minute, only what the finger asks for.
+                    if (sharesDownload && !isScrubbing()) return@withLock null
                     val wanted = wantedAnchorS
                     if (wanted >= 0 && wanted != planAnchorS) {
                         planAnchorS = wanted
@@ -370,6 +385,12 @@ internal class SeekPreviewFullSet(
                         InAppLogger.warn(Tag, "worker $number stopped after $failures failures in a row (stream may not allow jumping)")
                         return
                     }
+                    if (sharesDownload) {
+                        // A picture-maker that failed to open never tries again by itself: start a new one.
+                        source?.let { closeSource(it) }
+                        source = null
+                        restForVideo(mark.elapsedNow().inWholeMilliseconds)
+                    }
                     continue
                 }
                 val bytes = result.first
@@ -406,11 +427,19 @@ internal class SeekPreviewFullSet(
                     )
                 }
                 logProgress()
+                if (sharesDownload) restForVideo(tookMs)
             }
         } finally {
             aliveWorkers--
             source?.let { closeSource(it) }
         }
+    }
+
+    /** Telegram: leaves the download to the video for as long as the last picture took; dragging ends the rest. */
+    private suspend fun restForVideo(tookMs: Long) {
+        val rested = TimeSource.Monotonic.markNow()
+        val restMs = maxOf(SharedDownloadRestMs, tookMs)
+        while (!isScrubbing() && rested.elapsedNow().inWholeMilliseconds < restMs) delay(SharedDownloadRestPollMs)
     }
 
     /** Hangs up a picture-maker's connection, even while its coroutine is being cancelled. */
@@ -444,6 +473,7 @@ internal class SeekPreviewFullSet(
     /** Why all picture-makers should wait right now, or null to carry on (warmth is in [workerLimit]). */
     private fun pauseReason(): String? {
         if (isBuffering()) {
+            if (sharesDownload) settled = false // Telegram: the video needs the download now
             if (!settled) smoothSince = null // the 10 s of smooth playback start again after buffering
             return BufferingReason
         }
@@ -497,6 +527,7 @@ internal class SeekPreviewFullSet(
         }
         val chosen = PlayerSettingsRepository.uiState.value.seekPreviewMakers
             .coerceIn(MinSeekPreviewMakers, MaxSeekPreviewMakers)
+            .coerceAtMost(workers)
         val reduced = ((chosen + 1) / 2).coerceAtLeast(1)
         var limit = when (heavyVideo) {
             true, null -> reduced

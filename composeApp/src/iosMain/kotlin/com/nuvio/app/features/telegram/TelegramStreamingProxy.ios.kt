@@ -19,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.io.IOException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -138,18 +139,25 @@ object TelegramStreamingProxy {
                 call.respond(HttpStatusCode.RequestedRangeNotSatisfiable)
                 return@get
             }
-            call.response.header(HttpHeaders.ContentLength, (end - start + 1).toString())
             call.response.header(HttpHeaders.AcceptRanges, "bytes")
             call.response.header(HttpHeaders.ContentRange, "bytes $start-$end/$totalSize")
             val status = if (rangeHeader != null) HttpStatusCode.PartialContent else HttpStatusCode.OK
             activeRequests.incrementAndGet()
             try {
-                call.respondBytesWriter(contentType = ContentType.Video.Any, status = status) {
+                // ShontiNuvio: the length goes to Ktor itself. As a hand-written header Ktor also added
+                // "Transfer-Encoding: chunked", and the seek-bar picture reader (which asks for 1 MB at a time)
+                // took the end of each answer for the end of the file: no pictures for Telegram.
+                call.respondBytesWriter(
+                    contentType = ContentType.Video.Any,
+                    status = status,
+                    contentLength = end - start + 1,
+                ) {
                     var offset = start
                     while (offset <= end) {
                         val chunk = minOf(CHUNK_SIZE.toLong(), end - offset + 1).toInt()
                         val bytes = downloadChunk(fileId, offset, chunk, window = minOf(PREFETCH_SIZE, end - offset + 1))
-                        if (bytes == null || bytes.isEmpty()) break
+                        // Hang up: ending normally would leave the reader waiting for the promised bytes.
+                        if (bytes == null || bytes.isEmpty()) throw IOException("Telegram bytes at $offset did not arrive")
                         writeFully(bytes)
                         offset += bytes.size
                     }

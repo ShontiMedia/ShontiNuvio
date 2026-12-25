@@ -12,6 +12,7 @@ import UIKit
 final class FFmpegSeekPreviewGenerator: NSObject, NuvioSeekPreviewGenerator {
     private let url: String
     private let headers: [String: String]
+    private let isTelegramFile: Bool
     private let abortFlag = SeekPreviewAbortFlag()
     private let lock = NSLock()
 
@@ -25,6 +26,9 @@ final class FFmpegSeekPreviewGenerator: NSObject, NuvioSeekPreviewGenerator {
     private static let maxVideoPacketsPerFrame = 120
     private static let packetsBeforeIgnoringKeyFlag = 8
     private static let ioTimeoutMicroseconds = "10000000"
+    /// Telegram files come from the phone's own server, where the video and the pictures take turns on
+    /// one download; the server itself hangs up after 30 s without the bytes.
+    private static let telegramIoTimeoutMicroseconds = "35000000"
     private static let swsBilinear: Int32 = 2
     private static let swsColorspaceItu709: Int32 = 1
     private static let swsColorspaceItu601: Int32 = 5
@@ -41,6 +45,7 @@ final class FFmpegSeekPreviewGenerator: NSObject, NuvioSeekPreviewGenerator {
     init(url: String, headers: [String: String]) {
         self.url = url
         self.headers = headers
+        isTelegramFile = url.range(of: #"^http://127\.0\.0\.1:\d+/file/"#, options: .regularExpression) != nil
         super.init()
     }
 
@@ -193,7 +198,8 @@ final class FFmpegSeekPreviewGenerator: NSObject, NuvioSeekPreviewGenerator {
 
         // FFmpeg goes back to the original addon link on every jump and gets
         // forwarded again. Ask once where the file lives and open that directly.
-        let direct = SeekPreviewLinkResolver.shared.directURL(for: url, headers: headers)
+        // (Telegram files are served by the phone itself: nothing to look up.)
+        let direct = isTelegramFile ? nil : SeekPreviewLinkResolver.shared.directURL(for: url, headers: headers)
         inputURL = direct ?? url
         usingDirectLink = direct != nil
 
@@ -209,7 +215,7 @@ final class FFmpegSeekPreviewGenerator: NSObject, NuvioSeekPreviewGenerator {
             usingDirectLink = false
             openedContext = openInput(format: nil, result: &openResult)
         }
-        if openedContext == nil, !abortFlag.isSet, let hls = av_find_input_format("hls") {
+        if openedContext == nil, !isTelegramFile, !abortFlag.isSet, let hls = av_find_input_format("hls") {
             openedContext = openInput(format: hls, result: &openResult)
         }
         guard let context = openedContext else {
@@ -350,7 +356,8 @@ final class FFmpegSeekPreviewGenerator: NSObject, NuvioSeekPreviewGenerator {
 
         var options: OpaquePointer?
         defer { av_dict_free(&options) }
-        _ = av_dict_set(&options, "rw_timeout", Self.ioTimeoutMicroseconds, 0)
+        let ioTimeout = isTelegramFile ? Self.telegramIoTimeoutMicroseconds : Self.ioTimeoutMicroseconds
+        _ = av_dict_set(&options, "rw_timeout", ioTimeout, 0)
         // Ask for 1 MB at a time instead of "the rest of the file" (a picture needs a few
         // hundred KB; the rest used to be streamed and thrown away), on one kept-open connection.
         _ = av_dict_set(&options, "request_size", Self.requestSizeBytes, 0)
