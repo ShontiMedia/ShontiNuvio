@@ -7,6 +7,8 @@ import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 
 private const val MIB = 1024 * 1024
+private const val LOW_MEMORY_READ_AHEAD_MS = 15_000
+private const val CRITICAL_READ_AHEAD_MS = 5_000
 
 /** Keep space for transient allocations, including preference writes, on small TV heaps. */
 @UnstableApi
@@ -58,11 +60,11 @@ internal class PlaybackHeapGuard(
             lastCheckNs = now
             val free = headroomBytes()
             lowMemory = free < (if (lowMemory) 80 else 64) * MIB
-            critical = free < (if (critical) 40 else 24) * MIB
+            critical = free < (if (critical) 28 else 16) * MIB
             if (lowMemory) {
                 // Trimming every consumed segment forces fresh 64 KiB arrays on each refill.
                 // Keep a small working set unless a single save could exhaust the heap.
-                val spare = if (critical || free < 32 * MIB) 0 else 4 * MIB
+                val spare = if (critical || free < 20 * MIB) 0 else 4 * MIB
                 if (pool.availableBytes >= spare + 2 * MIB) {
                     pool.setTargetBufferSize(pool.totalBytesAllocated + spare)
                     pool.trim()
@@ -71,7 +73,9 @@ internal class PlaybackHeapGuard(
         }
         if (!lowMemory) return true
         // The loader must be allowed to reach both start and rebuffer thresholds.
-        val limitMs = maxOf(startupMs, if (critical) 2_500 else 5_000)
+        // Holding only 5 s stalled on 7 s network gaps (192 MiB heap test), so go that low only
+        // when the heap is really about to run out.
+        val limitMs = maxOf(startupMs, if (critical) CRITICAL_READ_AHEAD_MS else LOW_MEMORY_READ_AHEAD_MS)
         return parameters.bufferedDurationUs < limitMs * 1_000L * parameters.playbackSpeed
     }
 }
