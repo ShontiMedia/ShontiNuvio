@@ -530,6 +530,7 @@ private fun MobileStreamsLayout(
                                 state = state,
                                 onPlay = { stream -> onStreamSelected(stream, resumePositionMs, resumeProgressFraction) },
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                onLongPress = onStreamLongPress,
                             )
                         }
                     } else {
