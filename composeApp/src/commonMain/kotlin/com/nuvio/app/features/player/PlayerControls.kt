@@ -49,6 +49,8 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Replay30
 import androidx.compose.material.icons.rounded.Replay5
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tv
@@ -168,6 +170,8 @@ internal fun PlayerControlsShell(
     chapters: List<PlayerChapter> = emptyList(),
     onChaptersClick: (() -> Unit)? = null,
     onLiveChannelsClick: (() -> Unit)? = null,
+    onPreviousChannelClick: (() -> Unit)? = null,
+    onNextChannelClick: (() -> Unit)? = null,
     onDiscTitlesClick: (() -> Unit)? = null,
     qualityLabel: String? = null,
     onQualityClick: (() -> Unit)? = null,
@@ -228,6 +232,9 @@ internal fun PlayerControlsShell(
             onStreamInfoClick = onStreamInfoClick,
             onSubmitIntroClick = onSubmitIntroClick,
             onSwitchEngineClick = onSwitchEngineClick,
+            onLiveChannelsClick = onLiveChannelsClick,
+            onPreviousChannelClick = onPreviousChannelClick,
+            onNextChannelClick = onNextChannelClick,
             gestureController = gestureController,
             dimmed = !showPlaybackControls,
             onWake = onWake,
@@ -370,7 +377,7 @@ internal fun PlayerControlsShell(
             )
             if (showPlaybackControls) {
                 CompositionLocalProvider(
-                    LocalLayoutDirection provides if (useLegacyLayout) LocalLayoutDirection.current else LayoutDirection.Ltr,
+                    LocalLayoutDirection provides if (useLegacyLayout && onNextChannelClick == null) LocalLayoutDirection.current else LayoutDirection.Ltr,
                 ) {
                     CenterControls(
                         snapshot = playbackSnapshot,
@@ -389,6 +396,18 @@ internal fun PlayerControlsShell(
                         onTogglePlayback = {
                             if (!useLegacyLayout) onInteraction()
                             onTogglePlayback()
+                        },
+                        onPreviousChannel = onPreviousChannelClick?.let { previous ->
+                            {
+                                onInteraction()
+                                previous()
+                            }
+                        },
+                        onNextChannel = onNextChannelClick?.let { next ->
+                            {
+                                onInteraction()
+                                next()
+                            }
                         },
                         modifier = Modifier
                             .align(Alignment.Center)
@@ -528,6 +547,7 @@ internal fun PlayerControlsShell(
                         onInfoClick = onInfoClick,
                         onRateClick = onRateClick,
                         userRating = userRating,
+                        onLiveChannelsClick = onLiveChannelsClick,
                         onInteraction = onInteraction,
                     )
                 }
@@ -873,13 +893,21 @@ private fun CenterControls(
     skipBackwardSeconds: Int = PLAYER_SKIP_SECONDS_DEFAULT,
     skipForwardSeconds: Int = PLAYER_SKIP_SECONDS_DEFAULT,
     showSkipButtons: Boolean = true,
+    /** Live TV: the channel arrows take the place of the skip buttons. */
+    onPreviousChannel: (() -> Unit)? = null,
+    onNextChannel: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(metrics.centerGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showSkipButtons) SideControlButton(
+        if (onPreviousChannel != null) SideControlButton(
+            contentDescription = previousChannelLabel(),
+            metrics = metrics,
+            onClick = onPreviousChannel,
+        ) { ChannelStepIcon(Icons.Rounded.SkipPrevious, metrics.playIconSize) }
+        else if (showSkipButtons) SideControlButton(
             contentDescription = stringResource(Res.string.compose_player_seek_back_seconds, skipBackwardSeconds),
             metrics = metrics,
             onClick = onSeekBack,
@@ -890,7 +918,12 @@ private fun CenterControls(
             metrics = metrics,
             onClick = onTogglePlayback,
         )
-        if (showSkipButtons) SideControlButton(
+        if (onNextChannel != null) SideControlButton(
+            contentDescription = nextChannelLabel(),
+            metrics = metrics,
+            onClick = onNextChannel,
+        ) { ChannelStepIcon(Icons.Rounded.SkipNext, metrics.playIconSize) }
+        else if (showSkipButtons) SideControlButton(
             contentDescription = stringResource(Res.string.compose_player_seek_forward_seconds, skipForwardSeconds),
             metrics = metrics,
             onClick = onSeekForward,
@@ -919,6 +952,11 @@ private fun SideControlButton(
     ) {
         icon()
     }
+}
+
+@Composable
+private fun ChannelStepIcon(icon: ImageVector, size: Dp) {
+    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size))
 }
 
 @Composable
