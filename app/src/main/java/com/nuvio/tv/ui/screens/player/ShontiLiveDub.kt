@@ -38,7 +38,7 @@ internal object ShontiLiveDub {
     private const val KEY_ENABLED = "enabled"
     private const val KEY_SPEAKER_VOICE = "speaker_voice"
     private const val KEY_SYNC_PICTURE = "sync_picture"
-    private const val KEY_SYNC_SECONDS = "sync_seconds"
+    private const val KEY_SYNC_TRIM = "sync_trim_seconds"
     private const val KEY_DAY = "day"
     private const val KEY_SECONDS = "seconds"
     private const val TOKEN_URL = "https://shonti-nuvio.dev/api/public/hebsubs/live-dub-token"
@@ -91,14 +91,14 @@ internal object ShontiLiveDub {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SPEAKER_VOICE, on).apply()
     }
 
-    const val SYNC_SECONDS_DEFAULT = 5
-    const val SYNC_SECONDS_MIN = 2
-    const val SYNC_SECONDS_MAX = 12
+    const val SYNC_TRIM_DEFAULT = 0
+    const val SYNC_TRIM_MIN = -5
+    const val SYNC_TRIM_MAX = 5
 
     /**
-     * Holds the picture back once per channel so the Hebrew voice, which comes a few seconds after the speech, lands
-     * closer to it (user idea, owner 2026-12-25). Off by default: the viewer then watches that much behind the live
-     * broadcast. A fixed delay, because Google's answers don't say which moment of the sound they belong to.
+     * Where the voice would come after the speech on screen, holds the picture back once per channel by the
+     * difference (user idea, owner 2026-12-25). Off by default: the viewer then watches that much more behind the live
+     * broadcast. Where the voice would come first, it simply waits ([setLead]), whatever this says.
      */
     fun isSyncPicture(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SYNC_PICTURE, false)
@@ -107,13 +107,28 @@ internal object ShontiLiveDub {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SYNC_PICTURE, on).apply()
     }
 
-    fun syncSeconds(context: Context): Int =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_SYNC_SECONDS, SYNC_SECONDS_DEFAULT)
-            .coerceIn(SYNC_SECONDS_MIN, SYNC_SECONDS_MAX)
+    /** The viewer's own correction in seconds: above 0 the voice comes later, below 0 earlier. */
+    fun syncTrim(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_SYNC_TRIM, SYNC_TRIM_DEFAULT)
+            .coerceIn(SYNC_TRIM_MIN, SYNC_TRIM_MAX)
 
-    fun setSyncSeconds(context: Context, seconds: Int) {
+    fun setSyncTrim(context: Context, seconds: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putInt(KEY_SYNC_SECONDS, seconds.coerceIn(SYNC_SECONDS_MIN, SYNC_SECONDS_MAX)).apply()
+            .putInt(KEY_SYNC_TRIM, seconds.coerceIn(SYNC_TRIM_MIN, SYNC_TRIM_MAX)).apply()
+    }
+
+    /** How long each piece of the voice waits before it is played, so it doesn't come before the picture. */
+    @Volatile private var voiceDelayMs = 0L
+
+    /**
+     * The sound the dub hears runs [leadMs] ahead of the picture (null: not known, the voice plays as it arrives).
+     * Small changes are left alone, each one would be a gap or a rush in the voice.
+     */
+    fun setLead(context: Context, leadMs: Long?) {
+        val wanted = if (leadMs == null) 0L else ShontiLiveDubSync.voiceDelayMs(leadMs, syncTrim(context))
+        if (leadMs != null && kotlin.math.abs(wanted - voiceDelayMs) < ShontiLiveDubSync.STEP_MS) return
+        if (wanted != voiceDelayMs) Log.i(TAG, "live dub: sound ${leadMs}ms ahead of the picture, voice waits ${wanted}ms")
+        voiceDelayMs = wanted
     }
 
     /** Seconds the picture is being held back right now (0 = not), for the line on the screen. */
@@ -163,15 +178,20 @@ internal object ShontiLiveDub {
 
     val wantsAudio: Boolean get() = session?.let { !it.closed } == true
 
+    /** A piece of the Hebrew voice and when it arrived. */
+    private class Voice(val pcm: ByteArray, val arrivedMs: Long, val generation: Int)
+
     private class Session(private val context: Context, private val token: String) {
         @Volatile var closed = false
         @Volatile private var socket: WebSocket? = null
         @Volatile private var ready = false
         private var tries = 0
+        /** Goes up on every zap: a piece of the previous channel that is still waiting is dropped. */
+        @Volatile private var generation = 0
         private val chunk = ShortArray(CHUNK)
         private var chunkLength = 0
         private val outgoing = LinkedBlockingQueue<ShortArray>(50)
-        private val playback = LinkedBlockingQueue<ByteArray>(400)
+        private val playback = LinkedBlockingQueue<Voice>(1500)
         private var sentSamplesToday = 0L
         private val sender = Thread({ sendLoop() }, "shonti-live-dub-send").apply { isDaemon = true }
         private val player = Thread({ playLoop() }, "shonti-live-dub-play").apply { isDaemon = true }
@@ -196,13 +216,16 @@ internal object ShontiLiveDub {
             Thread({ connect() }, "shonti-live-dub-connect").apply { isDaemon = true }.start()
         }
 
-        fun reconnect(resetTries: Boolean) {
+        fun reconnect(resetTries: Boolean, keepVoice: Boolean = false) {
             if (closed) return
             if (resetTries) tries = 0
             ready = false
             socket?.close(1000, "next")
             socket = null
-            playback.clear()
+            if (!keepVoice) {
+                generation++
+                playback.clear()
+            }
             if (session === this && _status.value == Status.Dubbing) _status.value = Status.Connecting
             open()
         }
@@ -244,6 +267,8 @@ internal object ShontiLiveDub {
             }
             val accessToken = json.optString("accessToken")
             val model = json.optString("model").ifBlank { "gemini-4-live-translate" }
+            // Which voice the server locked in, for a report about the voice (older servers don't say).
+            Log.i(TAG, "live dub: asked for ${if (isSpeakerVoice(context)) "speaker" else "fixed"} voice, got ${json.optString("voice").ifBlank { "?" }}")
             val request = Request.Builder().url("$WS_URL?access_token=$accessToken").build()
             socket = http.newWebSocket(request, object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -295,7 +320,7 @@ internal object ShontiLiveDub {
             }
             if (json.has("goAway")) {
                 // The session is about to end (time limit): open the next one now so the voice carries on.
-                reconnect(resetTries = true)
+                reconnect(resetTries = true, keepVoice = true)
                 return
             }
             val parts = json.optJSONObject("serverContent")?.optJSONObject("modelTurn")?.optJSONArray("parts") ?: return
@@ -303,10 +328,11 @@ internal object ShontiLiveDub {
                 val data = parts.optJSONObject(i)?.optJSONObject("inlineData")?.optString("data").orEmpty()
                 if (data.isNotEmpty()) {
                     val pcm = runCatching { Base64.decode(data, Base64.DEFAULT) }.getOrNull() ?: continue
-                    if (!playback.offer(pcm)) {
+                    val voice = Voice(pcm, SystemClock.elapsedRealtime(), generation)
+                    if (!playback.offer(voice)) {
                         // Far behind: drop the oldest second rather than drift further from the picture.
                         repeat(10) { playback.poll() }
-                        playback.offer(pcm)
+                        playback.offer(voice)
                     }
                 }
             }
@@ -390,8 +416,14 @@ internal object ShontiLiveDub {
             try {
                 track.play()
                 while (!closed) {
-                    val pcm = runCatching { playback.poll(500, TimeUnit.MILLISECONDS) }.getOrNull() ?: continue
-                    track.write(pcm, 0, pcm.size)
+                    val voice = runCatching { playback.poll(500, TimeUnit.MILLISECONDS) }.getOrNull() ?: continue
+                    while (!closed && voice.generation == generation) {
+                        val left = voice.arrivedMs + voiceDelayMs - SystemClock.elapsedRealtime()
+                        if (left <= 0) break
+                        runCatching { Thread.sleep(left.coerceAtMost(100L)) }
+                    }
+                    if (closed || voice.generation != generation) continue
+                    track.write(voice.pcm, 0, voice.pcm.size)
                 }
             } finally {
                 runCatching { track.stop() }

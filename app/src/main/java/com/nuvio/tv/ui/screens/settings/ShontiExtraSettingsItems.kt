@@ -256,7 +256,7 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
         val context = LocalContext.current
         val linked = remember { com.nuvio.tv.ui.screens.player.ShontiLiveSubs.token(context) != null }
         var on by remember { mutableStateOf(com.nuvio.tv.ui.screens.player.ShontiLiveDub.isSyncPicture(context)) }
-        var seconds by remember { mutableStateOf(com.nuvio.tv.ui.screens.player.ShontiLiveDub.syncSeconds(context)) }
+        var seconds by remember { mutableStateOf(com.nuvio.tv.ui.screens.player.ShontiLiveDub.syncTrim(context)) }
         Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
             SettingsToggleRow(
                 title = stringResource(R.string.shonti_live_dub_sync_title),
@@ -269,18 +269,18 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
                     com.nuvio.tv.ui.screens.player.ShontiLiveDub.setSyncPicture(context, on)
                 },
             )
-            if (on) {
+            if (linked || on) {
                 SliderSettingsItem(
-                    title = stringResource(R.string.shonti_live_dub_sync_seconds_title),
-                    subtitle = stringResource(R.string.shonti_live_dub_sync_seconds_description),
+                    title = stringResource(R.string.shonti_live_dub_sync_trim_title),
+                    subtitle = stringResource(R.string.shonti_live_dub_sync_trim_description),
                     value = seconds,
-                    valueText = stringResource(R.string.shonti_live_dub_sync_seconds_value, seconds),
-                    minValue = com.nuvio.tv.ui.screens.player.ShontiLiveDub.SYNC_SECONDS_MIN,
-                    maxValue = com.nuvio.tv.ui.screens.player.ShontiLiveDub.SYNC_SECONDS_MAX,
+                    valueText = if (seconds == 0) stringResource(R.string.shonti_live_dub_sync_trim_none) else stringResource(R.string.shonti_live_dub_sync_trim_value, "\u200E%+d".format(seconds)),
+                    minValue = com.nuvio.tv.ui.screens.player.ShontiLiveDub.SYNC_TRIM_MIN,
+                    maxValue = com.nuvio.tv.ui.screens.player.ShontiLiveDub.SYNC_TRIM_MAX,
                     step = 1,
                     onValueChange = {
                         seconds = it
-                        com.nuvio.tv.ui.screens.player.ShontiLiveDub.setSyncSeconds(context, it)
+                        com.nuvio.tv.ui.screens.player.ShontiLiveDub.setSyncTrim(context, it)
                     },
                 )
             }

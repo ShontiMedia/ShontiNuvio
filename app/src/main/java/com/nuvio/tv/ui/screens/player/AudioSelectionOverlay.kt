@@ -788,13 +788,15 @@ private fun AudioControlsContent(
                 // Small warning under the dub (owner 2026-12-25): it is never at the same moment as the broadcast.
                 val dubContext = LocalContext.current
                 Text(
-                    text = if (ShontiLiveDub.isSyncPicture(dubContext)) {
-                        stringResource(R.string.shonti_live_dub_delay_warning_sync, ShontiLiveDub.syncSeconds(dubContext))
-                    } else {
-                        stringResource(R.string.shonti_live_dub_delay_warning)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.7f),
+                    text = stringResource(
+                        if (ShontiLiveDub.isSyncPicture(dubContext)) {
+                            R.string.shonti_live_dub_delay_warning_sync
+                        } else {
+                            R.string.shonti_live_dub_delay_warning
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White,
                     modifier = Modifier.padding(horizontal = 10.dp)
                 )
             }
