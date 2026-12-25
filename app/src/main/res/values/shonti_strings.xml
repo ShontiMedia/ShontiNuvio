@@ -267,6 +267,8 @@
     <string name="shonti_commentator_mute_no_centre">🔇 Mute commentator: this sound is stereo, no separate commentator channel</string>
     <string name="shonti_live_dub_title">Live dubbing (AI)</string>
     <string name="shonti_live_dub_description">A Hebrew voice over foreign-language Live TV channels, with the channel turned down underneath. Runs only on your own Gemini key, a few seconds behind the speech. With a key that has no billing in Google it is free: when the free quota runs out, dubbing stops. Up to %1$d minutes a day. On the free tier Google may use the audio to improve its models</string>
+    <string name="shonti_live_dub_speaker_voice_title">Live dubbing: voice like the speaker</string>
+    <string name="shonti_live_dub_speaker_voice_description">Off: one fixed, clear Hebrew voice for everyone. On (trial): the dub copies the speaker\'s voice, so a man sounds like a man and a woman like a woman. We ask Google for an Israeli accent, but a foreign accent or a wrong voice may still come through</string>
     <string name="shonti_live_dub_on">🗣️ Live dubbing on: the Hebrew voice comes a few seconds after the speech</string>
     <string name="shonti_live_dub_quota">Live dubbing stopped: your Gemini key\'s free quota is used up</string>
     <string name="shonti_live_dub_daily_limit">Live dubbing stopped: you reached %1$d minutes for today</string>

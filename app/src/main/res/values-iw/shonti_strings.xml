@@ -267,6 +267,8 @@
     <string name="shonti_commentator_mute_no_centre">🔇 השתק שדרן: הסאונד כאן סטריאו, אין ערוץ שדרן נפרד</string>
     <string name="shonti_live_dub_title">דיבוב לייב (AI)</string>
     <string name="shonti_live_dub_description">קול בעברית מעל ערוצי הלייב בשפה זרה, והערוץ עצמו נשמע חלש מתחתיו. רץ רק על מפתח ה-Gemini האישי שלכם, כמה שניות אחרי הדיבור. במפתח בלי חיוב (Billing) בגוגל זה חינם: כשהמכסה החינמית נגמרת הדיבוב נעצר. עד %1$d דקות ביום. בחינם גוגל רשאית להשתמש בשמע לשיפור המודל</string>
+    <string name="shonti_live_dub_speaker_voice_title">דיבוב לייב: קול כמו הדובר</string>
+    <string name="shonti_live_dub_speaker_voice_description">כבוי: קול עברי אחד, קבוע וברור, לכולם. פועל (בניסיון): הדיבוב מחקה את קול הדובר, כך שגבר נשמע כמו גבר ואישה כמו אישה. אנחנו מבקשים מגוגל מבטא ישראלי, אבל לפעמים עלול להישמע מבטא זר או קול לא מתאים</string>
     <string name="shonti_live_dub_on">🗣️ דיבוב לייב פועל: הקול בעברית מגיע כמה שניות אחרי הדיבור</string>
     <string name="shonti_live_dub_quota">דיבוב לייב נעצר: נגמרה המכסה החינמית של מפתח ה-Gemini שלכם</string>
     <string name="shonti_live_dub_daily_limit">דיבוב לייב נעצר: הגעתם ל-%1$d דקות להיום</string>
