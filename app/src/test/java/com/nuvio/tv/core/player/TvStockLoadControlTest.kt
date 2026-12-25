@@ -43,15 +43,15 @@ class TvStockLoadControlTest {
         timeNs += 250_000_000
         assertFalse(control.shouldContinueLoading(buffered(49)))
         assertTrue(control.shouldContinueLoading(buffered(0)))
-        assertTrue(control.shouldContinueLoading(buffered(4)))
-        assertFalse(control.shouldContinueLoading(buffered(5)))
-        assertTrue(control.shouldContinueLoading(buffered(9, 2f)))
+        assertTrue(control.shouldContinueLoading(buffered(14)))
+        assertFalse(control.shouldContinueLoading(buffered(15)))
+        assertTrue(control.shouldContinueLoading(buffered(29, 2f)))
         freeMiB = 70
         timeNs += 250_000_000
-        assertFalse(control.shouldContinueLoading(buffered(12)))
+        assertFalse(control.shouldContinueLoading(buffered(20)))
         freeMiB = 90
         timeNs += 250_000_000
-        assertTrue(control.shouldContinueLoading(buffered(12)))
+        assertTrue(control.shouldContinueLoading(buffered(20)))
     }
 
     @Test fun pressureReleasesConsumedSegmentsWithoutDiscardingQueuedSamples() {
@@ -60,7 +60,7 @@ class TvStockLoadControlTest {
             val consumed = List(2 * 1024 * 1024 / pool.individualAllocationLength) { pool.allocate() }
             consumed.forEach(pool::release)
             assertTrue(pool.availableBytes > 0)
-            freeMiB = 25
+            freeMiB = 12
             control.shouldContinueLoading(buffered(14))
             assertEquals(0, pool.availableBytes)
             assertEquals(pool.individualAllocationLength, pool.totalBytesAllocated)
@@ -89,15 +89,15 @@ class TvStockLoadControlTest {
 
     @Test fun criticalHeadroomLimitsBurstRefillsUntilRecovery() {
         freeMiB = 12
-        assertTrue(control.shouldContinueLoading(buffered(2)))
-        assertFalse(control.shouldContinueLoading(buffered(3)))
-        assertTrue(control.shouldContinueLoading(buffered(4, 2f)))
-        freeMiB = 30
+        assertTrue(control.shouldContinueLoading(buffered(4)))
+        assertFalse(control.shouldContinueLoading(buffered(5)))
+        assertTrue(control.shouldContinueLoading(buffered(9, 2f)))
+        freeMiB = 20
         timeNs += 100_000_000
-        assertFalse(control.shouldContinueLoading(buffered(3)))
-        freeMiB = 50
+        assertFalse(control.shouldContinueLoading(buffered(5)))
+        freeMiB = 32
         timeNs += 100_000_000
-        assertTrue(control.shouldContinueLoading(buffered(3)))
+        assertTrue(control.shouldContinueLoading(buffered(5)))
     }
 
     @Test fun customRebufferThresholdRemainsReachableEvenAtDoubleSpeed() {
