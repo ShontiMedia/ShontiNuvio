@@ -572,6 +572,7 @@ internal fun ShontiLiveSubsHost(active: Boolean, channelName: String, programme:
     val cues by ShontiLiveSubs.cues.collectAsState()
     val status by ShontiLiveSubs.status.collectAsState()
     val dubStatus by ShontiLiveDub.status.collectAsState()
+    val pictureHold by ShontiLiveDub.pictureHold.collectAsState()
     var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
     var noAudio by remember { mutableStateOf(false) }
     var route by remember { mutableStateOf(ShontiLiveSubs.audioRoute) }
@@ -597,7 +598,9 @@ internal fun ShontiLiveSubsHost(active: Boolean, channelName: String, programme:
     var statusShownAt by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(status, noAudio, route, dubStatus) { statusShownAt = SystemClock.elapsedRealtime() }
     val statusFresh = now - statusShownAt < 8_000L
-    val statusText: String? = if (!statusFresh) null else when {
+    val statusText: String? = if (pictureHold > 0) {
+        context.getString(R.string.shonti_live_dub_sync_holding, pictureHold)
+    } else if (!statusFresh) null else when {
         token == null -> context.getString(R.string.shonti_live_subs_need_key)
         noAudio -> context.getString(
             when (route) {

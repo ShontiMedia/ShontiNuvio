@@ -225,6 +225,7 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             } else {
                 stringResource(R.string.shonti_live_subs_need_key_setting)
             },
+            expandSubtitleOnFocus = true,
             checked = on,
             enabled = linked || on,
             onToggle = {
@@ -241,6 +242,7 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
         SettingsToggleRow(
             title = stringResource(R.string.shonti_live_dub_speaker_voice_title),
             subtitle = stringResource(R.string.shonti_live_dub_speaker_voice_description),
+            expandSubtitleOnFocus = true,
             checked = on,
             enabled = linked || on,
             onToggle = {
@@ -248,6 +250,41 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
                 com.nuvio.tv.ui.screens.player.ShontiLiveDub.setSpeakerVoice(context, on)
             },
         )
+    }
+    item(key = "shonti_live_dub_sync_picture") {
+        // Holds the picture back so the dub lands closer to the speech (user idea, owner 2026-12-25), off by default.
+        val context = LocalContext.current
+        val linked = remember { com.nuvio.tv.ui.screens.player.ShontiLiveSubs.token(context) != null }
+        var on by remember { mutableStateOf(com.nuvio.tv.ui.screens.player.ShontiLiveDub.isSyncPicture(context)) }
+        var seconds by remember { mutableStateOf(com.nuvio.tv.ui.screens.player.ShontiLiveDub.syncTrim(context)) }
+        Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+            SettingsToggleRow(
+                title = stringResource(R.string.shonti_live_dub_sync_title),
+                subtitle = stringResource(R.string.shonti_live_dub_sync_description),
+                expandSubtitleOnFocus = true,
+                checked = on,
+                enabled = linked || on,
+                onToggle = {
+                    on = !on
+                    com.nuvio.tv.ui.screens.player.ShontiLiveDub.setSyncPicture(context, on)
+                },
+            )
+            if (linked || on) {
+                SliderSettingsItem(
+                    title = stringResource(R.string.shonti_live_dub_sync_trim_title),
+                    subtitle = stringResource(R.string.shonti_live_dub_sync_trim_description),
+                    value = seconds,
+                    valueText = if (seconds == 0) stringResource(R.string.shonti_live_dub_sync_trim_none) else stringResource(R.string.shonti_live_dub_sync_trim_value, "\u200E%+d".format(seconds)),
+                    minValue = com.nuvio.tv.ui.screens.player.ShontiLiveDub.SYNC_TRIM_MIN,
+                    maxValue = com.nuvio.tv.ui.screens.player.ShontiLiveDub.SYNC_TRIM_MAX,
+                    step = 1,
+                    onValueChange = {
+                        seconds = it
+                        com.nuvio.tv.ui.screens.player.ShontiLiveDub.setSyncTrim(context, it)
+                    },
+                )
+            }
+        }
     }
     item(key = "shonti_home_clock") {
         // The time in the top corner of Home (idea from Nuvio Cha1m), on by default; applies when Home opens again.

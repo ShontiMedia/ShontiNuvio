@@ -334,6 +334,14 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
         return (seconds * 1000.0).roundToLong().coerceAtLeast(0L)
     }
 
+    /** Where the picture is now on the broadcast's own clock: mpv counts from 0, plus where the stream began. */
+    fun broadcastClockMs(): Long? {
+        if (!initialized) return null
+        val start = mpv.getPropertyDouble("demuxer-start-time") ?: return null
+        val position = mpv.getPropertyDouble("time-pos/full") ?: mpv.getPropertyDouble("time-pos") ?: return null
+        return ((start + position) * 1000.0).roundToLong()
+    }
+
     fun durationMs(): Long {
         if (!initialized) return 0L
         val seconds = mpv.getPropertyDouble("duration/full") ?: 0.0

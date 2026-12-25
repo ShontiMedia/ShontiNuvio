@@ -1,0 +1,1 @@
+• ⏳ Live dubbing (AI): the Hebrew voice now waits for the picture instead of coming before it, and you can move it by a second either way. Where the voice is late, the picture can stop briefly for it (in the Shonti settings, off by default).
