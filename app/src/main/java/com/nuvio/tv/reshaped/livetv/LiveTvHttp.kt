@@ -1,5 +1,6 @@
 package com.nuvio.tv.reshaped.livetv
 
+import com.nuvio.tv.livetv.data.BackgroundWork
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
@@ -9,7 +10,6 @@ import java.util.zip.Deflater
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -145,7 +145,7 @@ internal object LiveTvHttp {
         }
 
     /**
-     * [block] on the IO threads, interruptible; the call it passes through `calling` is also
+     * [block] on the IO threads (low-priority ones in [BackgroundWork.quietReads]), interruptible; the call it passes through `calling` is also
      * cancelled with the coroutine, since a socket read stalled on a slow panel ignores the
      * interrupt and would carry on for the whole read timeout.
      */
@@ -159,7 +159,7 @@ internal object LiveTvHttp {
             }
         }
         try {
-            runInterruptible(Dispatchers.IO) { block { call -> call.also(current::set) } }
+            runInterruptible(BackgroundWork.cpu()) { block { call -> call.also(current::set) } }
         } finally {
             closer.cancel()
         }
@@ -244,7 +244,7 @@ internal object LiveTvHttp {
 
     /** Reads a file saved by [download]. Runs on the IO pool; cancelling interrupts the read. */
     suspend fun <T> readFile(file: File, block: (InputStream) -> T): T =
-        runInterruptible(Dispatchers.IO) {
+        runInterruptible(BackgroundWork.cpu()) {
             BufferedInputStream(file.inputStream(), BUFFER_BYTES).use { buffered ->
                 block(if (buffered.startsWithGzipMagic()) GZIPInputStream(buffered, BUFFER_BYTES) else buffered)
             }

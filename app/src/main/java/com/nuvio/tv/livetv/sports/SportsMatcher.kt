@@ -58,6 +58,8 @@ internal class SportsMatcher(
         val requestedGames: Set<String> = emptySet(),
         /** Search just this game. Other events supply context to distinguish overlapping tournaments. */
         val onlyGame: String? = null,
+        /** Search just these games (null: all). Like [onlyGame], the others still supply context. */
+        val focus: Set<String>? = null,
         val exclusions: SportsGuideTitleExclusions = SportsGuideTitleExclusions.Empty,
         /** Your channel order (Backups & Game Channels): which channels a game keeps when it has too many. */
         val channelSort: SportsChannelSort = SportsChannelSort()
@@ -194,17 +196,18 @@ internal class SportsMatcher(
                 .also { if (!ev.hasTime || raceWeekend(ev)) noStart.add(ev.id) }
         }
         val contextEvents = events.filter { SportsMatchingEvents.inWindow(it, input.now) || it.id in input.requestedGames }
-        val wanted = contextEvents.filter { (input.onlyGame == null || it.id == input.onlyGame) && it.state != GameState.OFF }
+        fun chosen(id: String) = (input.onlyGame == null || id == input.onlyGame) && (input.focus == null || id in input.focus)
+        val wanted = contextEvents.filter { chosen(it.id) && it.state != GameState.OFF }
         // A channel you picked yourself shows straight away, however far off the game is (the
         // search above only looks a couple of days ahead).
-        val byId = events.filter { (input.onlyGame == null || it.id == input.onlyGame) &&
+        val byId = events.filter { chosen(it.id) &&
             (SportsMatchingEvents.eligible(it, input.settings, input.now) || (it.id in input.requestedGames && it.state != GameState.OFF))
         }.associateBy { it.id }
         var byGuide = 0; var byName = 0; var byNetwork = 0
 
         // Shows found in the guide already know their channels.
         val guideWanted = contextEvents.filter { it.source == EventSource.GUIDE && it.id !in input.requestedGames }
-        guideWanted.filter { input.onlyGame == null || it.id == input.onlyGame }.forEach { ev ->
+        guideWanted.filter { chosen(it.id) }.forEach { ev ->
             ev.guideHits.forEach { (key, p) -> add(ev.id, key, 100, "Guide: ${p.title}", p) }
         }
         // A race, show or fight night from a schedule (TheSportsDB's "Portugal Sprint Race") also
@@ -457,6 +460,10 @@ internal class SportsMatcher(
         }
         // The guide changed while it was being read: keep nothing, search it all next time.
         if (input.readGuide && db.changes == guideAt) {
+            // A search for some of the games keeps what the others' half-hours found.
+            if (input.focus != null && newCache.size + prevCache.size <= FOCUS_CACHE_SLOTS) {
+                prevCache.forEach { (sig, finds) -> newCache.putIfAbsent(sig, finds) }
+            }
             // Saved when its half-hours changed (or it's for another guide), for the next app start.
             if (rev != null && (savedSlotsKey != cacheKey || newCache.keys != prevCache.keys)) {
                 saveSlots(cacheKey, newCache); savedSlotsKey = cacheKey
@@ -1629,6 +1636,8 @@ internal class SportsMatcher(
     companion object {
         private const val MINUTE = 60_000L
         private const val HOUR = 60 * MINUTE
+        /** Most half-hours kept from earlier searches by one for only some of the games. */
+        private const val FOCUS_CACHE_SLOTS = 400
         private val UFC_NUMBER = Regex("""\bufc\s+(\d{1,4})\b""")
         private val FIGHT_STUDIO_WORDS = listOf("weigh in", "weigh ins", "weighin", "countdown", "press conference")
         /** How far ahead games are looked for in your channels (most guides cover 2–3 days). */

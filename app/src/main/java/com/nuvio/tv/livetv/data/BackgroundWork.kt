@@ -89,6 +89,9 @@ object BackgroundWork {
     /** Where an automatic update runs: the [quiet] threads, and everything it calls knows it (see [cpu]). */
     val quietUpdate: kotlin.coroutines.CoroutineContext get() = quiet + QuietMark()
 
+    /** Only the mark of [quietUpdate]: the caller stays on its own threads, the reading it asks for (see [cpu]) doesn't. */
+    val quietReads: kotlin.coroutines.CoroutineContext get() = QuietMark()
+
     /**
      * Where the heavy reading in an update (playlists into channels, guide files into the guide)
      * runs: on the [quiet] threads when an automatic update asked for it, otherwise the usual ones.
