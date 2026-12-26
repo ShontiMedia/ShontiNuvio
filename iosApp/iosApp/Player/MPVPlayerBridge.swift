@@ -960,6 +960,8 @@ final class MPVPlayerViewController: UIViewController {
             setSetupOption("dscale", "bilinear")
         }
         setSetupOption("demuxer-lavf-o", Self.baseDemuxerLavfOptions)
+        // A short Wi-Fi drop: keep reconnecting for about 25 seconds, mpv's own limit is about 11.
+        setSetupOption("stream-lavf-o", "reconnect_delay_max=15")
 
         checkError(mpv_initialize(mpv))
         isNightModeFilterAttached = false
