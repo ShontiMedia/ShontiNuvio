@@ -519,6 +519,22 @@ private fun MobileStreamsLayout(
                         onRefresh = onRefresh,
                     )
                     val smartSettings by SmartStreamSettingsRepository.state.collectAsStateWithLifecycle()
+                    val listUiState = rememberStreamSearchResult(uiState, searchQuery, showSearchField)
+                    // Shonti clean cards: the "Shonti picked this for you" card is tall, so it scrolls with the list
+                    // (fixed above it, an upright phone was left with a strip one card high). It stays fixed only
+                    // when the list is replaced by an "empty" message, so the filters can still be reached.
+                    fun controlsFixed(state: SmartStreamsState): Boolean =
+                        !smartSettings.cleanCards ||
+                            listUiState.isEmptyBecauseOfSearch ||
+                            state.result?.emptyBecauseOfFilters == true
+                    val smartControls: @Composable (SmartStreamsState, Modifier) -> Unit = { state, controlsModifier ->
+                        SmartStreamControls(
+                            state = state,
+                            onPlay = { stream -> onStreamSelected(stream, resumePositionMs, resumeProgressFraction) },
+                            modifier = controlsModifier,
+                            onLongPress = onStreamLongPress,
+                        )
+                    }
                     val smartStreams = if (smartSettings.smartSorting) {
                         rememberSmartStreams(
                             listState = rememberStreamSearchResult(uiState, searchQuery, showSearchField).uiState,
@@ -526,12 +542,7 @@ private fun MobileStreamsLayout(
                             debridEnabled = debridEnabled,
                             isEpisode = isEpisode,
                         ).also { state ->
-                            SmartStreamControls(
-                                state = state,
-                                onPlay = { stream -> onStreamSelected(stream, resumePositionMs, resumeProgressFraction) },
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                onLongPress = onStreamLongPress,
-                            )
+                            if (controlsFixed(state)) smartControls(state, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                         }
                     } else {
                         null
@@ -545,7 +556,6 @@ private fun MobileStreamsLayout(
                         )
                     }
 
-                    val listUiState = rememberStreamSearchResult(uiState, searchQuery, showSearchField)
                     if (listUiState.isEmptyBecauseOfSearch) {
                         StreamSearchEmptyBlock(modifier = Modifier.weight(1f))
                         return@Column
@@ -555,6 +565,12 @@ private fun MobileStreamsLayout(
                         return@Column
                     }
 
+                    val headerState = smartStreams?.takeIf { !controlsFixed(it) }
+                    val listHeader: (@Composable () -> Unit)? = if (headerState != null) {
+                        { smartControls(headerState, Modifier.padding(bottom = 10.dp)) }
+                    } else {
+                        null
+                    }
                     StreamList(
                         uiState = smartStreams?.result?.listState ?: listUiState.uiState,
                         smartStreams = smartStreams?.result?.sortedStreams,
@@ -566,6 +582,7 @@ private fun MobileStreamsLayout(
                         resumePositionMs = resumePositionMs,
                         resumeProgressFraction = resumeProgressFraction,
                         modifier = Modifier.weight(1f),
+                        header = listHeader,
                     )
                 }
             }
