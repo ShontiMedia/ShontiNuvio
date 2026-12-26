@@ -372,4 +372,33 @@ class SubtitleCharsetDetectorTest {
         val decoded = SubtitleCharsetDetector.decode(rawBytes, languageHint = null)
         assertEquals(elText, decoded)
     }
+
+    /** UTF-8 bytes read as windows-1252 the way browsers and editors do it, then saved as UTF-8 again. */
+    private fun savedTwice(text: String): ByteArray = text.toByteArray(Charsets.UTF_8).map { byte ->
+        val code = byte.toInt() and 0xFF
+        if (code in setOf(0x81, 0x8D, 0x8F, 0x90, 0x9D)) code.toChar()
+        else String(byteArrayOf(byte), Charset.forName("windows-1252"))[0]
+    }.joinToString("").toByteArray(Charsets.UTF_8)
+
+    @Test
+    fun repairsUtf8SavedTwice() {
+        val hebrew = "1\r\n00:00:01,000 --> 00:00:03,000\r\n<i>שלום, אבגדהוזחטיכלמנסעפצקרשת ךםןףץ</i>\r\nNetflix - מה שלומך?\r\n"
+        val arabic = "1\n00:00:01,000 --> 00:00:03,000\nمرحبا بالعالم، كيف حالك؟\n"
+        for (hint in listOf(null, "heb", "en")) {
+            assertEquals(hebrew, SubtitleCharsetDetector.decode(savedTwice(hebrew), languageHint = hint))
+            assertEquals(arabic, SubtitleCharsetDetector.decode(savedTwice(arabic), languageHint = hint))
+        }
+    }
+
+    @Test
+    fun leavesNormalUtf8Alone() {
+        for (text in listOf(
+            "שלום, מה שלומך היום? הכול בסדר גמור",
+            "Où étiez-vous ? À l'école, déjà ! Ça a été très étrange, « répète » – c'était l'été…",
+            "Olá, você está aí? Não, não é possível. São três irmãos à mesa.",
+            "Größe, Straße, Äpfel, Öl, Übung, für, schön, müde"
+        )) {
+            assertEquals(text, SubtitleCharsetDetector.decode(text.toByteArray(Charsets.UTF_8), languageHint = null))
+        }
+    }
 }
