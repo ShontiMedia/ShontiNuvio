@@ -143,6 +143,34 @@ enum MPVSubtitleRtlFix {
         return String(data: bytes, encoding: windowsHebrew)
     }
 
+    /// What bytes 0x80...0x9F are in windows-1252, the way browsers read it (its five empty places stand for themselves).
+    private static let windows1252High: [UInt32] = [
+        0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D, 0x8F,
+        0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
+    ]
+
+    /// UTF-8 that was opened as windows-1252 and saved as UTF-8 again ("שלום" shows as "×©×œ×•×"). Same rule as
+    /// `SubtitleCharsetDetector.repairUtf8SavedTwice`; nil when the text is not that.
+    static func repairUtf8SavedTwice(_ text: String) -> String? {
+        var bytes = Data()
+        var highBytes = 0
+        for scalar in text.unicodeScalars where scalar.value != 0xFEFF {
+            let byte: UInt8
+            if scalar.value < 0x80 || (0xA0...0xFF).contains(scalar.value) {
+                byte = UInt8(scalar.value)
+            } else if let index = windows1252High.firstIndex(of: scalar.value) {
+                byte = UInt8(0x80 + index)
+            } else {
+                return nil
+            }
+            if byte >= 0x80 { highBytes += 1 }
+            bytes.append(byte)
+        }
+        guard highBytes >= 8, let repaired = String(data: bytes, encoding: .utf8) else { return nil }
+        let letters = repaired.unicodeScalars.filter { $0.value >= 0x80 && $0.properties.isAlphabetic }.count
+        return letters >= 4 ? repaired : nil
+    }
+
     private static let windowsHebrew: String.Encoding = {
         #if canImport(Darwin)
         let cf = CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.windowsHebrew.rawValue))
@@ -182,13 +210,18 @@ extension MPVSubtitleRtlFix {
             guard error == nil,
                   let data, data.count <= maxSubtitleBytes,
                   let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  let text = decode(data),
-                  let fixed = fix(text) else {
+                  let decoded = decode(data) else {
+                completion(nil, title)
+                return
+            }
+            let repaired = repairUtf8SavedTwice(decoded)
+            let text = repaired ?? decoded
+            guard let fixedText = fix(text)?.text ?? repaired else {
                 completion(nil, title)
                 return
             }
             do {
-                let path = try writeFixedCopy(fixed.text, title: title)
+                let path = try writeFixedCopy(fixedText, title: title)
                 completion(path, title)
             } catch {
                 completion(nil, title)

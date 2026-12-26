@@ -3,6 +3,8 @@ package com.nuvio.app.features.player
 import android.app.Application
 import android.content.Context
 import androidx.compose.ui.Modifier
+import com.nuvio.app.features.streams.FailedSources
+import com.nuvio.app.features.streams.SourceTraces
 import com.nuvio.app.features.streams.StreamAutoPlayMode
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
@@ -46,6 +48,7 @@ class PlayerSourceFallbackTest {
     @After
     fun cleanup() {
         scope.cancel()
+        candidates.forEach { FailedSources.forget(SourceTraces.of(it)) }
         WatchProgressRepository.clearLocalState()
     }
 
@@ -207,6 +210,29 @@ class PlayerSourceFallbackTest {
         assertEquals(candidates[0], nextSourceFallbackCandidate(streams, manual, emptySet(), failuresByAddon = mapOf("test" to 1)))
         assertEquals(telegram, nextSourceFallbackCandidate(streams, manual, emptySet(), failuresByAddon = mapOf("test" to 2)))
         assertEquals(candidates[0], nextSourceFallbackCandidate(candidates, manual, emptySet(), failuresByAddon = mapOf("test" to 2)))
+    }
+
+    @Test
+    fun aSourceThatFailedIsLeftForLastUntilItPlays() {
+        val runtime = runtime()
+        runtime.playReplacementSource(candidates[0], candidates[0].url!!, "tt2026")
+        assertEquals(candidates[0], nextSourceFallbackCandidate(candidates, settings(), emptySet()))
+
+        runtime.tryFallbackToNextSourceAfterError("failed")
+        assertEquals(candidates[1], nextSourceFallbackCandidate(candidates, settings(), emptySet()))
+        assertEquals(candidates[0], nextSourceFallbackCandidate(candidates.take(1), settings(), emptySet()))
+
+        runtime.forgetFailedSource()
+        assertEquals(candidates[0], nextSourceFallbackCandidate(candidates, settings(), emptySet()))
+    }
+
+    @Test
+    fun aSlowSourceIsNotRememberedAsFailed() {
+        val runtime = runtime(autoSelected = false)
+        runtime.playReplacementSource(candidates[0], candidates[0].url!!, "tt2026")
+
+        runtime.tryFallbackToNextSourceAfterError("slow", slowStart = true)
+        assertEquals(candidates[0], nextSourceFallbackCandidate(candidates, settings(), emptySet()))
     }
 
     @Test
