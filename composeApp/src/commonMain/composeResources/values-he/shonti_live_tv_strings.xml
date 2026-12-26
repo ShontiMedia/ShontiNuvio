@@ -55,7 +55,7 @@
     <string name="live_tv_empty_message">בדקו את רשימות הערוצים או נסו לרענן אותן.</string>
     <string name="live_tv_load_failed">טעינת רשימת הערוצים נכשלה</string>
     <string name="live_tv_no_playlist_title">לא הוגדרה רשימת ערוצים</string>
-    <string name="live_tv_no_playlist_message">הוסיפו רשימת M3U אחת או יותר בהגדרות > שילובים > טלוויזיה חיה כדי לראות כאן ערוצים.</string>
+    <string name="live_tv_no_playlist_message">הוסיפו רשימת M3U, פרטי Xtream או פורטל Stalker בהגדרות > שילובים > טלוויזיה חיה כדי לראות כאן ערוצים.</string>
     <string name="live_tv_settings_section_navigation">ניווט</string>
     <string name="live_tv_settings_navigation_title">הצגת טלוויזיה חיה בסרגל הניווט</string>
     <string name="live_tv_settings_navigation_description">הצגת לשונית הטלוויזיה החיה בסרגל הניווט של האפליקציה.</string>
