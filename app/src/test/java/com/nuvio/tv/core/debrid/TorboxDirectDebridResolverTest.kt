@@ -30,6 +30,18 @@ import retrofit2.Response
 
 class TorboxDirectDebridResolverTest {
     @Test
+    fun `resolve tries again when torbox is busy and then reports a stale source`() = runTest {
+        val api = FakeTorboxApi(
+            createResponse = Response.error(429, "{}".toResponseBody("application/json".toMediaType()))
+        )
+
+        val result = resolver(api).resolve(stream(fileIdx = 7), season = null, episode = null)
+
+        assertEquals(DirectDebridResolveResult.Stale, result)
+        assertEquals(3, api.createCalls)
+    }
+
+    @Test
     fun `resolve creates cached torrent then requests selected file link`() = runTest {
         val api = FakeTorboxApi(
             createResponse = Response.success(
