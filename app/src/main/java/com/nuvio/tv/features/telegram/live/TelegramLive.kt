@@ -38,6 +38,7 @@ object TelegramLive {
     private const val KEY_ENABLED = "enabled"
     private const val KEY_AUTO = "auto_live"
     private const val KEY_PICKED = "picked"
+    private const val KEY_ACCESS = "access_key"
     private const val FULL_INFO_EVERY_MS = 60_000L
     private const val MAX_FULL_INFO_READS = 400
     val GROUP: String get() = com.nuvio.tv.shonti.heEn("טלגרם לייב", "Telegram Live")
@@ -72,6 +73,12 @@ object TelegramLive {
                 .distinctUntilChanged()
                 .collect { runCatching { com.nuvio.tv.reshaped.livetv.LiveTvRepository.syncTelegramSource() } }
         }
+    }
+
+    /** Kept between launches: saved channel lists hold the header. */
+    internal val access: TelegramLiveAccess by lazy {
+        val saved = prefs?.getString(KEY_ACCESS, null)
+        TelegramLiveAccess(saved ?: TelegramLiveAccess.newKey().also { prefs?.edit()?.putString(KEY_ACCESS, it)?.apply() })
     }
 
     /** Live TV shows the Telegram source: Telegram is signed in and the switch is on. */

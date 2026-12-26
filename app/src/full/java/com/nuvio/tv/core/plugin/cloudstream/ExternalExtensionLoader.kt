@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import com.nuvio.tv.core.network.IPv4FirstDns
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -33,6 +35,26 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "ExtExtensionLoader"
+
+internal fun sha256Hex(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+/** Whether [file] holds exactly the code behind [pinned]. Unknown or unreadable is a no. */
+internal fun isPinnedCode(pinned: String?, file: File): Boolean =
+    pinned != null && runCatching { sha256Hex(file.readBytes()) }.getOrNull() == pinned
+
+/**
+ * The https address of a plugin file. An http link on the standard port is asked over https instead, so old
+ * repository lists keep working; anything else has no safe address (null).
+ */
+internal fun securePluginUrl(url: String): HttpUrl? {
+    val parsed = url.trim().toHttpUrlOrNull() ?: return null
+    return when {
+        parsed.isHttps -> parsed
+        parsed.port == 80 -> parsed.newBuilder().scheme("https").port(443).build()
+        else -> null
+    }
+}
 
 /**
  * Checks whether an instance looks like a CloudStream plugin by checking if it has
@@ -184,6 +206,8 @@ class ExternalExtensionLoader @Inject constructor(
         .connectTimeout(60, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
+        // A plugin is code: a redirect may not leave https.
+        .followSslRedirects(false)
         .build()
 
     /** Cache of loaded MainAPI instances by scraper ID */
@@ -237,6 +261,16 @@ class ExternalExtensionLoader @Inject constructor(
         return hash
     }
 
+    /**
+     * Whether the file is still the code that was installed or approved. If not it is not run; the next refresh of
+     * its repository downloads the installed version again.
+     */
+    private fun isInstalledCodeUnchanged(scraperId: String, installed: File): Boolean {
+        val unchanged = isPinnedCode(pinnedHash(scraperId, installed), installed)
+        if (!unchanged) Log.e(TAG, "Extension $scraperId is not the installed file, not loaded")
+        return unchanged
+    }
+
     private fun holdUpdate(scraperId: String, bytes: ByteArray, hash: String) {
         val pending = pendingFile(scraperId)
         pending.setWritable(true)
@@ -278,9 +312,6 @@ class ExternalExtensionLoader @Inject constructor(
         return approved
     }
 
-    private fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-
     /**
      * Download a .cs3 DEX file for the given scraper.
      * Returns the local file path, or null on failure.
@@ -290,8 +321,13 @@ class ExternalExtensionLoader @Inject constructor(
         try {
             val targetFile = File(extensionsDir, "${safeFileName(scraperId)}.cs3")
 
+            val secureUrl = securePluginUrl(downloadUrl)
+            if (secureUrl == null) {
+                Log.w(TAG, "Extension $scraperId has no https address, not downloaded")
+                return@withContext null
+            }
             val request = Request.Builder()
-                .url(downloadUrl)
+                .url(secureUrl)
                 .header("User-Agent", "NuvioTV/${BuildConfig.VERSION_NAME.ifBlank { "dev" }}")
                 .header("Cache-Control", "no-cache")
                 .build()
@@ -371,6 +407,7 @@ class ExternalExtensionLoader @Inject constructor(
             Log.e(TAG, "DEX file not found for $scraperId: ${dexFile.absolutePath}")
             return emptyList()
         }
+        if (!isInstalledCodeUnchanged(scraperId, dexFile)) return emptyList()
 
         // Ensure DEX file is read-only (fix for existing downloads on API 28+)
         ensureDexReadOnly(dexFile)
@@ -545,6 +582,10 @@ class ExternalExtensionLoader @Inject constructor(
             return emptyList()
         }
         diagnostics.addStep("DEX: ${dexFile.length()} bytes")
+        if (!isInstalledCodeUnchanged(scraperId, dexFile)) {
+            diagnostics.addStep("DEX file is not the one that was installed: not loaded")
+            return emptyList()
+        }
 
         // Ensure read-only
         ensureDexReadOnly(dexFile)

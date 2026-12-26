@@ -299,6 +299,24 @@ class SubtitleCredentialScopeTest {
         }
     }
 
+    @Test
+    fun `a public host with a bad certificate is never retried without checks`() {
+        var unchecked = 0
+        val validated = subtitleHttpClient.newBuilder()
+            .apply { interceptors().clear() }
+            .addInterceptor { throw javax.net.ssl.SSLHandshakeException("bad cert") }
+            .build()
+        val permissive = subtitleUnvalidatedTlsHttpClient.newBuilder()
+            .addInterceptor { unchecked++; throw java.io.IOException("unchecked") }
+            .build()
+        val request = okhttp3.Request.Builder().url("https://subs.example.com/KEY/a.srt").build()
+
+        val thrown = runCatching { executeSubtitleRequest(request, validated, permissive) }.exceptionOrNull()
+
+        assertEquals("bad cert", thrown?.message)
+        assertEquals(0, unchecked)
+    }
+
     private class TestTls(val serverContext: SSLContext, val trustManager: X509TrustManager) {
         val socketFactory = SSLContext.getInstance("TLS")
             .apply { init(null, arrayOf(trustManager), null) }

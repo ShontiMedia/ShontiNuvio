@@ -1,5 +1,6 @@
 package com.nuvio.tv.data.remote.api
 
+import com.nuvio.tv.core.network.PublicOnlyRequest
 import com.nuvio.tv.data.remote.dto.AddonManifestDto
 import com.nuvio.tv.data.remote.dto.CatalogResponseDto
 import com.nuvio.tv.data.remote.dto.MetaResponseDto
@@ -10,12 +11,20 @@ import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.GET
 import retrofit2.http.Headers
+import retrofit2.http.Tag
 import retrofit2.http.Url
 
 interface AddonApi {
 
     @GET
     suspend fun getManifest(@Url manifestUrl: String): Response<AddonManifestDto>
+
+    /** [getManifest] that may not reach the home network, see [PublicOnlyRequest]. */
+    @GET
+    suspend fun getPublicManifest(
+        @Url manifestUrl: String,
+        @Tag publicOnly: PublicOnlyRequest
+    ): Response<AddonManifestDto>
 
     @GET
     suspend fun getCatalog(@Url catalogUrl: String): Response<CatalogResponseDto>

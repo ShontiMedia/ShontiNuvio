@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.player
 
 import com.nuvio.tv.R
+import com.nuvio.tv.core.network.LocalNetworkHosts
 import com.nuvio.tv.domain.model.Subtitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -41,8 +42,9 @@ internal val subtitleHttpClient: OkHttpClient by lazy {
         .build()
 }
 
+// Local network only, on every hop: the same rule as playback.
 internal val subtitleUnvalidatedTlsHttpClient: OkHttpClient by lazy {
-    PlayerPlaybackNetworking.trustAllPlaybackHttpClient.newBuilder()
+    PlayerPlaybackNetworking.localTrustAllPlaybackHttpClient.newBuilder()
         .addInterceptor(PlayerPlaybackNetworking.userAgentFallbackInterceptor)
         .subtitleDownloadDefaults()
         .build()
@@ -407,8 +409,9 @@ internal fun buildSubtitleRequest(
 }
 
 /**
- * Tries [validated] first. On any SSLException, reruns the whole redirect chain on [permissive] without
- * host-scoped stream or subtitle headers, so self-signed hosts still work.
+ * Tries [validated] first. On an SSLException from a host on the user's own network, reruns the whole redirect
+ * chain on [permissive] without host-scoped stream or subtitle headers, so a self-signed home server still
+ * works. A bad certificate on a public host is final: the link itself often carries a key.
  */
 internal fun executeSubtitleRequest(
     request: Request,
@@ -418,6 +421,7 @@ internal fun executeSubtitleRequest(
     try {
         validated.newCall(request).execute()
     } catch (e: SSLException) {
+        if (!LocalNetworkHosts.isLocal(request.url.host)) throw e
         permissive.newCall(request.withoutCredentialHeaders()).execute()
     }
 

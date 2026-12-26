@@ -194,6 +194,7 @@ private fun Hub(ready: TelegramAuthState.Ready, onNavigate: (String) -> Unit) {
                 streamUrl = TelegramLiveServer.channelUrl(channel.chatId),
                 title = channel.title,
                 streamName = channel.title,
+                headers = TelegramLiveServer.headersFor(TelegramLiveServer.channelUrl(channel.chatId)),
                 contentType = "channel",
                 addonName = TelegramLive.GROUP,
             )
