@@ -696,7 +696,10 @@ class ShontiBuildService @Inject constructor(
         fun empty(list: List<String>) = list.all { url -> ours.any { it.equals(url, true) } }
         // The startup pull keeps local add-ons when the account has none, so the local list must be stock (or
         // ours from guest use) too: otherwise these are someone's own add-ons that have not been pushed yet.
-        return empty(remote) && empty(local)
+        if (!empty(remote) || !empty(local)) return false
+        // Nothing of the user's in the account: the build may replace its list.
+        addonSyncService.remoteListApplied()
+        return true
     }
 
     /** Pushes the build into the signed-in account (add-ons, folders, plugin repositories) and remembers it. */
@@ -895,7 +898,15 @@ class ShontiBuildService @Inject constructor(
         @SerializedName("url") val url: String = ""
     )
 
-    private companion object {
+    internal companion object {
+        /** Every add-on the build put on this device, kids profiles included. */
+        fun appliedAddonUrls(context: Context): List<String> =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
+                .filterKeys { it == KEY_APPLIED || it.startsWith("${KEY_APPLIED}_kids") }
+                .values.flatMap { saved ->
+                    runCatching { Gson().fromJson(saved as String, Array<String>::class.java).toList() }.getOrDefault(emptyList())
+                }
+
         const val TAG = "ShontiBuild"
         const val PREFS = "shonti_build"
         const val KEY_APPLIED = "applied_addon_urls"

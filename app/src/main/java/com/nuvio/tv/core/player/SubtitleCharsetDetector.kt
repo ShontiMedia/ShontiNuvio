@@ -82,8 +82,19 @@ object SubtitleCharsetDetector {
         return decoded.toByteArray(StandardCharsets.UTF_8)
     }
 
+    /** windows-1252 backwards, the way browsers do it: its five empty places stand for themselves (0x90 is in "א"). */
+    private val win1252Bytes: Map<Char, Byte> by lazy {
+        val holes = setOf(0x81, 0x8D, 0x8F, 0x90, 0x9D)
+        (0..255).associate { byte ->
+            val char = if (byte in holes) byte.toChar() else String(byteArrayOf(byte.toByte()), CHARSET_WIN1252)[0]
+            char to byte.toByte()
+        }
+    }
+
     fun repairDoubleEncodedUtf8IfNeeded(text: String, languageHint: String? = null): String {
-        if (text.isEmpty()) return text
+        if (text.all { it.code < 0x80 }) return text
+
+        repairUtf8SavedTwice(text)?.let { return it }
 
         val normalized = languageHint?.trim()?.lowercase()?.substringBefore('-')?.substringBefore('_')
         val isHebrewHint = normalized == "heb" || normalized == "hbo" || normalized == "he" || normalized == "iw" || normalized?.startsWith("hebrew") == true
@@ -121,6 +132,20 @@ object SubtitleCharsetDetector {
         }
 
         return text
+    }
+
+    /**
+     * UTF-8 that was opened as windows-1252 and saved as UTF-8 again: "שלום" shows as "×©×œ×•×\u009D". Every character
+     * must turn back into one byte and all the bytes together must be valid UTF-8, which real text never is.
+     * From ArcNuvio (GPL-3), NuvioTV#5420.
+     */
+    private fun repairUtf8SavedTwice(text: String): String? {
+        val bytes = ByteArray(text.length)
+        text.forEachIndexed { i, char -> bytes[i] = win1252Bytes[char] ?: return null }
+        if (bytes.count { it < 0 } < 8 || !isFastValidUtf8(bytes, 0, bytes.size)) return null
+        val repaired = String(bytes, StandardCharsets.UTF_8)
+        if (repaired.any { it == '\uFFFD' || (it < ' ' && it !in "\t\n\r") }) return null
+        return repaired.takeIf { it.count { char -> char.code >= 0x80 && char.isLetter() } >= 4 }
     }
 
     private fun resolveCharsetFromLanguageHint(
