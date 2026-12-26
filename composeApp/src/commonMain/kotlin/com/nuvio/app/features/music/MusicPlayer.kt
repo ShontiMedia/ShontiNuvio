@@ -7,7 +7,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +17,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import com.nuvio.app.shonti.heEn
+import kotlin.time.TimeSource
 
 /** What the music screen shows about playback. */
 data class MusicPlayerState(
@@ -44,12 +47,16 @@ data class MusicNowPlaying(val title: String, val artist: String, val album: Str
  * Now Playing / remote commands. It plays one URL at a time; the queue lives in [MusicPlayer].
  */
 expect object MusicAudioEngine {
-    fun play(url: String, info: MusicNowPlaying)
+    /** Plays [url] from [startMs]; [paused]: made ready there, but not started. */
+    fun play(url: String, info: MusicNowPlaying, startMs: Long, paused: Boolean)
     fun pause()
     fun resume()
     fun seekTo(positionMs: Long)
     fun stop()
     fun isPlaying(): Boolean
+
+    /** Playing, or would be if it had sound to play (loading, or it just failed). */
+    fun wantsToPlay(): Boolean
     fun positionMs(): Long
     fun durationMs(): Long
 
@@ -79,6 +86,18 @@ object MusicPlayer : MusicEngineListener {
     private var tickJob: Job? = null
     private var listenerSet = false
     private var skipsInARow = 0
+    /** The engine holds the current song. While false (loading, or it failed) it still holds the one before. */
+    private var engineHasCurrent = false
+    private val recovery = MusicRecovery()
+    /** Where the current song starts once its link is there: 0, or where it broke off. */
+    private var startAtMs = 0L
+    /** The engine may still say 0 for a moment after starting further in: until it gets there, [startAtMs] counts. */
+    private var gettingToStart = false
+    /** It broke off while paused (or a clip took over meanwhile): it is made ready, but stays paused. */
+    private var startPaused = false
+    /** The link playing now: the one to avoid when it stops being accepted. */
+    private var currentUrl: String? = null
+    private val clock = TimeSource.Monotonic.markNow()
     private var originalOrder: List<MusicTrack> = emptyList()
 
     private fun ensureListener() {
@@ -136,7 +155,7 @@ object MusicPlayer : MusicEngineListener {
             s.current == null -> Unit
             s.isLoading -> Unit
             MusicAudioEngine.isPlaying() -> MusicAudioEngine.pause()
-            s.positionMs == 0L && !s.isPlaying && s.error != null -> startCurrent()
+            !engineHasCurrent -> startCurrent(startAtMs)
             else -> MusicAudioEngine.resume()
         }
         refreshNow()
@@ -155,14 +174,15 @@ object MusicPlayer : MusicEngineListener {
         val s = stateFlow.value
         // like every player: past 3 seconds "previous" restarts the song
         if (MusicAudioEngine.positionMs() > 3_000 || !s.hasPrevious) {
-            MusicAudioEngine.seekTo(0)
-            refreshNow()
+            seekTo(0)
         } else {
             jumpTo(s.index - 1)
         }
     }
 
     fun seekTo(positionMs: Long) {
+        gettingToStart = false
+        if (!engineHasCurrent) startAtMs = positionMs.coerceAtLeast(0)
         MusicAudioEngine.seekTo(positionMs)
         refreshNow()
     }
@@ -191,59 +211,127 @@ object MusicPlayer : MusicEngineListener {
 
     /** The clip took over: the sound waits, then carries on from where the video stopped. */
     fun pauseForClip(): Long {
-        val at = MusicAudioEngine.positionMs()
+        val at = position()
+        if (!engineHasCurrent) startPaused = true
         MusicAudioEngine.pause()
         return at
     }
 
     fun resumeAfterClip(positionMs: Long) {
         if (stateFlow.value.current == null) return
-        if (positionMs > 0) MusicAudioEngine.seekTo(positionMs)
+        startPaused = false
+        if (!engineHasCurrent) {
+            // Still getting its (new) link: it starts from here once it has it.
+            if (positionMs > 0) startAtMs = positionMs
+            return
+        }
+        if (positionMs > 0) {
+            gettingToStart = false
+            MusicAudioEngine.seekTo(positionMs)
+        }
         MusicAudioEngine.resume()
     }
 
     fun stop() {
         loadJob?.cancel()
         tickJob?.cancel()
+        engineHasCurrent = false
+        startAtMs = 0
+        currentUrl = null
         MusicAudioEngine.stop()
         stateFlow.value = MusicPlayerState()
     }
 
-    private fun startCurrent() {
+    private fun startCurrent(fromMs: Long = 0) {
         val track = stateFlow.value.current ?: return
         loadJob?.cancel()
+        engineHasCurrent = false
+        startAtMs = fromMs
+        startPaused = false
+        currentUrl = null
+        recovery.newSong(songKey())
         MusicAudioEngine.pause()
-        stateFlow.value = stateFlow.value.copy(isLoading = true, isPlaying = false, positionMs = 0, durationMs = track.durationSec * 1000L, error = null, youtubeId = null)
+        stateFlow.value = stateFlow.value.copy(isLoading = true, isPlaying = false, positionMs = fromMs, durationMs = track.durationSec * 1000L, error = null, youtubeId = null)
         loadJob = scope.launch {
-            val url = try {
-                withTimeout(30_000) { resolveSound(track) }
-            } catch (e: CancellationException) {
-                if (!isActive) throw e
-                null
-            } catch (e: Throwable) {
-                log.w { "resolve ${track.title}: ${e.message}" }
-                null
-            }
+            val url = lookUp(track, refusedUrl = null)
             if (url == null) {
-                onError(heEn("אין מקור לשיר הזה", "No source for this song"))
+                failed(heEn("אין מקור לשיר הזה", "No source for this song"))
                 return@launch
             }
-            MusicAudioEngine.play(
-                url,
-                MusicNowPlaying(track.title, track.artist, track.album, track.artworkUrl, track.durationSec * 1000L),
-            )
+            playFrom(track, url)
             MusicLibrary.notePlayed(track)
-            skipsInARow = 0
-            stateFlow.value = stateFlow.value.copy(isLoading = false)
-            startTicker()
         }
     }
 
-    private suspend fun resolveSound(track: MusicTrack): String? {
+    /** The song broke off at [atMs]: a new link for it, and on from there. */
+    private fun recoverCurrent(atMs: Long, paused: Boolean) {
+        val track = stateFlow.value.current ?: return
+        val refused = currentUrl
+        loadJob?.cancel()
+        engineHasCurrent = false
+        startAtMs = atMs
+        startPaused = paused
+        stateFlow.value = stateFlow.value.copy(isLoading = true, isPlaying = false, positionMs = atMs, error = null)
+        loadJob = scope.launch {
+            var url: String?
+            while (true) {
+                delay(recovery.delayMs())
+                url = lookUp(track, refused)
+                if (url != null || !recovery.shouldRetry(songKey(), now())) break
+            }
+            if (url == null) failed(heEn("השיר נקטע ולא נמצא לו קישור חדש", "The song broke off and no new link was found"))
+            else playFrom(track, url)
+        }
+    }
+
+    private fun playFrom(track: MusicTrack, url: String) {
+        currentUrl = url
+        MusicAudioEngine.play(
+            url,
+            MusicNowPlaying(track.title, track.artist, track.album, track.artworkUrl, track.durationSec * 1000L),
+            startAtMs,
+            startPaused,
+        )
+        startPaused = false
+        engineHasCurrent = true
+        gettingToStart = startAtMs > 0
+        skipsInARow = 0
+        stateFlow.value = stateFlow.value.copy(isLoading = false)
+        startTicker()
+    }
+
+    private suspend fun lookUp(track: MusicTrack, refusedUrl: String?): String? = try {
+        withTimeout(30_000) { resolveSound(track, refusedUrl) }
+    } catch (e: CancellationException) {
+        // Only a timeout is "no link"; another song having been picked stops here.
+        currentCoroutineContext().ensureActive()
+        null
+    } catch (e: Throwable) {
+        log.w { "resolve ${track.title}: ${e.message}" }
+        null
+    }
+
+    private suspend fun resolveSound(track: MusicTrack, refusedUrl: String?): String? {
         val answer = EclipseMusicClient.stream(track)
         val youtubeId = answer.youtubeId ?: return answer.url
         stateFlow.value = stateFlow.value.copy(youtubeId = youtubeId)
-        return TrailerPlaybackResolver.resolveAudioUrlFromYouTubeUrl("https://www.youtube.com/watch?v=$youtubeId")
+        return TrailerPlaybackResolver.resolveAudioUrlFromYouTubeUrl("https://www.youtube.com/watch?v=$youtubeId", refusedUrl)
+    }
+
+    /** The song in its place in the queue: the same song listed twice is two. */
+    private fun songKey(): String = stateFlow.value.let { "${it.index}/${it.current?.addonBase}/${it.current?.id}" }
+
+    private fun now(): Long = clock.elapsedNow().inWholeMilliseconds
+
+    /** Where the current song is, also while it is getting its link or making its way to [startAtMs]. */
+    private fun position(): Long {
+        if (!engineHasCurrent) return startAtMs
+        val at = MusicAudioEngine.positionMs()
+        // Asking an iPhone for its position can find that the song failed, and start its recovery.
+        if (!engineHasCurrent) return startAtMs
+        if (gettingToStart && at < startAtMs - 1_000) return startAtMs
+        gettingToStart = false
+        return at
     }
 
     private fun startTicker() {
@@ -257,12 +345,14 @@ object MusicPlayer : MusicEngineListener {
     }
 
     private fun refreshNow() {
+        // First: on an iPhone this can find that the song failed, which changes the state.
+        val at = position()
         val s = stateFlow.value
         if (s.current == null) return
-        val duration = MusicAudioEngine.durationMs().takeIf { it > 0 } ?: s.durationMs
+        val duration = MusicAudioEngine.durationMs().takeIf { it > 0 && engineHasCurrent } ?: s.durationMs
         stateFlow.value = s.copy(
             isPlaying = MusicAudioEngine.isPlaying(),
-            positionMs = if (s.isLoading) 0 else MusicAudioEngine.positionMs(),
+            positionMs = at,
             durationMs = duration,
         )
     }
@@ -270,7 +360,16 @@ object MusicPlayer : MusicEngineListener {
     // ---- engine callbacks (main thread) ----
 
     override fun onEnded() {
+        // The song before, while this one is still loading.
+        if (!engineHasCurrent) return
         val s = stateFlow.value
+        val at = position()
+        val listedMs = (s.current?.durationSec ?: 0) * 1000L
+        if (recovery.endedEarly(songKey(), at, MusicAudioEngine.durationMs(), listedMs, now())) {
+            log.w { "ended early at ${at / 1000} s, getting a new link" }
+            recoverCurrent(at, paused = false)
+            return
+        }
         when {
             s.repeatOne -> {
                 MusicAudioEngine.seekTo(0)
@@ -284,7 +383,21 @@ object MusicPlayer : MusicEngineListener {
     override fun onError(message: String) {
         val s = stateFlow.value
         log.w { "playback error: $message" }
+        // The song before, while this one is still loading.
+        if (!engineHasCurrent || s.current == null) return
+        startPaused = !MusicAudioEngine.wantsToPlay()
+        startAtMs = position()
+        // It was playing (or paused) and its link gave out: carry on from the same second with a new one.
+        if (recovery.shouldRetry(songKey(), now())) recoverCurrent(startAtMs, startPaused) else failed(message)
+    }
+
+    /** The current song can't be played: on to the next one. */
+    private fun failed(message: String) {
+        val s = stateFlow.value
+        engineHasCurrent = false
         stateFlow.value = s.copy(isLoading = false, isPlaying = false, error = message)
+        // Paused, or its clip is on screen: nothing else starts playing by itself.
+        if (startPaused) return
         // a song with no source is skipped, but at most 2 in a row: when YouTube blocks for a while
         // ("confirm you're not a bot") every song fails, so stop instead of racing through the queue
         if (s.hasNext && skipsInARow < 2) {

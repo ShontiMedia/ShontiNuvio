@@ -34,6 +34,7 @@ import platform.MediaPlayer.MPRemoteCommandCenter
 import platform.MediaPlayer.MPRemoteCommandHandlerStatusCommandFailed
 import platform.MediaPlayer.MPRemoteCommandHandlerStatusSuccess
 import platform.darwin.NSObjectProtocol
+import kotlin.time.TimeSource
 
 /**
  * iPhone music sound: one AVPlayer, the "playback" audio session (keeps playing with the screen locked;
@@ -47,14 +48,18 @@ actual object MusicAudioEngine {
     private var info: MusicNowPlaying? = null
     private var commandsReady = false
     private var failureReported = false
+    private val clock = TimeSource.Monotonic.markNow()
+    /** When it was last seen playing (or told to): a failure right after that means it should carry on. */
+    private var playingAtMs = Long.MIN_VALUE / 2
 
     actual fun setListener(listener: MusicEngineListener) {
         this.listener = listener
     }
 
-    actual fun play(url: String, info: MusicNowPlaying) {
+    actual fun play(url: String, info: MusicNowPlaying, startMs: Long, paused: Boolean) {
         val nsUrl = NSURL.URLWithString(url) ?: run {
-            listener?.onError("bad url")
+            // After this call has returned, like every other failure.
+            NSOperationQueue.mainQueue.addOperationWithBlock { listener?.onError("bad url") }
             return
         }
         activateSession()
@@ -78,18 +83,27 @@ actual object MusicAudioEngine {
         } else {
             current.replaceCurrentItemWithPlayerItem(item)
         }
-        player?.play()
-        updateNowPlaying()
+        if (startMs > 0) player?.seekToTime(CMTimeMakeWithSeconds(startMs / 1000.0, 1000))
+        if (paused) player?.pause() else startPlaying()
+        updateNowPlaying(startMs / 1000.0)
     }
+
+    private fun startPlaying() {
+        player?.play()
+        playingAtMs = now()
+    }
+
+    private fun now(): Long = clock.elapsedNow().inWholeMilliseconds
 
     actual fun pause() {
         player?.pause()
+        playingAtMs = Long.MIN_VALUE / 2
         updateNowPlaying()
     }
 
     actual fun resume() {
         activateSession()
-        player?.play()
+        startPlaying()
         updateNowPlaying()
     }
 
@@ -108,9 +122,13 @@ actual object MusicAudioEngine {
 
     actual fun isPlaying(): Boolean = (player?.rate ?: 0f) > 0f
 
+    // A failed song's rate is already 0. Unplugged headphones or a phone call also stop it, without [pause]: by
+    // the time a link gives out after that, it hasn't been playing for a while, and it must stay quiet.
+    actual fun wantsToPlay(): Boolean = isPlaying() || now() - playingAtMs < 2_000
+
     actual fun positionMs(): Long {
         val p = player ?: return 0
-        if (p.currentItem?.status == AVPlayerItemStatusFailed) reportFailure()
+        if (p.currentItem?.status == AVPlayerItemStatusFailed) reportFailure() else if (p.rate > 0f) playingAtMs = now()
         return seconds(p.currentTime().useContents { if (timescale > 0) value.toDouble() / timescale else 0.0 })
     }
 
