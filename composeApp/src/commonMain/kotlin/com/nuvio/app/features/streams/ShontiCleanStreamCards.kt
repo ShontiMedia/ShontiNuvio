@@ -120,6 +120,26 @@ internal object ShontiCleanCards {
         }
     }
 
+    private fun languageName(code: String): String = when (code) {
+        "he" -> heEn("עברית", "Hebrew")
+        "en" -> heEn("אנגלית", "English")
+        "ru" -> heEn("רוסית", "Russian")
+        "uk" -> heEn("אוקראינית", "Ukrainian")
+        "fr" -> heEn("צרפתית", "French")
+        "es" -> heEn("ספרדית", "Spanish")
+        "de" -> heEn("גרמנית", "German")
+        "it" -> heEn("איטלקית", "Italian")
+        "ar" -> heEn("ערבית", "Arabic")
+        "pt" -> heEn("פורטוגזית", "Portuguese")
+        "ja" -> heEn("יפנית", "Japanese")
+        "ko" -> heEn("קוריאנית", "Korean")
+        "zh" -> heEn("סינית", "Chinese")
+        "hi" -> heEn("הינדי", "Hindi")
+        "tr" -> heEn("טורקית", "Turkish")
+        "pl" -> heEn("פולנית", "Polish")
+        else -> code.uppercase()
+    }
+
     fun detailRows(stream: StreamItem, info: SmartStreamInfo): List<Pair<String, String>> = buildList {
         val picture = listOfNotNull(
             info.resolution?.label,
@@ -130,7 +150,7 @@ internal object ShontiCleanCards {
         val audio = info.audio.joinToString(", ") { audioLabel(it) }
         if (audio.isNotBlank()) add(heEn("שמע", "Sound") to audio)
         info.source?.let { add(heEn("מקור", "Source") to it.label) }
-        val languages = info.languages.codes.joinToString(", ") { it.uppercase() }
+        val languages = info.languages.codes.joinToString(", ") { languageName(it) }
         if (languages.isNotBlank()) add(heEn("שפות", "Languages") to languages)
         add(heEn("הגיע מ", "From") to stream.addonName)
         when (info.instant) {
@@ -155,6 +175,9 @@ internal object ShontiCleanCards {
         for (reason in best.reasons) {
             if (out.size >= 3) break
             if (reason is SmartReason.SharpestForScreen || reason is SmartReason.Instant) continue
+            // "Hebrew audio" was shown on files that only carry Hebrew subtitles (the language is read from the
+            // whole source text). Hebrew sound is claimed only for a dubbed file, and that line is already above.
+            if (reason is SmartReason.PreferredLanguage && reason.code == "he") continue
             out += smartReasonText(reason)
         }
         return out.take(3)
@@ -322,7 +345,7 @@ internal fun ShontiFoundLine(shown: Int, total: Int, order: String, modifier: Mo
             text = text,
             style = MaterialTheme.typography.labelMedium,
             color = colors.textSecondary,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -368,7 +391,7 @@ internal fun ShontiCleanStreamCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = info.resolution?.label ?: "–",
+                text = info.resolution?.label.orEmpty(),
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = 19.sp),
                 color = Color.White,
                 maxLines = 1,
@@ -392,6 +415,17 @@ internal fun ShontiCleanStreamCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                // The same file can come from two add-ons: the add-on's name tells the two cards apart.
+                val headline = ShontiCleanCards.headline(stream, info)
+                if (stream.addonName.isNotBlank() && stream.addonName != headline) {
+                    Text(
+                        text = stream.addonName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 val tag = when {
                     lastUsed -> stringResource(Res.string.streams_last_used)
                     highlight != null -> highlight
@@ -403,7 +437,7 @@ internal fun ShontiCleanStreamCard(
                         text = tag,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.textPrimary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
