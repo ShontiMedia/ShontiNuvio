@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -74,6 +75,8 @@ import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.format.formatReleaseDateForDisplay
 import com.nuvio.app.core.network.NetworkCondition
 import com.nuvio.app.core.network.NetworkStatusRepository
+import com.nuvio.app.core.network.OFFLINE_RECHECK_INTERVAL_MS
+import com.nuvio.app.core.network.needsRecheck
 import com.nuvio.app.core.poster.playbackBackground
 import com.nuvio.app.core.sync.AppForegroundMonitor
 import com.nuvio.app.core.sync.AppVisibility
@@ -696,6 +699,19 @@ internal fun MainAppContent(
         if (!initialHomeReady) {
             initialHomeReady = true
             InAppLogger.info("App/Runtime", "Initial home ready (fallback timeout, catalogs still loading)")
+        }
+    }
+
+    // Shonti: the connection is otherwise checked only at start and on return to the app, so a screen left open
+    // without internet never learned that it was back.
+    val networkLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(networkCondition, networkLifecycle) {
+        if (!ownsAppRuntime || !networkCondition.needsRecheck()) return@LaunchedEffect
+        networkLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                kotlinx.coroutines.delay(OFFLINE_RECHECK_INTERVAL_MS)
+                NetworkStatusRepository.requestRefresh(force = true)
+            }
         }
     }
 

@@ -39,6 +39,13 @@ data class NetworkStatusUiState(
         get() = condition == NetworkCondition.NoInternet || condition == NetworkCondition.ServersUnreachable
 }
 
+/** How often the connection is checked again while the app is open and offline. */
+internal const val OFFLINE_RECHECK_INTERVAL_MS = 10_000L
+
+/** Only a lost connection is checked again; an online app is not polled. */
+internal fun NetworkCondition.needsRecheck(): Boolean =
+    this == NetworkCondition.NoInternet || this == NetworkCondition.ServersUnreachable
+
 @Composable
 fun NetworkCondition.titleForEmptyState(): String =
     when (this) {
