@@ -241,8 +241,9 @@ object TelegramLive {
             checkStates(batch)
             if (startedFor != account) return
             publish()
+            // Kept as it goes: closing the app halfway does not start the check over next time.
+            save(startedFor)
         }
-        save(startedFor)
         val now = list.entries()
         Log.d(TAG, "Live check: ${plan.first.size + plan.rest.size} of ${now.size} chats asked, ${now.count { it.state == State.Live }} live")
     }
