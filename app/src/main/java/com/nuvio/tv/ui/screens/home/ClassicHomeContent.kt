@@ -1,5 +1,9 @@
 package com.nuvio.tv.ui.screens.home
 
+import androidx.compose.runtime.collectAsState
+import com.nuvio.tv.ui.reshaped.livetv.LIVE_NOW_ROW_INDEX
+import com.nuvio.tv.ui.reshaped.livetv.LIVE_NOW_ROW_KEY
+import com.nuvio.tv.ui.reshaped.livetv.LiveNowRow
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
@@ -438,6 +442,12 @@ fun ClassicHomeContent(
 
     // Lazy catalog loading: trigger load when rows approach visibility
     val latestOnRequestLazyCatalogLoad = rememberUpdatedState(onRequestLazyCatalogLoad)
+    val liveNow by com.nuvio.tv.reshaped.livetv.LiveNowStore.entries.collectAsState() // ShontiNuvio: "Live now"
+    val latestLiveNow = androidx.compose.runtime.rememberUpdatedState(liveNow)
+    // Asked for once: the page came back to a "Live now" card (from the channel it opened).
+    val liveNowRestoreIndex = remember {
+        if (focusState.hasSavedFocus && focusState.focusedRowKey == LIVE_NOW_ROW_KEY) focusState.focusedItemIndex else -1
+    }
     val latestVisibleHomeRows = rememberUpdatedState(visibleHomeRows)
     LaunchedEffect(columnListState) {
         val prefetchAhead = 1
@@ -455,7 +465,7 @@ fun ClassicHomeContent(
             // Offset for hero + CW sections that precede homeRows in LazyColumn
             val heroOffset = if (uiState.heroSectionEnabled && uiState.heroItems.isNotEmpty()) 1 else 0
             val cwOffset = if (uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty()) 1 else 0
-            val rowsOffset = heroOffset + cwOffset
+            val rowsOffset = heroOffset + cwOffset + (if (latestLiveNow.value.isNotEmpty()) 1 else 0)
             for (idx in firstVisible.coerceAtLeast(0)..(lastVisible + prefetchAhead)) {
                 val rowIdx = idx - rowsOffset
                 val row = rows.getOrNull(rowIdx) ?: continue
@@ -763,6 +773,27 @@ fun ClassicHomeContent(
                     cornerRadius = posterCardStyle.cornerRadius,
                     posterTitleOverride = classicPosterTitleStyle,
                     listState = upcomingListState
+                )
+            }
+        }
+
+        // ShontiNuvio: the channels on air now, after Continue watching.
+        if (liveNow.isNotEmpty()) {
+            item(key = LIVE_NOW_ROW_KEY, contentType = LIVE_NOW_ROW_KEY) {
+                LiveNowRow(
+                    entries = liveNow,
+                    startPadding = NuvioTheme.spacing.xxxl,
+                    largePicture = false,
+                    restoreIndex = if (restoringFocus) liveNowRestoreIndex else -1,
+                    onFocused = { itemIndex ->
+                        restoringFocus = false
+                        currentFocusSnapshot.rowIndex = LIVE_NOW_ROW_INDEX
+                        currentFocusSnapshot.itemIndex = itemIndex
+                        currentFocusSnapshot.rowKey = LIVE_NOW_ROW_KEY
+                        activeRowKeyState.value = null
+                        focusedArtwork = null
+                        onFocusedRowKeyChanged(null)
+                    }
                 )
             }
         }

@@ -66,6 +66,7 @@ class ShontiSettingsReset @Inject constructor(
             ShontiFolderCarousel.setEnabled(context, false)
             // The weather's city stays: it's the user's own, not a recommendation.
             com.nuvio.tv.ui.screens.home.ShontiHomeCard.setEnabled(context, true)
+            com.nuvio.tv.reshaped.livetv.LiveNowStore.setEnabled(context, true)
             com.nuvio.tv.ui.screens.home.ShontiCinemaMode.set(context, com.nuvio.tv.ui.screens.home.ShontiCinemaMode.DEFAULT_SECONDS)
             com.nuvio.tv.ui.screens.player.autosync.AutoSyncPreferences.setEnabled(context, true)
             com.nuvio.tv.ui.screens.player.ShontiLiveDub.setVoice(context, com.nuvio.tv.ui.screens.player.ShontiLiveDub.Voices.Default)

@@ -145,6 +145,9 @@
     <string name="shonti_hebrew_first_description">In each add-on\'s list, releases with Hebrew subtitles or dubbing come first.</string>
     <string name="shonti_home_clock_title">Clock on Home</string>
     <string name="shonti_home_clock_description">The time in the top corner of the Home screen.</string>
+    <string name="shonti_live_now_row_title">Live channels</string>
+    <string name="shonti_live_now_setting_title">Live channels on Home</string>
+    <string name="shonti_live_now_setting_description">A row of channels on air now, with what is on and what is next. Rest on a channel to watch it right there (not on TVs with little memory). Your favorite and recent channels come first.</string>
     <string name="shonti_home_card_title">Music and live score on Home</string>
     <string name="shonti_home_card_description">A small card at the top of Home: the song playing now, and your followed teams\' scores. Reach it from the menu: keep going past the last item (with a side menu: Up from the top of the page). Hold OK to stop the music or hide a finished game.</string>
     <string name="shonti_home_weather_title">Weather beside the clock</string>

@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.screens.home
 
+import androidx.compose.runtime.collectAsState
+import com.nuvio.tv.ui.reshaped.livetv.LIVE_NOW_ROW_KEY
+import com.nuvio.tv.ui.reshaped.livetv.LiveNowRow
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
@@ -209,7 +212,8 @@ fun GridHomeContent(
             emptyList()
         }
     }
-    val continueWatchingOffset = if (continueWatchingItems.isNotEmpty()) 1 else 0
+    val liveNow by com.nuvio.tv.reshaped.livetv.LiveNowStore.entries.collectAsState() // ShontiNuvio: "Live now"
+    val continueWatchingOffset = (if (continueWatchingItems.isNotEmpty()) 1 else 0) + (if (liveNow.isNotEmpty()) 1 else 0)
 
     LaunchedEffect(gridItems, gridFocusState.hasSavedFocus, gridFocusState.focusedItemKey) {
         // Restore once per screen entry, not again when background catalog loads finish.
@@ -647,6 +651,26 @@ fun GridHomeContent(
                         cornerRadius = posterCardStyle.cornerRadius,
                         posterCardWidth = posterCardStyle.width,
                         posterCardHeight = posterCardStyle.height
+                    )
+                }
+            }
+
+            // ShontiNuvio: the channels on air now, after Continue watching.
+            if (liveNow.isNotEmpty()) {
+                item(
+                    key = LIVE_NOW_ROW_KEY,
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = LIVE_NOW_ROW_KEY
+                ) {
+                    LiveNowRow(
+                        entries = liveNow,
+                        startPadding = NuvioTheme.spacing.none,
+                        largePicture = false,
+                        rowFocusRequester = focusRequesters.getOrPut(LIVE_NOW_ROW_KEY) { FocusRequester() },
+                        onFocused = {
+                            lastFocusedGridItemKey.value = LIVE_NOW_ROW_KEY
+                            activeCwRowKey.value = null
+                        }
                     )
                 }
             }

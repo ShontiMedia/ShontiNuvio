@@ -96,6 +96,10 @@ fun HomeScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    // Shonti: the "Live now" row's channels.
+    com.nuvio.tv.shonti.rememberActiveProfileId()?.let { profileId ->
+        com.nuvio.tv.ui.reshaped.livetv.LiveNowKeeper(profileId, isKids = com.nuvio.tv.shonti.rememberActiveIsKids())
+    }
     val initialCwResolved by viewModel.initialCwResolved.collectAsStateWithLifecycle()
     val effectiveAutoplayEnabled by viewModel.effectiveAutoplayEnabled.collectAsStateWithLifecycle()
     val hasCatalogContent = uiState.catalogRows.any { it.items.isNotEmpty() }

@@ -94,6 +94,10 @@
     <string name="live_tv_info_hint_start_over">OK פקדים  ·  לחיצה ארוכה על OK מההתחלה  ·  ◀ רשימת ערוצים  ·  ▲▼ החלפת ערוץ</string>
     <string name="live_tv_info_hint_rewind">OK פקדים  ·  ◀ אחורה  ·  ▲▼ החלפת ערוץ</string>
     <string name="live_tv_info_hint_rewind_start_over">OK פקדים  ·  ◀ אחורה  ·  לחיצה ארוכה על OK מההתחלה  ·  ▲▼ החלפת ערוץ</string>
+    <string name="live_tv_info_hint_actions">OK פקדים  ·  ▼ עוד אפשרויות  ·  ◀ רשימת ערוצים  ·  ▲ החלפת ערוץ</string>
+    <string name="live_tv_info_hint_actions_rewind">OK פקדים  ·  ▼ עוד אפשרויות  ·  ◀ אחורה  ·  ▲ החלפת ערוץ</string>
+    <string name="live_tv_info_hint_row">OK בחירה  ·  ◀▶ מעבר  ·  ▲ חזרה</string>
+    <string name="live_tv_info_start_over">מההתחלה</string>
     <string name="live_tv_info_now">עכשיו</string>
     <string name="live_tv_info_next">הבא · %1$s</string>
     <string name="live_tv_info_no_guide">אין מדריך לערוץ הזה</string>

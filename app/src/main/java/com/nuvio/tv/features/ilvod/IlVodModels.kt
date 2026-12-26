@@ -12,7 +12,9 @@ data class IlVodShow(
     val title: String,
     val description: String = "",
     val poster: String? = null,
-    val background: String? = null
+    val background: String? = null,
+    /** The channel's own genre words for the show; empty when it names none. */
+    val genres: Set<String> = emptySet()
 )
 
 data class IlVodEpisode(
@@ -39,6 +41,9 @@ interface IlVodProvider {
     val label: String
 
     fun shows(): List<IlVodShow>
+
+    /** The shows of a genre with a page of its own ([IlVodGenre.pageId]); the others are picked from [shows]. */
+    fun genrePage(pageId: String): List<IlVodShow> = emptyList()
 
     fun episodes(show: IlVodShow): List<IlVodEpisode>
 

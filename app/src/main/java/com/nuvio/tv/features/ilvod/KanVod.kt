@@ -31,7 +31,11 @@ class KanVod(
                     title = title,
                     description = entry.str("description").orEmpty(),
                     poster = image(entry, "image_base_1x1") ?: image(entry, "image_base"),
-                    background = image(entry, "image_base") ?: image(entry, "image_base_16x9")
+                    background = image(entry, "image_base") ?: image(entry, "image_base_16x9"),
+                    // "דרמה, מתח"
+                    genres = entry.optJSONObject("extensions")?.optJSONObject("analyticsCustomProperties")
+                        ?.str("program_genre").orEmpty()
+                        .split(',').map(String::trim).filterTo(HashSet()) { it.isNotEmpty() && it != "null" }
                 )
             }
             .toList()
