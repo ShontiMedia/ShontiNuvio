@@ -10,7 +10,8 @@ import javax.inject.Singleton
 /** An addon that a stremio:// or nuvio:// link asked to install, waiting for the user to say yes. */
 data class PendingDeepLinkAddon(
     val manifestUrl: String,
-    val addon: Addon
+    /** Null for an address on the home network: it is not contacted before the user says yes. */
+    val addon: Addon?
 )
 
 /**
@@ -22,7 +23,7 @@ class DeepLinkAddonConfirmController @Inject constructor() {
     private val _pending = MutableStateFlow<PendingDeepLinkAddon?>(null)
     val pending: StateFlow<PendingDeepLinkAddon?> = _pending.asStateFlow()
 
-    fun request(manifestUrl: String, addon: Addon) {
+    fun request(manifestUrl: String, addon: Addon?) {
         _pending.value = PendingDeepLinkAddon(manifestUrl, addon)
     }
 

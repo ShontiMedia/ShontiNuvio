@@ -22,22 +22,23 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Asks before installing an addon that a stremio:// or nuvio:// link requested. Shows only the host of the
- * manifest URL: the path often holds the user's debrid key.
+ * manifest URL: the path often holds the user's debrid key. [addonName] is null when the addon was not read yet.
+ * Focus starts on Cancel, so a stray OK press installs nothing.
  */
 @Composable
 fun DeepLinkAddonConfirmDialog(
-    addonName: String,
+    addonName: String?,
     manifestUrl: String,
     onInstall: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val installFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { installFocusRequester.requestFocus() }
+    val cancelFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { cancelFocusRequester.requestFocus() }
     val host = manifestUrl.toHttpUrlOrNull()?.host ?: manifestUrl.substringAfter("://").substringBefore('/')
 
     NuvioDialog(
         onDismiss = onDismiss,
-        title = stringResource(R.string.deeplink_addon_confirm_title, addonName),
+        title = stringResource(R.string.deeplink_addon_confirm_title, addonName ?: host),
         subtitle = stringResource(R.string.deeplink_addon_confirm_body, host)
     ) {
         Row(
@@ -46,7 +47,9 @@ fun DeepLinkAddonConfirmDialog(
         ) {
             Button(
                 onClick = onDismiss,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(cancelFocusRequester),
                 colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundCard,
                     contentColor = NuvioTheme.colors.TextPrimary
@@ -56,9 +59,7 @@ fun DeepLinkAddonConfirmDialog(
             }
             Button(
                 onClick = onInstall,
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(installFocusRequester)
+                modifier = Modifier.weight(1f)
             ) {
                 Text(stringResource(R.string.deeplink_addon_confirm_install))
             }

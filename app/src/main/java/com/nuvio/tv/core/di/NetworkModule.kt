@@ -152,6 +152,7 @@ object NetworkModule {
             // Shonti: the Israeli channels add-on is answered on the device (channel sites over the viewer's connection).
             .addInterceptor(com.nuvio.tv.features.ilvod.IlVodAddon.interceptor)
             .addInterceptor(LocalTlsFallback.interceptor { unchecked })
+            .addNetworkInterceptor(com.nuvio.tv.core.network.PublicOnlyRequest.interceptor)
             .build()
     }
 

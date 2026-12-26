@@ -1,5 +1,6 @@
 package com.nuvio.tv.reshaped.livetv
 
+import com.nuvio.tv.features.telegram.live.TelegramLiveServer
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal data class ParsedM3uPlaylist(
@@ -270,7 +271,11 @@ internal fun xtreamGuideUrlFor(playlistUrl: String): String? {
 }
 
 internal fun defaultStreamHeaders(url: String): Map<String, String> =
-    if (url.isHttpUrl()) LIVE_TV_STREAM_HEADERS else emptyMap()
+    when {
+        !url.isHttpUrl() -> emptyMap()
+        "/tglive/" in url -> LIVE_TV_STREAM_HEADERS + TelegramLiveServer.headersFor(url)
+        else -> LIVE_TV_STREAM_HEADERS
+    }
 
 internal fun String.isHttpUrl(): Boolean =
     startsWith("http://", ignoreCase = true) || startsWith("https://", ignoreCase = true)

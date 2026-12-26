@@ -153,7 +153,7 @@ class PluginManager @Inject constructor(
                 if (response.code in 301..302) {
                     val location = response.header("Location")
                     if (!location.isNullOrBlank()) {
-                        Log.d(TAG, "Short code '$code' resolved to: $location")
+                        Log.d(TAG, "Short code '$code' resolved to: ${pluginLogText(location)}")
                         return sanitizeScheme(location)
                     }
                 }
@@ -175,7 +175,7 @@ class PluginManager @Inject constructor(
             httpClient.newCall(request).execute().use { response ->
                 val finalUrl = response.request.url.toString()
                 if (finalUrl != "https://cutt.ly/$code" && response.isSuccessful) {
-                    Log.d(TAG, "Short code '$code' resolved via redirect chain to: $finalUrl")
+                    Log.d(TAG, "Short code '$code' resolved via redirect chain to: ${pluginLogText(finalUrl)}")
                     sanitizeScheme(finalUrl)
                 } else {
                     null
@@ -338,7 +338,7 @@ class PluginManager @Inject constructor(
         try {
             // Resolve short codes (e.g. "cspr", "0094") via cutt.ly redirect
             val resolvedUrl = if (isShortCode(manifestUrl)) {
-                Log.d(TAG, "Input looks like a short code: '$manifestUrl'")
+                Log.d(TAG, "Input looks like a short code: '${pluginLogText(manifestUrl)}'")
                 resolveShortCode(manifestUrl.trim())
                     ?: return@withContext Result.failure(
                         Exception("Failed to resolve short code: $manifestUrl")
@@ -360,7 +360,7 @@ class PluginManager @Inject constructor(
             // If the URL points to a specific .json file (not manifest.json),
             // try external format first to avoid a wasted 404 on the NuvioTV path.
             if (isExplicitJsonFile) {
-                Log.d(TAG, "URL ends in .json — trying external format first: $sanitizedUrl")
+                Log.d(TAG, "URL ends in .json — trying external format first: ${pluginLogText(sanitizedUrl)}")
                 val externalResult = externalRepoParser.tryParse(sanitizedUrl)
                 if (externalResult != null) {
                     return@withContext addExternalRepository(sanitizedUrl, externalResult)
@@ -369,7 +369,7 @@ class PluginManager @Inject constructor(
 
             // Try NuvioTV format (with canonicalized /manifest.json URL)
             val canonicalManifestUrl = canonicalizeManifestUrl(sanitizedUrl)
-            Log.d(TAG, "Trying NuvioTV manifest: $canonicalManifestUrl")
+            Log.d(TAG, "Trying NuvioTV manifest: ${pluginLogText(canonicalManifestUrl)}")
 
             val manifest = fetchManifest(canonicalManifestUrl)
             if (manifest != null) {
@@ -378,7 +378,7 @@ class PluginManager @Inject constructor(
 
             // If we haven't tried external format yet, try it now
             if (!isExplicitJsonFile) {
-                Log.d(TAG, "NuvioTV manifest not found, trying external format: $sanitizedUrl")
+                Log.d(TAG, "NuvioTV manifest not found, trying external format: ${pluginLogText(sanitizedUrl)}")
                 val externalResult = externalRepoParser.tryParse(sanitizedUrl)
                 if (externalResult != null) {
                     return@withContext addExternalRepository(sanitizedUrl, externalResult)
@@ -406,7 +406,7 @@ class PluginManager @Inject constructor(
 
             when (typeHint) {
                 RepositoryType.EXTERNAL_DEX -> {
-                    Log.d(TAG, "addRepositoryWithTypeHint: EXTERNAL_DEX hint, trying external format: $sanitizedUrl")
+                    Log.d(TAG, "addRepositoryWithTypeHint: EXTERNAL_DEX hint, trying external format: ${pluginLogText(sanitizedUrl)}")
                     val externalResult = externalRepoParser.tryParse(sanitizedUrl)
                     if (externalResult != null) {
                         return@withContext addExternalRepository(sanitizedUrl, externalResult)
@@ -415,7 +415,7 @@ class PluginManager @Inject constructor(
                     Log.w(TAG, "addRepositoryWithTypeHint: EXTERNAL_DEX hint failed, falling back to auto-detect")
                 }
                 RepositoryType.NUVIO_JS -> {
-                    Log.d(TAG, "addRepositoryWithTypeHint: NUVIO_JS hint, trying manifest: $sanitizedUrl")
+                    Log.d(TAG, "addRepositoryWithTypeHint: NUVIO_JS hint, trying manifest: ${pluginLogText(sanitizedUrl)}")
                     val canonicalManifestUrl = canonicalizeManifestUrl(sanitizedUrl)
                     val manifest = fetchManifest(canonicalManifestUrl)
                     if (manifest != null) {
@@ -441,7 +441,7 @@ class PluginManager @Inject constructor(
         val existingRepo = dataStore.repositories.first()
             .find { normalizeUrl(it.url) == normalizeUrl(canonicalManifestUrl) }
         if (existingRepo != null) {
-            Log.d(TAG, "NuvioTV repository already exists: ${existingRepo.name} (${existingRepo.url})")
+            Log.d(TAG, "NuvioTV repository already exists: ${existingRepo.name} (${pluginLogText(existingRepo.url)})")
             return Result.success(existingRepo)
         }
 
@@ -471,7 +471,7 @@ class PluginManager @Inject constructor(
         val existingRepo = dataStore.repositories.first()
             .find { normalizeUrl(it.url) == normalizeUrl(repoUrl) }
         if (existingRepo != null) {
-            Log.d(TAG, "External repository already exists: ${existingRepo.name} (${existingRepo.url})")
+            Log.d(TAG, "External repository already exists: ${existingRepo.name} (${pluginLogText(existingRepo.url)})")
             return Result.success(existingRepo)
         }
 
@@ -562,7 +562,7 @@ class PluginManager @Inject constructor(
             initialLocalRepos
                 .filter { normalizeUrl(it.url) !in remoteUrlSet }
                 .forEach { repo ->
-                    Log.d(TAG, "reconcile: removing local repo not in remote: ${repo.name} (${repo.url})")
+                    Log.d(TAG, "reconcile: removing local repo not in remote: ${repo.name} (${pluginLogText(repo.url)})")
                     removeRepositoryLocked(repo.id)
                 }
         }
@@ -574,7 +574,7 @@ class PluginManager @Inject constructor(
                 }
                 val result = addRepositoryWithTypeHint(remotePlugin.url, typeHint)
                 if (result.isFailure) {
-                    Log.e(TAG, "reconcile: failed to add repo ${remotePlugin.url}: ${result.exceptionOrNull()?.message}")
+                    Log.e(TAG, "reconcile: failed to add repo ${pluginLogText(remotePlugin.url)}: ${result.exceptionOrNull()?.message}")
                 }
             }
         }
@@ -1223,7 +1223,7 @@ class PluginManager @Inject constructor(
                         code.contains("[Hrefli]", ignoreCase = false)
                     Log.d(
                         TAG,
-                        "Downloaded scraper code: ${info.name}(${info.id}) bytes=${code.toByteArray(Charsets.UTF_8).size} sha256=${sha.take(12)} hrefliLogs=$hasHrefliLogs url=$codeUrl"
+                        "Downloaded scraper code: ${info.name}(${info.id}) bytes=${code.toByteArray(Charsets.UTF_8).size} sha256=${sha.take(12)} hrefliLogs=$hasHrefliLogs url=${pluginLogText(codeUrl)}"
                     )
                 } catch (_: Exception) {
                     // ignore

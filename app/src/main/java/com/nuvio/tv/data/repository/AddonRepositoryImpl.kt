@@ -1,5 +1,9 @@
 package com.nuvio.tv.data.repository
 
+import com.nuvio.tv.core.network.LocalNetworkHosts
+import com.nuvio.tv.core.network.PublicOnlyRequest
+import com.nuvio.tv.data.remote.dto.AddonManifestDto
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.content.Context
 import android.util.Log
 import com.google.gson.Gson
@@ -38,6 +42,7 @@ import com.nuvio.tv.core.sync.AddonSyncService
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import retrofit2.Response
 
 /**
  * Scoped @Singleton on the class, not only on the @Binds in RepositoryModule. The binding scopes
@@ -334,14 +339,34 @@ class AddonRepositoryImpl(
 
     override fun getInstalledAddons(): Flow<List<Addon>> = installedAddonsFlow
 
-    override suspend fun fetchAddon(baseUrl: String): NetworkResult<Addon> {
+    override suspend fun fetchAddon(baseUrl: String): NetworkResult<Addon> =
+        fetchAddon(baseUrl) { api.getManifest(it) }
+
+    override suspend fun fetchLinkedAddon(baseUrl: String): NetworkResult<Addon>? {
+        if (LocalNetworkHosts.isLocal(canonicalizeUrl(baseUrl).toHttpUrlOrNull()?.host)) return null
+        var isLocal = false
+        val result = fetchAddon(baseUrl) {
+            try {
+                api.getPublicManifest(it, PublicOnlyRequest)
+            } catch (e: PublicOnlyRequest.LocalAddressException) {
+                isLocal = true
+                throw e
+            }
+        }
+        return result.takeUnless { isLocal }
+    }
+
+    private suspend fun fetchAddon(
+        baseUrl: String,
+        getManifest: suspend (manifestUrl: String) -> Response<AddonManifestDto>
+    ): NetworkResult<Addon> {
         val cleanBaseUrl = canonicalizeUrl(baseUrl)
         val queryStart = cleanBaseUrl.indexOf('?')
         val basePath = if (queryStart >= 0) cleanBaseUrl.substring(0, queryStart).trimEnd('/') else cleanBaseUrl
         val baseQuery = if (queryStart >= 0) cleanBaseUrl.substring(queryStart) else ""
         val manifestUrl = "$basePath/manifest.json$baseQuery"
 
-        return when (val result = safeApiCall(context) { api.getManifest(manifestUrl) }) {
+        return when (val result = safeApiCall(context) { getManifest(manifestUrl) }) {
             is NetworkResult.Success -> {
                 val addon = result.data.toDomain(cleanBaseUrl)
                 if (putCachedManifestIfChanged(cleanBaseUrl, addon)) {

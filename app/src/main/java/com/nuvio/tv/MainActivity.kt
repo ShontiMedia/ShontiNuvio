@@ -948,7 +948,7 @@ open class MainActivity : ComponentActivity() {
                     val pendingDeepLinkAddon by deepLinkAddonConfirmController.pending.collectAsState()
                     pendingDeepLinkAddon?.let { pending ->
                         DeepLinkAddonConfirmDialog(
-                            addonName = pending.addon.displayName.ifBlank { pending.addon.baseUrl },
+                            addonName = pending.addon?.let { it.displayName.ifBlank { it.baseUrl } },
                             manifestUrl = pending.manifestUrl,
                             onInstall = {
                                 val confirmed = deepLinkAddonConfirmController.take() ?: return@DeepLinkAddonConfirmDialog
