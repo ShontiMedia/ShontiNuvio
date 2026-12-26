@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -49,7 +50,8 @@ class CatalogRepositoryImpl(
     private val serverCatalog: ServerCatalog,
     private val activeProfileIdFlow: StateFlow<Int>? = null,
     prefetchDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val elapsedRealtimeMs: () -> Long = SystemClock::elapsedRealtime
+    private val elapsedRealtimeMs: () -> Long = SystemClock::elapsedRealtime,
+    private val mappingDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : CatalogRepository {
     @Inject
     constructor(
@@ -233,7 +235,12 @@ class CatalogRepositoryImpl(
         supportsSkip, posterScreen, bypassPrefetch
     ).map { result ->
         // ShontiNuvio: the active profile's content filter (packs, blocked words, hidden titles).
-        if (result is NetworkResult.Success) NetworkResult.Success(com.nuvio.tv.shonti.ShontiContentFilter.apply(result.data)) else result
+        if (result is NetworkResult.Success) {
+            // Shonti: matching every title's text is too slow for the main thread, where callers collect.
+            withContext(mappingDispatcher) { NetworkResult.Success(com.nuvio.tv.shonti.ShontiContentFilter.apply(result.data)) }
+        } else {
+            result
+        }
     }
 
     private fun catalogFlow(
@@ -345,7 +352,8 @@ class CatalogRepositoryImpl(
         )
 
         return when (val result = safeApiCall(context) { api.getCatalog(url) }) {
-            is NetworkResult.Success -> {
+            // Shonti: callers collect on the main thread; converting a whole row there can freeze a weak box.
+            is NetworkResult.Success -> withContext(mappingDispatcher) {
                 val rawItemCount = result.data.metas.size
                 val posterPattern = layoutPreferenceDataStore.customPosterUrlPattern
                     .let { flow -> flow.first() }

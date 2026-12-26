@@ -118,20 +118,14 @@ internal fun mapTrailers(
 private fun isHttpTrailerUrl(url: String): Boolean =
     url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
 
-internal fun collectTrailerUrls(
-    trailers: List<MetaTrailerDto>?,
-    trailerStreams: List<TrailerStreamDto>?
-): List<String> {
-    return mapTrailers(trailers, trailerStreams)
+internal fun collectTrailerUrls(mappedTrailers: List<MetaTrailer>): List<String> {
+    return mappedTrailers
         .mapNotNull { it.url }
         .distinct()
 }
 
-internal fun collectTrailerYtIds(
-    trailers: List<MetaTrailerDto>?,
-    trailerStreams: List<TrailerStreamDto>?
-): List<String> {
-    return mapTrailers(trailers, trailerStreams)
+internal fun collectTrailerYtIds(mappedTrailers: List<MetaTrailer>): List<String> {
+    return mappedTrailers
         .mapNotNull { it.ytId }
         .distinct()
 }

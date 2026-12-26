@@ -193,7 +193,8 @@ class CatalogRepositoryPrefetchTest {
             serverCatalog = mockk(relaxed = true),
             activeProfileIdFlow = activeProfileIdFlow,
             prefetchDispatcher = StandardTestDispatcher(testScheduler),
-            elapsedRealtimeMs = nowMs
+            elapsedRealtimeMs = nowMs,
+            mappingDispatcher = StandardTestDispatcher(testScheduler)
         )
     }
 
