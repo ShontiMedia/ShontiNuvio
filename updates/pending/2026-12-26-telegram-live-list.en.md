@@ -1,0 +1,1 @@
+• ✈️ Telegram live broadcasts: the list is kept and opens at once next time, also after leaving a broadcast or the app. The first time, each broadcast shows as soon as it is found, without waiting for the whole check.

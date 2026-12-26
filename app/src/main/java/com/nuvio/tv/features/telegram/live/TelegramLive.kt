@@ -8,8 +8,10 @@ import com.nuvio.tv.features.telegram.TelegramClient
 import com.nuvio.tv.features.telegram.TelegramRepository
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -19,6 +21,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -38,8 +41,11 @@ object TelegramLive {
     private const val KEY_ENABLED = "enabled"
     private const val KEY_AUTO = "auto_live"
     private const val KEY_PICKED = "picked"
-    private const val FULL_INFO_EVERY_MS = 60_000L
-    private const val MAX_FULL_INFO_READS = 400
+    private const val FILE_NAME = "telegram_live_channels.json"
+    /** How many chats are asked about between two updates of the list on screen. */
+    private const val CHECK_BATCH = 24
+    /** How long the very first Live TV playlist waits for a broadcast to be found. */
+    private const val FIRST_PLAYLIST_WAIT_MS = 60_000L
     val GROUP: String get() = com.nuvio.tv.shonti.heEn("טלגרם לייב", "Telegram Live")
     /** The Live TV source id of the Telegram playlist; Live TV never saves or syncs it. */
     const val SOURCE_ID = "telegram-live"
@@ -55,6 +61,26 @@ object TelegramLive {
     private var photosDir: File? = null
     private val sessions = ConcurrentHashMap<Long, TelegramLiveSession>()
 
+    private val list = TelegramLiveList()
+    private val fileLock = Any()
+    private var file: File? = null
+    private var checkJob: Job? = null
+    /** Set when a refresh was asked for while a check ran: that check starts over once it is done. */
+    private var forceAgain = false
+    /** Bumps when Telegram is disconnected, so a check that is still running saves nothing of that account. */
+    @Volatile private var account = 0
+
+    private val mutableKnown = MutableStateFlow<List<Channel>?>(null)
+    /**
+     * The viewer's channels and groups, broadcasting ones first, as last known; null before the first check found
+     * any. Kept between visits and app starts, and updated while [refresh] asks Telegram again.
+     */
+    val known: StateFlow<List<Channel>?> = mutableKnown.asStateFlow()
+
+    private val mutableChecking = MutableStateFlow(false)
+    /** A check is running: channels not asked about yet still show as offline. */
+    val checking: StateFlow<Boolean> = mutableChecking.asStateFlow()
+
     private val mutableRevision = MutableStateFlow(0)
     /** Bumps when the picked channels or the switches change. */
     val revision: StateFlow<Int> = mutableRevision.asStateFlow()
@@ -63,6 +89,8 @@ object TelegramLive {
         if (prefs != null) return
         prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         photosDir = File(context.cacheDir, "telegram_live_photos").apply { mkdirs() }
+        file = File(context.applicationContext.filesDir, FILE_NAME)
+        scope.launch { loaded.value }
         // ShontiNuvio (speed): the local server starts when Live TV first asks for the Telegram playlist
         // (TelegramLiveServer.playlistUrl), not with the app, so viewers without Telegram never run it.
         // Signed in or out: Live TV gains or loses the Telegram source.
@@ -72,6 +100,13 @@ object TelegramLive {
                 .distinctUntilChanged()
                 .collect { runCatching { com.nuvio.tv.reshaped.livetv.LiveTvRepository.syncTelegramSource() } }
         }
+    }
+
+    /** Reads the channels of the last visit, once. */
+    private val loaded = lazy {
+        runCatching { file?.takeIf { it.isFile }?.readText()?.let(list::readJson) }
+            .onFailure { Log.w(TAG, "Unable to read the known channels", it) }
+        publish()
     }
 
     /** Live TV shows the Telegram source: Telegram is signed in and the switch is on. */
@@ -102,10 +137,19 @@ object TelegramLive {
         sessions.values.forEach { it.stop() }
         sessions.clear()
         photosDir?.listFiles()?.forEach { it.delete() }
+        synchronized(this) {
+            account++
+            forceAgain = false
+            checkJob?.cancel()
+        }
+        list.clear()
+        synchronized(fileLock) { file?.delete() }
+        mutableKnown.value = null
         changed()
     }
 
     private fun changed() {
+        publish()
         mutableRevision.value++
         runCatching { com.nuvio.tv.reshaped.livetv.LiveTvRepository.syncTelegramSource() }
     }
@@ -127,84 +171,188 @@ object TelegramLive {
     private suspend fun broadcastOf(chat: TdApi.Chat): Broadcast {
         val callId = chat.videoChat?.groupCallId ?: 0
         if (callId == 0) return Broadcast(chat.id, chat.title, State.Offline)
-        val call = request(TdApi.GetGroupCall(callId)) as? TdApi.GroupCall
-            ?: return Broadcast(chat.id, chat.title, State.Offline, callId)
-        val state = when {
+        val call = groupCall(callId) ?: return Broadcast(chat.id, chat.title, State.Offline, callId)
+        return Broadcast(chat.id, chat.title, stateOf(call), callId, call.scheduledStartDate)
+    }
+
+    private suspend fun groupCall(callId: Int): TdApi.GroupCall? =
+        request(TdApi.GetGroupCall(callId)) as? TdApi.GroupCall
+
+    private fun stateOf(call: TdApi.GroupCall): State =
+        when {
             call.scheduledStartDate != 0 -> State.Scheduled
             !call.isActive -> State.Offline
             // An ordinary voice/video chat needs a call engine (WebRTC); only channel live streams are files.
             !call.isRtmpStream -> State.Unsupported
             else -> State.Live
         }
-        return Broadcast(chat.id, chat.title, state, callId, call.scheduledStartDate)
+
+    /** What [chatId]'s broadcast is doing, by the id its chat shows; null when Telegram did not answer. */
+    private suspend fun knownState(chatId: Long): State? {
+        val chat = request(TdApi.GetChat(chatId)) as? TdApi.Chat ?: return null
+        val callId = chat.videoChat?.groupCallId ?: 0
+        return if (callId == 0) State.Offline else groupCall(callId)?.let(::stateOf)
     }
 
-    /** The viewer's channels and groups (main list, then archived), broadcasting ones first. */
-    suspend fun channels(): List<Channel> {
-        if (!TelegramRepository.isAuthenticated()) return emptyList()
-        val picked = picked()
+    /**
+     * Asks Telegram which of the viewer's channels broadcast now, in the background: [known] fills up while it runs,
+     * and leaving the screen does not stop it. Only channels whose answer is old are asked (see [TelegramLiveList.plan]);
+     * [force] is the viewer's own refresh.
+     */
+    fun refresh(force: Boolean = false) {
+        synchronized(this) {
+            if (checkJob?.isActive == true) {
+                if (force) forceAgain = true
+                return
+            }
+            mutableChecking.value = true
+            checkJob = scope.launch {
+                val self = coroutineContext[Job]
+                try {
+                    var forced = force
+                    while (true) {
+                        askTelegram(forced, account)
+                        val again = synchronized(this@TelegramLive) { forceAgain.also { forceAgain = false } }
+                        if (!again) break
+                        forced = true
+                    }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    Log.w(TAG, "Live check failed", error)
+                } finally {
+                    synchronized(this@TelegramLive) { if (checkJob === self) mutableChecking.value = false }
+                }
+            }
+        }
+    }
+
+    private suspend fun askTelegram(force: Boolean, startedFor: Int) {
+        loaded.value
+        if (!awaitSignedIn()) return
+        val chats = readChats() ?: return
+        if (startedFor != account) return
+        list.setChats(chats)
+        publish()
+        val plan = list.plan(picked(), System.currentTimeMillis(), force)
+        // The ones on screen first, then the others, showing what was found after every few.
+        for (batch in listOf(plan.first) + plan.rest.chunked(CHECK_BATCH)) {
+            if (batch.isEmpty()) continue
+            checkStates(batch)
+            if (startedFor != account) return
+            publish()
+        }
+        save(startedFor)
+        val now = list.entries()
+        Log.d(TAG, "Live check: ${plan.first.size + plan.rest.size} of ${now.size} chats asked, ${now.count { it.state == State.Live }} live")
+    }
+
+    /** The viewer's channels and groups (main list, then archived, then picked ones), or null when Telegram did not answer. */
+    private suspend fun readChats(): List<TelegramLiveList.Entry>? {
         val ids = LinkedHashSet<Long>()
-        for (list in listOf<TdApi.ChatList>(TdApi.ChatListMain(), TdApi.ChatListArchive())) {
-            request(TdApi.LoadChats(list, 300))
-            (request(TdApi.GetChats(list, 500)) as? TdApi.Chats)?.chatIds?.forEach { ids += it }
+        for (chatList in listOf<TdApi.ChatList>(TdApi.ChatListMain(), TdApi.ChatListArchive())) {
+            request(TdApi.LoadChats(chatList, 300))
+            val found = request(TdApi.GetChats(chatList, 500)) as? TdApi.Chats ?: return null
+            found.chatIds.forEach { ids += it }
         }
-        ids += picked
-        var chats = ids.mapNotNull { id ->
+        ids += picked()
+        return ids.mapNotNull { id ->
             val chat = request(TdApi.GetChat(id)) as? TdApi.Chat ?: return@mapNotNull null
-            if (chat.type is TdApi.ChatTypeSupergroup || chat.type is TdApi.ChatTypeBasicGroup) chat else null
+            when (val type = chat.type) {
+                is TdApi.ChatTypeSupergroup -> TelegramLiveList.Entry(id, chat.title, type.isChannel)
+                is TdApi.ChatTypeBasicGroup -> TelegramLiveList.Entry(id, chat.title, false)
+                else -> null
+            }
         }
-        chats = withKnownBroadcasts(chats)
-        val result = chats.map { chat ->
-            val isChannel = (chat.type as? TdApi.ChatTypeSupergroup)?.isChannel == true
-            val state = if ((chat.videoChat?.groupCallId ?: 0) != 0) broadcastOf(chat).state else State.Offline
-            Channel(chat.id, chat.title, isChannel, state, chat.id in picked)
-        }
-        Log.d(TAG, "Live check: ${result.size} chats, ${result.count { it.state == State.Live }} live")
-        return result.sortedWith(compareBy<Channel> { it.state != State.Live }.thenBy { !it.picked })
     }
-
-    /** When each channel's full info was last read for its broadcast (see [withKnownBroadcasts]). */
-    private val fullInfoReadAt = ConcurrentHashMap<Long, Long>()
 
     /**
      * TDLib's chat list only says a channel has a broadcast on; the broadcast's id (Chat.videoChat.groupCallId)
-     * stays 0 until the channel's full info is read. So for channels and groups showing none, read the full info
-     * (a few at a time, at most once a minute per chat) and read the chat again.
+     * stays 0 until the channel's full info is read. So for chats showing none, read the full info (a few at a
+     * time) and read the chat again.
      */
-    private suspend fun withKnownBroadcasts(chats: List<TdApi.Chat>): List<TdApi.Chat> = coroutineScope {
-        val now = System.currentTimeMillis()
-        val unknown = chats.filter { chat ->
-            chat.type is TdApi.ChatTypeSupergroup && (chat.videoChat?.groupCallId ?: 0) == 0 &&
-                now - (fullInfoReadAt[chat.id] ?: 0L) > FULL_INFO_EVERY_MS
-        }.take(MAX_FULL_INFO_READS)
-        if (unknown.isEmpty()) return@coroutineScope chats
+    private suspend fun checkStates(chatIds: List<Long>) = coroutineScope {
         val permits = Semaphore(4)
-        val refreshed = unknown.map { chat ->
+        chatIds.map { id ->
             async {
                 permits.withPermit {
-                    val supergroupId = (chat.type as TdApi.ChatTypeSupergroup).supergroupId
-                    request(TdApi.GetSupergroupFullInfo(supergroupId))
-                    fullInfoReadAt[chat.id] = System.currentTimeMillis()
-                    request(TdApi.GetChat(chat.id)) as? TdApi.Chat
+                    val chat = request(TdApi.GetChat(id)) as? TdApi.Chat
+                    val supergroup = chat?.type as? TdApi.ChatTypeSupergroup
+                    val fullInfoRead = supergroup == null || (chat.videoChat?.groupCallId ?: 0) != 0 ||
+                        request(TdApi.GetSupergroupFullInfo(supergroup.supergroupId)) != null
+                    // "Offline" counts only when the full info was read; an id that is known says enough without it.
+                    val state = knownState(id)?.takeIf { fullInfoRead || it != State.Offline }
+                    val now = System.currentTimeMillis()
+                    if (state != null) list.setState(id, state, now) else list.setUnanswered(id, now)
                 }
             }
-        }.awaitAll().filterNotNull().associateBy { it.id }
-        chats.map { refreshed[it.id] ?: it }
+        }.awaitAll()
+    }
+
+    /** Telegram says a broadcast started or ended in [chatId]: the list follows without a new check. */
+    internal fun onVideoChat(chatId: Long, groupCallId: Int) {
+        if (list.entry(chatId) == null) return
+        val startedFor = account
+        scope.launch {
+            val state = if (groupCallId == 0) State.Offline else knownState(chatId) ?: return@launch
+            if (startedFor != account || list.entry(chatId)?.state == state) return@launch
+            list.setState(chatId, state, System.currentTimeMillis())
+            publish()
+            save(startedFor)
+        }
+    }
+
+    /** Shows what [list] holds now, and has Live TV read its playlist again when that changed. */
+    private fun publish() {
+        val picked = picked()
+        val inPlaylist: List<Channel>
+        val before: List<Channel>
+        synchronized(mutableKnown) {
+            before = mutableKnown.value.orEmpty().filter(::isListed)
+            val channels = list.entries()
+                .map { Channel(it.chatId, it.title, it.isChannel, it.state, it.chatId in picked) }
+                .sortedWith(compareBy<Channel> { it.state != State.Live }.thenBy { !it.picked })
+            if (channels.isEmpty() && mutableKnown.value == null) return
+            mutableKnown.value = channels
+            inPlaylist = channels.filter(::isListed)
+        }
+        if (autoLive && inPlaylist != before) runCatching { com.nuvio.tv.reshaped.livetv.LiveTvRepository.syncTelegramSource() }
+    }
+
+    private fun isListed(channel: Channel) = channel.picked || channel.state == State.Live
+
+    private fun save(startedFor: Int) {
+        synchronized(fileLock) {
+            if (startedFor != account) return
+            val target = file ?: return
+            runCatching {
+                val part = File(target.path + ".part")
+                part.writeText(list.toJson())
+                if (!part.renameTo(target)) part.delete()
+            }.onFailure { Log.w(TAG, "Unable to keep the known channels", it) }
+        }
     }
 
     /** What the Live TV playlist lists: picked channels, plus the viewer's live ones when [autoLive] is on. */
     suspend fun playlistChannels(): List<Channel> {
         if (!isShownInLiveTv) return emptyList()
-        // Live TV can load before Telegram finished signing in at app start.
-        awaitSignedIn()
-        val picked = picked()
         if (!autoLive) {
-            return picked.mapNotNull { id ->
+            // Live TV can load before Telegram finished signing in at app start.
+            awaitSignedIn()
+            return picked().mapNotNull { id ->
                 val broadcast = broadcast(id) ?: return@mapNotNull null
                 Channel(id, broadcast.title, true, broadcast.state, true)
             }
         }
-        return channels().filter { it.picked || it.state == State.Live }
+        // What is known comes at once; what the check finds makes Live TV read this again (see [publish]).
+        loaded.value
+        refresh()
+        val ready = known.value.orEmpty().filter(::isListed)
+        if (ready.isNotEmpty()) return ready
+        withTimeoutOrNull(FIRST_PLAYLIST_WAIT_MS) {
+            combine(known, checking) { channels, busy -> !busy || channels.orEmpty().any(::isListed) }.first { it }
+        }
+        return known.value.orEmpty().filter(::isListed)
     }
 
     suspend fun awaitSignedIn(timeoutMs: Long = 20_000L): Boolean =

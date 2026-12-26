@@ -84,12 +84,9 @@ internal fun LazyListScope.shontiTelegramLiveItems() {
 
 @Composable
 private fun TelegramLiveChannelsDialog(onDismiss: () -> Unit) {
-    var channels by remember { mutableStateOf<List<TelegramLive.Channel>?>(null) }
-    var reload by remember { mutableStateOf(0) }
-    LaunchedEffect(reload) {
-        channels = null
-        channels = runCatching { TelegramLive.channels() }.getOrDefault(emptyList())
-    }
+    val known by TelegramLive.known.collectAsState()
+    val checking by TelegramLive.checking.collectAsState()
+    LaunchedEffect(Unit) { TelegramLive.refresh() }
     val revision by TelegramLive.revision.collectAsState()
     val picked = remember(revision) { TelegramLive.picked() }
     NuvioDialog(
@@ -98,7 +95,7 @@ private fun TelegramLiveChannelsDialog(onDismiss: () -> Unit) {
         subtitle = stringResource(R.string.shonti_tglive_pick_instruction),
         width = 640.dp,
     ) {
-        val list = channels
+        val list = known ?: emptyList<TelegramLive.Channel>().takeIf { !checking }
         Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
             when {
                 list == null -> LiveInfo(stringResource(R.string.shonti_tgseries_loading))
@@ -125,7 +122,7 @@ private fun TelegramLiveChannelsDialog(onDismiss: () -> Unit) {
                 }
             }
             Button(
-                onClick = { reload++ },
+                onClick = { TelegramLive.refresh(force = true) },
                 colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundCard,
                     contentColor = NuvioTheme.colors.TextPrimary,
