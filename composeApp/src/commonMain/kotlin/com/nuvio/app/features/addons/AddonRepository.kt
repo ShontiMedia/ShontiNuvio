@@ -7,6 +7,8 @@ import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.core.sync.putSyncOriginClientId
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.shonti.ShontiBuildService
+import com.nuvio.app.shonti.ShontiStorage
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.rpc
@@ -57,6 +59,7 @@ private data class AddonPushItem(
 )
 
 private const val ADDON_PUSH_DEBOUNCE_MS = 500L
+private const val KEY_ACCOUNT_LISTS_READ = "account_addon_lists_read"
 
 internal fun shouldPushAddonsToServer(authState: AuthState): Boolean =
     authState is AuthState.Authenticated && !authState.isAnonymous
@@ -125,6 +128,7 @@ object AddonRepository {
         activeRefreshJobs.cancelAll()
         pushJobsByProfile.values.forEach(Job::cancel)
         pushJobsByProfile.clear()
+        ShontiStorage.putString(KEY_ACCOUNT_LISTS_READ, null)
         currentProfileId = 1
         initialized = false
         pulledFromServer = false
@@ -144,6 +148,7 @@ object AddonRepository {
                 }
                 .decodeList<AddonRow>()
 
+            val readUserId = signedInUserId()
             val rowsByUrl = linkedMapOf<String, AddonRow>()
             rows.forEach { row ->
                 val manifestUrl = ensureManifestSuffix(row.url)
@@ -183,6 +188,7 @@ object AddonRepository {
                         putSyncOriginClientId()
                     }
                     SupabaseProvider.client.postgrest.rpc("sync_push_addons", params)
+                    markAccountListRead(currentProfileId, readUserId)
                     log.i { "pullFromServer() — migration push done (${addons.size} addons)" }
                     InAppLogger.info("Addons/Repository", "migrated local addons to server count=${addons.size}")
                     return
@@ -213,6 +219,7 @@ object AddonRepository {
                     }
                     pulledFromServer = true
                     initialized = true
+                    markAccountListRead(currentProfileId, readUserId)
                     return
                 }
             }
@@ -238,6 +245,7 @@ object AddonRepository {
             }
             pulledFromServer = true
             initialized = true
+            markAccountListRead(currentProfileId, readUserId)
             log.i { "pullFromServer() — applied ${urls.size} addons to state" }
             InAppLogger.info("Addons/Repository", "pullFromServer applied=${urls.size}")
         }.onFailure { e ->
@@ -390,11 +398,31 @@ object AddonRepository {
 
     /** ShontiNuvio: the add-on URLs the signed-in account holds for the active profile (to spot an empty account). */
     internal suspend fun shontiRemoteAddonUrls(): List<String> =
+        fetchAccountRows(currentProfileId).map { ensureManifestSuffix(it.url) }
+
+    /** ShontiNuvio: the account has nothing of the user's own, so the build may replace its list. */
+    internal fun shontiAccountIsOurs() = markAccountListRead(currentProfileId, signedInUserId())
+
+    private suspend fun fetchAccountRows(profileId: Int): List<AddonRow> =
         SupabaseProvider.client.postgrest
             .from("addons")
-            .select { filter { eq("profile_id", currentProfileId) } }
+            .select {
+                filter { eq("profile_id", profileId) }
+                order("sort_order", Order.ASCENDING)
+            }
             .decodeList<AddonRow>()
-            .map { ensureManifestSuffix(it.url) }
+
+    private fun signedInUserId(): String? = (AuthRepository.state.value as? AuthState.Authenticated)?.userId
+
+    private fun accountListWasRead(profileId: Int, userId: String): Boolean =
+        profileId in AccountListsRead.restore(ShontiStorage.getString(KEY_ACCOUNT_LISTS_READ), userId).profileIds
+
+    /** From here on a push may replace the account's list: this phone holds it. Cleared on sign-out. */
+    private fun markAccountListRead(profileId: Int, userId: String?) {
+        if (userId == null || userId != signedInUserId() || accountListWasRead(profileId, userId)) return
+        val read = AccountListsRead.restore(ShontiStorage.getString(KEY_ACCOUNT_LISTS_READ), userId)
+        ShontiStorage.putString(KEY_ACCOUNT_LISTS_READ, read.copy(profileIds = read.profileIds + profileId).saved())
+    }
 
     fun removeAddon(manifestUrl: String) {
         if (isUsingPrimaryAddonsFromSecondaryProfile()) {
@@ -556,7 +584,10 @@ object AddonRepository {
             return
         }
         val profileId = currentProfileId
-        val addons = _uiState.value.addons
+        val userId = signedInUserId() ?: return
+        // Checked with the list, not after the wait: the account may be read in between, and this list is older.
+        val accountRead = accountListWasRead(profileId, userId)
+        val localAddons = _uiState.value.addons
             .distinctBy { it.manifestUrl }
             .mapIndexed { index, addon ->
                 AddonPushItem(
@@ -575,6 +606,7 @@ object AddonRepository {
                     log.d { "pushToServer() — cancelled: registered authenticated session no longer active" }
                     return@launch
                 }
+                val addons = if (accountRead) localAddons else localWithAccountAddons(profileId, localAddons)
                 log.d { "pushToServer() — profileId=$profileId, pushing ${addons.size} addons" }
                 InAppLogger.debug("Addons/Repository", "pushToServer profile=$profileId count=${addons.size}")
                 val params = buildJsonObject {
@@ -584,6 +616,8 @@ object AddonRepository {
                 }
                 SupabaseProvider.client.postgrest.rpc("sync_push_addons", params)
                 log.d { "pushToServer() — success" }
+                // The account was empty, so it now holds exactly this list.
+                if (addons == localAddons) markAccountListRead(profileId, userId)
                 InAppLogger.info("Addons/Repository", "pushToServer success count=${addons.size}")
             } catch (error: CancellationException) {
                 throw error
@@ -597,6 +631,16 @@ object AddonRepository {
             }
         }
         pushJobsByProfile[profileId] = pushJob
+    }
+
+    /** For a list that was never read from the account here: throws when it can't be read now, so nothing is sent. */
+    private suspend fun localWithAccountAddons(profileId: Int, local: List<AddonPushItem>): List<AddonPushItem> {
+        InAppLogger.warn("Addons/Repository", "pushToServer: account list not read yet, keeping its addons")
+        val account = fetchAccountRows(profileId).map { row ->
+            AddonPushItem(url = ensureManifestSuffix(row.url), name = row.name.orEmpty(), enabled = row.enabled)
+        }
+        return accountAddonsFirst(account, local, ShontiBuildService.appliedAddonUrls) { it.url }
+            .mapIndexed { index, addon -> addon.copy(sortOrder = index) }
     }
 
     private fun markRefreshing(manifestUrl: String, job: Job) {

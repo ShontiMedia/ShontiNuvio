@@ -380,6 +380,8 @@ internal object SmartStreamRanking {
             .sortedWith(orderFor(settings, device))
             .let { all -> all.filter { it.info.instant != SmartInstant.NO }.ifEmpty { all } }
             .let(::withDubbedFirst)
+            // Shonti: a source that just failed on this phone waits until nothing else is left.
+            .failedLast { FailedSources.contains(it.stream) }
         val best = ranked.firstOrNull()
         val goodEnough = best != null &&
             best.info.instant == SmartInstant.YES &&
@@ -405,7 +407,9 @@ internal object SmartStreamRanking {
                 val info = infoOf(stream)
                 SmartRankedStream(stream, info, score(info, device, target, runtime), index)
             }
-        val decent = candidates.filterNot { it.info.isLowQuality }.ifEmpty { candidates }
+        val good = candidates.filterNot { it.info.isLowQuality }.ifEmpty { candidates }
+        // Shonti: not one that just failed on this phone, unless there is nothing else. The list keeps its order.
+        val decent = good.filterNot { FailedSources.contains(it.stream) }.ifEmpty { good }
         val order = orderFor(settings, device)
         val top = dubbedPick(decent) ?: decent.minWithOrNull(order)
         val best = top?.let { SmartPick(it.stream, it.info, reasons(it.info, device, target)) }

@@ -117,4 +117,25 @@ class SubtitleCharsetDetectorTest {
         val mojibake = String(hebrew.toByteArray(Charset.forName("windows-1255")), Charset.forName("windows-1252"))
         assertEquals(hebrew, SubtitleCharsetDetector.decode(mojibake.toByteArray(Charsets.UTF_8), languageHint = "heb"))
     }
+
+    @Test
+    fun `utf8 saved twice is repaired`() {
+        // UTF-8 bytes read as windows-1252 the way browsers and editors do it, then saved as UTF-8 again.
+        fun savedTwice(text: String): String = text.toByteArray(Charsets.UTF_8).map { byte ->
+            val code = byte.toInt() and 0xFF
+            if (code in setOf(0x81, 0x8D, 0x8F, 0x90, 0x9D)) code.toChar()
+            else String(byteArrayOf(byte), Charset.forName("windows-1252"))[0]
+        }.joinToString("")
+
+        val alphabet = subtitle("אבגדהוזחטיכלמנסעפצקרשת ךםןףץ", "<i>שלום, Netflix?</i>")
+        for (text in listOf(hebrew, alphabet)) {
+            for (hint in listOf(null, "heb", "en")) {
+                assertEquals(text, SubtitleCharsetDetector.decode(savedTwice(text).toByteArray(), languageHint = hint))
+            }
+            assertEquals(text, SubtitleCharsetDetector.repairUtf8SavedTwice("\uFEFF" + savedTwice(text)))
+        }
+        for (text in listOf(hebrew, polish, russian, "Où étiez-vous ? À l'école, déjà ! Ça a été très étrange, « répète »")) {
+            assertEquals(null, SubtitleCharsetDetector.repairUtf8SavedTwice(text))
+        }
+    }
 }

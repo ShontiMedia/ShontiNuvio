@@ -99,7 +99,8 @@ object StreamAutoPlaySelector {
             } else {
                 selectedPlugins.isEmpty() || stream.addonName in selectedPlugins
             }
-        }
+            // Shonti: a source that just failed on this phone is picked only when nothing else is left.
+        }.failedLast(FailedSources::contains)
         if (candidateStreams.isEmpty()) return StreamAutoPlayEvaluation()
         if (mode == StreamAutoPlayMode.MANUAL && !bingeGroupOnly) {
             return StreamAutoPlayEvaluation()
@@ -107,7 +108,9 @@ object StreamAutoPlaySelector {
 
         val targetBingeGroup = preferredBingeGroup?.trim().orEmpty()
         val bingeGroupCandidates = if (preferBingeGroupInSelection && targetBingeGroup.isNotEmpty()) {
-            candidateStreams.filter { stream -> stream.behaviorHints.bingeGroup == targetBingeGroup }
+            candidateStreams.filter { stream ->
+                stream.behaviorHints.bingeGroup == targetBingeGroup && !FailedSources.contains(stream)
+            }
         } else {
             emptyList()
         }
@@ -128,14 +131,7 @@ object StreamAutoPlaySelector {
         if (mode == StreamAutoPlayMode.MANUAL) {
             return StreamAutoPlayEvaluation()
         }
-        val preferredStream = if (preferBingeGroupInSelection && targetBingeGroup.isNotEmpty()) {
-            candidateStreams.firstOrNull { stream ->
-                stream.behaviorHints.bingeGroup == targetBingeGroup &&
-                    stream.isAutoPlayable(debridEnabled, activeResolverProviderId)
-            }
-        } else {
-            null
-        }
+        val preferredStream = preferredReadyStream
         val matchingStreams = when (mode) {
             StreamAutoPlayMode.MANUAL -> emptyList()
             StreamAutoPlayMode.FIRST_STREAM -> candidateStreams

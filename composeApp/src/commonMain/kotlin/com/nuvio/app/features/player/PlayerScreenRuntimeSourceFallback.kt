@@ -1,5 +1,9 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.network.NetworkStatusRepository
+import com.nuvio.app.features.livetv.LIVE_TV_REPLAY_CONTENT_TYPE
+import com.nuvio.app.features.servers.ServerStreams
+import com.nuvio.app.features.streams.FailedSources
 import com.nuvio.app.features.streams.SmartStreamRanking
 import com.nuvio.app.features.streams.SmartStreamSettingsRepository
 import com.nuvio.app.features.streams.currentSmartDeviceProfile
@@ -9,6 +13,7 @@ import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.DirectDebridPlayableResult
 import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
+import com.nuvio.app.features.streams.SourceTraces
 import com.nuvio.app.features.streams.StreamAutoPlaySelector
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.streams.StreamItem
@@ -147,12 +152,12 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
         return true
     }
     val settings = playerSettingsUiState
-    if (!settings.streamAutoPlayFallbackActive) return false
     // Shonti: with "switch engine on error" on (Android default), the other engine is tried first
     // for this source and the next source only after that.
-    if (!slowStart && !isIos && settings.autoSwitchPlaybackEngineOnError && !engineFailoverDisarmed &&
+    val otherEngineFirst = !slowStart && !isIos && settings.autoSwitchPlaybackEngineOnError && !engineFailoverDisarmed &&
         engineFailoverSourceIdentity != activePlaybackIdentity
-    ) return false
+    if (!slowStart && !otherEngineFirst) rememberFailedSource()
+    if (!settings.streamAutoPlayFallbackActive || otherEngineFirst) return false
     if (initialLoadCompleted) return false
     val failedUrl = activeSourceUrl
     if (failedUrl.isBlank() || (failedUrl != autoSelectedSourceUrl && failedUrl != manualPickedSourceUrl)) return false
@@ -244,6 +249,30 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: Stri
     return true
 }
 
+/** Shonti: a source that gave no picture is left for last in the next hours; [forgetFailedSource] undoes it. */
+private fun PlayerScreenRuntime.rememberFailedSource() {
+    val url = activeSourceUrl
+    if (initialLoadCompleted || url.isBlank()) return
+    // Usenet has its own memory; a Live TV channel is not a release; the user's own server is the user's to fix.
+    if (UsenetPlayback.isEngineUrl(url) || ServerStreams.isServerSourceId(activeProviderAddonId)) return
+    if (isLiveTvPlayback || contentType == LIVE_TV_REPLAY_CONTENT_TYPE) return
+    // Without a connection nothing opens, which says nothing about the source.
+    if (NetworkStatusRepository.uiState.value.isOfflineLike) return
+    FailedSources.record(playingSourceTraces())
+}
+
+/** Shonti: the source plays after all. */
+internal fun PlayerScreenRuntime.forgetFailedSource() = FailedSources.forget(playingSourceTraces())
+
+private fun PlayerScreenRuntime.playingSourceTraces() = SourceTraces(
+    addonName = activeProviderName,
+    name = activeStreamTitle,
+    infoHash = activeStream?.p2pInfoHash ?: currentStreamInfoHash,
+    filename = activeSourceFilename,
+    url = activeSourceUrl,
+    description = activeStreamSubtitle,
+)
+
 private fun PlayerScreenRuntime.countSourceFallbackFailure(addonId: String?) {
     if (addonId == null) return
     sourceFallbackFailuresByAddon[addonId] = (sourceFallbackFailuresByAddon[addonId] ?: 0) + 1
@@ -263,7 +292,7 @@ internal fun StreamItem.canReplaceFailedSource(
  *
  * Shonti: an add-on whose server refuses one file usually refuses the rest too, and its sources used up all the
  * tries (shonti.161). After [SOURCE_FALLBACK_FAILURES_PER_ADDON] failures its other sources wait until no other
- * add-on, Telegram included, has a source left.
+ * add-on, Telegram included, has a source left. Sources that failed in the last hours come after all of these.
  */
 internal fun nextSourceFallbackCandidate(
     streams: List<StreamItem>,
@@ -288,8 +317,11 @@ internal fun nextSourceFallbackCandidate(
     // in list order, the same way "first source" does.
     val smartSettings = SmartStreamSettingsRepository.state.value
     val manual = !smartSettings.autoPlay && settings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL
-    val (failing, others) = untried.partition { (failuresByAddon[it.addonId] ?: 0) >= SOURCE_FALLBACK_FAILURES_PER_ADDON }
-    for (tier in ShontiSourceTiers.split(others) + ShontiSourceTiers.split(failing)) {
+    val (failedBefore, fresh) = untried.partition(FailedSources::contains)
+    val (failing, others) = fresh.partition { (failuresByAddon[it.addonId] ?: 0) >= SOURCE_FALLBACK_FAILURES_PER_ADDON }
+    for (tier in ShontiSourceTiers.split(others) + ShontiSourceTiers.split(failing) +
+        ShontiSourceTiers.split(failedBefore)
+    ) {
         if (tier.isEmpty()) continue
         val picked = if (smartSettings.autoPlay) {
             SmartStreamRanking.rankForAutoPlay(

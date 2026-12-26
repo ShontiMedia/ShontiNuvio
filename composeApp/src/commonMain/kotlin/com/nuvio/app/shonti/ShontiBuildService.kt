@@ -138,8 +138,13 @@ object ShontiBuildService {
         AddonRepository.initialize()
         val remote = AddonRepository.shontiRemoteAddonUrls().mapNotNull { AddonRepository.shontiNormalize(it) }
         val local = AddonRepository.uiState.value.addons.map { it.manifestUrl }
-        return (remote + local).all { it in ours }
+        if (!(remote + local).all { it in ours }) return false
+        AddonRepository.shontiAccountIsOurs()
+        return true
     }
+
+    /** The add-ons the build put on this phone. */
+    val appliedAddonUrls: List<String> get() = readList(KEY_APPLIED)
 
     // ---- settings the Shonti page changes ----
 
