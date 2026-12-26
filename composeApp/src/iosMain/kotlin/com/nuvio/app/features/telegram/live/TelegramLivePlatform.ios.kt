@@ -47,10 +47,10 @@ internal actual object TelegramLivePlatform {
         put("@type", if (archive) "chatListArchive" else "chatListMain")
     }
 
-    actual suspend fun chatIds(archive: Boolean, limit: Int): List<Long> {
+    actual suspend fun chatIds(archive: Boolean, limit: Int): List<Long>? {
         request(buildJsonObject { put("@type", "loadChats"); put("chat_list", chatList(archive)); put("limit", limit) })
         val chats = request(buildJsonObject { put("@type", "getChats"); put("chat_list", chatList(archive)); put("limit", limit) })
-        return (chats?.get("chat_ids") as? JsonArray)?.mapNotNull { it.asLong() }.orEmpty()
+        return (chats?.get("chat_ids") as? JsonArray)?.mapNotNull { it.asLong() }
     }
 
     actual suspend fun chat(chatId: Long): TgLiveChat? {
@@ -71,9 +71,8 @@ internal actual object TelegramLivePlatform {
         )
     }
 
-    actual suspend fun loadSupergroupFullInfo(supergroupId: Long) {
-        request(buildJsonObject { put("@type", "getSupergroupFullInfo"); put("supergroup_id", supergroupId) })
-    }
+    actual suspend fun loadSupergroupFullInfo(supergroupId: Long): Boolean =
+        request(buildJsonObject { put("@type", "getSupergroupFullInfo"); put("supergroup_id", supergroupId) }) != null
 
     actual suspend fun groupCall(groupCallId: Int): TgLiveCall? {
         val call = request(buildJsonObject { put("@type", "getGroupCall"); put("group_call_id", groupCallId) })

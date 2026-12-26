@@ -30,10 +30,10 @@ internal actual object TelegramLivePlatform {
             throw TgLiveException(e.message.orEmpty())
         }
 
-    actual suspend fun chatIds(archive: Boolean, limit: Int): List<Long> {
+    actual suspend fun chatIds(archive: Boolean, limit: Int): List<Long>? {
         val list: TdApi.ChatList = if (archive) TdApi.ChatListArchive() else TdApi.ChatListMain()
         request(TdApi.LoadChats(list, limit))
-        return (request(TdApi.GetChats(list, limit)) as? TdApi.Chats)?.chatIds?.toList().orEmpty()
+        return (request(TdApi.GetChats(list, limit)) as? TdApi.Chats)?.chatIds?.toList()
     }
 
     actual suspend fun chat(chatId: Long): TgLiveChat? {
@@ -50,9 +50,8 @@ internal actual object TelegramLivePlatform {
         )
     }
 
-    actual suspend fun loadSupergroupFullInfo(supergroupId: Long) {
-        request(TdApi.GetSupergroupFullInfo(supergroupId))
-    }
+    actual suspend fun loadSupergroupFullInfo(supergroupId: Long): Boolean =
+        request(TdApi.GetSupergroupFullInfo(supergroupId)) != null
 
     actual suspend fun groupCall(groupCallId: Int): TgLiveCall? {
         val call = request(TdApi.GetGroupCall(groupCallId)) as? TdApi.GroupCall ?: return null

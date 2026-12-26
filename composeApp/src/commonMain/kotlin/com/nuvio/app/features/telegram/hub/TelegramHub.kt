@@ -116,8 +116,8 @@ object TelegramHub {
     suspend fun channels(): List<HubChannel> {
         if (!isSignedIn()) return emptyList()
         val ids = LinkedHashSet<Long>()
-        ids += TelegramLivePlatform.chatIds(archive = false, limit = 500)
-        ids += TelegramLivePlatform.chatIds(archive = true, limit = 500)
+        ids += TelegramLivePlatform.chatIds(archive = false, limit = 500).orEmpty()
+        ids += TelegramLivePlatform.chatIds(archive = true, limit = 500).orEmpty()
         return ids.mapNotNull { id ->
             val chat = TelegramHubPlatform.chat(id)?.takeIf { it.isGroupOrChannel } ?: return@mapNotNull null
             HubChannel(chat.id, chat.title, chat.isChannel, chat.unread, chat.lastMessageDate)
@@ -168,7 +168,7 @@ object TelegramHub {
     private suspend fun ensureChat(chatId: Long) {
         if (TelegramHubPlatform.chat(chatId) != null) return
         for (archive in listOf(false, true)) {
-            TelegramLivePlatform.chatIds(archive = archive, limit = 500)
+            TelegramLivePlatform.chatIds(archive = archive, limit = 500).orEmpty()
             if (TelegramHubPlatform.chat(chatId) != null) return
         }
     }
