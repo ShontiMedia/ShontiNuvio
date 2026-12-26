@@ -36,6 +36,8 @@ internal object ShontiLiveDub {
     private const val TAG = "ShontiLiveDub"
     private const val PREFS = "shonti_live_dub"
     private const val KEY_ENABLED = "enabled"
+    private const val KEY_VOICE = "voice"
+    /** Up to build 514 the only choice was a switch for [Voices.Speaker]. */
     private const val KEY_SPEAKER_VOICE = "speaker_voice"
     private const val KEY_SYNC_PICTURE = "sync_picture"
     private const val KEY_SYNC_TRIM = "sync_trim_seconds"
@@ -81,14 +83,22 @@ internal object ShontiLiveDub {
     }
 
     /**
-     * The dub copies each speaker's own voice (a man sounds like a man, a woman like a woman) instead of the one fixed
-     * Hebrew voice. Off by default: a copied voice can bring its foreign accent along. Read at the next connection.
+     * Who speaks the Hebrew. A fixed voice speaks for everyone (Google allows one per session); [Speaker] copies each
+     * speaker instead, sometimes with their foreign accent or the wrong voice. [id] is what the server knows it by,
+     * null = the server's default.
      */
-    fun isSpeakerVoice(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SPEAKER_VOICE, false)
+    enum class Voices(val id: String?) { Default(null), YoungWoman("young_woman"), Man("man"), Speaker("speaker") }
 
-    fun setSpeakerVoice(context: Context, on: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SPEAKER_VOICE, on).apply()
+    /** Read at the next connection (the next channel). */
+    fun voice(context: Context): Voices {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val saved = prefs.getString(KEY_VOICE, null)
+            ?: return if (prefs.getBoolean(KEY_SPEAKER_VOICE, false)) Voices.Speaker else Voices.Default
+        return Voices.entries.firstOrNull { it.name == saved } ?: Voices.Default
+    }
+
+    fun setVoice(context: Context, voice: Voices) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_VOICE, voice.name).apply()
     }
 
     const val SYNC_TRIM_DEFAULT = 0
@@ -238,7 +248,7 @@ internal object ShontiLiveDub {
             }
             // The server locks the voice into the Live token, so the choice goes with the token request.
             val body = JSONObject().put("token", token)
-                .apply { if (isSpeakerVoice(context)) put("voice", "speaker") }
+                .apply { voice(context).id?.let { put("voice", it) } }
                 .toString().toRequestBody("application/json".toMediaType())
             val json = runCatching {
                 http.newCall(Request.Builder().url(TOKEN_URL).post(body).build()).execute().use { r ->
@@ -268,7 +278,7 @@ internal object ShontiLiveDub {
             val accessToken = json.optString("accessToken")
             val model = json.optString("model").ifBlank { "gemini-4-live-translate" }
             // Which voice the server locked in, for a report about the voice (older servers don't say).
-            Log.i(TAG, "live dub: asked for ${if (isSpeakerVoice(context)) "speaker" else "fixed"} voice, got ${json.optString("voice").ifBlank { "?" }}")
+            Log.i(TAG, "live dub: asked for ${voice(context).id ?: "default"} voice, got ${json.optString("voice").ifBlank { "?" }}")
             val request = Request.Builder().url("$WS_URL?access_token=$accessToken").build()
             socket = http.newWebSocket(request, object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {

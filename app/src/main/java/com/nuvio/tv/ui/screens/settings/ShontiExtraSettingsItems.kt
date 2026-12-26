@@ -234,20 +234,27 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             },
         )
     }
-    item(key = "shonti_live_dub_speaker_voice") {
-        // The dub in a voice like the speaker's instead of the one fixed voice (owner 2026-12-25), off by default.
+    item(key = "shonti_live_dub_voice") {
+        // Who speaks the dub (owner 2026-12-25, more voices after a user's feedback 12-26); each press moves to the next.
         val context = LocalContext.current
         val linked = remember { com.nuvio.tv.ui.screens.player.ShontiLiveSubs.token(context) != null }
-        var on by remember { mutableStateOf(com.nuvio.tv.ui.screens.player.ShontiLiveDub.isSpeakerVoice(context)) }
-        SettingsToggleRow(
-            title = stringResource(R.string.shonti_live_dub_speaker_voice_title),
-            subtitle = stringResource(R.string.shonti_live_dub_speaker_voice_description),
-            expandSubtitleOnFocus = true,
-            checked = on,
-            enabled = linked || on,
-            onToggle = {
-                on = !on
-                com.nuvio.tv.ui.screens.player.ShontiLiveDub.setSpeakerVoice(context, on)
+        var voice by remember { mutableStateOf(com.nuvio.tv.ui.screens.player.ShontiLiveDub.voice(context)) }
+        val voices = com.nuvio.tv.ui.screens.player.ShontiLiveDub.Voices.entries
+        SettingsActionRow(
+            title = stringResource(R.string.shonti_live_dub_voice_title),
+            subtitle = stringResource(R.string.shonti_live_dub_voice_description),
+            value = stringResource(
+                when (voice) {
+                    com.nuvio.tv.ui.screens.player.ShontiLiveDub.Voices.Default -> R.string.shonti_live_dub_voice_default
+                    com.nuvio.tv.ui.screens.player.ShontiLiveDub.Voices.YoungWoman -> R.string.shonti_live_dub_voice_young_woman
+                    com.nuvio.tv.ui.screens.player.ShontiLiveDub.Voices.Man -> R.string.shonti_live_dub_voice_man
+                    com.nuvio.tv.ui.screens.player.ShontiLiveDub.Voices.Speaker -> R.string.shonti_live_dub_voice_speaker
+                }
+            ),
+            enabled = linked || voice != com.nuvio.tv.ui.screens.player.ShontiLiveDub.Voices.Default,
+            onClick = {
+                voice = voices[(voice.ordinal + 1) % voices.size]
+                com.nuvio.tv.ui.screens.player.ShontiLiveDub.setVoice(context, voice)
             },
         )
     }

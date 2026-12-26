@@ -267,8 +267,12 @@
     <string name="shonti_commentator_mute_no_centre">🔇 השתק שדרן: הסאונד כאן סטריאו, אין ערוץ שדרן נפרד</string>
     <string name="shonti_live_dub_title">דיבוב לייב (AI)</string>
     <string name="shonti_live_dub_description">⚠️ הדיבוב מגיע כמה שניות אחרי השידור המקורי. קול בעברית מעל ערוצי הלייב בשפה זרה, והערוץ עצמו נשמע חלש מתחתיו. רץ רק על מפתח ה-Gemini האישי שלכם. במפתח בלי חיוב (Billing) בגוגל זה חינם: כשהמכסה החינמית נגמרת הדיבוב נעצר. עד %1$d דקות ביום. בחינם גוגל רשאית להשתמש בשמע לשיפור המודל.</string>
-    <string name="shonti_live_dub_speaker_voice_title">דיבוב לייב: קול כמו הדובר</string>
-    <string name="shonti_live_dub_speaker_voice_description">כבוי: קול עברי אחד, קבוע וברור, לכולם. פועל (בניסיון): הדיבוב מחקה את קול הדובר, כך שגבר נשמע כמו גבר ואישה כמו אישה. אנחנו מבקשים מגוגל מבטא ישראלי, אבל לפעמים עלול להישמע מבטא זר או קול לא מתאים</string>
+    <string name="shonti_live_dub_voice_title">דיבוב לייב: קול</string>
+    <string name="shonti_live_dub_voice_description">הקול שבוחרים מדבר בשם כולם. "כמו הדובר" (בניסיון) מחקה כל דובר, ולפעמים יוצא מבוגר, לא מתאים או במבטא זר. חל מהערוץ הבא</string>
+    <string name="shonti_live_dub_voice_default">אישה (רגיל)</string>
+    <string name="shonti_live_dub_voice_young_woman">אישה צעירה</string>
+    <string name="shonti_live_dub_voice_man">גבר</string>
+    <string name="shonti_live_dub_voice_speaker">כמו הדובר</string>
     <string name="shonti_live_dub_sync_title">דיבוב לייב: לעצור את התמונה כשהקול מאחר</string>
     <string name="shonti_live_dub_sync_description">⚠️ הצפייה תהיה עוד כמה שניות אחרי השידור המקורי. בערוצים שבהם הקול בעברית מגיע אחרי הדיבור, התמונה נעצרת לרגע פעם אחת כדי לקרב ביניהם (לא סנכרון שפתיים מדויק). כשהקול מקדים, הוא מחכה לבד. בערוצי HLS, בנגן ברירת המחדל של הלייב (mpv)</string>
     <string name="shonti_live_dub_sync_trim_title">דיבוב לייב: הזזת הקול</string>
