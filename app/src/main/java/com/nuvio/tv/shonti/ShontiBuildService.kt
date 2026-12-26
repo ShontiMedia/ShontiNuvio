@@ -667,6 +667,15 @@ class ShontiBuildService @Inject constructor(
             .any { canonical(it).equals(plain, true) }
     }
 
+    /**
+     * The add-ons the build's own folders were made for, or nothing for a folder the build did not write. The folders
+     * can stay in a profile that does not have these add-ons (an account with add-ons but no folders).
+     */
+    fun addonUrlsForFolders(collectionId: String): List<String> {
+        val ours = prefs.getStringSet(scopedKey(KEY_COLLECTION_IDS), null).orEmpty()
+        return if (collectionId in ours) readList(scopedKey(KEY_APPLIED)) else emptyList()
+    }
+
     /** Hosted on our site. */
     private fun isOurs(url: String): Boolean =
         runCatching { java.net.URI(url).host }.getOrNull()?.let { it.equals(SITE_HOST, true) || it.endsWith(".$SITE_HOST", true) } == true
