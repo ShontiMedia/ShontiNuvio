@@ -100,8 +100,29 @@ internal object SubtitleCharsetDetector {
         return decoded.encodeToByteArray()
     }
 
+    /** windows-1252 the way browsers read it: its five empty places stand for themselves (0x90 is in "א"). */
+    private fun win1252Byte(char: Char): Byte? = win1252Encoding[char]
+        ?: char.code.toByte().takeIf { char.code in setOf(0x81, 0x8D, 0x8F, 0x90, 0x9D) }
+
+    /**
+     * UTF-8 that was opened as windows-1252 and saved as UTF-8 again: "שלום" shows as "×©×œ×•×\u009D". Every character
+     * must turn back into one byte and all the bytes together must be valid UTF-8, which real text never is. Null when
+     * [text] is not that. From ArcNuvio (GPL-3), NuvioTV#5420.
+     */
+    fun repairUtf8SavedTwice(text: String): String? {
+        val body = text.removePrefix("\uFEFF")
+        if (body.all { it.code < 0x80 }) return null
+        val bytes = ByteArray(body.length)
+        body.forEachIndexed { i, char -> bytes[i] = win1252Byte(char) ?: return null }
+        if (bytes.count { it < 0 } < 8 || !isFastValidUtf8(bytes, 0, bytes.size)) return null
+        val repaired = bytes.decodeToString()
+        if (repaired.any { it == '\uFFFD' || (it < ' ' && it !in "\t\n\r") }) return null
+        return repaired.takeIf { it.count { char -> char.code >= 0x80 && char.isLetter() } >= 4 }
+    }
+
     fun repairDoubleEncodedUtf8IfNeeded(text: String, languageHint: String? = null): String {
         if (text.isEmpty()) return text
+        repairUtf8SavedTwice(text)?.let { return it }
 
         val normalized = languageHint?.trim()?.lowercase()?.substringBefore('-')?.substringBefore('_')
         val isHebrewHint = normalized == "heb" || normalized == "he" || normalized == "iw" || normalized?.startsWith("hebrew") == true
