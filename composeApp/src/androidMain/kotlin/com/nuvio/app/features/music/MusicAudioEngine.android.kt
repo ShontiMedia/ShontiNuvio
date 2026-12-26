@@ -86,7 +86,7 @@ actual object MusicAudioEngine {
         return p
     }
 
-    actual fun play(url: String, info: MusicNowPlaying) {
+    actual fun play(url: String, info: MusicNowPlaying, startMs: Long, paused: Boolean) {
         val context = appContext ?: return
         val p = player() ?: return
         val metadata = MediaMetadata.Builder()
@@ -96,9 +96,9 @@ actual object MusicAudioEngine {
             .setArtworkUri(info.artworkUrl?.let(Uri::parse))
             .setIsPlayable(true)
             .build()
-        p.setMediaItem(MediaItem.Builder().setUri(url).setMediaMetadata(metadata).build())
+        p.setMediaItem(MediaItem.Builder().setUri(url).setMediaMetadata(metadata).build(), startMs.coerceAtLeast(0))
         p.prepare()
-        p.playWhenReady = true
+        p.playWhenReady = !paused
         // The service shows the notification and keeps the process alive while music plays (media3 moves it to
         // the foreground itself once the song plays). The user just tapped play, so the app is in front.
         runCatching { context.startService(Intent(context, ShontiMusicService::class.java)) }
@@ -116,6 +116,7 @@ actual object MusicAudioEngine {
     }
 
     actual fun isPlaying(): Boolean = exo?.isPlaying == true
+    actual fun wantsToPlay(): Boolean = exo?.playWhenReady == true
     actual fun positionMs(): Long = exo?.currentPosition ?: 0
     actual fun durationMs(): Long = exo?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0
 

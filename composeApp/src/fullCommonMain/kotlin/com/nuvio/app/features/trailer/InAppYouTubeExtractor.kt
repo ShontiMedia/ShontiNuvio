@@ -161,6 +161,12 @@ private val CLIENTS = listOf(
     ),
 )
 
+/** The client (its key in [CLIENTS]) a googlevideo link was given to: the link names it in its `c` value. */
+internal fun clientOfStream(url: String?): String? {
+    val name = url?.substringAfter('?', "")?.split('&')?.firstOrNull { it.startsWith("c=") }?.substring(2) ?: return null
+    return CLIENTS.firstOrNull { it.context.stringValue("clientName").equals(name, ignoreCase = true) }?.key
+}
+
 class InAppYouTubeExtractor {
     private val log = Logger.withTag(TRAILER_EXTRACTOR_TAG)
 
@@ -212,20 +218,22 @@ class InAppYouTubeExtractor {
     /**
      * ShontiNuvio music screen: one URL with the song's sound only (AAC/M4A first, which both
      * ExoPlayer and AVPlayer play), falling back to a muxed file or the HLS playlist.
+     * [refusedUrl]: the link that stopped working mid-song; the client that gave it is used last.
      */
-    suspend fun extractAudioUrl(youtubeUrl: String): String? =
-        extract(youtubeUrl, singleUrl = false, audioOnly = true)?.videoUrl
+    suspend fun extractAudioUrl(youtubeUrl: String, refusedUrl: String? = null): String? =
+        extract(youtubeUrl, singleUrl = false, audioOnly = true, useLast = clientOfStream(refusedUrl))?.videoUrl
 
     private suspend fun extract(
         youtubeUrl: String,
         singleUrl: Boolean,
         audioOnly: Boolean = false,
+        useLast: String? = null,
     ): TrailerPlaybackSource? = withContext(Dispatchers.Default) {
         if (youtubeUrl.isBlank()) return@withContext null
 
         runCatching {
             withTimeout(EXTRACTOR_TIMEOUT_MS) {
-                extractPlaybackSourceInternal(youtubeUrl, singleUrl, audioOnly)
+                extractPlaybackSourceInternal(youtubeUrl, singleUrl, audioOnly, useLast)
             }
         }.onFailure {
             log.w { "Trailer extractor failed for $youtubeUrl: ${it.message}" }
@@ -236,6 +244,7 @@ class InAppYouTubeExtractor {
         youtubeUrl: String,
         singleUrl: Boolean,
         audioOnly: Boolean = false,
+        useLast: String? = null,
     ): TrailerPlaybackSource? {
         val videoId = extractVideoId(youtubeUrl) ?: return null
 
@@ -383,7 +392,7 @@ class InAppYouTubeExtractor {
 
         val rejectedClients = mutableSetOf<String>()
         if (audioOnly) {
-            resolveAudioOnly(adaptiveAudio)?.let { return it }
+            resolveAudioOnly(adaptiveAudio, useLast)?.let { return it }
             resolveProgressive(progressive, rejectedClients)?.let { return it }
             resolveHls(manifestUrls, rejectedClients)?.let { return it }
             log.w { "audio-only: no playable candidate" }
@@ -406,11 +415,12 @@ class InAppYouTubeExtractor {
         return null
     }
 
-    private suspend fun resolveAudioOnly(audio: List<StreamCandidate>): TrailerPlaybackSource? {
+    private suspend fun resolveAudioOnly(audio: List<StreamCandidate>, useLast: String?): TrailerPlaybackSource? {
         val ordered = audio
             .filter { it.isDefaultAudioTrack && it.client in TOKEN_FREE_CLIENTS }
             .sortedWith(
-                compareBy<StreamCandidate> { if (it.ext == "m4a") 0 else 1 }
+                compareBy<StreamCandidate> { it.client == useLast }
+                    .thenBy { if (it.ext == "m4a") 0 else 1 }
                     .thenBy { it.priority }
                     .thenByDescending { it.score },
             )
