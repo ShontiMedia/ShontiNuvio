@@ -235,9 +235,11 @@ internal fun nextSourceFallbackCandidate(
     // in list order, the same way "first source" does.
     val manual = settings.streamAutoPlayMode == com.nuvio.tv.data.local.StreamAutoPlayMode.MANUAL
     val mode = if (manual) com.nuvio.tv.data.local.StreamAutoPlayMode.FIRST_STREAM else settings.streamAutoPlayMode
-    // One that did not open lately waits until every tier has been tried.
-    val (failedLately, usable) = untried.partition(FailedSources::contains)
-    val tiers = com.nuvio.tv.shonti.ShontiSourceTiers.split(usable) + com.nuvio.tv.shonti.ShontiSourceTiers.split(failedLately)
+    // One that did not open lately (or an add-on's message) waits until every tier has been tried, and so does a
+    // cinema recording or a sample until every better source has been.
+    val (last, usable) = untried.partition(StreamAutoPlaySelector::isLastChoice)
+    val (poor, good) = usable.partition(com.nuvio.tv.shonti.ShontiAutoPlayGuard::isPoorCopy)
+    val tiers = listOf(good, poor, last).flatMap(com.nuvio.tv.shonti.ShontiSourceTiers::split)
     for (tier in tiers) {
         if (tier.isEmpty()) continue
         val picked = StreamAutoPlaySelector.selectAutoPlayStream(

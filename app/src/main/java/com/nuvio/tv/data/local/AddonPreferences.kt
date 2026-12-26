@@ -48,6 +48,7 @@ class AddonPreferences @Inject constructor(
     private val legacyUrlsKey = stringSetPreferencesKey("installed_addon_urls")
     private val userSetNamesKey = stringPreferencesKey("addon_user_set_names")
     private val addonEnabledStatesKey = stringPreferencesKey("installed_addon_enabled_states")
+    private val accountListReadByKey = stringPreferencesKey("account_addon_list_read_by")
     private val manifestSuffix = "/manifest.json"
 
     private fun canonicalizeUrl(url: String): String {
@@ -177,6 +178,15 @@ class AddonPreferences @Inject constructor(
                 states.mapKeys { (url, _) -> canonicalizeUrl(url) }
             )
         }
+    }
+
+    /** The account whose add-on list this device already took over for [profileId], or null. See AccountAddonPush. */
+    suspend fun accountListReadBy(profileId: Int): String? = store(profileId).data.first()[accountListReadByKey]
+
+    suspend fun setAccountListReadBy(profileId: Int, accountId: String) {
+        val store = store(profileId)
+        if (store.data.first()[accountListReadByKey] == accountId) return
+        store.edit { it[accountListReadByKey] = accountId }
     }
 
     private fun getCurrentList(preferences: Preferences): List<String> {

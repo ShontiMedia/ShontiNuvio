@@ -30,7 +30,7 @@ class PremiumizeDirectDebridResolver @Inject constructor(
         val authorization = "Bearer $apiKey"
 
         return try {
-            val response = api.directDownload(authorization, source)
+            val response = retryWhenRateLimited { api.directDownload(authorization, source) }
             if (!response.isSuccessful) {
                 return when (response.code()) {
                     401, 403 -> DirectDebridResolveResult.Error
