@@ -982,6 +982,15 @@ private fun FollowLayoutContent(
         return
     }
 
+    // Every row failed: say why instead of leaving an empty screen.
+    val failure = uiState.tabs.firstNotNullOfOrNull { it.error }
+    if (uiState.homeLayout != HomeLayout.GRID && failure != null && !homeState.isLoading && homeState.catalogRows.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(text = failure, color = NuvioTheme.colors.TextSecondary)
+        }
+        return
+    }
+
     val posterCardStyle = remember {
         PosterCardStyle(
             width = homeState.posterCardWidthDp.dp,

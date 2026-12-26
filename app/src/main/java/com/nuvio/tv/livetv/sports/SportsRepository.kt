@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -85,7 +86,12 @@ class SportsRepository @Inject constructor(
 
     private fun matchingCheckpoint() {
         if (com.nuvio.tv.livetv.data.BackgroundWork.onDemandPlaying.value) throw SportsMatchDeferred()
+        // A search for only some of the games makes way when Sports is opened.
+        if (partialScan.get() == true && viewers.value > 0) throw SportsMatchDeferred()
     }
+
+    /** The search running on this thread is only for some of the games (see [searchesAllGames]). */
+    private val partialScan = ThreadLocal<Boolean>()
 
     private fun requiredDuringPlayback(): Set<String> {
         val now = System.currentTimeMillis()
@@ -925,6 +931,15 @@ class SportsRepository @Inject constructor(
     val updatedAt: StateFlow<Long> = _updatedAt.asStateFlow()
 
     private val viewers = MutableStateFlow(0)
+    /** The guide was last searched for only some of the games: opening Sports does the rest. */
+    @Volatile private var fullSearchOwed = false
+
+    /** The guide is searched for every game: on weak TVs only while Sports is open. */
+    private fun searchesAllGames(): Boolean = viewers.value > 0 ||
+        !(smallMemory || com.nuvio.tv.ui.screens.settings.MemoryBudget.isLowRamTier)
+
+    private fun neededGames(events: List<SportsEvent>, now: Long): Set<String> =
+        SportsMatchScope.neededGames(events, settings.value, follows.value, SportsLive.pins.value, now)
     /** ShontiNuvio: Home shows a followed team's live score (see [setGlancing]). */
     private val glancers = MutableStateFlow(0)
     private val foreground = MutableStateFlow(true)
@@ -1018,7 +1033,7 @@ class SportsRepository @Inject constructor(
             // Nothing matched yet (or not for a while): do it now, don't wait for the next round.
             // (or one was put off while the app was away / video was playing, or the last one is
             // hours old).
-            if (_matches.value.isEmpty() || matchMissed || System.currentTimeMillis() - lastMatchAt > SAFETY_ROUND) kickMatch("Sports page opened")
+            if (_matches.value.isEmpty() || matchMissed || fullSearchOwed || System.currentTimeMillis() - lastMatchAt > SAFETY_ROUND) kickMatch("Sports page opened")
         }
     }
 
@@ -2330,6 +2345,12 @@ class SportsRepository @Inject constructor(
                 }
             }
         }
+        // Weak TVs: a team or game followed, pinned or given a reminder with Sports closed is looked for too.
+        scope.launch {
+            combine(follows, SportsLive.pins) { f, pins ->
+                listOf(f.teams.map { it.key }, f.leagues, f.pins, f.reminders.map { it.eventId }, f.alertGames.map { it.eventId }, pins)
+            }.distinctUntilChanged().drop(1).collect { if (fullSearchOwed && !searchesAllGames()) kickMatch("a game was followed") }
+        }
         // Last time's matches straight away (the games, the channels), so the page isn't empty
         // while the new round runs.
         scope.launch {
@@ -2368,7 +2389,8 @@ class SportsRepository @Inject constructor(
             com.nuvio.tv.livetv.data.BackgroundWork.awaitOnDemandIdle()
             // Cleared when the full search starts (below), so a pick made while it waits still counts.
             val picked = pickPending
-            val firstSearch = _matches.value.isEmpty()
+            // (With only some games searched, finding nothing is an answer too: not searched again as a first one.)
+            val firstSearch = _matches.value.isEmpty() && (!fullSearchOwed || searchesAllGames())
             // The first guide build can take minutes. Show simple matches for live games
             // as soon as the playlist is ready, then wait for the guide to finish.
             if (firstSearch &&
@@ -2409,7 +2431,9 @@ class SportsRepository @Inject constructor(
             val lastGames = lastFullKey?.firstOrNull() as? GamesKey
             val sameAsLastFull = lastFullKey != null && kick == lastFullKick &&
                 key.drop(1) == lastFullKey?.drop(1) && games?.count == lastGames?.count && games?.games == lastGames?.games
-            if (!firstSearch && !picked && sameAsLastFull) {
+            // Sports was opened after a search for only some of the games: the rest right away.
+            fun restOwed() = fullSearchOwed && searchesAllGames()
+            if (!firstSearch && !picked && sameAsLastFull && !restOwed()) {
                 if (System.currentTimeMillis() - lastQuickAt >= QUICK_MATCH_GAP) {
                     lastQuickAt = System.currentTimeMillis()
                     if (!matchOrDefer(quickOnly = true)) return@collect
@@ -2430,13 +2454,13 @@ class SportsRepository @Inject constructor(
             // A real change soon after the last full search: quick channels now, the full search
             // once 10 minutes have passed since the last one (a channel pick doesn't wait).
             val wait = MIN_FULL_MATCH_GAP - (System.currentTimeMillis() - lastFullAt)
-            if (!firstSearch && !picked && lastFullAt > 0L && wait > 0L) {
+            if (!firstSearch && !picked && !restOwed() && lastFullAt > 0L && wait > 0L) {
                 if (System.currentTimeMillis() - lastQuickAt >= QUICK_MATCH_GAP) {
                     lastQuickAt = System.currentTimeMillis()
                     if (!matchOrDefer(quickOnly = true)) return@collect
                 }
                 val until = System.currentTimeMillis() + wait
-                while (System.currentTimeMillis() < until && !pickPending) delay(1_000)
+                while (System.currentTimeMillis() < until && !pickPending && !restOwed()) delay(1_000)
                 if (!foreground.value && viewers.value == 0) { matchMissed = true; return@collect }
                 awaitNotWatching()
             }
@@ -2448,10 +2472,14 @@ class SportsRepository @Inject constructor(
             playlistOffPending = false
             lastRun = System.currentTimeMillis()
             val t0 = System.currentTimeMillis()
-            if (!matchOrDefer()) return@collect
+            // A channel you just picked is searched for in full, as before.
+            val some = !picked && !searchesAllGames()
+            if (some) fullSearchOwed = true
+            if (!matchOrDefer(someGames = some)) return@collect
+            if (!some) fullSearchOwed = false
             lastMatchAt = System.currentTimeMillis()
             val took = lastMatchAt - t0
-            if (took > 2_000) LiveTvLoadReport.add("Sports matching took ${took / 1000.0} s (page open: ${viewers.value > 0}; for: $why)")
+            if (took > 2_000) LiveTvLoadReport.add("Sports matching took ${took / 1000.0} s (page open: ${viewers.value > 0}; ${if (some) "your games only; " else ""}for: $why)")
             runCatching { saveMatches() }
         }
     }
@@ -2466,9 +2494,11 @@ class SportsRepository @Inject constructor(
     /** A round was put off (app in the background, Live TV updating): run it at the next chance. */
     @Volatile private var matchMissed = false
 
-    private suspend fun matchOrDefer(quickOnly: Boolean = false): Boolean = try {
+    private suspend fun matchOrDefer(quickOnly: Boolean = false, someGames: Boolean = false): Boolean = try {
         if (quickOnly) runMatch(quickOnly = true)
-        else com.nuvio.tv.livetv.data.BackgroundWork.heavy { runMatch() }
+        else com.nuvio.tv.livetv.data.BackgroundWork.heavy {
+            if (someGames) withContext(partialScan.asContextElement(true)) { runMatch(someGames = true) } else runMatch()
+        }
         true
     } catch (deferred: SportsMatchDeferred) {
         // The matcher has already closed its cursor and released the heavy lock. Keep the
@@ -2671,7 +2701,8 @@ class SportsRepository @Inject constructor(
         }
     }
 
-    private suspend fun runMatch(quickOnly: Boolean = false) = withContext(if (pageOnly()) Dispatchers.Default else com.nuvio.tv.livetv.data.BackgroundWork.quiet) {
+    /** [someGames]: the guide is only searched for your own games (see [SportsMatchScope]); names and networks for all. */
+    private suspend fun runMatch(quickOnly: Boolean = false, someGames: Boolean = false) = withContext(if (pageOnly()) Dispatchers.Default else com.nuvio.tv.livetv.data.BackgroundWork.quiet) {
         matchingCheckpoint()
         val live = prefs.settings.first()
         val user = prefs.userState.first()
@@ -2729,16 +2760,23 @@ class SportsRepository @Inject constructor(
                 withTimeoutOrNull(10_000) { _loading.first { !it } }
                 delay(500)
             }
+            val readListings = !someGames || SportsMatchScope.needsGuideListings(f, guideLeagues)
+            if (!readListings && neededGames(matchingEvents, now).isEmpty() && requested.isEmpty()) return@withContext
             matcher.configureTable(matchingEvents, guideLeagues, f.words, now, gentle = !pageOnly())
-            // All three days from one read of the guide (none at all when it hasn't changed).
-            val listings = sportsCatching {
-                matcher.guideListingsDays((-1..1).map { dayStart(it) to dayStart(it + 1) }, guideLeagues, f.words, keys, shift, now)
-            }.getOrNull()
-            matchingCheckpoint()
-            publishGuide(listings)
+            if (readListings) {
+                // All three days from one read of the guide (none at all when it hasn't changed).
+                val listings = sportsCatching {
+                    matcher.guideListingsDays((-1..1).map { dayStart(it) to dayStart(it + 1) }, guideLeagues, f.words, keys, shift, now)
+                }.getOrNull()
+                matchingCheckpoint()
+                publishGuide(listings)
+            }
+            val roundEvents = matchingInputEvents(now, s, requested.keys)
+            val searched = if (someGames) neededGames(roundEvents, now) + requested.keys else null
             val result = matcher.match(
                 SportsMatcher.Input(
-                    events = matchingInputEvents(now, s, requested.keys),
+                    events = roundEvents,
+                    focus = searched,
                     channels = channels,
                     quality = user.channelQuality,
                     shiftMs = shift,
@@ -2760,9 +2798,13 @@ class SportsRepository @Inject constructor(
             synchronized(gameSearches) {
                 val updatedDuringRound = gameSearches.filter { (id, version) -> requested[id] != version }.keys
                 val found = keepPicksMadeMeanwhile(result.matches, saved)
+                val stillOn = if (searched == null) emptySet()
+                    else (events.value.asSequence() + known.value.asSequence() + roundEvents.asSequence()).mapTo(HashSet()) { it.id }
                 _matches.update { previous ->
-                    if (updatedDuringRound.isEmpty()) found
-                    else (found - updatedDuringRound) + previous.filterKeys { it in updatedDuringRound }
+                    val next = if (searched == null) found
+                        else SportsMatchScope.merge(previous, found, searched, stillOn) { it in keys }
+                    if (updatedDuringRound.isEmpty()) next
+                    else (next - updatedDuringRound) + previous.filterKeys { it in updatedDuringRound }
                 }
                 // Once the schedule drops a game, normal rounds can forget its manual request.
                 if (requested.isNotEmpty()) {

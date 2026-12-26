@@ -167,15 +167,19 @@ private fun Hub(ready: TelegramAuthState.Ready, onNavigate: (String) -> Unit) {
     var addSeries by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
 
-    val liveRevision by TelegramLive.revision.collectAsState()
     val seriesRevision by TelegramSeriesStore.revision.collectAsState()
     val channels by produceState<List<TelegramHub.HubChannel>?>(null, reload) {
         value = runCatching { TelegramHub.channels() }.getOrDefault(emptyList())
     }
-    // Live states take longer (each channel's broadcast is looked up), so they load on their own.
-    val live by produceState<List<TelegramLive.Channel>?>(null, reload, liveRevision) {
-        value = runCatching { TelegramLive.channels() }.getOrDefault(emptyList())
+    // Live states take longer (each channel's broadcast is looked up): the ones known from the last visit show
+    // at once, and the check goes on in the background, also while a broadcast plays.
+    val knownLive by TelegramLive.known.collectAsState()
+    val checkingLive by TelegramLive.checking.collectAsState()
+    LaunchedEffect(reload) { TelegramLive.refresh() }
+    val live = remember(knownLive, checkingLive) {
+        knownLive.orEmpty()
             .filter { it.state == TelegramLive.State.Live || it.state == TelegramLive.State.Scheduled }
+            .takeIf { it.isNotEmpty() || !checkingLive }
     }
     val series = remember(seriesRevision) { TelegramSeriesStore.series() }
 

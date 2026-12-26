@@ -26,14 +26,12 @@ import com.nuvio.tv.domain.model.HomeLayout
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.TmdbCollectionSource
 import com.nuvio.tv.domain.model.TraktCollectionSource
-import com.nuvio.tv.domain.model.enabledAddons
 import com.nuvio.tv.domain.model.findCollectionCatalog
 import com.nuvio.tv.domain.model.mergeCatalogPage
 import com.nuvio.tv.domain.model.nextCatalogSkip
 import com.nuvio.tv.domain.model.skipStep
 import com.nuvio.tv.domain.model.supportsExtra
 import com.nuvio.tv.domain.model.isSeriesLikeType
-import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.domain.repository.WatchProgressRepository
 import com.nuvio.tv.ui.screens.home.GridItem
 import com.nuvio.tv.ui.screens.home.HomeRow
@@ -61,7 +59,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 data class FolderDetailUiState(
@@ -122,7 +119,7 @@ class FolderDetailViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     savedStateHandle: SavedStateHandle,
     private val collectionsDataStore: CollectionsDataStore,
-    private val addonRepository: AddonRepository,
+    private val folderAddonResolver: FolderAddonResolver,
     private val catalogRepository: CatalogRepository,
     private val layoutPreferenceDataStore: LayoutPreferenceDataStore,
     private val watchProgressRepository: WatchProgressRepository,
@@ -244,32 +241,6 @@ class FolderDetailViewModel @Inject constructor(
             return state.tabs.firstOrNull()?.isAllTab == true && folder.sources.size >= 2
         }
 
-    /**
-     * The enabled add-ons, once the ones a folder names are in the list. Opened right after start-up or after an
-     * add-on change, the list can still be empty or hold a placeholder (address only, no manifest yet) for an add-on
-     * whose manifest is slow, and the folder then showed "Addon not found" although the add-on is installed and on.
-     * Waits up to 8 s for them; enabled placeholders are fetched once meanwhile.
-     */
-    private suspend fun enabledAddonsFor(addonIds: Set<String>): List<com.nuvio.tv.domain.model.Addon> {
-        val flow = addonRepository.getInstalledAddons()
-        fun List<com.nuvio.tv.domain.model.Addon>.hasAll() = addonIds.all { id -> any { it.id == id } }
-        val now = flow.first().enabledAddons()
-        if (addonIds.isEmpty() || now.hasAll()) return now
-        val waited = withTimeoutOrNull(8_000) {
-            var fetched = false
-            flow.map { it.enabledAddons() }.first { list ->
-                if (!list.hasAll() && !fetched) {
-                    fetched = true
-                    list.filter { it.catalogs.isEmpty() && it.id == it.baseUrl }.forEach { placeholder ->
-                        viewModelScope.launch { addonRepository.fetchAddon(placeholder.baseUrl) }
-                    }
-                }
-                list.hasAll()
-            }
-        }
-        return waited ?: flow.first().enabledAddons()
-    }
-
     private fun loadFolder() {
         viewModelScope.launch {
             val collections = collectionsDataStore.collections.first()
@@ -288,7 +259,7 @@ class FolderDetailViewModel @Inject constructor(
                 return@launch
             }
 
-            val addons = enabledAddonsFor(folder.sources.filterIsInstance<AddonCatalogCollectionSource>().map { it.addonId }.toSet())
+            val addons = folderAddonResolver.resolve(collectionId, folder.sources.filterIsInstance<AddonCatalogCollectionSource>())
             val homeLayout = layoutPreferenceDataStore.selectedLayout.first()
             val homeImdbRatingsVisibility = layoutPreferenceDataStore.homeImdbRatingsVisibility.first()
             val posterLabelsEnabled = layoutPreferenceDataStore.posterLabelsEnabled.first()
@@ -425,7 +396,7 @@ class FolderDetailViewModel @Inject constructor(
             rebuildFollowLayoutState()
 
             folder.sources.forEachIndexed { index, source ->
-                loadSourceForTab(index + tabOffset, source)
+                loadSourceForTab(index + tabOffset, source, addons)
             }
         }
     }
@@ -789,17 +760,24 @@ class FolderDetailViewModel @Inject constructor(
         return result
     }
 
-    private fun loadSourceForTab(tabIndex: Int, source: CollectionSource) {
+    private fun loadSourceForTab(
+        tabIndex: Int,
+        source: CollectionSource,
+        addons: List<com.nuvio.tv.domain.model.Addon>
+    ) {
         when (source) {
-            is AddonCatalogCollectionSource -> loadAddonCatalogForTab(tabIndex, source)
+            is AddonCatalogCollectionSource -> loadAddonCatalogForTab(tabIndex, source, addons)
             is TmdbCollectionSource -> loadTmdbSourceForTab(tabIndex, source, page = 1, append = false)
             is TraktCollectionSource -> loadTraktSourceForTab(tabIndex, source, page = 1, append = false)
         }
     }
 
-    private fun loadAddonCatalogForTab(tabIndex: Int, source: AddonCatalogCollectionSource) {
+    private fun loadAddonCatalogForTab(
+        tabIndex: Int,
+        source: AddonCatalogCollectionSource,
+        addons: List<com.nuvio.tv.domain.model.Addon>
+    ) {
         viewModelScope.launch {
-            val addons = enabledAddonsFor(setOf(source.addonId))
             // The folder names its add-on by manifest id. When that add-on is missing (an older id in the account's
             // folder, or its manifest not loaded yet), any enabled add-on that has the catalog serves it.
             val addon = addons.find { it.id == source.addonId }
@@ -1308,6 +1286,10 @@ class FolderDetailViewModel @Inject constructor(
         if (_enrichingItemId.value != null && _enrichingItemId.value != item.id) {
             _enrichingItemId.value = null
         }
+        if (item.isLoadingPlaceholder()) {
+            enrichFocusJob?.cancel()
+            return
+        }
         if (item.id in enrichedItemIds) {
             // Ensure enrichedPreviews has this item for hero display.
             if (item.id !in _enrichedPreviews.value) {
@@ -1696,6 +1678,7 @@ class FolderDetailViewModel @Inject constructor(
      * Mirrors HomeViewModel.preloadAdjacentItem behavior.
      */
     fun preloadAdjacentItem(item: MetaPreview) {
+        if (item.isLoadingPlaceholder()) return
         if (item.id in enrichedItemIds) return
         if (item.id in prefetchedTmdbIds || item.id in prefetchedExternalMetaIds) return
         if (pendingAdjacentPrefetchItemId == item.id) return
@@ -1875,4 +1858,7 @@ private const val CATALOG_RETRY_DELAY_MS = 2_000L
 
 /** The grey loading cards a row starts with; dropped when its list fails, so they never stay on screen. */
 private fun CatalogRow?.withoutPlaceholder(): CatalogRow? =
-    this?.takeUnless { row -> row.items.isNotEmpty() && row.items.all { it.id.startsWith("__placeholder_") } }
+    this?.takeUnless { row -> row.items.isNotEmpty() && row.items.all { it.isLoadingPlaceholder() } }
+
+/** A grey loading card, not a real title: nothing to look up for it. */
+private fun MetaPreview.isLoadingPlaceholder(): Boolean = id.startsWith("__placeholder_")
