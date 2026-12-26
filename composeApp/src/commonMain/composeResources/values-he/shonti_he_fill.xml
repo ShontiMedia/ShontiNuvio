@@ -189,7 +189,7 @@
     <string name="settings_hero_trailer_start_delay_instant">מיד</string>
     <string name="settings_hero_trailer_start_delay_value">%1$d ש׳</string>
     <string name="settings_integrations_omdb_description">מפתח API אישי לדירוגי IMDb מדויקים לפרקים</string>
-    <string name="settings_integrations_live_tv_description">הוספת רשימות M3U לערוצים חיים.</string>
+    <string name="settings_integrations_live_tv_description">הוספת ערוצים מרשימת M3U, מ-Xtream או מפורטל Stalker.</string>
     <string name="live_tv_settings_playlist_placeholder">https://example.com/playlist.m3u8</string>
     <string name="live_tv_epg_time_range">%1$s – %2$s</string>
     <string name="live_tv_settings_epg_url_placeholder">https://example.com/epg.xml.gz</string>

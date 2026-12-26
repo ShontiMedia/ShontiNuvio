@@ -994,7 +994,7 @@
     <string name="settings_integrations_mdblist_description">External ratings providers</string>
     <string name="settings_integrations_omdb_description">Personal API key for accurate IMDb episode ratings</string>
     <string name="settings_integrations_debrid_description">Connect accounts for links and library access</string>
-    <string name="settings_integrations_live_tv_description">Add M3U playlists for live channels.</string>
+    <string name="settings_integrations_live_tv_description">Add channels from an M3U playlist, Xtream or a Stalker portal.</string>
     <string name="live_tv_title">Live TV</string>
     <string name="live_tv_channel_group_default">Channel</string>
     <string name="live_tv_group_all_channels">All Channels</string>
@@ -1048,7 +1048,7 @@
     <string name="live_tv_empty_message">Check your playlists or try refreshing them.</string>
     <string name="live_tv_load_failed">Playlist could not be loaded</string>
     <string name="live_tv_no_playlist_title">No playlist configured</string>
-    <string name="live_tv_no_playlist_message">Add one or more M3U playlists in Settings > Integrations > Live TV to list channels here.</string>
+    <string name="live_tv_no_playlist_message">Add an M3U playlist, an Xtream login or a Stalker portal in Settings > Integrations > Live TV to list channels here.</string>
     <string name="live_tv_settings_section_navigation">NAVIGATION</string>
     <string name="live_tv_settings_navigation_title">Show Live TV in navigation</string>
     <string name="live_tv_settings_navigation_description">Display the Live TV tab in the app navigation bar.</string>
