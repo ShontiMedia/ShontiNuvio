@@ -30,14 +30,12 @@ internal fun ShontiTelegramLiveItems(isTablet: Boolean) {
     var enabled by remember(revision) { mutableStateOf(TelegramLive.enabled) }
     var autoLive by remember(revision) { mutableStateOf(TelegramLive.autoLive) }
     var showPicker by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
-    var channels by remember { mutableStateOf<List<TelegramLive.Channel>?>(null) }
+    val channels by TelegramLive.known.collectAsState()
+    val checking by TelegramLive.checking.collectAsState()
 
     LaunchedEffect(showPicker) {
-        if (!showPicker) return@LaunchedEffect
-        loading = true
-        channels = runCatching { TelegramLive.channels() }.getOrDefault(emptyList())
-        loading = false
+        // Opening the list asks again about every channel; the ones already known show meanwhile.
+        if (showPicker) TelegramLive.refresh(force = true)
     }
 
     SettingsGroup(isTablet = isTablet) {
@@ -75,7 +73,7 @@ internal fun ShontiTelegramLiveItems(isTablet: Boolean) {
         if (showPicker && enabled) {
             val list = channels.orEmpty()
             when {
-                loading || channels == null -> Hint(heEn("טוען את הערוצים שלכם מטלגרם…", "Loading your Telegram channels…"), isTablet)
+                list.isEmpty() && checking -> Hint(heEn("טוען את הערוצים שלכם מטלגרם…", "Loading your Telegram channels…"), isTablet)
                 list.isEmpty() -> Hint(heEn("לא נמצאו ערוצים. בדקו שאתם מחוברים לטלגרם (שורת \"חיבור טלגרם\" למעלה).", "No channels found. Check that you're signed in to Telegram (the \"Connect Telegram\" row above)."), isTablet)
                 else -> list.forEach { channel -> key(channel.chatId) {
                     var picked by remember(channel.chatId) { mutableStateOf(channel.picked) }

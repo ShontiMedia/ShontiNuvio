@@ -87,6 +87,8 @@ object TelegramClient {
     private fun handleUpdate(obj: TdApi.Object) {
         when (obj) {
             is TdApi.UpdateAuthorizationState -> handleAuthState(obj.authorizationState)
+            is TdApi.UpdateChatVideoChat ->
+                com.nuvio.app.features.telegram.live.TelegramLive.onVideoChat(obj.chatId, obj.videoChat?.groupCallId ?: 0)
             is TdApi.Error -> {
                 val state = _authState.value
                 if (state is TelegramAuthState.Initializing ||

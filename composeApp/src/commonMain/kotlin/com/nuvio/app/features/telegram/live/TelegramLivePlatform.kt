@@ -35,11 +35,11 @@ internal expect object TelegramLivePlatform {
     /** Emits true/false as Telegram signs in and out. */
     val signedIn: Flow<Boolean>
 
-    /** The chat ids of the main list ([archive] false) or the archive, after asking TDLib to load them. */
-    suspend fun chatIds(archive: Boolean, limit: Int): List<Long>
+    /** The chat ids of the main list ([archive] false) or the archive, after asking TDLib to load them; null without an answer. */
+    suspend fun chatIds(archive: Boolean, limit: Int): List<Long>?
     suspend fun chat(chatId: Long): TgLiveChat?
-    /** Reads a supergroup's full info, which makes TDLib learn the chat's broadcast id. */
-    suspend fun loadSupergroupFullInfo(supergroupId: Long)
+    /** Reads a supergroup's full info, which makes TDLib learn the chat's broadcast id; false without an answer. */
+    suspend fun loadSupergroupFullInfo(supergroupId: Long): Boolean
     suspend fun groupCall(groupCallId: Int): TgLiveCall?
 
     /** Joins the broadcast muted; returns TDLib's answer payload. Throws [TgLiveException]. */

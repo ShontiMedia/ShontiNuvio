@@ -119,15 +119,20 @@ fun TelegramHubScreen(
         if (openSeries != null) openSeries = null else openChannel = null
     }
 
-    val liveRevision by TelegramLive.revision.collectAsState()
     val seriesRevision by TelegramHub.seriesRevision.collectAsState()
     val channels by produceState<List<TelegramHub.HubChannel>?>(null, signedIn, reload) {
         value = if (!signedIn) null else runCatching { TelegramHub.channels() }.getOrDefault(emptyList())
     }
-    // Live states take longer (each channel's broadcast is looked up), so they load on their own.
-    val live by produceState<List<TelegramLive.Channel>?>(null, signedIn, reload, liveRevision) {
-        value = if (!signedIn) null else runCatching { TelegramLive.channels() }.getOrDefault(emptyList())
+    // Live states take longer (each channel's broadcast is looked up): the ones known from the last visit show
+    // at once, and the check goes on in the background, also while a broadcast plays.
+    val knownLive by TelegramLive.known.collectAsState()
+    val checkingLive by TelegramLive.checking.collectAsState()
+    LaunchedEffect(signedIn, reload) { if (signedIn) TelegramLive.refresh() }
+    val live = remember<List<TelegramLive.Channel>?>(knownLive, checkingLive, signedIn) {
+        if (!signedIn) return@remember null
+        knownLive.orEmpty()
             .filter { it.state == TelegramLive.State.Live || it.state == TelegramLive.State.Scheduled }
+            .takeIf { it.isNotEmpty() || !checkingLive }
     }
     val series = remember(seriesRevision) { TelegramHub.series() }
     // Reads each series' episodes once, so the cards show their season, count and the "new episode" tag.

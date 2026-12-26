@@ -95,6 +95,10 @@ object TelegramClient {
         }
         when (obj.type) {
             "updateAuthorizationState" -> (obj["authorization_state"] as? JsonObject)?.let(::handleAuthState)
+            "updateChatVideoChat" -> obj["chat_id"].asLong()?.let { chatId ->
+                val groupCallId = obj.obj("video_chat")?.get("group_call_id").asLong()?.toInt() ?: 0
+                com.nuvio.app.features.telegram.live.TelegramLive.onVideoChat(chatId, groupCallId)
+            }
             "error" -> {
                 val state = _authState.value
                 if (state is TelegramAuthState.Initializing || state is TelegramAuthState.WaitPhone ||
