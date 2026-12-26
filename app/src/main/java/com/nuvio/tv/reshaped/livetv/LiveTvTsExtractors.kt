@@ -44,8 +44,8 @@ internal class LiveTvTsPayloadReaderFactory(
 }
 
 /**
- * [DefaultExtractorsFactory] whose MPEG-TS extractor uses [LiveTvTsPayloadReaderFactory]. Other
- * containers come from the default factory unchanged.
+ * [DefaultExtractorsFactory] whose MPEG-TS extractor uses [LiveTvTsPayloadReaderFactory] and a
+ * continuous clock ([LiveTvContinuousClockExtractor]). Other containers come from the default factory unchanged.
  */
 @OptIn(UnstableApi::class)
 internal class LiveTvExtractorsFactory(
@@ -80,12 +80,14 @@ internal class LiveTvExtractorsFactory(
     private fun replaceTs(extractors: Array<Extractor>): Array<Extractor> =
         Array(extractors.size) { i -> if (extractors[i] is TsExtractor) newTsExtractor() else extractors[i] }
 
-    private fun newTsExtractor(): Extractor = TsExtractor(
-        TsExtractor.MODE_SINGLE_PMT,
-        if (textTrackTranscodingEnabled) 0 else TsExtractor.FLAG_EMIT_RAW_SUBTITLE_DATA,
-        subtitleParserFactory,
-        TimestampAdjuster(0),
-        LiveTvTsPayloadReaderFactory(tsFlags),
-        timestampSearchBytes,
+    private fun newTsExtractor(): Extractor = LiveTvContinuousClockExtractor(
+        TsExtractor(
+            TsExtractor.MODE_SINGLE_PMT,
+            if (textTrackTranscodingEnabled) 0 else TsExtractor.FLAG_EMIT_RAW_SUBTITLE_DATA,
+            subtitleParserFactory,
+            TimestampAdjuster(0),
+            LiveTvTsPayloadReaderFactory(tsFlags),
+            timestampSearchBytes,
+        )
     )
 }

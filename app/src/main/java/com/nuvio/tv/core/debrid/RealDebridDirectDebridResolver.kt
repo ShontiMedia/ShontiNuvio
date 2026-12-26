@@ -30,12 +30,12 @@ class RealDebridDirectDebridResolver @Inject constructor(
         val authorization = "Bearer $apiKey"
 
         return try {
-            val add = api.addMagnet(authorization, magnet)
+            val add = retryWhenRateLimited { api.addMagnet(authorization, magnet) }
             val torrentId = add.body()?.id?.takeIf { add.isSuccessful && it.isNotBlank() }
                 ?: return add.toFailureForAdd()
             var resolved = false
             try {
-                val infoBefore = api.getTorrentInfo(authorization, torrentId)
+                val infoBefore = retryWhenRateLimited { api.getTorrentInfo(authorization, torrentId) }
                 if (!infoBefore.isSuccessful) return DirectDebridResolveResult.Stale
                 val file = fileSelector.selectFile(
                     files = infoBefore.body()?.files.orEmpty(),
@@ -44,20 +44,22 @@ class RealDebridDirectDebridResolver @Inject constructor(
                     episode = episode
                 ) ?: return DirectDebridResolveResult.Stale
                 val fileId = file.id ?: return DirectDebridResolveResult.Stale
-                val select = api.selectFiles(
-                    authorization = authorization,
-                    id = torrentId,
-                    files = fileId.toString()
-                )
+                val select = retryWhenRateLimited {
+                    api.selectFiles(
+                        authorization = authorization,
+                        id = torrentId,
+                        files = fileId.toString()
+                    )
+                }
                 if (!select.isSuccessful && select.code() != 202) {
                     return DirectDebridResolveResult.Stale
                 }
 
-                val infoAfter = api.getTorrentInfo(authorization, torrentId)
+                val infoAfter = retryWhenRateLimited { api.getTorrentInfo(authorization, torrentId) }
                 if (!infoAfter.isSuccessful) return DirectDebridResolveResult.Stale
                 val link = infoAfter.body()?.firstDownloadLink()
                     ?: return DirectDebridResolveResult.Stale
-                val unrestrict = api.unrestrictLink(authorization, link)
+                val unrestrict = retryWhenRateLimited { api.unrestrictLink(authorization, link) }
                 if (!unrestrict.isSuccessful) return DirectDebridResolveResult.Stale
                 val url = unrestrict.body()?.download?.takeIf { it.isNotBlank() }
                     ?: return DirectDebridResolveResult.Stale
