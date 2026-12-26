@@ -10,6 +10,7 @@ import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.domain.model.StreamDebridCacheState
 import com.nuvio.tv.domain.model.indexOfPluginBingeMatch
 import com.nuvio.tv.domain.model.scraperIdFromPluginBingeGroup
+import com.nuvio.tv.shonti.ShontiAutoPlayGuard
 
 object StreamAutoPlaySelector {
     fun orderAddonStreams(
@@ -49,6 +50,10 @@ object StreamAutoPlaySelector {
         val orderedAddons = addonEntries.sortedBy { addonRankByName.getValue(orderName(it)) }
         return directDebridEntries + orderedAddons + pluginEntries
     }
+
+    /** Did not open in the last hours, or an add-on's message and not a video: tried after everything else. */
+    internal fun isLastChoice(stream: Stream): Boolean =
+        FailedSources.contains(stream) || ShontiAutoPlayGuard.isNotice(stream)
 
     fun isFromAddon(group: AddonStreams, name: String): Boolean =
         group.addonName == name || group.streams.any { it.addonName == name }
@@ -165,14 +170,16 @@ object StreamAutoPlaySelector {
 
         // Shonti: a source that did not open in the last hours is picked only when nothing else fits. The release
         // of the last episode is never forced this way: without another match the usual pick or the list follows.
-        val (failed, usable) = streams.partition(FailedSources::contains)
-        if (failed.isNotEmpty()) {
+        // The same goes for an add-on's message shown as a source.
+        val (last, usable) = streams.partition(::isLastChoice)
+        if (last.isNotEmpty()) {
             fun pickFrom(from: List<Stream>, bingeGroup: String?) = selectFrom(
                 from, mode, regexPattern, source, installedAddonNames, selectedAddons, selectedPlugins, bingeGroup,
                 preferBingeGroupInSelection, bingeGroupOnly, rankedRegexPatterns, rankedRegexCheckCancelled, bingeKeepsFilters
             )
             return pickFrom(usable, preferredBingeGroup)
-                ?: if (bingeGroupOnly) null else pickFrom(failed, null)
+                ?: if (bingeGroupOnly) null else pickFrom(last.filterNot(ShontiAutoPlayGuard::isNotice), null)
+                    ?: pickFrom(last.filter(ShontiAutoPlayGuard::isNotice), null)
         }
         return selectFrom(
             streams, mode, regexPattern, source, installedAddonNames, selectedAddons, selectedPlugins, preferredBingeGroup,
@@ -243,6 +250,20 @@ object StreamAutoPlaySelector {
 
         if (mode == StreamAutoPlayMode.MANUAL) return null
 
+        // Shonti: a cinema recording or a sample only when nothing better fits.
+        val (poor, good) = candidateStreams.partition(ShontiAutoPlayGuard::isPoorCopy)
+        return pickByMode(good, mode, regexPattern, rankedRegexPatterns, rankedRegexCheckCancelled)
+            ?: pickByMode(poor, mode, regexPattern, rankedRegexPatterns, rankedRegexCheckCancelled)
+    }
+
+    private fun pickByMode(
+        candidateStreams: List<Stream>,
+        mode: StreamAutoPlayMode,
+        regexPattern: String,
+        rankedRegexPatterns: List<String>,
+        rankedRegexCheckCancelled: () -> Unit
+    ): Stream? {
+        if (candidateStreams.isEmpty()) return null
         return when (mode) {
             StreamAutoPlayMode.MANUAL -> null
             StreamAutoPlayMode.FIRST_STREAM -> candidateStreams.firstOrNull { isPlayable(it) }
