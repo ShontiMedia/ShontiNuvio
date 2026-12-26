@@ -86,7 +86,8 @@ object MusicAudioEngine {
         return p
     }
 
-    fun play(url: String, info: MusicNowPlaying) {
+    /** Plays [url] from [startMs]; [paused]: made ready there, but not started. */
+    fun play(url: String, info: MusicNowPlaying, startMs: Long = 0, paused: Boolean = false) {
         val context = appContext ?: return
         val p = player() ?: return
         val metadata = MediaMetadata.Builder()
@@ -99,9 +100,9 @@ object MusicAudioEngine {
         val item = MediaItem.Builder().setUri(url).setMediaMetadata(metadata)
         // an HLS answer (some YouTube clients give only that) has no .m3u8 in its address
         if (url.contains("m3u8") || url.contains("/hls_")) item.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
-        p.setMediaItem(item.build())
+        p.setMediaItem(item.build(), startMs.coerceAtLeast(0))
         p.prepare()
-        p.playWhenReady = true
+        p.playWhenReady = !paused
         // The service shows the notification and keeps the process alive while music plays (media3 moves it to
         // the foreground itself once the song plays). The user just tapped play, so the app is in front.
         runCatching { context.startService(Intent(context, ShontiMusicService::class.java)) }
@@ -118,6 +119,8 @@ object MusicAudioEngine {
         appContext?.let { runCatching { it.stopService(Intent(it, ShontiMusicService::class.java)) } }
     }
 
+    /** Playing, or would be if it had sound to play (loading, or it just failed). */
+    fun wantsToPlay(): Boolean = exo?.playWhenReady == true
     fun isPlaying(): Boolean = exo?.isPlaying == true
     fun positionMs(): Long = exo?.currentPosition ?: 0
     fun durationMs(): Long = exo?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0

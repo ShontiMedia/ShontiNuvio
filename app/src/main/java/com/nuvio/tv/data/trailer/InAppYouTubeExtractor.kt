@@ -189,6 +189,12 @@ private val CLIENTS = listOf(
     )
 )
 
+/** The client (its key in [CLIENTS]) a googlevideo link was given to: the link names it in its `c` value. */
+internal fun clientOfStream(url: String?): String? {
+    val name = url?.substringAfter('?', "")?.split('&')?.firstOrNull { it.startsWith("c=") }?.substring(2) ?: return null
+    return CLIENTS.firstOrNull { (it.context["clientName"] as? String).equals(name, ignoreCase = true) }?.key
+}
+
 @Singleton
 class InAppYouTubeExtractor internal constructor(
     private val canDecodeVideo: (codecs: String, width: Int, height: Int, fps: Int) -> Boolean
@@ -355,14 +361,16 @@ class InAppYouTubeExtractor internal constructor(
     /**
      * Shonti music: one audio-only URL (m4a first) for the music player, no video download.
      * Rides the same client queries as trailers; [AUDIO_ONLY_HEIGHT] tells the picker.
+     * [refusedUrl]: the link that stopped working mid-song; the client that gave it is asked last.
      */
-    suspend fun extractAudioUrl(youtubeUrl: String): String? =
-        extract(youtubeUrl, singleUrl = false, maxVideoHeight = AUDIO_ONLY_HEIGHT)?.videoUrl
+    suspend fun extractAudioUrl(youtubeUrl: String, refusedUrl: String? = null): String? =
+        extract(youtubeUrl, singleUrl = false, maxVideoHeight = AUDIO_ONLY_HEIGHT, askLast = clientOfStream(refusedUrl))?.videoUrl
 
     private suspend fun extract(
         youtubeUrl: String,
         singleUrl: Boolean,
-        maxVideoHeight: Int = Int.MAX_VALUE
+        maxVideoHeight: Int = Int.MAX_VALUE,
+        askLast: String? = null
     ): TrailerPlaybackSource? = withContext(Dispatchers.IO) {
         if (youtubeUrl.isBlank()) return@withContext null
         if (rateLimitGate.isBlocked()) {
@@ -378,12 +386,12 @@ class InAppYouTubeExtractor internal constructor(
         var source: TrailerPlaybackSource? = null
         try {
             source = try {
-                attemptExtraction(youtubeUrl, forceRefreshConfig = false, singleUrl, maxVideoHeight)
+                attemptExtraction(youtubeUrl, forceRefreshConfig = false, singleUrl, maxVideoHeight, askLast)
             } catch (e: StaleConfigException) {
                 // Only a stale visitor id is fixed by a fresh watch page. Other failures would
                 // fail the same way again, and every extra request counts toward YouTube's limit.
                 Log.d(TAG, "Every client asked to sign in, retrying with a fresh watch config")
-                attemptExtraction(youtubeUrl, forceRefreshConfig = true, singleUrl, maxVideoHeight)
+                attemptExtraction(youtubeUrl, forceRefreshConfig = true, singleUrl, maxVideoHeight, askLast)
             }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
             // A timeout is a failed attempt, not a cancellation of the caller.
@@ -417,16 +425,18 @@ class InAppYouTubeExtractor internal constructor(
         youtubeUrl: String,
         forceRefreshConfig: Boolean,
         singleUrl: Boolean,
-        maxVideoHeight: Int
+        maxVideoHeight: Int,
+        askLast: String?
     ): TrailerPlaybackSource? = withTimeout(EXTRACTOR_TIMEOUT_MS) {
-        extractPlaybackSourceInternal(youtubeUrl, forceRefreshConfig, singleUrl, maxVideoHeight)
+        extractPlaybackSourceInternal(youtubeUrl, forceRefreshConfig, singleUrl, maxVideoHeight, askLast)
     }
 
     private suspend fun extractPlaybackSourceInternal(
         youtubeUrl: String,
         forceRefreshConfig: Boolean,
         singleUrl: Boolean,
-        maxVideoHeight: Int
+        maxVideoHeight: Int,
+        askLast: String?
     ): TrailerPlaybackSource? {
         val videoId = extractVideoId(youtubeUrl) ?: return null
 
@@ -435,7 +445,7 @@ class InAppYouTubeExtractor internal constructor(
         Log.d(TAG, "Using config: apiKey=${config.apiKey.take(10)}... visitor=${!config.visitorData.isNullOrBlank()}")
 
         val streams = ClientStreams()
-        val pendingClients = CLIENTS.iterator()
+        val pendingClients = CLIENTS.sortedBy { it.key == askLast }.iterator()
         var loginRequiredCount = 0
         var botCheckCount = 0
 

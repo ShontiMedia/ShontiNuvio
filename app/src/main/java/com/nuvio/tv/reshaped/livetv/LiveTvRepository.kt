@@ -6,6 +6,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -30,6 +31,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import com.nuvio.tv.core.player.PlayerSessionTracker
+import com.nuvio.tv.livetv.data.BackgroundWork
 import com.nuvio.tv.reshaped.sync.ReshapedSync
 
 /**
@@ -1748,7 +1751,8 @@ object LiveTvRepository {
      * guide that fails is tried again sooner, without holding back the ones that loaded.
      */
     private fun startEpg(epgUrls: List<String>, channels: List<LiveTvChannel>, guideKeys: Set<String>) {
-        val window = if (LiveTvDevice.isLowMemory(appContext)) LiveTvGuideWindow.LowMemory else LiveTvGuideWindow.Regular
+        val lowMemory = LiveTvDevice.isLowMemory(appContext)
+        val window = if (lowMemory) LiveTvGuideWindow.LowMemory else LiveTvGuideWindow.Regular
         // The last good guide stays visible while a refresh runs, on weak TVs too: their kept
         // window is small, and they read one guide at a time below.
         epgGeneration++
@@ -1803,6 +1807,7 @@ object LiveTvRepository {
             var shown: LiveTvSchedule = keptSchedule
             var nextReadAtMs = 0L
             var firstRead = true
+            val hold = LiveTvGuideHold()
             // Reads in a row with a guide that failed or broke off: only the first retry comes sooner.
             var retries = 0
             // The guide links whose last read failed or broke off: their sources say so.
@@ -1832,7 +1837,10 @@ object LiveTvRepository {
             while (isActive) {
                 _uiState.subscriptionCount.first { it > 0 }
                 val nowMs = LiveTvClock.nowEpochMs()
-                if (nowMs >= nextReadAtMs) {
+                // A refresh the viewer asked for doesn't wait.
+                val held = lowMemory && !firstRead && nowMs >= nextReadAtMs && !forceGuideDownload &&
+                    hold.holds(PlayerSessionTracker.isSessionOpen.first(), shown.isNotEmpty(), nowMs)
+                if (nowMs >= nextReadAtMs && !held) {
                     // Nothing waits on a guide nobody is looking at: leaving Live TV for a film
                     // stops the download and read instead of letting them compete with playback.
                     val finished = whileSeen {
@@ -1872,12 +1880,16 @@ object LiveTvRepository {
                             try {
                                 // Two independent imports at most (one on weak TVs), and a bounded result
                                 // queue. A slow first feed no longer prevents a faster provider's guide from showing.
+                                // Weak TVs read a refresh on low-priority threads: there is a guide to show meanwhile.
+                                val reads = if (lowMemory && !force && previous.isNotEmpty()) BackgroundWork.quietReads else EmptyCoroutineContext
                                 loadLiveTvGuides(epgUrls.size, parallel = if (window === LiveTvGuideWindow.LowMemory) 1 else 2, read = { index ->
                                     val epgUrl = epgUrls[index]
-                                    readGuide(
-                                        downloads[index], epgUrl.takeUnless { it.startsWith(STALKER_GUIDE_PREFIX) },
-                                        guideFiles[index], request, nowMs, window, force, guideHeaders[index], spills,
-                                    )
+                                    withContext(reads) {
+                                        readGuide(
+                                            downloads[index], epgUrl.takeUnless { it.startsWith(STALKER_GUIDE_PREFIX) },
+                                            guideFiles[index], request, nowMs, window, force, guideHeaders[index], spills,
+                                        )
+                                    }
                                 }, publish = publish@ { index, guide ->
                                     val epgUrl = epgUrls[index]
                                     if (guide == null) {
@@ -1956,6 +1968,7 @@ object LiveTvRepository {
                     }
                     // It starts over when Live TV is shown again.
                     if (finished == null) continue
+                    hold.finished()
                     changeAtMs = 0L
                 }
                 // The clock set back also works it out again.
