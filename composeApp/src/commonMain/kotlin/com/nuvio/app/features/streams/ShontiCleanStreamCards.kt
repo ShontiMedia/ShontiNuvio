@@ -415,6 +415,17 @@ internal fun ShontiCleanStreamCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                // The same file can come from two add-ons: the add-on's name tells the two cards apart.
+                val headline = ShontiCleanCards.headline(stream, info)
+                if (stream.addonName.isNotBlank() && stream.addonName != headline) {
+                    Text(
+                        text = stream.addonName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 val tag = when {
                     lastUsed -> stringResource(Res.string.streams_last_used)
                     highlight != null -> highlight
