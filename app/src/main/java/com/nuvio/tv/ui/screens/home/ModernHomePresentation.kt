@@ -25,7 +25,9 @@ internal data class ModernHomePresentationInput(
     val showImdbRatings: Boolean,
     val detailImdbRatingsVisibility: com.nuvio.tv.domain.model.DetailImdbRatingsVisibility =
         com.nuvio.tv.domain.model.DetailImdbRatingsVisibility.SHOW_ALL,
-    val localeTag: String
+    val localeTag: String,
+    /** ShontiNuvio: the "Live now" row's channels; empty hides it. */
+    val liveNow: List<com.nuvio.tv.reshaped.livetv.LiveNowEntry> = emptyList()
 )
 
 internal fun buildModernHomePresentation(
@@ -326,12 +328,57 @@ internal fun buildModernHomePresentation(
         cache.catalogRows.keys.retainAll(activeCatalogKeys)
         cache.catalogItemCache.keys.retainAll(activeCatalogKeys)
         cache.collectionRows.keys.retainAll(activeCollectionKeys)
-    }
+    }.withLiveNowRow(input.liveNow, localizedContext)
 
     val lookups = buildCarouselRowLookups(rows)
     return ModernHomePresentationState(
         rows = rows.asStable(),
         lookups = lookups
+    )
+}
+
+/**
+ * ShontiNuvio: the "Live now" row, after Continue watching and Upcoming. Without them it is the
+ * second row: the first one takes the focus when Home opens, and a channel must not start by itself.
+ */
+internal fun List<HeroCarouselRow>.withLiveNowRow(
+    entries: List<com.nuvio.tv.reshaped.livetv.LiveNowEntry>,
+    context: Context
+): List<HeroCarouselRow> {
+    if (entries.isEmpty() || isEmpty()) return this
+    val leading = count { it.key == MODERN_CONTINUE_WATCHING_ROW_KEY || it.key == MODERN_UPCOMING_ROW_KEY }
+    val row = HeroCarouselRow(
+        key = com.nuvio.tv.ui.reshaped.livetv.LIVE_NOW_ROW_KEY,
+        title = context.getString(R.string.shonti_live_now_row_title),
+        globalRowIndex = -1,
+        items = entries.map { entry -> buildLiveNowItem(entry, context) }.asStable()
+    )
+    return toMutableList().apply { add(leading.coerceAtLeast(1), row) }
+}
+
+private fun buildLiveNowItem(entry: com.nuvio.tv.reshaped.livetv.LiveNowEntry, context: Context): ModernCarouselItem {
+    val now = entry.now
+    val next = entry.next?.let {
+        context.getString(R.string.live_tv_info_next, com.nuvio.tv.reshaped.livetv.LiveTvClock.formatClock(it.startEpochMs)) + "  " + it.title
+    }
+    return ModernCarouselItem(
+        key = "live_now_${entry.channel.streamUrl}",
+        title = entry.channel.name,
+        subtitle = now?.title,
+        imageUrl = entry.channel.logoUrl,
+        heroPreview = HeroPreview(
+            title = now?.title ?: entry.channel.name,
+            logo = null,
+            description = listOfNotNull(now?.description, next).joinToString("\n").ifBlank { null },
+            contentTypeText = entry.channel.name.takeIf { now != null },
+            yearText = now?.let(com.nuvio.tv.reshaped.livetv.LiveTvClock::formatSpan),
+            imdbText = null,
+            genres = StableList(emptyList()),
+            poster = null,
+            backdrop = null,
+            imageUrl = null
+        ),
+        payload = ModernPayload.LiveChannel(entry)
     )
 }
 
@@ -402,6 +449,9 @@ internal fun buildCarouselRowLookups(carouselRows: List<HeroCarouselRow>): Carou
                 }
                 is ModernPayload.CollectionFolder -> {
                     itemIdentities += "folder:${payload.folderId}"
+                }
+                is ModernPayload.LiveChannel -> {
+                    itemIdentities += "live:${payload.entry.channel.streamUrl}"
                 }
                 is ModernPayload.ContinueWatching -> {
                     // The card's key, one per title: a hash of the item changes with its progress,

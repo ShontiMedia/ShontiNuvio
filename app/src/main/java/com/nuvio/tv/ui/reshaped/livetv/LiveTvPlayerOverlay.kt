@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -50,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
@@ -79,6 +82,7 @@ import com.nuvio.tv.reshaped.livetv.LIVE_TV_UNGROUPED
 import com.nuvio.tv.reshaped.livetv.LiveTvChannel
 import com.nuvio.tv.reshaped.livetv.LiveTvCatchupLinks
 import com.nuvio.tv.reshaped.livetv.LiveTvClock
+import com.nuvio.tv.reshaped.livetv.LiveTvLauncherRecents
 import com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry
 import com.nuvio.tv.reshaped.livetv.LiveTvShontiLinks
 import com.nuvio.tv.reshaped.livetv.LiveTvProgramme
@@ -180,19 +184,84 @@ internal class LiveTvPlayerState(
     /** OK is down on the bare picture: a short press acts on release, a held one starts the programme over. */
     private var okHeld = false
 
+    /** The card's row (▼): the programme from its start, then the last channels watched. */
+    internal var infoActions by mutableStateOf<List<LiveTvInfoAction>>(emptyList())
+        private set
+    /** The place in [infoActions] the keys are on, or -1 while they are not in the row. */
+    internal var infoSelected by mutableIntStateOf(-1)
+        private set
+    /** Whether the row is drawn right to left, so ◀▶ follow the picture. */
+    internal var infoRowRtl = false
+
     private fun showInfo() {
+        infoActions = buildInfoActions()
+        infoSelected = -1
         infoOpen = true
+        keepInfo()
+    }
+
+    /** (Re)starts the time the card stays up: longer while the viewer is picking from its row. */
+    private fun keepInfo() {
         infoJob?.cancel()
         infoJob = scope.launch {
-            delay(INFO_MS)
-            infoOpen = false
+            delay(if (infoSelected >= 0) INFO_ROW_MS else INFO_MS)
+            hideInfo()
         }
     }
 
     internal fun hideInfo() {
+        // Unselected only once shown again: the card keeps its look while it slides away.
+        infoOpen = false
         infoJob?.cancel()
         infoJob = null
-        infoOpen = false
+    }
+
+    private fun buildInfoActions(): List<LiveTvInfoAction> = buildList {
+        val current = currentChannel()
+        current?.let(::startOverProgramme)?.let { add(LiveTvInfoAction.StartOver(current, it)) }
+        // The history is the device's: only channels this profile has and shows.
+        val recent = LiveTvLauncherRecents.list(controller.context).map { it.streamUrl }.filter { it != currentListUrl }
+        if (recent.isEmpty()) return@buildList
+        val wanted = recent.toHashSet()
+        val shown = LiveTvRepository.uiState.value.shownChannels.filter { it.streamUrl in wanted }.associateBy { it.streamUrl }
+        recent.mapNotNull(shown::get).take(INFO_RECENTS).forEach { add(LiveTvInfoAction.Recent(it)) }
+    }
+
+    /** Keys while the card's row has them: ◀▶ move, OK picks, ▲ and Back leave the row. */
+    private fun onInfoRowKey(event: KeyEvent, down: Boolean): Boolean {
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (down) {
+                infoSelected = LiveTvInfoAction.move(
+                    infoSelected, infoActions.size, right = event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT, rtl = infoRowRtl,
+                )
+                keepInfo()
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> if (down && event.repeatCount == 0) {
+                infoSelected = -1
+                keepInfo()
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (down) keepInfo()
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> if (!down) {
+                infoSelected = -1
+                keepInfo()
+            }
+            in OK_KEYS -> if (down) {
+                if (event.repeatCount == 0) okHeld = true
+                keepInfo()
+            } else if (okHeld) {
+                okHeld = false
+                when (val action = infoActions.getOrNull(infoSelected)) {
+                    is LiveTvInfoAction.StartOver -> playCatchup(action.channel, action.programme, askResume = false)
+                    is LiveTvInfoAction.Recent -> {
+                        hideInfo()
+                        switchTo(action.channel)
+                    }
+                    null -> hideInfo()
+                }
+            }
+            else -> return false
+        }
+        return true
     }
 
     /** The player, for the details the Now/Next card shows. */
@@ -343,6 +412,7 @@ internal class LiveTvPlayerState(
             if (infoOpen) hideInfo()
             return false
         }
+        if (infoOpen && infoSelected >= 0 && onInfoRowKey(event, down)) return true
         return when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                 // A short press acts on release (info, then the controls); held, the programme on
@@ -376,7 +446,15 @@ internal class LiveTvPlayerState(
                 true
             }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (down) zap(if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1)
+                // With the info card up, ▼ goes to its row (zapping closes the card).
+                if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && infoOpen && infoActions.isNotEmpty()) {
+                    if (down && event.repeatCount == 0) {
+                        infoSelected = 0
+                        keepInfo()
+                    }
+                } else if (down) {
+                    zap(if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1)
+                }
                 true
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -812,12 +890,28 @@ internal class LiveTvPlayerState(
         /** A replay this near to now goes live rather than asking for a few seconds more. */
         const val REPLAY_CAUGHT_UP_MS = 90_000L
         const val INFO_MS = 6_000L
+        /** The same while the viewer is in the card's row. */
+        const val INFO_ROW_MS = 10_000L
+        /** How many of the last channels the card's row has room for. */
+        const val INFO_RECENTS = 6
         /** After ◀▶ are let go, the rewind bar waits this long for another press before playing from there. */
         const val SCRUB_SETTLE_MS = 1_200L
         const val REPLAY_START_MARGIN_MS = 5_000L
         val SCRUB_KEYS = intArrayOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
         val BACK_SCRUB_KEYS = intArrayOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND)
         val OK_KEYS = intArrayOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
+    }
+}
+
+/** What the info card's row offers. */
+internal sealed interface LiveTvInfoAction {
+    class StartOver(val channel: LiveTvChannel, val programme: LiveTvProgramme) : LiveTvInfoAction
+    class Recent(val channel: LiveTvChannel) : LiveTvInfoAction
+
+    companion object {
+        /** The place ◀ or ▶ moves to from [from], as the row is drawn; it stops at both ends. */
+        fun move(from: Int, count: Int, right: Boolean, rtl: Boolean): Int =
+            (from + if (right != rtl) 1 else -1).coerceIn(0, (count - 1).coerceAtLeast(0))
     }
 }
 
@@ -920,6 +1014,10 @@ private fun BoxScope.LiveTvPlayerOverlayContent(state: LiveTvPlayerState, uiStat
                 clock = clock,
                 startOver = remember(channel, liveState.currentProgrammes, clock.value / 60_000L) { state.startOverProgramme(channel) != null },
                 rewind = channel.catchup != null,
+                actions = state.infoActions,
+                selected = state.infoSelected,
+                logoFor = liveState::logoFor,
+                onRowDirection = { state.infoRowRtl = it },
             )
         }
     }
@@ -1031,11 +1129,15 @@ private fun LiveTvInfoCard(
     clock: State<Long>,
     startOver: Boolean,
     rewind: Boolean,
+    actions: List<LiveTvInfoAction>,
+    selected: Int,
+    logoFor: (LiveTvChannel) -> String?,
+    onRowDirection: (rtl: Boolean) -> Unit,
 ) {
     // Read once per minute tick: the kept guide is a map lookup.
     val next = remember(channel.guideKey, now, clock.value / 60_000L) { LiveTvRepository.nextProgramme(channel.guideKey) }
     val shape = RoundedCornerShape(22.dp)
-    Row(
+    Column(
         modifier = Modifier
             .padding(start = 48.dp, end = 48.dp, bottom = 36.dp)
             .widthIn(max = 880.dp)
@@ -1044,102 +1146,160 @@ private fun LiveTvInfoCard(
             .background(LiveTvCardBackground)
             .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
             .padding(horizontal = 22.dp, vertical = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        LiveTvLogo(url = logo, name = channel.name, width = 104.dp, height = 64.dp)
-        Column(modifier = Modifier.weight(1f).padding(start = 20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (number > 0) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LiveTvLogo(url = logo, name = channel.name, width = 104.dp, height = 64.dp)
+            Column(modifier = Modifier.weight(1f).padding(start = 20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (number > 0) {
+                        Text(
+                            text = number.toString(),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.68f),
+                            modifier = Modifier.padding(end = 10.dp),
+                        )
+                    }
                     Text(
-                        text = number.toString(),
-                        style = MaterialTheme.typography.titleMedium,
+                        text = channel.name,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.68f),
-                        modifier = Modifier.padding(end = 10.dp),
-                    )
-                }
-                Text(
-                    text = channel.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                details.labels.forEach { label ->
-                    LiveTvDetailChip(label, modifier = Modifier.padding(start = 8.dp))
-                }
-            }
-            if (now == null) {
-                Text(
-                    text = stringResource(R.string.live_tv_info_no_guide),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.78f),
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            } else {
-                Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.live_tv_info_now).uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.Black,
-                        modifier = Modifier
-                            .clip(LiveTvPillShape)
-                            .background(Color.White.copy(alpha = 0.92f))
-                            .padding(horizontal = 7.dp, vertical = 1.dp),
-                    )
-                    Text(
-                        text = now.title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 10.dp),
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    details.labels.forEach { label ->
+                        LiveTvDetailChip(label, modifier = Modifier.padding(start = 8.dp))
+                    }
                 }
-                Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LiveTvProgressBar(
-                        programme = now,
-                        clock = clock,
-                        fill = Color.White,
-                        track = Color.White.copy(alpha = 0.18f),
-                        modifier = Modifier.width(240.dp),
-                    )
+                if (now == null) {
                     Text(
-                        text = "${LiveTvClock.formatSpan(now)}  ·  ${liveTvTimeLeft(now, clock)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.78f),
-                        maxLines = 1,
-                        modifier = Modifier.padding(start = 12.dp),
-                    )
-                }
-                next?.let {
-                    Text(
-                        text = stringResource(R.string.live_tv_info_next, LiveTvClock.formatClock(it.startEpochMs)) + "  " + it.title,
+                        text = stringResource(R.string.live_tv_info_no_guide),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.85f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 8.dp),
+                        color = Color.White.copy(alpha = 0.78f),
+                        modifier = Modifier.padding(top = 6.dp),
                     )
+                } else {
+                    Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.live_tv_info_now).uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.Black,
+                            modifier = Modifier
+                                .clip(LiveTvPillShape)
+                                .background(Color.White.copy(alpha = 0.92f))
+                                .padding(horizontal = 7.dp, vertical = 1.dp),
+                        )
+                        Text(
+                            text = now.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 10.dp),
+                        )
+                    }
+                    Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LiveTvProgressBar(
+                            programme = now,
+                            clock = clock,
+                            fill = Color.White,
+                            track = Color.White.copy(alpha = 0.18f),
+                            modifier = Modifier.width(240.dp),
+                        )
+                        Text(
+                            text = "${LiveTvClock.formatSpan(now)}  ·  ${liveTvTimeLeft(now, clock)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
+                    }
+                    next?.let {
+                        Text(
+                            text = stringResource(R.string.live_tv_info_next, LiveTvClock.formatClock(it.startEpochMs)) + "  " + it.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(
+                        when {
+                            selected >= 0 -> R.string.live_tv_info_hint_row
+                            actions.isNotEmpty() && rewind -> R.string.live_tv_info_hint_actions_rewind
+                            actions.isNotEmpty() -> R.string.live_tv_info_hint_actions
+                            rewind && startOver -> R.string.live_tv_info_hint_rewind_start_over
+                            rewind -> R.string.live_tv_info_hint_rewind
+                            startOver -> R.string.live_tv_info_hint_start_over
+                            else -> R.string.live_tv_info_hint
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.62f),
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
+        }
+        if (actions.isNotEmpty()) {
+            LiveTvInfoRow(actions, selected, logoFor, onRowDirection, Modifier.padding(top = 14.dp))
+        }
+    }
+}
+
+/** The info card's row: "Start over" and the last channels. The player's keys move in it, not the focus. */
+@Composable
+private fun LiveTvInfoRow(
+    actions: List<LiveTvInfoAction>,
+    selected: Int,
+    logoFor: (LiveTvChannel) -> String?,
+    onRowDirection: (rtl: Boolean) -> Unit,
+    modifier: Modifier,
+) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    SideEffect { onRowDirection(rtl) }
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        actions.forEachIndexed { index, action ->
+            val isSelected = index == selected
+            val shape = RoundedCornerShape(12.dp)
+            val content = if (isSelected) Color.Black else Color.White
+            Row(
+                modifier = Modifier
+                    .height(48.dp)
+                    // The names share what room the button leaves.
+                    .then(if (action is LiveTvInfoAction.Recent) Modifier.weight(1f, fill = false).widthIn(max = 150.dp) else Modifier)
+                    .clip(shape)
+                    .background(if (isSelected) Color.White else Color.White.copy(alpha = 0.10f))
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                when (action) {
+                    is LiveTvInfoAction.StartOver -> Text(
+                        text = "↺  " + stringResource(R.string.live_tv_info_start_over),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = content,
+                        maxLines = 1,
+                    )
+                    is LiveTvInfoAction.Recent -> {
+                        LiveTvLogo(url = logoFor(action.channel), name = action.channel.name, width = 44.dp, height = 30.dp)
+                        Text(
+                            text = action.channel.name,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = content,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
                 }
             }
-            Text(
-                text = stringResource(
-                    when {
-                        rewind && startOver -> R.string.live_tv_info_hint_rewind_start_over
-                        rewind -> R.string.live_tv_info_hint_rewind
-                        startOver -> R.string.live_tv_info_hint_start_over
-                        else -> R.string.live_tv_info_hint
-                    },
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.62f),
-                modifier = Modifier.padding(top = 10.dp),
-            )
         }
     }
 }

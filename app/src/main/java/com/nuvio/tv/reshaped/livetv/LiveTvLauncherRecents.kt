@@ -185,6 +185,10 @@ object LiveTvLauncherRecents {
         }
     }.toString()
 
+    /** The last channels watched on this device, newest first. */
+    fun list(context: Context): List<LiveTvRecentChannel> =
+        read(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_HISTORY, null))
+
     /** The history entry for [url], to stand in for a channel the list no longer has. */
     fun find(context: Context, url: String): LiveTvRecentChannel? =
         read(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_HISTORY, null))

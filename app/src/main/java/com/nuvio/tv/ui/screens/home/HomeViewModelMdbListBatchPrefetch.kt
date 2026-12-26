@@ -43,7 +43,8 @@ internal fun HomeViewModel.onCatalogRowItemsChanged(rowKey: String) {
 
 internal suspend fun HomeViewModel.batchFetchRatingsForRowAndNext(focusedRowKey: String) {
     if (focusedRowKey == MODERN_CONTINUE_WATCHING_ROW_KEY ||
-        focusedRowKey == MODERN_UPCOMING_ROW_KEY
+        focusedRowKey == MODERN_UPCOMING_ROW_KEY ||
+        focusedRowKey == com.nuvio.tv.ui.reshaped.livetv.LIVE_NOW_ROW_KEY
     ) return
 
     val itemsToFetch = mutableListOf<MetaPreview>()
@@ -56,7 +57,8 @@ internal suspend fun HomeViewModel.batchFetchRatingsForRowAndNext(focusedRowKey:
         for (i in (focusedIdx + 1) until modernRows.size) {
             val nextRow = modernRows[i]
             if (nextRow.key != MODERN_CONTINUE_WATCHING_ROW_KEY &&
-                nextRow.key != MODERN_UPCOMING_ROW_KEY
+                nextRow.key != MODERN_UPCOMING_ROW_KEY &&
+                nextRow.key != com.nuvio.tv.ui.reshaped.livetv.LIVE_NOW_ROW_KEY
             ) {
                 targetRowKeys.add(nextRow.key)
                 break

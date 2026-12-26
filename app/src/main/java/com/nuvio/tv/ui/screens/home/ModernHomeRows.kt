@@ -267,7 +267,8 @@ private fun ModernCatalogRowItem(
     val focusKey = when (payload) {
         is ModernPayload.Catalog -> payload.focusKey
         is ModernPayload.CollectionFolder -> payload.focusKey
-        is ModernPayload.ContinueWatching -> error("Unsupported payload for ModernCatalogRowItem")
+        is ModernPayload.ContinueWatching,
+        is ModernPayload.LiveChannel -> error("Unsupported payload for ModernCatalogRowItem")
     }
 
     val metaPreview = item.metaPreview
@@ -330,7 +331,8 @@ private fun ModernCatalogRowItem(
                             )
                         )
                     }
-                    is ModernPayload.ContinueWatching -> Unit
+                    is ModernPayload.ContinueWatching,
+                    is ModernPayload.LiveChannel -> Unit
                 }
             }
         }
@@ -464,7 +466,8 @@ private fun ModernCatalogRowItem(
                         payload.folderId
                     )
                 }
-                is ModernPayload.ContinueWatching -> Unit
+                is ModernPayload.ContinueWatching,
+                is ModernPayload.LiveChannel -> Unit
             }
         },
         onLongPress = onLongPress,
@@ -762,6 +765,7 @@ internal fun ModernRowSection(
                             !item.metaPreview?.landscapePoster.isNullOrBlank()
                         url to cardImageMemoryCacheKey(url, widthPx, heightPx, item.cardImageFallbackUrl(landscapeCustomPoster))
                     }
+                    is ModernPayload.LiveChannel -> null // Logos are small and load with their cards
                     is ModernPayload.ContinueWatching -> {
                         // Use the same model and cache key the card computes so the prefetch warms the entry the card actually reads.
                         val model = continueWatchingImageModel(
@@ -833,6 +837,7 @@ internal fun ModernRowSection(
                                     with(density) { metrics.width.roundToPx() } to with(density) { metrics.height.roundToPx() }
                                 }
                                 is ModernPayload.ContinueWatching -> cwWidthPx to cwHeightPx
+                                is ModernPayload.LiveChannel -> 0 to 0
                             }
                             enqueueIfNeeded(item, wPx, hPx)
                         }
@@ -964,6 +969,7 @@ internal fun ModernRowSection(
                     contentType = { _, item ->
                         when (val payload = item.payload) {
                             is ModernPayload.ContinueWatching -> "modern_cw_card"
+                            is ModernPayload.LiveChannel -> "shonti_live_now_card"
                             is ModernPayload.Catalog -> if (payload.itemId.startsWith("__placeholder_")) "placeholder" else "modern_catalog_card"
                             is ModernPayload.CollectionFolder -> "modern_collection_folder_card"
                         }
@@ -997,6 +1003,18 @@ internal fun ModernRowSection(
                                 onFocused = onFocused,
                                 onContinueWatchingClick = onContinueWatchingClick,
                                 onShowOptions = onContinueWatchingOptions
+                            )
+                        }
+
+                        is ModernPayload.LiveChannel -> {
+                            ModernLiveNowRowItem(
+                                entry = payload.entry,
+                                rowKey = row.key,
+                                itemIndex = index,
+                                requester = requester,
+                                targetFocusStore = targetFocusStore,
+                                clock = com.nuvio.tv.ui.reshaped.livetv.rememberLiveTvMinuteClock(),
+                                onFocused = onFocused
                             )
                         }
 

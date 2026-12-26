@@ -76,6 +76,7 @@ object LiveTvRepository {
     private const val NAME_MATCH_RANK = 1_000_000
     /** A held ▲ moving a playlist channel is saved once it pauses this long. */
     private const val LIST_SAVE_DELAY_MS = 600L
+    private const val HOME_ROW_SAVE_DELAY_MS = 2_000L
     /**
      * How long Live TV may go unseen (no list, no Live TV channel in the player) before its
      * channels and guide are let go. Coming back after that loads them again.
@@ -591,6 +592,7 @@ object LiveTvRepository {
         if (!favorites.add(channel.streamUrl)) favorites.remove(channel.streamUrl)
         _uiState.update { it.copy(favoriteUrls = favorites) }
         scope.launch(writer) { store.saveFavoriteUrls(favorites) }
+        saveHomeRow()
         if (_uiState.value.hiddenGroups.isNotEmpty() || _uiState.value.hiddenChannelKeys.isNotEmpty()) scheduleGuideRefresh()
         ReshapedSync.onLocalChange()
     }
@@ -640,6 +642,7 @@ object LiveTvRepository {
         if (!favorites.addAll(channels.map { it.streamUrl })) return
         _uiState.update { it.copy(favoriteUrls = favorites) }
         scope.launch(writer) { store.saveFavoriteUrls(favorites) }
+        saveHomeRow()
         if (_uiState.value.hiddenGroups.isNotEmpty() || _uiState.value.hiddenChannelKeys.isNotEmpty()) scheduleGuideRefresh()
         ReshapedSync.onLocalChange()
     }
@@ -651,6 +654,7 @@ object LiveTvRepository {
         if (!favorites.removeAll(channels.mapTo(HashSet()) { it.streamUrl })) return
         _uiState.update { it.copy(favoriteUrls = favorites) }
         scope.launch(writer) { store.saveFavoriteUrls(favorites) }
+        saveHomeRow()
         if (_uiState.value.hiddenGroups.isNotEmpty() || _uiState.value.hiddenChannelKeys.isNotEmpty()) scheduleGuideRefresh()
         ReshapedSync.onLocalChange()
     }
@@ -723,6 +727,7 @@ object LiveTvRepository {
         _uiState.update { it.copy(recentChannel = recent) }
         // ShontiNuvio: the "Recent channels" row on the Android TV home screen.
         if (::appContext.isInitialized) runCatching { LiveTvLauncherRecents.record(appContext, recent) }
+        saveHomeRow()
         storage?.let { store -> scope.launch(writer) { store.saveRecentChannel(recent) } }
     }
 
@@ -1396,6 +1401,7 @@ object LiveTvRepository {
                 },
             )
         }
+        saveHomeRow()
         if (!hasGuide) {
             stopEpg()
             epgKey = null
@@ -1455,6 +1461,22 @@ object LiveTvRepository {
         guideRefreshJob = scope.launch {
             delay(GUIDE_REFRESH_DELAY_MS)
             withContext(serial) { if (loaded.isNotEmpty()) publish() }
+        }
+    }
+
+    private var homeRowJob: Job? = null
+
+    /** ShontiNuvio: hands Home's "Live now" row its channels and programmes, once things settle. */
+    private fun saveHomeRow() {
+        val profileId = loadedProfileId ?: return
+        homeRowJob?.cancel()
+        homeRowJob = scope.launch {
+            delay(HOME_ROW_SAVE_DELAY_MS)
+            val state = _uiState.value
+            if (loadedProfileId != profileId || !state.isLoaded || state.isLoading || state.isEpgLoading) return@launch
+            // Every source failed: the row keeps what it had.
+            if (state.channels.isEmpty() && state.hasSource) return@launch
+            LiveNowStore.save(appContext, profileId, state, LiveTvClock.nowEpochMs(), { keptSchedule[it].orEmpty() }, ::isStalker)
         }
     }
 
@@ -1983,6 +2005,7 @@ object LiveTvRepository {
                             else -> state
                         }
                     }
+                    saveHomeRow()
                 } else {
                     _uiState.update { state -> if (epgGeneration == generation && state.isEpgLoading) state.copy(isEpgLoading = false) else state }
                 }

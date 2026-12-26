@@ -23,7 +23,9 @@ class ReshetVod(private val http: IlVodHttp) : IlVodProvider {
                     title = name,
                     description = asset.str("description").orEmpty(),
                     poster = image(asset, "2x3") ?: image(asset, "Portrait_9_16") ?: image(asset, "16x9"),
-                    background = image(asset, "16x9") ?: image(asset, "Landscape")
+                    background = image(asset, "16x9") ?: image(asset, "Landscape"),
+                    genres = asset.optJSONObject("tags")?.optJSONObject("Genre")?.optJSONArray("objects").objects()
+                        .mapNotNull { it.str("value")?.trim() }.toSet()
                 )
             }.distinctBy { it.key }
 

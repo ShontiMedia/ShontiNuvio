@@ -145,6 +145,9 @@
     <string name="shonti_hebrew_first_description">בכל תוסף, מקורות עם כתוביות עבריות מובנות או דיבוב לעברית מופיעים ראשונים ברשימה.</string>
     <string name="shonti_home_clock_title">שעון בדף הבית</string>
     <string name="shonti_home_clock_description">השעה בפינה העליונה של דף הבית.</string>
+    <string name="shonti_live_now_row_title">ערוצים בשידור חי</string>
+    <string name="shonti_live_now_setting_title">ערוצים בשידור חי בדף הבית</string>
+    <string name="shonti_live_now_setting_description">שורה של ערוצים עם מה שמשודר עכשיו ומה הבא. עמידה על ערוץ מנגנת אותו שם במקום (לא בטלוויזיות עם מעט זיכרון). הערוצים המועדפים והאחרונים מופיעים ראשונים.</string>
     <string name="shonti_home_card_title">מוזיקה ותוצאות חיות בדף הבית</string>
     <string name="shonti_home_card_description">כרטיס קטן למעלה בדף הבית: השיר שמתנגן עכשיו, והתוצאות של הקבוצות במעקב. מגיעים אליו מהתפריט: ממשיכים אחרי הפריט האחרון (עם תפריט צד: למעלה מראש הדף). לחיצה ארוכה על OK עוצרת את המוזיקה או מסתירה משחק שנגמר.</string>
     <string name="shonti_home_weather_title">מזג אוויר ליד השעון</string>

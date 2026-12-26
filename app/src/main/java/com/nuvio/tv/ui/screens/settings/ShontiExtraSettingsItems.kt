@@ -307,6 +307,17 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
             },
         )
     }
+    item(key = "shonti_live_now_row") {
+        // Home's "Live now" row (idea from FusionTv), on by default.
+        val context = LocalContext.current
+        val on by remember { com.nuvio.tv.reshaped.livetv.LiveNowStore.enabled(context) }.collectAsState()
+        SettingsToggleRow(
+            title = stringResource(R.string.shonti_live_now_setting_title),
+            subtitle = stringResource(R.string.shonti_live_now_setting_description),
+            checked = on,
+            onToggle = { com.nuvio.tv.reshaped.livetv.LiveNowStore.setEnabled(context, !on) },
+        )
+    }
     item(key = "shonti_home_top_card") {
         // Home's top corner: the music playing now, or a followed team's score (idea from NuvioTVLauncher).
         val context = LocalContext.current

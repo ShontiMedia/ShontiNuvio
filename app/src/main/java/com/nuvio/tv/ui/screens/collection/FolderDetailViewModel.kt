@@ -15,6 +15,7 @@ import com.nuvio.tv.data.trailer.TrailerPlaybackSource
 import com.nuvio.tv.data.trailer.TrailerService
 import com.nuvio.tv.data.local.CollectionsDataStore
 import com.nuvio.tv.data.local.LayoutPreferenceDataStore
+import com.nuvio.tv.features.ilvod.IlVodGenres
 import com.nuvio.tv.domain.model.AddonCatalogCollectionSource
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.CollectionSource
@@ -113,6 +114,7 @@ data class FolderDetailGridFocusState(
 )
 
 private const val TRAILER_PREVIEW_DEBOUNCE_MS = 180L
+private const val GENRE_TAB_REST_MS = 300L
 
 @HiltViewModel
 class FolderDetailViewModel @Inject constructor(
@@ -241,6 +243,11 @@ class FolderDetailViewModel @Inject constructor(
             return state.tabs.firstOrNull()?.isAllTab == true && folder.sources.size >= 2
         }
 
+    private var folderAddons: List<com.nuvio.tv.domain.model.Addon> = emptyList()
+    /** The genre tabs already asked for. */
+    private val startedGenreTabs = HashSet<Int>()
+    private var genreTabJob: Job? = null
+
     private fun loadFolder() {
         viewModelScope.launch {
             val collections = collectionsDataStore.collections.first()
@@ -288,7 +295,11 @@ class FolderDetailViewModel @Inject constructor(
             val useShimmerPlaceholders = viewMode == FolderViewMode.FOLLOW_LAYOUT &&
                 (homeLayout == HomeLayout.MODERN || homeLayout == HomeLayout.CLASSIC)
 
-            val sourceTabs = folder.sources.map { source ->
+            // ShontiNuvio: after the folder's own tabs, one per genre of its Israeli channel.
+            val tabSources = folder.sources + IlVodGenres.sourcesFor(folder.sources)
+            folderAddons = addons
+
+            val sourceTabs = tabSources.map { source ->
                 val (name, typeLabel, rawType) = when (source) {
                     is AddonCatalogCollectionSource -> {
                         val addon = addons.find { it.id == source.addonId }
@@ -395,7 +406,9 @@ class FolderDetailViewModel @Inject constructor(
             // Immediately build shimmer placeholders for FOLLOW_LAYOUT mode
             rebuildFollowLayoutState()
 
-            folder.sources.forEachIndexed { index, source ->
+            tabSources.forEachIndexed { index, source ->
+                // A genre tab loads when it is picked (see selectTab).
+                if (viewMode == FolderViewMode.TABBED_GRID && IlVodGenres.genreOf(source) != null) return@forEachIndexed
                 loadSourceForTab(index + tabOffset, source, addons)
             }
         }
@@ -404,7 +417,8 @@ class FolderDetailViewModel @Inject constructor(
     private fun rebuildAllTab() {
         val state = _uiState.value
         if (!hasAllTab) return
-        val sourceTabs = state.tabs.drop(1) // skip the All tab
+        // skip the All tab, and the genre tabs: their shows are already in the channel's own tab
+        val sourceTabs = state.tabs.drop(1).filter { IlVodGenres.genreOf(it.source) == null }
         val anyLoading = sourceTabs.any { tab ->
             tab.catalogRow?.isLoading == true || tab.isLoading
         }
@@ -994,6 +1008,15 @@ class FolderDetailViewModel @Inject constructor(
 
     fun selectTab(index: Int) {
         _uiState.update { it.copy(selectedTabIndex = index) }
+        val source = _uiState.value.tabs.getOrNull(index)?.source ?: return
+        if (_uiState.value.viewMode != FolderViewMode.TABBED_GRID || IlVodGenres.genreOf(source) == null) return
+        genreTabJob?.cancel()
+        if (index in startedGenreTabs) return
+        genreTabJob = viewModelScope.launch {
+            // Tabs are picked by the focus passing over them: only one it rests on asks the channel's site.
+            delay(GENRE_TAB_REST_MS)
+            if (startedGenreTabs.add(index)) loadSourceForTab(index, source, folderAddons)
+        }
     }
 
     fun saveTabFocusState(
@@ -1208,6 +1231,7 @@ class FolderDetailViewModel @Inject constructor(
     }
 
     private fun buildAddonTabLabels(source: AddonCatalogCollectionSource, catalogName: String?): Pair<String, String> {
+        IlVodGenres.genreOf(source)?.let { return it.label to appContext.getString(R.string.type_series_plural) }
         val typeLabel = when (source.type.lowercase()) {
             "movie" -> appContext.getString(R.string.type_movies)
             "series" -> appContext.getString(R.string.type_series_plural)
