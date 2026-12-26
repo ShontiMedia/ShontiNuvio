@@ -929,6 +929,13 @@ private fun ExoPlayerSurface(
     }
 
     LaunchedEffect(exoPlayer, resolvedMediaItem, initialPositionRequestKey, playbackResumeGeneration) {
+        val reopenDelayMs = stallSession.takeReopenDelayMs()
+        if (reopenDelayMs > 0L) {
+            // The connection was lost: give it time to come back before the next try.
+            delay(reopenDelayMs)
+            if (exoPlayer.playbackState == Player.STATE_READY) return@LaunchedEffect
+            stallSession.onMovedWhileWaiting(exoPlayer.currentPosition)
+        }
         val mediaItem = attachedAddonSubtitleConfig?.let { config ->
             resolvedMediaItem.buildUpon().setSubtitleConfigurations(listOf(config)).build()
         } ?: resolvedMediaItem
@@ -1163,15 +1170,17 @@ private fun ExoPlayerSurface(
                         failure = error.toPlaybackSourceFailure(),
                         positionMs = positionMs,
                         durationMs = durationMs,
+                        deviceOffline = context.isDeviceOffline(),
                     )
                 ) {
                     val resumeMs = stallSession.prepareStartPositionMs()
                     Log.w(TAG, "Playback stalled at ${resumeMs}ms. Reopening at that position.")
                     Log.i(
                         PLAYER_DIAGNOSTIC_TAG,
-                        "stall resume positionMs=$resumeMs durationMs=$durationMs",
+                        "stall resume positionMs=$resumeMs durationMs=$durationMs attempt=${stallSession.reopenAttempts}",
                     )
-                    preserveAudioSelectionForReload("stall resume")
+                    // Later tries have no tracks to read: the choice kept by the first one still stands.
+                    if (stallSession.reopenAttempts == 1) preserveAudioSelectionForReload("stall resume")
                     playbackResumeGeneration = stallSession.resumeGeneration
                     latestOnError.value(null)
                     return
@@ -2784,6 +2793,8 @@ private class NuvioLibmpvView(
         mpv.setOptionString("tls-verify", "yes")
         mpv.setOptionString("tls-ca-file", "${context.filesDir.path}/cacert.pem")
         mpv.setOptionString("demuxer-lavf-o", MpvBaseDemuxerLavfOptions).logIfMpvError("demuxer-lavf-o")
+        // A short Wi-Fi drop: keep reconnecting for about 25 seconds, mpv's own limit is about 11.
+        mpv.setOptionString("stream-lavf-o", "reconnect_delay_max=15").logIfMpvError("stream-lavf-o")
         mpv.setOptionString("demuxer-max-bytes", "${libmpvCacheBytes()}").logIfMpvError("demuxer-max-bytes")
         mpv.setOptionString("demuxer-max-back-bytes", "${libmpvCacheBytes()}").logIfMpvError("demuxer-max-back-bytes")
         // Room above 100% for the player's amplification (+10 dB is about 316%).
