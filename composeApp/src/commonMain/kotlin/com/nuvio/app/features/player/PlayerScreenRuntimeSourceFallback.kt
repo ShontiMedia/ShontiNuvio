@@ -58,10 +58,7 @@ internal fun PlayerScreenRuntime.playReplacementSource(stream: StreamItem, url: 
     if (activeSourceUrl == autoSelectedSourceUrl) autoSelectedSourceUrl = url
     // Shonti: the replacement of a source picked by hand can fail too; it then moves on the same way.
     if (activeSourceUrl == manualPickedSourceUrl) manualPickedSourceUrl = url
-    if (initialLoadCompleted) {
-        activeInitialPositionMs = playbackSnapshot.positionMs.coerceAtLeast(0L)
-        activeInitialProgressFraction = null
-    }
+    continueFrom(reachedPositionMs())
     flushWatchProgress()
     stopActiveP2pStream()
     // A newer engine session has already replaced it; otherwise the source it played is left.
