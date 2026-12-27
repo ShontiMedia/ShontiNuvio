@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.detail
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.streams.PlaybackAvailability
 import com.nuvio.tv.domain.model.AddonStreams
+import com.nuvio.tv.domain.model.ScraperInfo
 import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.repository.StreamRepository
 import io.mockk.coEvery
@@ -85,6 +86,18 @@ class DetailSourcePrefetcherTest {
         assertNull(detailPrefetchTarget("tv", "ch1", false, false, null, ready))
         assertNull(detailPrefetchTarget("movie", "tt1", false, false, null, ready.copy(usenetReady = true)))
         assertNull(detailPrefetchTarget("movie", "tt1", false, false, null, PlaybackAvailability()))
+    }
+
+    @Test
+    fun `the build's own few plugins are fine, a pack of plugins is not`() {
+        val plugin = mockk<ScraperInfo> {
+            every { enabled } returns true
+            every { supportsType("movie") } returns true
+        }
+        val few = ready.copy(scrapers = List(MAX_PREFETCH_PLUGINS) { plugin })
+        assertEquals(movie("tt1"), detailPrefetchTarget("movie", "tt1", false, false, null, few))
+        val pack = few.copy(scrapers = few.scrapers + plugin)
+        assertNull(detailPrefetchTarget("movie", "tt1", false, false, null, pack))
     }
 
     private val episode = Video(

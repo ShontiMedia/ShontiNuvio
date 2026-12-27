@@ -75,8 +75,8 @@ internal data class DetailPrefetchTarget(
 
 /**
  * What the page's Play button would search for, or null when a search ahead does not fit: live
- * channels, the viewer's media server, episodes that carry their own links, on-device plugins (heavy
- * work next to the trailer) and built-in Usenet (its indexers count every search).
+ * channels, the viewer's media server, episodes that carry their own links, a pack of on-device plugins (heavy
+ * work next to the trailer; the few our build installs are fine) and built-in Usenet (its indexers count every search).
  */
 internal fun detailPrefetchTarget(
     type: String,
@@ -87,7 +87,7 @@ internal fun detailPrefetchTarget(
     availability: PlaybackAvailability
 ): DetailPrefetchTarget? {
     if (type.lowercase() !in PREFETCH_TYPES || !availability.isLoaded || availability.usenetReady) return null
-    if (availability.scrapers.any { it.enabled && it.supportsType(type) }) return null
+    if (availability.scrapers.count { it.enabled && it.supportsType(type) } > MAX_PREFETCH_PLUGINS) return null
     if (isSeries && (!nextToWatchKnown || video == null)) return null
     val videoId = video?.id ?: contentId
     if (ServerItemRef.isServerId(contentId) || ServerItemRef.isServerId(videoId)) return null
@@ -95,4 +95,5 @@ internal fun detailPrefetchTarget(
     return DetailPrefetchTarget(type, videoId, contentId, video?.season, video?.episode)
 }
 
+internal const val MAX_PREFETCH_PLUGINS = 2
 private val PREFETCH_TYPES = setOf("movie", "series", "anime")
