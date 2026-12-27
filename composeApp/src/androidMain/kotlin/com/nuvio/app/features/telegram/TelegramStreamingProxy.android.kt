@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.drinkless.tdlib.TdApi
+import java.io.IOException
 import java.net.ServerSocket
 
 object TelegramStreamingProxy {
@@ -114,7 +115,8 @@ object TelegramStreamingProxy {
                         while (offset <= end) {
                             val chunkSize = minOf(CHUNK_SIZE.toLong(), end - offset + 1).toInt()
                             val bytes = downloadChunk(fileId, offset, chunkSize, window = minOf(PREFETCH_SIZE, end - offset + 1))
-                            if (bytes == null || bytes.isEmpty()) break
+                            // Hang up: ending normally would leave the player waiting (65 s) for the promised bytes.
+                            if (bytes == null || bytes.isEmpty()) throw IOException("Telegram bytes at $offset did not arrive")
                             writeFully(bytes)
                             offset += bytes.size
                         }

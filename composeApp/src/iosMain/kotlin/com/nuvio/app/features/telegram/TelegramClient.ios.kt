@@ -25,6 +25,15 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import platform.Foundation.NSLock
+import platform.Network.nw_path_get_status
+import platform.Network.nw_path_is_expensive
+import platform.Network.nw_path_monitor_create
+import platform.Network.nw_path_monitor_set_queue
+import platform.Network.nw_path_monitor_set_update_handler
+import platform.Network.nw_path_monitor_start
+import platform.Network.nw_path_monitor_t
+import platform.Network.nw_path_status_satisfied
+import platform.darwin.dispatch_get_main_queue
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -42,6 +51,7 @@ object TelegramClient {
     private var clientId: Int? = null
     private var receiveJob: Job? = null
     private var baseDir: String = ""
+    private var networkMonitor: nw_path_monitor_t = null
 
     private val lock = NSLock()
     private var nextExtra = 1L
@@ -51,6 +61,7 @@ object TelegramClient {
 
     fun initialize(baseDirectory: String) {
         baseDir = baseDirectory
+        watchNetwork()
         if (clientId != null) return
         val bridge = TelegramNativeRegistry.bridge
         if (bridge == null) {
@@ -67,6 +78,35 @@ object TelegramClient {
         } catch (e: Throwable) {
             log.e(e) { "TDLib client create failed" }
             _authState.value = TelegramAuthState.Error("TDLib initialization failed: ${e.message}")
+        }
+    }
+
+    /**
+     * ShontiNuvio: TDLib finds out by itself that its connections died only after a long wait. Telling it about the
+     * network, also when the type is the same, makes it open them again at once.
+     */
+    private fun watchNetwork() {
+        if (networkMonitor != null) return
+        var wasOnline = true
+        var wasExpensive: Boolean? = null
+        networkMonitor = nw_path_monitor_create().also { monitor ->
+            nw_path_monitor_set_update_handler(monitor) { path ->
+                val online = nw_path_get_status(path) == nw_path_status_satisfied
+                val expensive = nw_path_is_expensive(path)
+                // The first report is the network there is now, not a return.
+                val moved = online && (!wasOnline || (wasExpensive != null && wasExpensive != expensive))
+                wasOnline = online
+                if (online) wasExpensive = expensive
+                if (moved) {
+                    val type = if (expensive) "networkTypeMobile" else "networkTypeWiFi"
+                    log.d { "Network is back, reopening Telegram connections" }
+                    send(buildJsonObject {
+                        put("@type", "setNetworkType"); put("type", buildJsonObject { put("@type", type) })
+                    })
+                }
+            }
+            nw_path_monitor_set_queue(monitor, dispatch_get_main_queue())
+            nw_path_monitor_start(monitor)
         }
     }
 
