@@ -119,6 +119,7 @@ import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
 import com.nuvio.tv.domain.model.isPlaceholder
 import com.nuvio.tv.ui.components.CollectionFolderCoverFallback
+import com.nuvio.tv.ui.components.rememberCardPictureLate
 import com.nuvio.tv.ui.components.ContinueWatchingCard
 import com.nuvio.tv.ui.components.continueWatchingArtworkWidth
 import com.nuvio.tv.ui.components.continueWatchingImageCacheKey
@@ -1281,6 +1282,7 @@ private fun ModernCarouselCard(
     val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl)
     var customPosterLoadFailed by remember(imageUrl) { mutableStateOf(false) }
     var folderCoverFailed by remember(imageUrl) { mutableStateOf(false) }
+    var pictureLoaded by remember(imageUrl) { mutableStateOf(false) }
     val imageModel = remember(context, imageUrl, requestWidthPx, requestHeightPx, revalidationKey, isCollectionFolder) {
         imageUrl?.let {
             val isLandscapeCustomPoster = useLandscapeOverlayTreatment && !effectiveIgnoreLandscapePoster && !item.metaPreview?.landscapePoster.isNullOrBlank()
@@ -1472,11 +1474,10 @@ private fun ModernCarouselCard(
                     error = backgroundPainter,
                     fallback = backgroundPainter,
                     contentScale = imageContentScale,
-                    onSuccess = loadedCover?.let { cover ->
-                        { success: AsyncImagePainter.State.Success ->
-                            folderCoverFailed = false
-                            cover.value = success.result.image
-                        }
+                    onSuccess = { success: AsyncImagePainter.State.Success ->
+                        pictureLoaded = true
+                        folderCoverFailed = false
+                        loadedCover?.value = success.result.image
                     },
                     onError = {
                         if (isCollectionFolder) folderCoverFailed = true
@@ -1486,8 +1487,13 @@ private fun ModernCarouselCard(
                     }
                 )
                 // The label under the card already carries the name when it is shown.
-                if (payload != null && folderCoverFailed && (!showLabels || item.title.isBlank())) {
-                    CollectionFolderCoverFallback(title = payload.folderTitle)
+                val folderName = payload?.folderTitle?.takeIf { !showLabels || item.title.isBlank() }
+                // A title's wide card has its name or logo over the picture already.
+                val cardName = folderName
+                    ?: item.title.takeIf { payload == null && !showLabels && !useLandscapeOverlayTreatment && !isBackdropExpanded }
+                val pictureLate = rememberCardPictureLate(imageUrl, loaded = pictureLoaded, enabled = !cardName.isNullOrBlank())
+                if (!cardName.isNullOrBlank() && (folderCoverFailed || pictureLate)) {
+                    CollectionFolderCoverFallback(title = cardName)
                 }
             } else if (isCollectionFolder && !payload?.coverEmoji.isNullOrBlank()) {
                 Box(

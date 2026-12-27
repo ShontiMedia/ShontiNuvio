@@ -148,6 +148,7 @@ internal fun ModernHomeRowsList(
     onFocusedHeroMediaNonceChange: (Int) -> Unit,
     onExpansionInteractionNonceChange: (Int) -> Unit,
     blockLeftOnFirstExpandedItem: Boolean = false,
+    showLauncherApps: Boolean = true, // ShontiNuvio launcher mode
     modifier: Modifier = Modifier
 ) {
     // Unwrap StableRef wrappers for internal use (not passed to child composables)
@@ -281,7 +282,7 @@ internal fun ModernHomeRowsList(
     val lastRapidNavRowKeyRef = remember { arrayOfNulls<String>(1) }
     val rowFadeDistancePx = with(LocalDensity.current) { 160.dp.toPx() }
 
-    val showLauncherAppsRow = com.nuvio.tv.shonti.launcher.rememberLauncherAppsRowVisible() // ShontiNuvio launcher mode
+    val showLauncherAppsRow = showLauncherApps && com.nuvio.tv.shonti.launcher.rememberLauncherAppsRowVisible() // ShontiNuvio launcher mode
     CompositionLocalProvider(
         LocalBringIntoViewSpec provides verticalRowBringIntoViewSpec,
         LocalFastScrollActive provides isFastScrolling,

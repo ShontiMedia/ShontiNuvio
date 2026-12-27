@@ -97,6 +97,7 @@ import com.nuvio.tv.ui.components.LocalStartupSplashEnabled
 import com.nuvio.tv.ui.components.PosterCardDefaults
 import com.nuvio.tv.ui.components.PosterCardStyle
 import com.nuvio.tv.ui.components.CollectionFolderCoverFallback
+import com.nuvio.tv.ui.components.rememberCardPictureLate
 import com.nuvio.tv.ui.components.collectionFolderCardImageUrl
 import com.nuvio.tv.ui.components.nuvioCardDepth
 import com.nuvio.tv.ui.components.rememberArtworkBackedCardGlow
@@ -1106,7 +1107,8 @@ private fun GridCollectionFolderCard(
                     onError = { coverFailed = true }
                 )
                 // With a visible title the name is already on the tile.
-                if (coverFailed && folder.hideTitle) {
+                val coverLate = rememberCardPictureLate(activeImageUrl, loaded = loadedCover.value != null, enabled = folder.hideTitle)
+                if ((coverFailed || coverLate) && folder.hideTitle) {
                     CollectionFolderCoverFallback(title = folder.title)
                 }
             } else if (!folder.coverEmoji.isNullOrBlank()) {

@@ -140,9 +140,9 @@ internal fun LiveNowKeeper(profileId: Int, isKids: Boolean) {
     }
 }
 
-/** Opens Live TV on [entry]'s channel, as the launcher's "Recent channels" row does. */
+/** Plays [entry]'s channel through Live TV; Back from it returns to Home. */
 internal fun openLiveNow(entry: LiveNowEntry) {
-    LiveTvLauncherRecents.pendingPlayUrl.value = entry.channel.streamUrl
+    LiveTvLauncherRecents.playFromHome(entry.channel.streamUrl)
 }
 
 /**

@@ -1096,7 +1096,8 @@ private fun FollowLayoutContent(
             onSaveFocusState = onSaveFocusState,
             onFocusedRowKeyChanged = onFocusedRowKeyChanged,
             scrollToTopTrigger = scrollToTopTrigger,
-            blockLeftOnFirstExpandedItem = true
+            blockLeftOnFirstExpandedItem = true,
+            showLauncherApps = false
         )
     }
 }
