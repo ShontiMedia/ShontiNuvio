@@ -1,9 +1,6 @@
 package com.nuvio.app.features.music
 
-import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.shonti.ShontiBuildService
-import com.nuvio.app.shonti.ShontiStorage
-import io.ktor.http.encodeURLParameter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
@@ -55,8 +52,8 @@ internal object MusicLyricsClient {
 
     /** The language the viewer last chose, or null for no translation. */
     var language: String?
-        get() = readSetting(KEY_LANGUAGE)?.takeIf { code -> LANGUAGES.any { it.first == code } }
-        set(value) = writeSetting(KEY_LANGUAGE, value.orEmpty())
+        get() = MusicPlatform.readSetting(KEY_LANGUAGE)?.takeIf { code -> LANGUAGES.any { it.first == code } }
+        set(value) = MusicPlatform.writeSetting(KEY_LANGUAGE, value.orEmpty())
 
     suspend fun find(track: MusicTrack): Found {
         val song = "${track.addonBase}/${track.id}"
@@ -104,8 +101,8 @@ internal object MusicLyricsClient {
 
     /** Null: it has no such song. */
     private suspend fun lrclib(call: String, vararg query: Pair<String, String>): JsonElement? {
-        val url = "$LRCLIB/$call?" + query.filter { it.second.isNotBlank() }.joinToString("&") { (k, v) -> "$k=${encode(v)}" }
-        val (status, body) = httpGet(url)
+        val url = "$LRCLIB/$call?" + query.filter { it.second.isNotBlank() }.joinToString("&") { (k, v) -> "$k=${MusicPlatform.encode(v)}" }
+        val (status, body) = MusicPlatform.get(url)
         if (status == 404) return null
         if (status !in 200..299) throw MusicAddonException("Lyrics: HTTP $status")
         return json.parseToJsonElement(body)
@@ -126,7 +123,7 @@ internal object MusicLyricsClient {
         }.toString()
         repeat(2) { attempt ->
             val answer = try {
-                json.parseToJsonElement(httpPost(TRANSLATE_URL, ask)) as? JsonObject
+                json.parseToJsonElement(MusicPlatform.post(TRANSLATE_URL, "application/json", ask).second) as? JsonObject
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
@@ -160,19 +157,5 @@ internal object MusicLyricsClient {
         if (size > KEEP) remove(keys.first())
     }
 
-    // ---- this app's network and settings ----
-
-    private fun readSetting(key: String): String? = ShontiStorage.getString(key)
-
-    private fun writeSetting(key: String, value: String) = ShontiStorage.putString(key, value)
-
     private fun viewerToken(): String? = ShontiBuildService.subsToken
-
-    private fun encode(text: String): String = text.encodeURLParameter()
-
-    private suspend fun httpGet(url: String): Pair<Int, String> =
-        httpRequestRaw("GET", url, headers = emptyMap(), body = "").let { it.status to it.body }
-
-    private suspend fun httpPost(url: String, body: String): String =
-        httpRequestRaw("POST", url, headers = mapOf("Content-Type" to "application/json"), body = body).body
 }
