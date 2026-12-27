@@ -668,7 +668,11 @@ fun GridHomeContent(
                         startPadding = NuvioTheme.spacing.none,
                         largePicture = false,
                         rowFocusRequester = focusRequesters.getOrPut(LIVE_NOW_ROW_KEY) { FocusRequester() },
+                        restoreIndex = if (!restoredSavedGridFocus && gridFocusState.hasSavedFocus &&
+                            gridFocusState.focusedItemKey == LIVE_NOW_ROW_KEY
+                        ) 0 else -1,
                         onFocused = {
+                            restoredSavedGridFocus = true
                             lastFocusedGridItemKey.value = LIVE_NOW_ROW_KEY
                             activeCwRowKey.value = null
                         }

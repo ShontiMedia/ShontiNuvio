@@ -145,6 +145,9 @@ internal fun openLiveNow(entry: LiveNowEntry) {
     LiveTvLauncherRecents.playFromHome(entry.channel.streamUrl)
 }
 
+/** How many frames the row tries to put the focus back on a channel. */
+private const val RESTORE_ATTEMPTS = 20
+
 /** Where the channel at [url] stands in the row now; its old place, [fallbackIndex], when it left the row. */
 internal fun liveNowIndexOf(entries: List<LiveNowEntry>, url: String?, fallbackIndex: Int): Int =
     entries.indexOfFirst { it.channel.streamUrl == url }.takeIf { it >= 0 }
@@ -177,11 +180,22 @@ internal fun LiveNowRow(
     val focused = entries[focusedIndex]
     val listState = remember { LazyListState(firstVisibleItemIndex = focusedIndex) }
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
+    // The channel the page is coming back to, until it holds the focus. A card the focus touches on the way
+    // (the page's own restorer goes by place) is not the viewer's choice.
+    var restoringUrl by remember { mutableStateOf(focused.channel.streamUrl.takeIf { restoreIndex >= 0 }) }
+    var touchedUrl by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
-        if (restoreIndex < 0) return@LaunchedEffect
-        repeat(8) {
+        val target = restoringUrl ?: return@LaunchedEffect
+        repeat(RESTORE_ATTEMPTS) {
             withFrameNanos { }
-            if (runCatching { requesters[focused.channel.streamUrl]?.requestFocus() }.getOrNull() == true) return@LaunchedEffect
+            if (restoringUrl == null) return@LaunchedEffect
+            runCatching { requesters[target]?.requestFocus() }
+        }
+        restoringUrl = null
+        // It never took the focus: the card that did is the one to remember.
+        if (hasFocus) touchedUrl?.let { url ->
+            focusedUrl.value = url
+            onFocused(liveNowIndexOf(entries, url, 0))
         }
     }
     // The row's order changed under the focused card: it stays in view.
@@ -228,8 +242,13 @@ internal fun LiveNowRow(
                         clock = clock,
                         focusRequester = requesters.getOrPut(entry.channel.streamUrl) { FocusRequester() },
                         onFocused = {
-                            focusedUrl.value = entry.channel.streamUrl
-                            onFocused(index)
+                            val url = entry.channel.streamUrl
+                            touchedUrl = url
+                            if (restoringUrl == null || restoringUrl == url) {
+                                restoringUrl = null
+                                focusedUrl.value = url
+                                onFocused(index)
+                            }
                         },
                         onClick = {
                             preview?.release()
