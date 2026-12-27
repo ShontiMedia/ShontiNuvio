@@ -89,15 +89,18 @@ class DetailSourcePrefetcherTest {
     }
 
     @Test
-    fun `the build's own few plugins are fine, a pack of plugins is not`() {
+    fun `weak boxes search ahead with two plugins, stronger ones with the whole repository`() {
         val plugin = mockk<ScraperInfo> {
             every { enabled } returns true
             every { supportsType("movie") } returns true
         }
-        val few = ready.copy(scrapers = List(MAX_PREFETCH_PLUGINS) { plugin })
-        assertEquals(movie("tt1"), detailPrefetchTarget("movie", "tt1", false, false, null, few))
-        val pack = few.copy(scrapers = few.scrapers + plugin)
-        assertNull(detailPrefetchTarget("movie", "tt1", false, false, null, pack))
+        fun target(plugins: Int, constrained: Boolean) = detailPrefetchTarget(
+            "movie", "tt1", false, false, null, ready.copy(scrapers = List(plugins) { plugin }), maxPrefetchPlugins(constrained)
+        )
+        assertEquals(movie("tt1"), target(2, constrained = true))
+        assertNull(target(3, constrained = true))
+        assertEquals(movie("tt1"), target(8, constrained = false))
+        assertNull(target(9, constrained = false))
     }
 
     private val episode = Video(
