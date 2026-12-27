@@ -31,6 +31,9 @@
     <string name="live_tv_source_add_title">הוספת מקור</string>
     <string name="live_tv_add_source_button">הוספת מקור</string>
     <string name="live_tv_source_summary">%1$s · %2$d ערוצים</string>
+    <string name="live_tv_source_updated_today">עודכן היום, %1$s</string>
+    <string name="live_tv_source_updated">עודכן ב-%1$s, %2$s</string>
+    <string name="settings_live_tv_sources_description">הוספה, עריכה ורענון של רשימות הערוצים, ומתי כל אחת עודכנה</string>
     <string name="live_tv_remove_confirm">לחצו שוב להסרה</string>
     <string name="live_tv_back">חזרה</string>
     <string name="live_tv_source_description">סרקו את הקוד כדי להגדיר מהטלפון, או הזינו כאן.</string>

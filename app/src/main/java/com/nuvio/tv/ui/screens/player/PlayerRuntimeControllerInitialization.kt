@@ -1376,7 +1376,18 @@ internal fun PlayerRuntimeController.initializePlayer(
                         updatePlaybackTimeline(duration = playerDuration.coerceAtLeast(0L))
                         // Only mark playbackEnded for real finishes so PlayerScreen does not
                         // dispatch next-episode navigation for short debrid/error placeholders.
+                        val neverOpened = playbackState == Player.STATE_ENDED &&
+                            !isPlayingDiscExtra() &&
+                            endedWithoutOpening(
+                                hasRenderedFirstFrame = hasRenderedFirstFrame && !tunneledFirstFrameAssumed,
+                                hasVideoTrack = currentStreamHasVideoTrack,
+                                hasFatalError = !_uiState.value.error.isNullOrBlank(),
+                                isLive = isCurrentMediaItemLive || _playbackTimeline.value.isLive ||
+                                    com.nuvio.tv.reshaped.livetv.LiveTvPlaybackRegistry.isLiveTv(currentStreamUrl),
+                                endMs = reachedEndMs(maxOf(playerDuration, lastKnownDuration), currentPosition)
+                            )
                         val naturalEnded = playbackState == Player.STATE_ENDED &&
+                            !neverOpened &&
                             !isPlayingDiscExtra() &&
                             shouldTreatAsNaturalPlaybackCompletion(
                                 hasRenderedFirstFrame = hasRenderedFirstFrame,
@@ -1584,7 +1595,8 @@ internal fun PlayerRuntimeController.initializePlayer(
                             }
                             // Marks watched + auto-play next only for real episode finishes;
                             // short debrid/error placeholders are ignored (see #2819).
-                            handleNaturalPlaybackEnded()
+                            // Shonti: a broken file that ended at once moves to the next source.
+                            if (neverOpened) handleSourceNeverOpened() else handleNaturalPlaybackEnded()
                         }
 
                         refreshStableProgressResetGate()
