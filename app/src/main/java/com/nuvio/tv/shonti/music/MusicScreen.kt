@@ -992,6 +992,8 @@ private fun NowPlayingPage(
     }
     val liked by MusicLibrary.liked.collectAsState()
     val isLiked = liked.any { it.sameAs(track) }
+    val autoRadio by MusicRadio.auto.collectAsState()
+    val context = LocalContext.current
     val coverShape = RoundedCornerShape(24.dp)
     val scope = rememberCoroutineScope()
     // A TV is 960dp wide: cover and song side by side, the queue below them. (Three columns left the song and
@@ -1050,9 +1052,15 @@ private fun NowPlayingPage(
                 Pill(if (isLiked) heEn("❤️ אהבתי", "❤️ Liked") else heEn("🤍 אהבתי", "🤍 Like"), filled = false) { MusicLibrary.toggleLike(track) }
                 if (state.youtubeId != null) Pill(heEn("🎬 קליפ", "🎬 Video"), filled = true) { clipOpen = true }
                 Pill(heEn("🎤 מילים", "🎤 Lyrics"), filled = false) { lyricsOpen = true }
+                Pill(heEn("📻 עוד כמו זה", "📻 More like this"), filled = false) {
+                    MusicPlayer.startRadio(track) { found ->
+                        Toast.makeText(context, if (found) heEn("📻 שירים דומים נוספו לתור", "📻 Similar songs are in the queue") else heEn("לא מצאנו שירים דומים כרגע", "No similar songs found right now"), Toast.LENGTH_SHORT).show()
+                    }
+                }
                 Pill(heEn("📁 לפלייליסט", "📁 To playlist"), filled = false) { actionsFor = track }
                 Pill(if (state.shuffle) heEn("🔀 ערבוב: פעיל", "🔀 Shuffle: on") else heEn("🔀 ערבוב", "🔀 Shuffle"), filled = false) { MusicPlayer.toggleShuffle() }
                 Pill(if (state.repeatOne) heEn("🔂 חזרה: פעיל", "🔂 Repeat: on") else heEn("🔂 חזרה", "🔂 Repeat"), filled = false) { MusicPlayer.toggleRepeatOne() }
+                Pill(if (autoRadio) heEn("♾ שירים דומים בסוף: פעיל", "♾ Similar songs at the end: on") else heEn("♾ שירים דומים בסוף: כבוי", "♾ Similar songs at the end: off"), filled = false) { MusicRadio.setAuto(!autoRadio) }
                 track.artistId?.let { id -> Pill("👤 ${track.artist}", filled = false) { onOpenArtist(MusicArtist(id, track.addonBase, track.artist)) } }
                 Pill(heEn("⏹ עצירה", "⏹ Stop"), filled = false) { MusicPlayer.stop() }
             }
@@ -1208,6 +1216,10 @@ private fun TrackActionsDialog(track: MusicTrack, onDismiss: () -> Unit) {
             Text(track.title, style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.artist, color = NuvioTheme.colors.TextSecondary)
             Pill(heEn("⏮ יתנגן הבא", "⏭ Play next"), filled = true) { MusicPlayer.playNext(track); toast(heEn("יתנגן הבא", "Plays next")); onDismiss() }
+            Pill(heEn("📻 עוד כמו זה", "📻 More like this"), filled = false) {
+                MusicPlayer.startRadio(track) { found -> if (!found) toast(heEn("לא מצאנו שירים דומים כרגע", "No similar songs found right now")) }
+                onDismiss()
+            }
             Pill(heEn("➕ הוספה לתור", "➕ Add to queue"), filled = false) { MusicPlayer.addToQueue(track); toast(heEn("נוסף לתור", "Added to queue")); onDismiss() }
             Pill(if (MusicLibrary.isLiked(track)) heEn("💔 הסרה מאהבתי", "💔 Remove from Liked") else heEn("❤️ אהבתי", "❤️ Liked"), filled = false) { MusicLibrary.toggleLike(track); onDismiss() }
             Text(heEn("הוספה לפלייליסט", "Add to playlist"), color = NuvioTheme.colors.TextTertiary, modifier = Modifier.padding(top = 6.dp))

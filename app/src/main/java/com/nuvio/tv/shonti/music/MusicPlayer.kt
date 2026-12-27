@@ -59,6 +59,8 @@ object MusicPlayer : MusicEngineListener {
     private const val TAG = "MusicPlayer"
     /** Of the 30 seconds a look-up has, the most the debrid cloud may take. */
     private const val DEBRID_WAIT_MS = 10_000L
+    private const val RADIO_WAIT_MS = 15_000L
+    private const val RADIO_RETRY_MS = 30_000L
     private val youtube by lazy { InAppYouTubeExtractor() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val stateFlow = MutableStateFlow(MusicPlayerState())
@@ -92,6 +94,14 @@ object MusicPlayer : MusicEngineListener {
     private var nextJobSong: String? = null
     /** The engine is loading the next song too. */
     private var engineHasNext = false
+    private var radioJob: Job? = null
+    /** The place in the queue [radioJob] looks for songs after. */
+    private var radioFor: String? = null
+    /** The place in the queue that similar songs were asked for already, found or not. */
+    private var radioAsked: String? = null
+    private var radioNotBefore = 0L
+    /** The queue has ended (or "next" was pressed on its last song): play the first song the radio brings. */
+    private var radioThenNext = false
     /** Links that came from the viewer's debrid cloud. */
     private val debridUrls = mutableSetOf<String>()
 
@@ -106,6 +116,7 @@ object MusicPlayer : MusicEngineListener {
     fun playQueue(tracks: List<MusicTrack>, startIndex: Int = 0, shuffle: Boolean = false) {
         if (tracks.isEmpty()) return
         ensureListener()
+        forgetRadio()
         originalOrder = tracks
         val queue: List<MusicTrack>
         val index: Int
@@ -171,6 +182,7 @@ object MusicPlayer : MusicEngineListener {
         if (s.hasNext) jumpTo(s.index + 1) else if (s.queue.isNotEmpty()) {
             MusicAudioEngine.pause()
             MusicAudioEngine.seekTo(0)
+            goOnWithRadio()
             refreshNow()
         }
     }
@@ -210,6 +222,7 @@ object MusicPlayer : MusicEngineListener {
     fun stop() {
         loadJob?.cancel()
         forgetNext()
+        forgetRadio()
         tickJob?.cancel()
         engineHasCurrent = false
         startAtMs = 0
@@ -356,6 +369,78 @@ object MusicPlayer : MusicEngineListener {
         }
     }
 
+    /**
+     * "More like this": [track] keeps playing (or starts), and similar songs replace what was to come after it.
+     * [onDone] says whether there were any.
+     */
+    fun startRadio(track: MusicTrack, onDone: (Boolean) -> Unit) {
+        if (stateFlow.value.current?.key() != track.key()) playQueue(listOf(track))
+        askRadio(seeds = listOf(track), replace = true, onDone = onDone)
+    }
+
+    /** The last song is playing: similar ones join the queue in good time, so that the next one can be made ready too. */
+    private fun extendWithRadio() {
+        val s = stateFlow.value
+        if (s.hasNext || s.repeatOne || !MusicRadio.auto.value || !engineHasCurrent) return
+        if (radioJob?.isActive == true || radioAsked == songKey() || now() < radioNotBefore) return
+        if (!MusicAudioEngine.isPlaying() || MusicAudioEngine.positionMs() < MusicNextUp.SETTLED_MS) return
+        askRadio(seeds = s.queue.asReversed(), replace = false)
+    }
+
+    /** Nothing is left to play: wait for the radio's first song, if there may be one. */
+    private fun goOnWithRadio() {
+        val s = stateFlow.value
+        if (!MusicRadio.auto.value || s.repeatOne) return
+        val place = songKey()
+        if (radioJob?.isActive != true || radioFor != place) {
+            if (radioAsked == place) return
+            askRadio(seeds = s.queue.asReversed(), replace = false)
+        }
+        radioThenNext = true
+        stateFlow.value = stateFlow.value.copy(isLoading = true)
+    }
+
+    private fun askRadio(seeds: List<MusicTrack>, replace: Boolean, onDone: (Boolean) -> Unit = {}) {
+        forgetRadio()
+        val place = songKey()
+        radioFor = place
+        radioJob = scope.launch {
+            val heard = stateFlow.value.run { if (replace) queue.take(index + 1) else queue }
+            val songs = try {
+                withTimeout(RADIO_WAIT_MS) { MusicRadio.songsLike(seeds, heard) }
+            } catch (e: Throwable) {
+                // Only a timeout is a failure; another queue having been picked stops here.
+                currentCoroutineContext().ensureActive()
+                Log.w(TAG, "radio: ${e.message}")
+                null
+            }
+            val goOn = radioThenNext
+            radioThenNext = false
+            if (songs == null) radioNotBefore = now() + RADIO_RETRY_MS else radioAsked = place
+            // Another song was picked meanwhile: these are not for it.
+            if (songKey() != place) return@launch onDone(false)
+            val s = stateFlow.value
+            if (!songs.isNullOrEmpty() && (replace || !s.hasNext)) {
+                val queue = (if (replace) s.queue.take(s.index + 1) else s.queue) + songs
+                originalOrder = if (replace) queue else originalOrder + songs
+                stateFlow.value = s.copy(queue = queue, shuffle = s.shuffle && !replace)
+            }
+            if (goOn) {
+                stateFlow.value = stateFlow.value.copy(isLoading = false)
+                if (stateFlow.value.hasNext) jumpTo(stateFlow.value.index + 1)
+            }
+            onDone(!songs.isNullOrEmpty())
+        }
+    }
+
+    private fun forgetRadio() {
+        radioJob?.cancel()
+        radioFor = null
+        radioAsked = null
+        radioNotBefore = 0
+        radioThenNext = false
+    }
+
     private fun forgetNext() {
         nextJob?.cancel()
         nextUp.clear()
@@ -457,6 +542,7 @@ object MusicPlayer : MusicEngineListener {
             while (isActive) {
                 refreshNow()
                 prepareNext()
+                extendWithRadio()
                 delay(500)
             }
         }
@@ -498,6 +584,7 @@ object MusicPlayer : MusicEngineListener {
             else -> {
                 // Play must not go on to a song that has left the queue.
                 forgetNext()
+                goOnWithRadio()
                 refreshNow()
             }
         }
