@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.Pause
@@ -193,10 +194,14 @@ fun MusicScreen(
     }
     playlistPickFor?.let { track -> PlaylistPicker(track, onDismiss = { playlistPickFor = null }) }
     if (clipOpen) MusicClip(player)
+    if (lyricsOpen) MusicLyricsWindow(player, onClose = { lyricsOpen = false })
 }
 
 /** The song's clip (its YouTube video), like Spotify's music videos. Closing it carries on with sound only. */
 private var clipOpen by mutableStateOf(false)
+
+/** The song's words, full screen. */
+private var lyricsOpen by mutableStateOf(false)
 
 @Composable
 private fun MusicClip(state: MusicPlayerState) {
@@ -591,11 +596,17 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
                         track.artistId?.let { onOpenArtist(MusicArtist(it, track.addonBase, track.artist)) }
                     },
                 )
+                if (state.fromDebrid) {
+                    Text(heEn("מתנגן מהדבריד שלכם", "Playing from your debrid"), color = tokens.colors.textMuted, style = MaterialTheme.typography.bodySmall)
+                }
             }
             if (state.youtubeId != null) {
                 IconButton(onClick = { clipOpen = true }) {
                     Icon(Icons.Rounded.OndemandVideo, heEn("קליפ", "Video"), tint = MusicPink)
                 }
+            }
+            IconButton(onClick = { lyricsOpen = true }) {
+                Icon(Icons.Rounded.Lyrics, heEn("מילות השיר", "Lyrics"), tint = tokens.colors.textSecondary)
             }
             IconButton(onClick = { playlistPickFor = track }) {
                 Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, heEn("הוספה לפלייליסט", "Add to playlist"), tint = tokens.colors.textSecondary)

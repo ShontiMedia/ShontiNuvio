@@ -13,6 +13,9 @@ import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.supports
 import com.nuvio.app.shonti.heEn
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -32,6 +35,11 @@ object DebridCloudMusic {
     const val BASE = "shonti-debrid://cloud"
     private const val SHELF_KEY = "debrid/my-cloud"
     private const val CACHE_MS = 5 * 60_000L
+    /** How long a song waits for the cloud's list before it goes to YouTube. */
+    private const val CLOUD_WAIT_MS = 4_000L
+    private val PLAYS_EVERYWHERE = setOf("flac", "mp3", "m4a", "aac", "wav")
+
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val mutex = Mutex()
     private var cached: List<CloudLibraryItem> = emptyList()
@@ -63,6 +71,7 @@ object DebridCloudMusic {
         // another profile or another key: start over
         val signature = creds.joinToString(",") { it.provider.id + ":" + it.apiKey.hashCode() }
         if (!force && signature == cachedSignature && cachedAt > 0 && now - cachedAt < CACHE_MS) return cached
+        if (signature != cachedSignature) cached = emptyList()
         cachedSignature = signature
         if (creds.isEmpty()) {
             cached = emptyList(); cachedAt = now
@@ -148,6 +157,35 @@ object DebridCloudMusic {
             CloudLibraryPlaybackResult.NotPlayable -> throw MusicAddonException("Not playable")
             is CloudLibraryPlaybackResult.Failed -> throw MusicAddonException(r.message ?: "Debrid link failed")
         }
+    }
+
+    /**
+     * The same song in the viewer's cloud, to play instead of YouTube's; null when it isn't there. Hebrew songs are
+     * not looked for: they stay with YouTube (owner 2026-12-27).
+     */
+    suspend fun findSong(track: MusicTrack): MusicTrack? {
+        if (MusicSongMatch.hasHebrew(track.title) || MusicSongMatch.hasHebrew(track.artist)) return null
+        // The reading goes on behind a slow answer, so that the next song has it.
+        val reading = background.async { audioItems() }
+        val items = withTimeoutOrNull(CLOUD_WAIT_MS) { reading.await() } ?: return null
+        val (item, file) = items.asSequence()
+            .flatMap { item -> songs(item).asSequence().map { item to it } }
+            .filter { (item, file) -> file.name.substringAfterLast('.').lowercase() in PLAYS_EVERYWHERE && isSong(track, item, file) }
+            .maxByOrNull { (_, file) -> file.sizeBytes ?: 0L } ?: return null
+        return trackOf(item, file, albumOf(item))
+    }
+
+    private fun isSong(track: MusicTrack, item: CloudLibraryItem, file: CloudLibraryFile): Boolean {
+        val name = file.name.substringAfterLast('/')
+        return MusicSongMatch.matches(
+            title = track.title,
+            artist = track.artist,
+            album = track.album,
+            // "7 rings": the number is the song's, not the track's.
+            fileTitles = listOf(cleanSongTitle(name, parseAlbumName(item.name).artist), name.substringBeforeLast('.')),
+            fileName = name.substringBeforeLast('.'),
+            folder = item.name,
+        )
     }
 
     private suspend fun findItem(key: String): CloudLibraryItem? =
