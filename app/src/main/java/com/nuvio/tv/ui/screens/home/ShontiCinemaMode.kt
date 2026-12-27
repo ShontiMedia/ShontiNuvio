@@ -50,6 +50,7 @@ import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import com.nuvio.tv.ui.components.LogoOrTitle
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
 import com.nuvio.tv.ui.screens.ambient.LocalAmbientIdleController
@@ -184,8 +185,6 @@ internal fun ShontiCinemaMode(
         var visible by remember { mutableStateOf(false) }
         val alpha by animateFloatAsState(if (visible) 1f else 0f, tween(450), label = "cinema")
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-        var logoFailed by remember(title) { mutableStateOf(false) }
-        var logoDrawn by remember(title) { mutableStateOf(false) }
         Box(
             Modifier
                 .fillMaxSize()
@@ -215,22 +214,12 @@ internal fun ShontiCinemaMode(
                     .fillMaxWidth(0.6f),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // The name stays until the logo is really there; a slow logo used to leave an empty line.
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (!logoDrawn) {
-                        Text(title.title, color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (!title.logo.isNullOrBlank() && !logoFailed) {
-                        AsyncImage(
-                            model = title.logo,
-                            contentDescription = title.title,
-                            modifier = Modifier.widthIn(max = 380.dp).height(110.dp),
-                            alignment = Alignment.CenterStart,
-                            contentScale = ContentScale.Fit,
-                            onSuccess = { logoDrawn = true },
-                            onError = { logoFailed = true },
-                        )
-                    }
+                LogoOrTitle(
+                    logo = title.logo,
+                    name = title.title,
+                    logoModifier = Modifier.widthIn(max = 380.dp).height(110.dp),
+                ) {
+                    Text(title.title, color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (title.info.isNotEmpty()) Text(title.info, color = Color(0xFFD6CCFF), fontSize = 17.sp)
                 title.description?.takeIf { it.isNotBlank() }?.let {

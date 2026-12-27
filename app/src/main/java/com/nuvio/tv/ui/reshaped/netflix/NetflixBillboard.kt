@@ -52,6 +52,7 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.nuvio.tv.ui.components.LogoOrTitle
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.MetaPreview
 
@@ -215,19 +216,14 @@ private fun NetflixBillboardPage(item: MetaPreview, showImdbRatings: Boolean, si
                 .padding(start = 36.dp, bottom = if (small) 80.dp else 96.dp)
                 .width(NetflixTokens.billboardTextWidth)
         ) {
-            var logoFailed by remember(item.logo) { mutableStateOf(false) }
-            if (!item.logo.isNullOrBlank() && !logoFailed) {
-                AsyncImage(
-                    model = item.logo,
-                    contentDescription = item.name,
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.BottomStart,
-                    onError = { logoFailed = true },
-                    modifier = Modifier
-                        .widthIn(max = NetflixTokens.billboardLogoWidth)
-                        .heightIn(max = size.logoHeight)
-                )
-            } else {
+            LogoOrTitle(
+                logo = item.logo,
+                name = item.name,
+                alignment = Alignment.BottomStart,
+                logoModifier = Modifier
+                    .widthIn(max = NetflixTokens.billboardLogoWidth)
+                    .heightIn(max = size.logoHeight)
+            ) {
                 Text(
                     text = item.name,
                     color = NetflixTokens.textPrimary,

@@ -7,6 +7,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import `is`.xyz.mpv.MPV
 import java.io.File
+import kotlin.concurrent.thread
 
 abstract class NuvioBaseMpvView(context: Context, attrs: AttributeSet?) : SurfaceView(context, attrs),
     SurfaceHolder.Callback {
@@ -38,8 +39,19 @@ abstract class NuvioBaseMpvView(context: Context, attrs: AttributeSet?) : Surfac
 
     fun destroy() {
         holder.removeCallback(this)
-        mpvInstance?.close()
+        val instance = mpvInstance ?: return
         mpvInstance = null
+        if (!closeOffThread("mpv-close", CLOSE_WAIT_MS) { instance.close() }) {
+            Log.w(TAG, "libmpv is still closing after ${CLOSE_WAIT_MS}ms, finishing in the background")
+            renewSurface()
+        }
+    }
+
+    /** The player that is still closing holds the current surface, and the next one can't draw on it. */
+    private fun renewSurface() {
+        if (!isAttachedToWindow || visibility != VISIBLE) return
+        visibility = INVISIBLE
+        postOnAnimation { visibility = VISIBLE }
     }
 
     protected abstract fun initOptions()
@@ -82,7 +94,23 @@ abstract class NuvioBaseMpvView(context: Context, attrs: AttributeSet?) : Surfac
 
     companion object {
         private const val TAG = "mpv"
+        private const val CLOSE_WAIT_MS = 1_000L
     }
+}
+
+/**
+ * ShontiNuvio: libmpv's close waits for its network threads. On a stuck channel that takes many seconds, and on the
+ * main thread the app stopped responding. The usual quick close is still waited for, so the video decoder is free
+ * before the next player starts.
+ *
+ * @return false when [close] is still running after [waitMs]; it then finishes on its own thread
+ */
+internal fun closeOffThread(name: String, waitMs: Long, close: () -> Unit): Boolean {
+    val closing = thread(name = name, isDaemon = true) {
+        runCatching(close).onFailure { Log.w("mpv", "Failed to close libmpv cleanly: ${it.message}") }
+    }
+    closing.join(waitMs)
+    return !closing.isAlive
 }
 
 internal fun restoreLegacyMpvConfiguration(configDir: String, command: (String, String) -> Unit) {
