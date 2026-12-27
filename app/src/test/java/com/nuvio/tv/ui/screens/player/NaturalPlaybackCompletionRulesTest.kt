@@ -128,4 +128,12 @@ class NaturalPlaybackCompletionRulesTest {
         assertFalse(endedWithoutOpening(true, true, false, false, end))
         assertTrue(endedWithoutOpening(false, false, false, false, reachedEndMs(durationMs = 0L, positionMs = -1L)))
     }
+
+    @Test
+    fun `a file of a few seconds is not asked about as another film`() {
+        assertTrue(ShontiRuntimeMismatchPolicy.leavesToNextSource(42L, usingMpv = false))
+        assertFalse(ShontiRuntimeMismatchPolicy.leavesToNextSource(42L, usingMpv = true))
+        assertFalse(ShontiRuntimeMismatchPolicy.leavesToNextSource(60_000L, usingMpv = false))
+        assertFalse(ShontiRuntimeMismatchPolicy.leavesToNextSource(0L, usingMpv = false))
+    }
 }

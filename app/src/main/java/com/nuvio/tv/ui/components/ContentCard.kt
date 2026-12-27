@@ -625,7 +625,16 @@ fun ContentCard(
                     )
                 }
 
-                topTenPlace?.let { TopTenBadge(place = it, modifier = Modifier.align(Alignment.TopStart).zIndex(2f)) }
+                topTenPlace?.let {
+                    // The wide picture has ratings in its top corner and the title in the bottom start one.
+                    TopTenBadge(
+                        place = it,
+                        bottomEnd = isBackdropExpanded,
+                        modifier = Modifier
+                            .align(if (isBackdropExpanded) Alignment.BottomEnd else Alignment.TopStart)
+                            .zIndex(2f)
+                    )
+                }
                 if (isWatched) {
                     WatchedMarker(
                         modifier = Modifier

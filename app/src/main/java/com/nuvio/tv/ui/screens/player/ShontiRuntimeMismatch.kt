@@ -59,6 +59,12 @@ internal object ShontiRuntimeMismatchPolicy {
         }
     }
 
+    /**
+     * A file of a few seconds is broken, not another film. It is left to end by itself, which moves on to the next
+     * source (see [endedWithoutOpening]). mpv has no such step, so there it is still asked about.
+     */
+    fun leavesToNextSource(durationMs: Long, usingMpv: Boolean): Boolean = !usingMpv && durationMs in 1 until UNOPENED_END_MS
+
     /** "112 min", "1h 52m", "1 h 52 min", "2h", "52" -> minutes. */
     fun parseRuntimeMinutes(raw: String?): Int? {
         val text = raw?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
@@ -72,6 +78,7 @@ internal object ShontiRuntimeMismatchPolicy {
 /** Called on every playback timeline tick (ExoPlayer and MPV). Judges each stream once. */
 internal fun PlayerRuntimeController.shontiCheckRuntimeMismatch(positionMs: Long, durationMs: Long, isLive: Boolean) {
     if (durationMs <= 0L || isLive) return
+    if (ShontiRuntimeMismatchPolicy.leavesToNextSource(durationMs, isUsingMpvEngine())) return
     val url = currentStreamUrl
     if (shontiRuntimeCheckedUrl == url) return
     val type = contentType?.lowercase()
