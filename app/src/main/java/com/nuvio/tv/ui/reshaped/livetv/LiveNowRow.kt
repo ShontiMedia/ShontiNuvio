@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,7 +43,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -145,6 +145,11 @@ internal fun openLiveNow(entry: LiveNowEntry) {
     LiveTvLauncherRecents.playFromHome(entry.channel.streamUrl)
 }
 
+/** Where the channel at [url] stands in the row now; its old place, [fallbackIndex], when it left the row. */
+internal fun liveNowIndexOf(entries: List<LiveNowEntry>, url: String?, fallbackIndex: Int): Int =
+    entries.indexOfFirst { it.channel.streamUrl == url }.takeIf { it >= 0 }
+        ?: fallbackIndex.coerceIn(0, entries.lastIndex.coerceAtLeast(0))
+
 /**
  * The row for Home pages made of plain rows. With [largePicture] the focused channel plays in a big
  * picture over the cards, beside what is on; otherwise it plays inside its own card.
@@ -166,16 +171,23 @@ internal fun LiveNowRow(
     val canPlay = rememberLiveNowPreviewAllowed()
     val preview = if (canPlay) rememberLiveTvPreviewPlayer() else null
     var hasFocus by remember { mutableStateOf(false) }
-    val focusedIndex = rememberSaveable { mutableIntStateOf(restoreIndex.coerceAtLeast(0)) }
-    val focused = entries.getOrNull(focusedIndex.intValue.coerceAtMost(entries.lastIndex))
-    val requesters = remember { mutableMapOf<Int, FocusRequester>() }
+    // The channel, not its place: a channel just watched moves to the front of the row.
+    val focusedUrl = rememberSaveable { mutableStateOf(entries.getOrNull(restoreIndex)?.channel?.streamUrl) }
+    val focusedIndex = liveNowIndexOf(entries, focusedUrl.value, restoreIndex)
+    val focused = entries[focusedIndex]
+    val listState = remember { LazyListState(firstVisibleItemIndex = focusedIndex) }
+    val requesters = remember { mutableMapOf<String, FocusRequester>() }
     LaunchedEffect(Unit) {
         if (restoreIndex < 0) return@LaunchedEffect
-        val target = restoreIndex.coerceAtMost(entries.lastIndex)
         repeat(8) {
             withFrameNanos { }
-            if (runCatching { requesters[target]?.requestFocus() }.getOrNull() == true) return@LaunchedEffect
+            if (runCatching { requesters[focused.channel.streamUrl]?.requestFocus() }.getOrNull() == true) return@LaunchedEffect
         }
+    }
+    // The row's order changed under the focused card: it stays in view.
+    LaunchedEffect(focusedIndex) {
+        withFrameNanos { }
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == focusedIndex }) listState.scrollToItem(focusedIndex)
     }
     // Home pages turn focus' bring-into-view off (they move their rows themselves): this row scrolls itself.
     val edgePx = with(LocalDensity.current) { startPadding.toPx() }
@@ -194,20 +206,19 @@ internal fun LiveNowRow(
                 enter = expandVertically(tween(220)) + fadeIn(tween(220)),
                 exit = shrinkVertically(tween(160)) + fadeOut(tween(120)),
             ) {
-                focused?.let { entry ->
-                    LiveNowPanel(entry, preview, playing = hasFocus, clock, Modifier.padding(start = startPadding, end = startPadding, bottom = 16.dp))
-                }
+                LiveNowPanel(focused, preview, playing = hasFocus, clock, Modifier.padding(start = startPadding, end = startPadding, bottom = 16.dp))
             }
         }
         CompositionLocalProvider(LocalBringIntoViewSpec provides rowSpec) {
             LazyRow(
+                state = listState,
                 contentPadding = PaddingValues(horizontal = startPadding),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(rowFocusRequester)
                     .focusProperties {
-                        onEnter = { requesters[focusedIndex.intValue]?.requestFocus() }
+                        onEnter = { requesters[focused.channel.streamUrl]?.requestFocus() }
                     }
                     .focusGroup(),
             ) {
@@ -215,16 +226,16 @@ internal fun LiveNowRow(
                     LiveNowCard(
                         entry = entry,
                         clock = clock,
-                        focusRequester = requesters.getOrPut(index) { FocusRequester() },
+                        focusRequester = requesters.getOrPut(entry.channel.streamUrl) { FocusRequester() },
                         onFocused = {
-                            focusedIndex.intValue = index
+                            focusedUrl.value = entry.channel.streamUrl
                             onFocused(index)
                         },
                         onClick = {
                             preview?.release()
                             openLiveNow(entry)
                         },
-                        picture = if (!largePicture && preview != null && hasFocus && index == focusedIndex.intValue) {
+                        picture = if (!largePicture && preview != null && hasFocus && index == focusedIndex) {
                             { LiveNowVideo(preview, entry, playing = true, modifier = Modifier.fillMaxSize()) }
                         } else {
                             null
