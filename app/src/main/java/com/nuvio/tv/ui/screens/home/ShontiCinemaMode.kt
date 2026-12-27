@@ -47,7 +47,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import coil3.imageLoader
 import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
 import com.nuvio.tv.ui.screens.ambient.LocalAmbientIdleController
@@ -55,6 +57,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * ShontiNuvio "מצב קולנוע" (idea from Eclipse TV): when the remote is left alone on Home for a few seconds,
@@ -117,6 +120,12 @@ internal fun MetaPreview.toCinemaTitle(showImdb: Boolean): CinemaTitle? {
     return CinemaTitle(name, logo, art, description, info)
 }
 
+/** The billboard moves on by itself, so a picture that hangs must not hold up the next title. */
+private const val BACKDROP_WAIT_MS = 30_000L
+
+private fun cinemaBackdrop(context: Context, url: String): ImageRequest =
+    ImageRequest.Builder(context).data(url).size(1920, 1080).build()
+
 @Composable
 internal fun ShontiCinemaMode(
     titleProvider: () -> CinemaTitle?,
@@ -135,14 +144,30 @@ internal fun ShontiCinemaMode(
 
     LaunchedEffect(seconds, controller) {
         val timeout = seconds * 1000L
+        // Its picture didn't load: not asked for again every half second while the same title stays in focus.
+        var failedBackdrop: String? = null
         while (true) {
             delay(500)
             if (shown != null) continue
             val idleFor = SystemClock.uptimeMillis() - controller.lastInteractionAt.value
-            if (idleFor < timeout) continue
+            if (idleFor < timeout) {
+                failedBackdrop = null
+                continue
+            }
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !view.hasWindowFocus()) continue
             if (controller.isShowing.value || latestTrailer.value()) continue
             val title = latestTitle.value() ?: continue
+            if (title.backdrop == failedBackdrop) continue
+            // Open with the picture ready: on a slow connection this was a dark screen with only text.
+            val touchedAt = controller.lastInteractionAt.value
+            val picture = withTimeoutOrNull(BACKDROP_WAIT_MS) { context.imageLoader.execute(cinemaBackdrop(context, title.backdrop)) }
+            if (picture !is SuccessResult) {
+                failedBackdrop = title.backdrop
+                continue
+            }
+            if (controller.lastInteractionAt.value != touchedAt || latestTitle.value()?.backdrop != title.backdrop) continue
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !view.hasWindowFocus()) continue
+            if (controller.isShowing.value || latestTrailer.value()) continue
             shown = title
         }
     }
@@ -160,6 +185,7 @@ internal fun ShontiCinemaMode(
         val alpha by animateFloatAsState(if (visible) 1f else 0f, tween(450), label = "cinema")
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         var logoFailed by remember(title) { mutableStateOf(false) }
+        var logoDrawn by remember(title) { mutableStateOf(false) }
         Box(
             Modifier
                 .fillMaxSize()
@@ -173,9 +199,7 @@ internal fun ShontiCinemaMode(
                 .graphicsLayer { this.alpha = alpha }
                 .background(Color.Black)
         ) {
-            val model = remember(title.backdrop) {
-                ImageRequest.Builder(context).data(title.backdrop).size(1920, 1080).build()
-            }
+            val model = remember(title.backdrop) { cinemaBackdrop(context, title.backdrop) }
             AsyncImage(model = model, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             val side = listOf(Color(0xB3000000), Color.Transparent)
             Box(
@@ -191,17 +215,22 @@ internal fun ShontiCinemaMode(
                     .fillMaxWidth(0.6f),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (!title.logo.isNullOrBlank() && !logoFailed) {
-                    AsyncImage(
-                        model = title.logo,
-                        contentDescription = title.title,
-                        modifier = Modifier.widthIn(max = 380.dp).height(110.dp),
-                        alignment = Alignment.CenterStart,
-                        contentScale = ContentScale.Fit,
-                        onError = { logoFailed = true },
-                    )
-                } else {
-                    Text(title.title, color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // The name stays until the logo is really there; a slow logo used to leave an empty line.
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (!logoDrawn) {
+                        Text(title.title, color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (!title.logo.isNullOrBlank() && !logoFailed) {
+                        AsyncImage(
+                            model = title.logo,
+                            contentDescription = title.title,
+                            modifier = Modifier.widthIn(max = 380.dp).height(110.dp),
+                            alignment = Alignment.CenterStart,
+                            contentScale = ContentScale.Fit,
+                            onSuccess = { logoDrawn = true },
+                            onError = { logoFailed = true },
+                        )
+                    }
                 }
                 if (title.info.isNotEmpty()) Text(title.info, color = Color(0xFFD6CCFF), fontSize = 17.sp)
                 title.description?.takeIf { it.isNotBlank() }?.let {
