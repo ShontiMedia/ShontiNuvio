@@ -250,6 +250,14 @@ fun MusicScreen() {
     }
     }
     actionsFor?.let { track -> TrackActionsDialog(track, onDismiss = { actionsFor = null }) }
+    if (lyricsOpen) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { lyricsOpen = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            MusicLyricsScreen(player, onClose = { lyricsOpen = false })
+        }
+    }
     if (clipOpen) {
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { },
@@ -262,6 +270,9 @@ fun MusicScreen() {
 
 /** Shows the song's clip full screen, like Spotify's music videos (🎬). Back returns to sound only. */
 private var clipOpen by mutableStateOf(false)
+
+/** The song's words, full screen (🎤). */
+private var lyricsOpen by mutableStateOf(false)
 
 @Composable
 private fun MusicClipScreen(state: MusicPlayerState, onClose: () -> Unit) {
@@ -943,7 +954,8 @@ private fun NowPlayingPage(
     ) {
         Artwork(track.artworkUrl, Modifier.size(250.dp).shadow(30.dp, coverShape), coverShape)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(heEn("מתנגן עכשיו", "Now playing"), color = Color.White.copy(alpha = 0.65f), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            val playingFrom = if (state.fromDebrid) heEn("מתנגן עכשיו · דבריד", "Now playing · Debrid") else heEn("מתנגן עכשיו", "Now playing")
+            Text(playingFrom, color = Color.White.copy(alpha = 0.65f), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Text(track.title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 34.sp, lineHeight = 38.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(track.artist, color = Color.White.copy(alpha = 0.85f), fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
@@ -980,6 +992,7 @@ private fun NowPlayingPage(
             ) {
                 Pill(if (isLiked) heEn("❤️ אהבתי", "❤️ Liked") else heEn("🤍 אהבתי", "🤍 Like"), filled = false) { MusicLibrary.toggleLike(track) }
                 if (state.youtubeId != null) Pill(heEn("🎬 קליפ", "🎬 Video"), filled = true) { clipOpen = true }
+                Pill(heEn("🎤 מילים", "🎤 Lyrics"), filled = false) { lyricsOpen = true }
                 Pill(heEn("📁 לפלייליסט", "📁 To playlist"), filled = false) { actionsFor = track }
                 Pill(if (state.shuffle) heEn("🔀 ערבוב: פעיל", "🔀 Shuffle: on") else heEn("🔀 ערבוב", "🔀 Shuffle"), filled = false) { MusicPlayer.toggleShuffle() }
                 Pill(if (state.repeatOne) heEn("🔂 חזרה: פעיל", "🔂 Repeat: on") else heEn("🔂 חזרה", "🔂 Repeat"), filled = false) { MusicPlayer.toggleRepeatOne() }
@@ -1324,7 +1337,7 @@ private fun CoverCard(
 }
 
 @Composable
-private fun Artwork(url: String?, modifier: Modifier, shape: Shape) {
+internal fun Artwork(url: String?, modifier: Modifier, shape: Shape) {
     Box(modifier.clip(shape).background(NuvioTheme.colors.SurfaceVariant), contentAlignment = Alignment.Center) {
         Icon(Icons.Default.MusicNote, contentDescription = null, tint = NuvioTheme.colors.TextTertiary)
         if (!url.isNullOrBlank()) {
@@ -1334,7 +1347,7 @@ private fun Artwork(url: String?, modifier: Modifier, shape: Shape) {
 }
 
 @Composable
-private fun Pill(text: String, filled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun Pill(text: String, filled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     Surface(
         onClick = onClick,

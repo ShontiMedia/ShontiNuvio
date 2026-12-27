@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import com.nuvio.tv.shonti.heEn
 
 /** What the music screen shows about playback. */
@@ -31,6 +32,8 @@ data class MusicPlayerState(
     val error: String? = null,
     /** The YouTube video the song's sound comes from: its clip can be shown (🎬). */
     val youtubeId: String? = null,
+    /** The sound comes from the viewer's debrid cloud. */
+    val fromDebrid: Boolean = false,
 ) {
     val current: MusicTrack? get() = queue.getOrNull(index)
     val hasNext: Boolean get() = index in 0 until queue.lastIndex
@@ -54,6 +57,8 @@ interface MusicEngineListener {
  */
 object MusicPlayer : MusicEngineListener {
     private const val TAG = "MusicPlayer"
+    /** Of the 30 seconds a look-up has, the most the debrid cloud may take. */
+    private const val DEBRID_WAIT_MS = 10_000L
     private val youtube by lazy { InAppYouTubeExtractor() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val stateFlow = MutableStateFlow(MusicPlayerState())
@@ -87,6 +92,8 @@ object MusicPlayer : MusicEngineListener {
     private var nextJobSong: String? = null
     /** The engine is loading the next song too. */
     private var engineHasNext = false
+    /** Links that came from the viewer's debrid cloud. */
+    private val debridUrls = mutableSetOf<String>()
 
     private fun ensureListener() {
         if (!listenerSet) {
@@ -208,6 +215,7 @@ object MusicPlayer : MusicEngineListener {
         startAtMs = 0
         currentUrl = null
         waitingForNetwork = false
+        debridUrls.clear()
         MusicAudioEngine.stop()
         stateFlow.value = MusicPlayerState()
     }
@@ -225,7 +233,7 @@ object MusicPlayer : MusicEngineListener {
         currentUrl = null
         recovery.newSong(songKey())
         MusicAudioEngine.pause()
-        stateFlow.value = stateFlow.value.copy(isLoading = true, isPlaying = false, positionMs = fromMs, durationMs = track.durationSec * 1000L, error = null, youtubeId = null)
+        stateFlow.value = stateFlow.value.copy(isLoading = true, isPlaying = false, positionMs = fromMs, durationMs = track.durationSec * 1000L, error = null, youtubeId = null, fromDebrid = false)
         loadJob = scope.launch {
             underWay?.join()
             val ready = nextUp.take(track.key(), now())
@@ -308,8 +316,10 @@ object MusicPlayer : MusicEngineListener {
         skipsInARow = 0
         retrying = false
         blocked = false
-        stateFlow.value = stateFlow.value.copy(isLoading = false, error = null)
+        val fromDebrid = url in debridUrls
+        stateFlow.value = stateFlow.value.copy(isLoading = false, error = null, fromDebrid = fromDebrid)
         startTicker()
+        if (fromDebrid && stateFlow.value.youtubeId == null) findVideo(track)
     }
 
     /** Looks the next song up while this one plays, and lets the engine load it. */
@@ -373,10 +383,41 @@ object MusicPlayer : MusicEngineListener {
     }
 
     private suspend fun resolveSound(track: MusicTrack, refusedUrl: String?, onVideo: (String) -> Unit): String? {
+        // Our own add-on always answers with YouTube: no need to wait for it before looking in the debrid cloud.
+        val ours = track.addonBase == MusicLibrary.SHONTI_MUSIC_URL
+        if (ours) debridSound(track, refusedUrl)?.let { return it }
         val answer = EclipseMusicClient.stream(track)
-        val youtubeId = answer.youtubeId ?: return answer.url
+        val youtubeId = answer.youtubeId ?: return answer.url.also { if (track.addonBase == DebridCloudMusic.BASE) debridUrls += it }
+        if (!ours) debridSound(track, refusedUrl)?.let {
+            onVideo(youtubeId)
+            return it
+        }
         onVideo(youtubeId)
         return youtube.extractAudioUrl("https://www.youtube.com/watch?v=$youtubeId", refusedUrl)
+    }
+
+    /** The song from the viewer's debrid cloud. Null (not there, too slow, just failed): YouTube has it. */
+    private suspend fun debridSound(track: MusicTrack, refusedUrl: String?): String? {
+        // The link that broke off may have been the debrid one: carry on with YouTube's.
+        if (refusedUrl != null) return null
+        return try {
+            withTimeoutOrNull(DEBRID_WAIT_MS) { DebridCloudMusic.findSong(track)?.let { DebridCloudMusic.streamUrl(it) } }
+                ?.also { debridUrls += it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w(TAG, "debrid ${track.title}: ${e.message}")
+            null
+        }
+    }
+
+    /** A debrid song has its clip (🎬) too: which video it is, asked for while the song already plays. */
+    private fun findVideo(track: MusicTrack) {
+        if (track.addonBase == DebridCloudMusic.BASE) return
+        scope.launch {
+            val id = runCatching { EclipseMusicClient.stream(track).youtubeId }.getOrNull() ?: return@launch
+            if (stateFlow.value.current?.key() == track.key()) showVideo(id)
+        }
     }
 
     /** The song in its place in the queue: the same song listed twice is two. */
