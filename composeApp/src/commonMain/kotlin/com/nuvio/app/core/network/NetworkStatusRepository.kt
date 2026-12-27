@@ -156,6 +156,9 @@ object NetworkStatusRepository {
         return NetworkCondition.Online
     }
 
+    /** Whether the internet can be reached right now, asked afresh (the app's own state may be old). */
+    internal suspend fun isInternetReachable(): Boolean = probePublicInternet()
+
     private suspend fun probePublicInternet(): Boolean =
         probeReachable(PUBLIC_PROBE_PRIMARY) || probeReachable(PUBLIC_PROBE_FALLBACK)
 
