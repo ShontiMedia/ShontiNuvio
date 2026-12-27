@@ -121,4 +121,11 @@ class NaturalPlaybackCompletionRulesTest {
         assertEquals(24L, reachedEndMs(durationMs = 24L, positionMs = 61_231L))
         assertEquals(61_231L, reachedEndMs(durationMs = -1L, positionMs = 61_231L))
     }
+
+    @Test
+    fun `an episode of unknown length that played on did open`() {
+        val end = reachedEndMs(durationMs = 0L, positionMs = 1_500_000L)
+        assertFalse(endedWithoutOpening(true, true, false, false, end))
+        assertTrue(endedWithoutOpening(false, false, false, false, reachedEndMs(durationMs = 0L, positionMs = -1L)))
+    }
 }
