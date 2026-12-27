@@ -128,6 +128,7 @@ import com.nuvio.tv.ui.components.continueWatchingShouldBlur
 import com.nuvio.tv.ui.components.continueWatchingUsesEpisodeThumbnails
 import com.nuvio.tv.ui.components.LocalCardDepthStyle
 import com.nuvio.tv.ui.components.MonochromePosterPlaceholder
+import com.nuvio.tv.ui.components.TopTenBadge
 import com.nuvio.tv.ui.components.TrailerPlayer
 import com.nuvio.tv.ui.components.LibraryMarker
 import com.nuvio.tv.ui.components.LocalLibraryMembershipLookup
@@ -1583,6 +1584,7 @@ private fun ModernCarouselCard(
                 )
             }
 
+            item.topTenPlace?.let { TopTenBadge(place = it, modifier = Modifier.align(Alignment.TopStart).zIndex(2f)) }
             if (isWatched) {
                 WatchedMarker(
                     modifier = Modifier

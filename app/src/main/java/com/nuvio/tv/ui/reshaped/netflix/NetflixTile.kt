@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Density
 import com.nuvio.tv.ui.components.LogoOrTitle
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
+import com.nuvio.tv.ui.components.TopTenBadge
 import com.nuvio.tv.ui.components.TrailerPlayer
 import com.nuvio.tv.ui.components.WatchedMarker
 import com.nuvio.tv.ui.components.placeholderCardShimmer
@@ -75,6 +76,7 @@ import kotlinx.coroutines.delay
 internal fun NetflixTile(
     item: MetaPreview,
     isWatched: Boolean,
+    topTenPlace: Int? = null,
     focusRequester: FocusRequester,
     expansion: () -> Float,
     onFocused: () -> Unit,
@@ -253,6 +255,7 @@ internal fun NetflixTile(
                 }
             }
 
+            topTenPlace?.let { TopTenBadge(place = it, modifier = Modifier.align(Alignment.TopStart)) }
             if (isWatched) {
                 WatchedMarker(modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
             }
