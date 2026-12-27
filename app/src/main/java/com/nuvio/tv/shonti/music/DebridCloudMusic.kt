@@ -30,8 +30,8 @@ interface DebridCloudMusicEntryPoint {
 
 /**
  * "המוזיקה בענן שלי": the songs already in the viewer's own debrid cloud (TorBox / Premiumize, the providers the
- * app's cloud library reads), as one shelf on the music screen. Everything runs on the device with the key the
- * viewer saved under Settings > Debrid; nothing goes through our server. Each torrent / folder with song files is
+ * app's cloud library reads, and Real-Debrid through [RealDebridMusic]), as one shelf on the music screen. Everything
+ * runs on the device with the viewer's own link; nothing goes through our server. Each torrent / folder with song files is
  * an album ("Artist - Album (Year) [FLAC]"), its songs play from a fresh debrid link. Covers come from
  * Shonti Music's search (Deezer). No debrid key, no shelf: nothing else on the screen changes.
  */
@@ -40,6 +40,7 @@ object DebridCloudMusic {
     const val BASE = "shonti-debrid://cloud"
     private const val SHELF_KEY = "debrid/my-cloud"
     private const val CACHE_MS = 5 * 60_000L
+    private const val MORE_SOON_MS = 20_000L
     /** How long a song waits for the cloud's list before it goes to YouTube. */
     private const val CLOUD_WAIT_MS = 4_000L
     private val PLAYS_EVERYWHERE = setOf("flac", "mp3", "m4a", "aac", "wav")
@@ -67,18 +68,30 @@ object DebridCloudMusic {
         val repo = repository() ?: return emptyList()
         val creds = repo.connectedCloudCredentials()
         // another profile or another key: start over
-        val signature = creds.joinToString(",") { it.provider.id + ":" + it.apiKey.hashCode() }
+        val realDebrid = RealDebridMusic.accountKey
+        val signature = (creds.map { it.provider.id + ":" + it.apiKey.hashCode() } + listOfNotNull(realDebrid)).joinToString(",")
         if (!force && signature == cachedSignature && cachedAt > 0 && now - cachedAt < CACHE_MS) return cached
         if (signature != cachedSignature) cached = emptyList()
         cachedSignature = signature
-        if (creds.isEmpty()) {
+        if (creds.isEmpty() && realDebrid == null) {
             cached = emptyList(); cachedAt = now
             return emptyList()
         }
-        val state = runCatching { repo.refresh() }
+        // One service failing leaves the songs it had, and doesn't touch the other's.
+        val fromRealDebrid = runCatching { RealDebridMusic.read() }
+            .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "Real-Debrid read failed: ${it.message}") }
+            .getOrNull()
+        val fromCloud = if (creds.isEmpty()) emptyList() else runCatching { repo.refresh() }
             .onFailure { if (it is CancellationException) throw it; Log.w(TAG, "cloud read failed: ${it.message}") }
-            .getOrNull() ?: return cached
-        cached = state.items.filter { item -> item.files.any { it.isAudio } }
+            .getOrNull()?.items?.filter { item -> item.files.any { it.isAudio } }
+        val (hadRealDebrid, hadCloud) = cached.partition { it.providerId == RealDebridMusic.PROVIDER_ID }
+        cached = (fromCloud ?: hadCloud) + (fromRealDebrid?.items ?: hadRealDebrid)
+        if (fromCloud == null) return cached
+        // A big Real-Debrid account is opened a part at a time: go on soon.
+        if (fromRealDebrid?.complete == false) {
+            cachedAt = now - CACHE_MS + MORE_SOON_MS
+            return cached
+        }
         cachedAt = now
         cached
     }
@@ -150,6 +163,7 @@ object DebridCloudMusic {
         val file = item.files.firstOrNull { it.stableKey == fileKey }
             ?: throw MusicAddonException(heEn("השיר כבר לא נמצא בענן הדבריד", "This song is no longer in your debrid cloud"))
         val repo = repository() ?: throw MusicAddonException("Debrid unavailable")
+        if (item.providerId == RealDebridMusic.PROVIDER_ID) return RealDebridMusic.stream(file)
         return when (val r = repo.resolvePlayback(item, file.copy(playable = true))) {
             is CloudLibraryPlaybackResult.Success -> r.url
             CloudLibraryPlaybackResult.MissingCredentials -> throw MusicAddonException(heEn("אין מפתח דבריד בהגדרות", "No debrid key in Settings"))

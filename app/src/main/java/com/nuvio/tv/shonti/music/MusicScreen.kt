@@ -800,6 +800,7 @@ private fun AddonsPage() {
                 }
             }
         }
+        RealDebridLink()
         SectionTitle(heEn("הוספת תוסף", "Add add-on"))
         OutlinedTextField(
             value = url,
@@ -821,6 +822,62 @@ private fun AddonsPage() {
                     .onFailure { Toast.makeText(context, heEn("לא הצלחנו להוסיף: ${it.message ?: "קישור לא תקין"}", "Could not add: ${it.message ?: "invalid link"}"), Toast.LENGTH_LONG).show() }
                 busy = false
             }
+        }
+    }
+}
+
+/** Links the viewer's own Real-Debrid account, for the songs saved in it: a code typed on their site. */
+@Composable
+private fun RealDebridLink() {
+    val linked by RealDebridMusic.linked.collectAsState()
+    val scope = rememberCoroutineScope()
+    var link by remember { mutableStateOf<RealDebridMusic.Link?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    // Waits only while this page is open.
+    LaunchedEffect(link) {
+        val waiting = link ?: return@LaunchedEffect
+        val done = RealDebridMusic.awaitLink(waiting)
+        note = if (done) null else heEn("הקוד פג. אפשר לבקש קוד חדש", "The code ran out. You can ask for a new one")
+        link = null
+    }
+    SectionTitle("Real-Debrid")
+    Note(
+        heEn(
+            "מוזיקה ששמורה בחשבון ה-Real-Debrid שלכם תופיע במסך המוזיקה, ושירים לועזיים שנמצאים שם יתנגנו ממנו. החיבור נשמר רק במכשיר הזה ומשמש רק למוזיקה.",
+            "Music saved in your Real-Debrid account shows on the music screen, and non-Hebrew songs found there play from it. The link stays on this device only and is used for music only.",
+        ),
+    )
+    val waiting = link
+    if (waiting != null && !linked) {
+        Note(heEn("בטלפון או במחשב, פתחו את ${waiting.page} והקלידו את הקוד:", "On a phone or a computer, open ${waiting.page} and type this code:"))
+        Text(waiting.code, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Black, style = MaterialTheme.typography.headlineMedium)
+    }
+    note?.let { Note(it) }
+    Pill(
+        when {
+            linked -> heEn("ניתוק Real-Debrid", "Unlink Real-Debrid")
+            busy -> heEn("רגע…", "One moment…")
+            waiting != null -> heEn("ביטול", "Cancel")
+            else -> heEn("חיבור Real-Debrid", "Link Real-Debrid")
+        },
+        filled = !linked && waiting == null,
+    ) {
+        if (busy) return@Pill
+        if (waiting != null && !linked) {
+            link = null
+            return@Pill
+        }
+        busy = true
+        note = null
+        scope.launch {
+            if (linked) {
+                RealDebridMusic.unlink()
+            } else {
+                link = RealDebridMusic.startLink()
+                if (link == null) note = heEn("לא הצלחנו להגיע ל-Real-Debrid. נסו שוב", "Could not reach Real-Debrid. Try again")
+            }
+            busy = false
         }
     }
 }

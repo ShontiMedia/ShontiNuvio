@@ -1,11 +1,8 @@
 package com.nuvio.tv.shonti.music
 
-import android.content.Context
 import com.nuvio.tv.ui.screens.player.ShontiLiveSubs
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -14,12 +11,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
 
 /**
  * The lyrics window's network side. The words come from LRCLIB (free, no key), straight to the device. A translation
@@ -61,8 +52,8 @@ internal object MusicLyricsClient {
 
     /** The language the viewer last chose, or null for no translation. */
     var language: String?
-        get() = readSetting(KEY_LANGUAGE)?.takeIf { code -> LANGUAGES.any { it.first == code } }
-        set(value) = writeSetting(KEY_LANGUAGE, value.orEmpty())
+        get() = MusicPlatform.readSetting(KEY_LANGUAGE)?.takeIf { code -> LANGUAGES.any { it.first == code } }
+        set(value) = MusicPlatform.writeSetting(KEY_LANGUAGE, value.orEmpty())
 
     suspend fun find(track: MusicTrack): Found {
         val song = "${track.addonBase}/${track.id}"
@@ -110,8 +101,8 @@ internal object MusicLyricsClient {
 
     /** Null: it has no such song. */
     private suspend fun lrclib(call: String, vararg query: Pair<String, String>): JsonElement? {
-        val url = "$LRCLIB/$call?" + query.filter { it.second.isNotBlank() }.joinToString("&") { (k, v) -> "$k=${encode(v)}" }
-        val (status, body) = httpGet(url)
+        val url = "$LRCLIB/$call?" + query.filter { it.second.isNotBlank() }.joinToString("&") { (k, v) -> "$k=${MusicPlatform.encode(v)}" }
+        val (status, body) = MusicPlatform.get(url)
         if (status == 404) return null
         if (status !in 200..299) throw MusicAddonException("Lyrics: HTTP $status")
         return json.parseToJsonElement(body)
@@ -132,7 +123,7 @@ internal object MusicLyricsClient {
         }.toString()
         repeat(2) { attempt ->
             val answer = try {
-                json.parseToJsonElement(httpPost(TRANSLATE_URL, ask)) as? JsonObject
+                json.parseToJsonElement(MusicPlatform.post(TRANSLATE_URL, "application/json", ask).second) as? JsonObject
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
@@ -166,37 +157,5 @@ internal object MusicLyricsClient {
         if (size > KEEP) remove(keys.first())
     }
 
-    // ---- this app's network and settings ----
-
-    @Volatile private var appContext: Context? = null
-
-    fun initialize(context: Context) {
-        appContext = context.applicationContext
-    }
-
-    private val http by lazy {
-        // A long song takes the translation up to 40 seconds.
-        OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(50, TimeUnit.SECONDS).build()
-    }
-
-    private fun prefs() = appContext?.getSharedPreferences("shonti_music", Context.MODE_PRIVATE)
-
-    private fun readSetting(key: String): String? = prefs()?.getString(key, null)
-
-    private fun writeSetting(key: String, value: String) {
-        prefs()?.edit()?.putString(key, value)?.apply()
-    }
-
-    private fun viewerToken(): String? = appContext?.let(ShontiLiveSubs::token)
-
-    private fun encode(text: String): String = URLEncoder.encode(text, "UTF-8")
-
-    private suspend fun httpGet(url: String): Pair<Int, String> = send(Request.Builder().url(url).build())
-
-    private suspend fun httpPost(url: String, body: String): String =
-        send(Request.Builder().url(url).post(body.toRequestBody("application/json".toMediaType())).build()).second
-
-    private suspend fun send(request: Request): Pair<Int, String> = withContext(Dispatchers.IO) {
-        http.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
-    }
+    private fun viewerToken(): String? = MusicPlatform.context?.let(ShontiLiveSubs::token)
 }
