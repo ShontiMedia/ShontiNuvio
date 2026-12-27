@@ -2,12 +2,14 @@ package com.nuvio.app.features.telegram
 
 import android.content.Context
 import co.touchlab.kermit.Logger
+import com.nuvio.app.features.player.NetworkReturn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -28,6 +30,7 @@ object TelegramClient {
 
     private var client: Client? = null
     private var appContext: Context? = null
+    private val watchingNetwork = java.util.concurrent.atomic.AtomicBoolean(false)
 
     val isAvailable: Boolean by lazy {
         try {
@@ -45,6 +48,7 @@ object TelegramClient {
 
     fun initialize(context: Context) {
         appContext = context.applicationContext
+        watchNetwork(context.applicationContext)
         if (client != null) return
         scope.launch {
             if (client != null) return@launch
@@ -63,6 +67,22 @@ object TelegramClient {
             } catch (e: Throwable) {
                 log.e(e) { "TDLib Client.create failed" }
                 _authState.value = TelegramAuthState.Error("TDLib initialization failed: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * ShontiNuvio: TDLib finds out by itself that its connections died only after a long wait. Telling it about the
+     * network, also when the type is the same, makes it open them again at once.
+     */
+    private fun watchNetwork(context: Context) {
+        if (!watchingNetwork.compareAndSet(false, true)) return
+        NetworkReturn.start(context)
+        scope.launch {
+            NetworkReturn.count.drop(1).collect {
+                val type = if (NetworkReturn.isUnmetered(context)) TdApi.NetworkTypeWiFi() else TdApi.NetworkTypeMobile()
+                log.d { "Network is back, reopening Telegram connections" }
+                client?.send(TdApi.SetNetworkType(type), null)
             }
         }
     }

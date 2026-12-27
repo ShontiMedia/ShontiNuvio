@@ -80,6 +80,18 @@ internal class PlaybackReopenSession(
         return true
     }
 
+    /**
+     * The network came back but the open connection stays silent: reopen at [positionMs] now. This does not use up
+     * the tries of [onFailure].
+     */
+    fun onSilentAfterNetworkReturn(positionMs: Long) {
+        if (reopenAttempts == 0) reopenAttempts = 1
+        reopenDelayMs = 0L
+        probeAttempted = true
+        fallbackStartPositionMs = positionMs
+        resumeGeneration += 1
+    }
+
     fun markMimeProbe() {
         probeAttempted = true
     }
@@ -88,6 +100,32 @@ internal class PlaybackReopenSession(
         const val ONLINE_REOPEN_ATTEMPTS = 3
         const val OFFLINE_REOPEN_ATTEMPTS = 6
         const val REOPEN_DELAY_STEP_MS = 2_000L
+    }
+}
+
+/**
+ * Decides, once the network is back, whether the connection that was open before still brings data. [bufferedMs] is
+ * how far the video was loaded at the return.
+ */
+internal class NetworkReturnWatch(private val bufferedMs: Long, private val returnedAtMs: Long) {
+    enum class Verdict { Wait, Alive, Reopen }
+
+    private var stalledSinceMs: Long? = null
+
+    /** [stalled]: the picture stands still, waiting for data. */
+    fun check(nowMs: Long, stalled: Boolean, bufferedMs: Long): Verdict {
+        if (bufferedMs != this.bufferedMs) return Verdict.Alive
+        if (!stalled) {
+            stalledSinceMs = null
+            return if (nowMs - returnedAtMs >= WATCH_MS) Verdict.Alive else Verdict.Wait
+        }
+        val since = stalledSinceMs ?: nowMs.also { stalledSinceMs = it }
+        return if (nowMs - since >= SILENT_MS) Verdict.Reopen else Verdict.Wait
+    }
+
+    private companion object {
+        const val SILENT_MS = 4_000L
+        const val WATCH_MS = 120_000L
     }
 }
 

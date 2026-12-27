@@ -123,7 +123,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import java.io.File
@@ -141,6 +143,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 private const val TAG = "NuvioPlayer"
 private const val PLAYER_DIAGNOSTIC_TAG = "NuvioPlayerDiag"
+/** How long one retry waits for the network while the phone is offline. */
+private const val OFFLINE_REOPEN_WAIT_MS = 20_000L
 
 private class PlaybackDiagnostics {
     var prepareStartedAtMs: Long = 0L
@@ -932,7 +936,7 @@ private fun ExoPlayerSurface(
         val reopenDelayMs = stallSession.takeReopenDelayMs()
         if (reopenDelayMs > 0L) {
             // The connection was lost: give it time to come back before the next try.
-            delay(reopenDelayMs)
+            NetworkReturn.awaitRetry(context, reopenDelayMs, OFFLINE_REOPEN_WAIT_MS)
             if (exoPlayer.playbackState == Player.STATE_READY) return@LaunchedEffect
             stallSession.onMovedWhileWaiting(exoPlayer.currentPosition)
         }
@@ -1021,6 +1025,33 @@ private fun ExoPlayerSurface(
         val selection = exoPlayer.captureSelectedTrack(C.TRACK_TYPE_AUDIO) ?: return
         pendingAudioTrackSelection.add(selection)
         Log.d(TAG, "$reason: preserving audio track index=${selection.index} id=${selection.id}")
+    }
+
+    LaunchedEffect(exoPlayer, playerSourceKey) {
+        if (liveStream) return@LaunchedEffect
+        NetworkReturn.start(context)
+        NetworkReturn.count.drop(1).collectLatest {
+            val watch = NetworkReturnWatch(exoPlayer.bufferedPosition, SystemClock.elapsedRealtime())
+            val generation = stallSession.resumeGeneration
+            // After a failure the usual retry is already reopening it; a second reopening would only slow it down.
+            while (exoPlayer.playbackState != Player.STATE_IDLE && stallSession.resumeGeneration == generation) {
+                val verdict = watch.check(
+                    nowMs = SystemClock.elapsedRealtime(),
+                    stalled = exoPlayer.playbackState == Player.STATE_BUFFERING && exoPlayer.duration > 0L,
+                    bufferedMs = exoPlayer.bufferedPosition,
+                )
+                if (verdict == NetworkReturnWatch.Verdict.Alive) break
+                if (verdict == NetworkReturnWatch.Verdict.Reopen) {
+                    val positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                    Log.w(TAG, "Network is back but the connection is silent. Reopening at ${positionMs}ms.")
+                    preserveAudioSelectionForReload("network return")
+                    stallSession.onSilentAfterNetworkReturn(positionMs)
+                    playbackResumeGeneration = stallSession.resumeGeneration
+                    break
+                }
+                delay(500)
+            }
+        }
     }
 
     LaunchedEffect(exoPlayer, animeEnhancementStatus, discSnapshotVersion) {
