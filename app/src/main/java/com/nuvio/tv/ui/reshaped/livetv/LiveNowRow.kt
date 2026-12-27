@@ -146,7 +146,10 @@ internal fun openLiveNow(entry: LiveNowEntry) {
 }
 
 /** How many frames the row tries to put the focus back on a channel. */
-private const val RESTORE_ATTEMPTS = 20
+private const val RESTORE_ATTEMPTS = 30
+
+/** For how many frames the channel must keep the focus before the row stops guarding it. */
+private const val RESTORE_SETTLED = 5
 
 /** Where the channel at [url] stands in the row now; its old place, [fallbackIndex], when it left the row. */
 internal fun liveNowIndexOf(entries: List<LiveNowEntry>, url: String?, fallbackIndex: Int): Int =
@@ -186,12 +189,19 @@ internal fun LiveNowRow(
     var touchedUrl by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         val target = restoringUrl ?: return@LaunchedEffect
-        repeat(RESTORE_ATTEMPTS) {
+        var settled = 0
+        for (attempt in 0 until RESTORE_ATTEMPTS) {
             withFrameNanos { }
-            if (restoringUrl == null) return@LaunchedEffect
-            runCatching { requesters[target]?.requestFocus() }
+            if (hasFocus && touchedUrl == target) {
+                // Held for a few frames: the page may still ask for the focus itself.
+                if (++settled == RESTORE_SETTLED) break
+            } else {
+                settled = 0
+                runCatching { requesters[target]?.requestFocus() }
+            }
         }
         restoringUrl = null
+        if (settled == RESTORE_SETTLED) return@LaunchedEffect
         // It never took the focus: the card that did is the one to remember.
         if (hasFocus) touchedUrl?.let { url ->
             focusedUrl.value = url
@@ -245,7 +255,6 @@ internal fun LiveNowRow(
                             val url = entry.channel.streamUrl
                             touchedUrl = url
                             if (restoringUrl == null || restoringUrl == url) {
-                                restoringUrl = null
                                 focusedUrl.value = url
                                 onFocused(index)
                             }

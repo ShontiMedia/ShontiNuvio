@@ -221,6 +221,9 @@ fun GridHomeContent(
         if (restoredSavedGridFocus) return@LaunchedEffect
         val targetKey = gridFocusState.focusedItemKey ?: return@LaunchedEffect
         if (!gridFocusState.hasSavedFocus) return@LaunchedEffect
+        // The live row puts the focus back on its channel itself. Asking the row for it, once the focus is
+        // already inside, moves the focus to the card nearest the row's edge.
+        if (targetKey == LIVE_NOW_ROW_KEY) return@LaunchedEffect
         val requester = focusRequesters[targetKey] ?: return@LaunchedEffect
         repeat(2) { withFrameNanos { } }
         if (runCatching { requester.requestFocus() }.getOrDefault(false)) {
