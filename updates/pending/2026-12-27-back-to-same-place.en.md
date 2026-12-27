@@ -1,0 +1,1 @@
+• 🧭 Back to exactly where you were: Back from a folder lands on that same folder, and Back from a channel opened on Home returns to Home instead of the guide. A card whose picture is late shows its name meanwhile.
