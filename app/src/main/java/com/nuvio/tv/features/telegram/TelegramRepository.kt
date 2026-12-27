@@ -26,6 +26,7 @@ object TelegramRepository {
     private var appContext: Context? = null
 
     val authState: StateFlow<TelegramAuthState> get() = TelegramClient.authState
+    val signInError: StateFlow<String?> get() = TelegramClient.signInError
 
     fun initialize(context: Context) {
         appContext = context.applicationContext
@@ -96,6 +97,12 @@ object TelegramRepository {
     fun startAuth() {
         if (!TelegramConfig.isConfigured) return
         appContext?.let { TelegramClient.initialize(it) }
+    }
+
+    /** Another try after a failed or stuck sign-in. */
+    fun retryAuth() {
+        if (!TelegramConfig.isConfigured) return
+        appContext?.let { ctx -> if (TelegramClient.authState.value is TelegramAuthState.Idle) TelegramClient.initialize(ctx) else TelegramClient.retry() }
     }
 
     fun requestQrCode() = TelegramClient.requestQrCode()

@@ -23,6 +23,9 @@
     <string name="shonti_telegram_password_instruction">Enter your Telegram two-step verification password</string>
     <string name="shonti_telegram_submit">Confirm</string>
     <string name="shonti_telegram_failed">Could not connect: %1$s</string>
+    <string name="shonti_telegram_wrong_password">Wrong password. Try again</string>
+    <string name="shonti_telegram_wait">Telegram asks you to wait %1$d min before trying again</string>
+    <string name="shonti_telegram_slow">Telegram is not answering. Check the internet connection and try again</string>
     <string name="shonti_build_title">Update Shonti</string>
     <string name="shonti_build_status_account">Your Nuvio account. Press to update Shonti\'s add-ons and folders in it and put them first</string>
     <string name="shonti_build_status_none">Not loaded yet. Press to load now</string>
@@ -318,4 +321,5 @@
     <!-- Voice search: prompt on the system voice screen (fallback when the in-app recognizer fails). -->
     <string name="shonti_search_voice_prompt">Say what to search for</string>
     <string name="player_error_file_did_not_open">This file could not be opened. Its format may not be supported, or the file may be broken.</string>
+    <string name="shonti_next_episode_cancel_hint">Press Back to cancel</string>
 </resources>
