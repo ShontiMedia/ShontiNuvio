@@ -719,6 +719,16 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
             }
         }
         state.error?.let { Text(it, color = tokens.colors.danger, style = MaterialTheme.typography.bodySmall) }
+        val autoRadio by MusicRadio.auto.collectAsState()
+        Pill(heEn("📻 עוד כמו זה", "📻 More like this"), filled = true) {
+            MusicPlayer.startRadio(track) { found ->
+                NuvioToastController.show(if (found) heEn("📻 שירים דומים נוספו לתור", "📻 Similar songs are in the queue") else heEn("לא מצאנו שירים דומים כרגע", "No similar songs found right now"))
+            }
+        }
+        Pill(
+            if (autoRadio) heEn("♾ שירים דומים בסוף: פעיל", "♾ Similar songs at the end: on") else heEn("♾ שירים דומים בסוף: כבוי", "♾ Similar songs at the end: off"),
+            filled = false,
+        ) { MusicRadio.setAuto(!autoRadio) }
         if (state.queue.size > 1) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = tokens.colors.textMuted)
@@ -738,6 +748,7 @@ private fun NowPlayingPage(state: MusicPlayerState, onOpenArtist: (MusicArtist) 
 @Composable
 private fun MiniPlayer(state: MusicPlayerState, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val track = state.current ?: return
+    val autoRadio by MusicRadio.auto.collectAsState()
     val tokens = MaterialTheme.nuvio
     Column(
         modifier = modifier
@@ -770,7 +781,7 @@ private fun MiniPlayer(state: MusicPlayerState, onOpen: () -> Unit, modifier: Mo
                     Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, heEn("ניגון", "Play"), tint = tokens.colors.textPrimary)
                 }
             }
-            IconButton(onClick = MusicPlayer::next, enabled = state.hasNext) {
+            IconButton(onClick = MusicPlayer::next, enabled = state.hasNext || autoRadio) {
                 Icon(Icons.Rounded.SkipNext, heEn("הבא", "Next"), tint = tokens.colors.textPrimary)
             }
             IconButton(onClick = MusicPlayer::stop) {
