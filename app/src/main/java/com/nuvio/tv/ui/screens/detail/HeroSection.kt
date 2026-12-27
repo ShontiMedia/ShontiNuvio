@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.components.LogoOrTitle
 import com.nuvio.tv.core.util.formatRuntimeMinutes
 import com.nuvio.tv.ui.theme.NuvioMotion
 
@@ -159,10 +160,6 @@ fun HeroContentSection(
                 .build()
         }
     }
-    var logoLoadFailed by remember(meta.logo) { mutableStateOf(false) }
-    val shouldShowLogo =
-        !meta.logo.isNullOrBlank() &&
-            !logoLoadFailed
     val libraryAddPainter = rememberRawSvgPainter(rawIconRes = com.nuvio.tv.R.raw.library_add_plus)
     val trailerPainter = rememberRawSvgPainter(rawIconRes = com.nuvio.tv.R.raw.trailer_play_button)
     val strCreator = stringResource(R.string.hero_creator)
@@ -234,20 +231,16 @@ fun HeroContentSection(
             verticalArrangement = Arrangement.Bottom
         ) {
             // Logo/Title — always visible during trailer, animates size
-            if (shouldShowLogo) {
-                AsyncImage(
-                    model = logoModel,
-                    contentDescription = meta.name,
-                    onError = { logoLoadFailed = true },
-                    modifier = Modifier
-                        .height(logoHeight)
-                        .fillMaxWidth(logoMaxWidth)
-                        .padding(bottom = logoBottomPadding)
-                        .graphicsLayer { alpha = logoHideAlpha },
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.CenterStart
-                )
-            } else {
+            LogoOrTitle(
+                logo = meta.logo,
+                model = logoModel,
+                name = meta.name,
+                logoModifier = Modifier
+                    .height(logoHeight)
+                    .fillMaxWidth(logoMaxWidth)
+                    .padding(bottom = logoBottomPadding)
+                    .graphicsLayer { alpha = logoHideAlpha }
+            ) {
                 // Text title hides entirely during trailer
                 AnimatedVisibility(
                     visible = !isTrailerPlaying,

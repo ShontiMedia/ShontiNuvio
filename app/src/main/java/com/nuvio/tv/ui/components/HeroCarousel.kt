@@ -290,8 +290,6 @@ private fun HeroCarouselSlide(
                 .build()
         }
     }
-    var logoLoadFailed by remember(item.logo) { mutableStateOf(false) }
-    val showLogo = !item.logo.isNullOrBlank() && !logoLoadFailed
     val contentTypeText = remember(context, item.apiType) {
         localizedContentType(context, item.apiType).takeIf { it.isNotBlank() }
     }
@@ -348,19 +346,15 @@ private fun HeroCarouselSlide(
                 .fillMaxWidth(0.42f),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
         ) {
-            if (showLogo) {
-                AsyncImage(
-                    model = logoModel,
-                    contentDescription = item.name,
-                    onError = { logoLoadFailed = true },
-                    modifier = Modifier
-                        .height(100.dp)
-                        .widthIn(min = 100.dp, max = 220.dp)
-                        .fillMaxWidth(),
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.CenterStart
-                )
-            } else {
+            LogoOrTitle(
+                logo = item.logo,
+                model = logoModel,
+                name = item.name,
+                logoModifier = Modifier
+                    .height(100.dp)
+                    .widthIn(min = 100.dp, max = 220.dp)
+                    .fillMaxWidth()
+            ) {
                 Text(
                     text = item.name,
                     style = MaterialTheme.typography.headlineLarge,
