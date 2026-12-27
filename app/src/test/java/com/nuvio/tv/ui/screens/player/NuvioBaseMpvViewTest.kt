@@ -5,9 +5,13 @@ import android.view.SurfaceHolder
 import io.mockk.mockk
 import `is`.xyz.mpv.MPV
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class NuvioBaseMpvViewTest {
     @get:Rule
@@ -42,6 +46,26 @@ class NuvioBaseMpvViewTest {
         view.destroy()
 
         assertEquals(0, view.nativeCreations)
+    }
+
+    @Test
+    fun aQuickCloseIsFinishedBeforeGoingOn() {
+        var closed = false
+
+        assertTrue(closeOffThread("test-close", 5_000L) { closed = true })
+
+        assertTrue(closed)
+    }
+
+    @Test
+    fun aStuckCloseIsLeftToFinishOnItsOwn() {
+        val network = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+
+        assertFalse(closeOffThread("test-close", 50L) { network.await(); closed.countDown() })
+
+        network.countDown()
+        assertTrue(closed.await(5, TimeUnit.SECONDS))
     }
 
     private class TestView(
