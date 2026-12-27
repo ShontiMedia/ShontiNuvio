@@ -367,6 +367,7 @@ internal fun NetflixCatalogRow(
                     NetflixTile(
                         item = netflixEnrichedPreview(item, enrichedPreviews.value),
                         isWatched = latestIsItemWatched(item),
+                        topTenPlace = com.nuvio.tv.shonti.ShontiTopTen.placeIn(catalogRow, index),
                         focusRequester = requester,
                         expansion = { expansionAt(index) },
                         placeholderShimmerOffsetState = placeholderShimmerOffsetState,

@@ -61,6 +61,7 @@ import com.nuvio.tv.reshaped.livetv.LiveTvXtreamHosts
 import com.nuvio.tv.reshaped.livetv.LiveTvXtreamSettings
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.theme.NuvioTheme
+import kotlinx.coroutines.flow.first
 
 private class SetupServerState(val server: LiveTvSetupServer?, val url: String?, val qr: Bitmap?, val error: String?)
 
@@ -204,6 +205,7 @@ internal fun LiveTvSourceDialog(onDismiss: () -> Unit) {
                                 channelCount = uiState.sourceCounts[source.id] ?: 0,
                                 error = uiState.sourceErrors[source.id]?.message(context),
                                 guide = uiState.sourceGuides[source.id],
+                                updatedAtMs = uiState.sourceUpdatedAt[source.id],
                                 confirmingRemove = confirmRemoveId == source.id,
                                 onEdit = {
                                     confirmRemoveId = null
@@ -249,6 +251,11 @@ internal fun LiveTvSourceDialog(onDismiss: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm, Alignment.End),
                     ) {
                         LiveTvPillButton(text = stringResource(R.string.live_tv_close), onClick = onDismiss)
+                        // Stays focusable while it loads, so the focus is not thrown elsewhere.
+                        LiveTvPillButton(
+                            text = stringResource(R.string.live_tv_refresh),
+                            onClick = { if (!uiState.isLoading) LiveTvRepository.refresh() },
+                        )
                         LiveTvPillButton(text = stringResource(R.string.live_tv_add_source_button), onClick = { adding = true })
                     }
                 } else if (editing == null) {
@@ -374,6 +381,7 @@ private fun LiveTvSourceRow(
     channelCount: Int,
     error: String?,
     guide: LiveTvSourceGuide?,
+    updatedAtMs: Long?,
     confirmingRemove: Boolean,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
@@ -416,6 +424,7 @@ private fun LiveTvSourceRow(
                 }
             }
             val summary = stringResource(R.string.live_tv_source_summary, kind, channelCount)
+            val updated = updatedAtMs?.let { updatedText(it) }
             Text(
                 text = error ?: guideText?.let { "$summary · $it" } ?: summary,
                 style = MaterialTheme.typography.bodySmall,
@@ -423,6 +432,15 @@ private fun LiveTvSourceRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (updated != null) {
+                Text(
+                    text = updated,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NuvioTheme.colors.TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (onMove != null) {
             LiveTvPillButton(
@@ -451,6 +469,32 @@ private fun LiveTvSourceRow(
             onClick = onRemove,
         )
     }
+}
+
+/** When a source's list was last fetched: the hour for today, else the date too. */
+@Composable
+private fun updatedText(updatedAtMs: Long): String {
+    val context = LocalContext.current
+    val date = java.util.Date(updatedAtMs)
+    val time = android.text.format.DateFormat.getTimeFormat(context).format(date)
+    return if (android.text.format.DateUtils.isToday(updatedAtMs)) {
+        stringResource(R.string.live_tv_source_updated_today, time)
+    } else {
+        stringResource(R.string.live_tv_source_updated, android.text.format.DateFormat.getDateFormat(context).format(date), time)
+    }
+}
+
+/** The sources window opened from Settings, where Live TV may not be loaded yet: it shows once the saved sources are read. */
+@Composable
+internal fun LiveTvSourcesFromSettings(profileId: Int, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(profileId) {
+        LiveTvRepository.ensureLoaded(context, profileId)
+        LiveTvRepository.uiState.first { it.hasSource || !it.isLoading }
+        ready = true
+    }
+    if (ready) LiveTvSourceDialog(onDismiss = onDismiss)
 }
 
 private fun startSetupServer(context: android.content.Context): SetupServerState {

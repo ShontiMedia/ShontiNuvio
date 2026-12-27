@@ -357,6 +357,29 @@ internal fun shouldTreatAsNaturalPlaybackCompletion(
 /** Streams shorter than ~2:01 are treated as error/placeholder clips, not real episodes. */
 internal fun isShortPlaceholderDuration(duration: Long): Boolean = duration in 1..120_999L
 
+/** Where a file that ended has its end: its length, or the position reached when the length is unknown. */
+internal fun reachedEndMs(durationMs: Long, positionMs: Long): Long =
+    if (durationMs > 0L) durationMs else positionMs.coerceAtLeast(0L)
+
+/**
+ * A file that ended without ever really opening: a broken or unsupported one ends within a moment, or shows
+ * no picture at all. Idea and limits from NuvioAlpha (GPL-3). A service's short notice, which does play,
+ * a live channel and an error already shown stay as they were.
+ */
+internal fun endedWithoutOpening(
+    hasRenderedFirstFrame: Boolean,
+    hasVideoTrack: Boolean,
+    hasFatalError: Boolean,
+    isLive: Boolean,
+    endMs: Long
+): Boolean = when {
+    hasFatalError || isLive -> false
+    endMs < UNOPENED_END_MS -> true
+    else -> !hasRenderedFirstFrame && hasVideoTrack && isShortPlaceholderDuration(endMs)
+}
+
+private const val UNOPENED_END_MS = 5_000L
+
 internal fun PlayerRuntimeController.startProgressUpdates() {
     progressJob?.cancel()
     progressJob = scope.launch {

@@ -107,6 +107,7 @@ fun ContentCard(
     onRequestTrailerPreview: (MetaPreview) -> Unit = {},
     isWatched: Boolean = false,
     isInLibrary: Boolean? = null,
+    topTenPlace: Int? = null,
     onFocus: (MetaPreview) -> Unit = {},
     onBackdropExpandedChanged: ((Boolean) -> Unit)? = null,
     expandedDownFocusRequester: FocusRequester? = null,
@@ -624,6 +625,7 @@ fun ContentCard(
                     )
                 }
 
+                topTenPlace?.let { TopTenBadge(place = it, modifier = Modifier.align(Alignment.TopStart).zIndex(2f)) }
                 if (isWatched) {
                     WatchedMarker(
                         modifier = Modifier

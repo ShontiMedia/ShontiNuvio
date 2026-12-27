@@ -458,6 +458,7 @@ fun CatalogRowSection(
                     trailerPreviewAudioUrl = trailerPreviewAudioUrl,
                     onRequestTrailerPreview = latestOnRequestTrailerPreview,
                     isWatched = latestIsItemWatched(item),
+                    topTenPlace = com.nuvio.tv.shonti.ShontiTopTen.placeIn(catalogRow, index),
                     onFocus = onFocusStable,
                     onBackdropExpandedChanged = null,
                     onClick = onItemClickStable,

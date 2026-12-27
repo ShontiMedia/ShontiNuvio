@@ -317,4 +317,5 @@
     <string name="shonti_install_report_backup">גיבוי: החיבור ל-Trakt, הדבריד ומפתח ה-Gemini נשמרים בחשבון ה-Nuvio שלך, וכשסנכרון Google פועל גם ב-Google Drive, כך שמכשיר חדש מקבל אותם בלי לשאול</string>
     <!-- Voice search: prompt on the system voice screen (fallback when the in-app recognizer fails). -->
     <string name="shonti_search_voice_prompt">מה לחפש? אפשר בעברית או באנגלית</string>
+    <string name="player_error_file_did_not_open">לא ניתן לפתוח את הקובץ. ייתכן שהפורמט לא נתמך או שהקובץ פגום.</string>
 </resources>

@@ -572,6 +572,7 @@ private fun TabbedGridContent(
                         posterCardStyle = posterCardStyle,
                         focusRequester = focusReq,
                         isWatched = isItemWatched(item),
+                        topTenPlace = currentTab.catalogRow?.let { com.nuvio.tv.shonti.ShontiTopTen.placeIn(it, index) },
                         showReleaseInfo = true,
                         onFocused = { lastFocusedItemKey = itemKey },
                         onClick = {

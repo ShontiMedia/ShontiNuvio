@@ -168,6 +168,8 @@ object LiveTvRepository {
         val epgUrls: List<String>,
         /** The source's categories in its own order (the panel's category list, else the playlist's). */
         val groupOrder: List<String>,
+        /** When the provider gave this list; see [LiveTvUiState.sourceUpdatedAt]. */
+        val updatedAtMs: Long,
     )
     /** Every category in the providers' order: sources in the order added, each in its own. Set by [publish]. */
     @Volatile private var providerGroupOrder: List<String> = emptyList()
@@ -1072,6 +1074,7 @@ object LiveTvRepository {
         val epgUrls: List<String>,
         val providerOrder: List<String>,
         val notice: LiveTvError?,
+        val updatedAtMs: Long,
     )
 
     /** The saved copy of [source]'s list (links and Xtream panels; see [LiveTvListCache]), or null. */
@@ -1093,7 +1096,7 @@ object LiveTvRepository {
         val saved = if (savedFile != null && useSaved) withContext(Dispatchers.IO) { LiveTvListCache.read(savedFile, source) } else null
         val nowMs = System.currentTimeMillis()
         val fetched = if (saved != null && nowMs - saved.savedAtMs in 0 until EPG_DOWNLOAD_MS) {
-            FetchedSource(saved.channels, saved.epgUrls, saved.groupOrder, notice = null)
+            FetchedSource(saved.channels, saved.epgUrls, saved.groupOrder, notice = null, updatedAtMs = saved.savedAtMs)
         } else {
             try {
                 fetchSource(source).also { fresh ->
@@ -1109,7 +1112,7 @@ object LiveTvRepository {
                 if (saved == null) throw error
                 // The provider is down or slow: its last list shows, with the error beside the source.
                 Log.w(TAG, "Live TV source ${source.type} failed, showing its saved list", error)
-                FetchedSource(saved.channels, saved.epgUrls, saved.groupOrder, notice = (error as? LiveTvException)?.error ?: fallbackError(source.type))
+                FetchedSource(saved.channels, saved.epgUrls, saved.groupOrder, notice = (error as? LiveTvException)?.error ?: fallbackError(source.type), updatedAtMs = saved.savedAtMs)
             }
         }
         return tagSource(source, fetched)
@@ -1155,7 +1158,13 @@ object LiveTvRepository {
                 channels to listOf(stalkerGuideLink(source))
             }
         }
-        return FetchedSource(channels, epgUrls, providerOrder, notice)
+        // An imported file is as new as its import; everything else was asked for just now.
+        val importedAtMs = if (source.type == LiveTvSourceType.M3u && !source.url.isHttpUrl()) {
+            withContext(Dispatchers.IO) { storage?.playlistFile(source.id)?.lastModified() }
+        } else {
+            null
+        }
+        return FetchedSource(channels, epgUrls, providerOrder, notice, importedAtMs ?: System.currentTimeMillis())
     }
 
     /** [fetched]'s channels tagged with [source], its guide links and category order. */
@@ -1206,7 +1215,7 @@ object LiveTvRepository {
             val placed = order.toHashSet()
             used.forEach { if (placed.add(it)) order += it }
         }
-        return LoadedSource(tagged, guides, order) to notice
+        return LoadedSource(tagged, guides, order, fetched.updatedAtMs) to notice
     }
 
     /**
@@ -1384,6 +1393,7 @@ object LiveTvRepository {
                 groups = groups,
                 groupCounts = groupCounts,
                 sourceCounts = sourceCounts,
+                sourceUpdatedAt = sources.mapNotNull { source -> loaded[source.id]?.let { source.id to it.updatedAtMs } }.toMap(),
                 // What is on now stays shown until the guide is read again.
                 currentProgrammes = if (hasGuide) it.currentProgrammes else emptyMap(),
                 guideLogos = if (hasGuide) it.guideLogos else emptyMap(),

@@ -116,7 +116,9 @@ data class ModernCarouselItem(
     val imageUrl: String?,
     val heroPreview: HeroPreview,
     val payload: ModernPayload,
-    val metaPreview: MetaPreview? = null
+    val metaPreview: MetaPreview? = null,
+    /** ShontiNuvio: the title's place in a top 10 row. */
+    val topTenPlace: Int? = null
 )
 
 @Immutable
