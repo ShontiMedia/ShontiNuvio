@@ -126,7 +126,9 @@ class TraktLibraryService @Inject constructor(
                     val profileId = profileManager.activeProfileId.value
                     val previous = lastMarker
                     lastMarker = profileId to marker
-                    if (previous != null && previous.first == profileId && previous.second != marker) {
+                    // The first dates seen can be newer than the library just loaded: they count as a change too.
+                    // Nothing is fetched when the library is up to date with them.
+                    if (previous == null || (previous.first == profileId && previous.second != marker)) {
                         refresh(RefreshMode.CHANGED)
                     }
                 }
