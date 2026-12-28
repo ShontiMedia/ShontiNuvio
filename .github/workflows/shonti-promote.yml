@@ -24,10 +24,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  promote:
+  check:
+    name: Check the build and its tests
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
+    outputs:
+      number: ${{ steps.run.outputs.number }}
+      sha: ${{ steps.run.outputs.sha }}
+      tests: ${{ steps.tests.outputs.result }}
     steps:
       - name: Check the build run
         id: run
@@ -41,9 +46,44 @@ jobs:
           echo "number=$(jq -r .run_number run.json)" >> "$GITHUB_OUTPUT"
           echo "sha=$(jq -r .head_sha run.json)" >> "$GITHUB_OUTPUT"
 
+      # A build whose unit tests failed is not released. If the failure was a hiccup, re-run the failed job in the
+      # tests run and promote again. Commits without a finished run ([skip ci] merges, dispatched builds, runs that
+      # a newer push cancelled) are tested by the next job.
+      - name: Check the unit tests of that commit
+        id: tests
+        run: |
+          gh api "repos/${{ github.repository }}/actions/workflows/shonti-tests.yml/runs?head_sha=${{ steps.run.outputs.sha }}&per_page=100" > tests.json
+          jq '[.workflow_runs[] | {id, status, conclusion, html_url}]' tests.json
+          last=$(jq -c '[.workflow_runs[] | select(.conclusion != "cancelled" and .conclusion != "skipped")] | sort_by(.created_at) | last // {}' tests.json)
+          url=$(jq -r '.html_url // ""' <<< "$last")
+          case "$(jq -r '"\(.status)/\(.conclusion)"' <<< "$last")" in
+            completed/success) echo "result=passed" >> "$GITHUB_OUTPUT" ;;
+            null/null) echo "result=missing" >> "$GITHUB_OUTPUT" ;;
+            completed/*) echo "::error::the unit tests of this build failed, it is not released: $url"; exit 1 ;;
+            *) echo "::error::the unit tests of this build are still running, promote again when they finish: $url"; exit 1 ;;
+          esac
+
+  tests:
+    name: Run the missing unit tests
+    needs: check
+    if: needs.check.outputs.tests == 'missing'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/shonti-tests.yml
+    with:
+      ref: ${{ needs.check.outputs.sha }}
+
+  promote:
+    needs: [check, tests]
+    # "tests" is skipped when the commit already passed; anything but a pass stops here.
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.check.outputs.tests == 'passed' || needs.tests.result == 'success') }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ steps.run.outputs.sha }}
+          ref: ${{ needs.check.outputs.sha }}
           sparse-checkout: |
             app/build.gradle.kts
             updates/
@@ -61,7 +101,7 @@ jobs:
         with:
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
-          pattern: ShontiNuvio-*-${{ steps.run.outputs.number }}
+          pattern: ShontiNuvio-*-${{ needs.check.outputs.number }}
           path: dl
           merge-multiple: true
 
@@ -69,7 +109,7 @@ jobs:
         run: |
           ls -l dl
           base=$(grep -oP 'shontiBaseVersion = "\K[^"]+' app/build.gradle.kts)
-          ver="$base-autosync.${{ steps.run.outputs.number }}"
+          ver="$base-autosync.${{ needs.check.outputs.number }}"
           echo "SHONTI_TAG=v$ver" >> "$GITHUB_ENV"
           # Same names shonti-build.yml used before: ReshapedApkAssets picks -arm64/-arm32 by device, else -any.
           # Builds since 2026-12-12 are fullRelease (app-full-*-release.apk); older runs are fullDebug.
@@ -84,7 +124,7 @@ jobs:
         uses: softprops/action-gh-release@v2.0.8
         with:
           tag_name: ${{ env.SHONTI_TAG }}
-          target_commitish: ${{ steps.run.outputs.sha }}
+          target_commitish: ${{ needs.check.outputs.sha }}
           name: ShontiNuvio ${{ env.SHONTI_TAG }}
           prerelease: true
           # Owner rule 2026-12-01: every version tells users in the app what it brings (Hebrew).
