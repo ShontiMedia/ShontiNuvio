@@ -11,6 +11,12 @@ interface AddonRepository {
         get() = MutableStateFlow(true)
     fun getInstalledAddons(): Flow<List<Addon>>
     suspend fun fetchAddon(baseUrl: String): NetworkResult<Addon>
+
+    /**
+     * [fetchAddon] for a link the user has not approved yet. Null when the address is on the home network:
+     * nothing was asked there, and the user has to say yes first.
+     */
+    suspend fun fetchLinkedAddon(baseUrl: String): NetworkResult<Addon>? = null
     suspend fun addAddon(url: String)
     suspend fun removeAddon(url: String)
     suspend fun setAddonOrder(urls: List<String>)

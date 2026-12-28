@@ -24,6 +24,8 @@ import java.net.ServerSocket
  *  /tglive/{chatId}/index.m3u8               one channel's live HLS playlist (joins its broadcast)
  *  /tglive/{chatId}/{session}/{file}         its segments
  *  /tglive/{chatId}/logo.jpg                 its photo
+ *
+ * Other apps on the device get 403, see [TelegramLiveAccess].
  */
 object TelegramLiveServer {
     private const val TAG = "TelegramLive"
@@ -38,10 +40,14 @@ object TelegramLiveServer {
     /** Starts the server on first use (see TelegramLive.initialize), so the port in the URL is the real one. */
     val playlistUrl: String get() {
         start()
-        return "http://127.0.0.1:$port/tglive/playlist.m3u"
+        return "http://127.0.0.1:$port/tglive/playlist.m3u?${TelegramLive.access.listQuery}"
     }
 
     fun channelUrl(chatId: Long) = "http://127.0.0.1:$port/tglive/$chatId/index.m3u8"
+
+    /** The headers a player needs for [url]; none when it is not one of this server's channel links. */
+    fun headersFor(url: String): Map<String, String> =
+        if (url.startsWith("http://127.0.0.1:$port/tglive/")) TelegramLive.access.headers else emptyMap()
 
     @Synchronized
     fun start() {
@@ -50,6 +56,10 @@ object TelegramLiveServer {
         server = embeddedServer(CIO, port = port, host = "127.0.0.1") {
             routing {
                 get("/tglive/playlist.m3u") {
+                    if (!TelegramLive.access.allowsList(call.request.queryParameters[TelegramLiveAccess.QUERY])) {
+                        call.respond(HttpStatusCode.Forbidden)
+                        return@get
+                    }
                     val channels = runCatching { TelegramLive.playlistChannels() }
                         .onFailure { Log.w(TAG, "Live channels failed", it) }
                         .getOrDefault(emptyList())
@@ -58,13 +68,17 @@ object TelegramLiveServer {
                         val name = (if (channel.state == TelegramLive.State.Live) "🔴 " else "") +
                             channel.title.replace(',', ' ').replace('\n', ' ')
                         lines.append("#EXTINF:-1 tvg-id=\"tg").append(channel.chatId)
-                            .append("\" tvg-logo=\"http://127.0.0.1:").append(port).append("/tglive/").append(channel.chatId).append("/logo.jpg")
+                            .append("\" tvg-logo=\"http://127.0.0.1:").append(port).append("/tglive/").append(channel.chatId).append("/logo.jpg?").append(TelegramLive.access.photoQuery(channel.chatId))
                             .append("\" group-title=\"").append(TelegramLive.GROUP).append("\",").append(name).append('\n')
                             .append(channelUrl(channel.chatId)).append('\n')
                     }
                     call.respondText(lines.toString(), ContentType.parse("audio/x-mpegurl; charset=utf-8"))
                 }
                 get("/tglive/{chatId}/index.m3u8") {
+                    if (!TelegramLive.access.allowsChannel(call.request.headers[TelegramLiveAccess.HEADER])) {
+                        call.respond(HttpStatusCode.Forbidden)
+                        return@get
+                    }
                     val chatId = call.parameters["chatId"]?.toLongOrNull()
                     if (chatId == null || !TelegramLive.isShownInLiveTv) {
                         call.respond(HttpStatusCode.NotFound)
@@ -88,7 +102,11 @@ object TelegramLiveServer {
                 }
                 get("/tglive/{chatId}/logo.jpg") {
                     val chatId = call.parameters["chatId"]?.toLongOrNull()
-                    val file = chatId?.let { runCatching { TelegramLive.photo(it) }.getOrNull() }
+                    if (chatId == null || !TelegramLive.access.allowsPhoto(chatId, call.request.queryParameters[TelegramLiveAccess.QUERY])) {
+                        call.respond(HttpStatusCode.Forbidden)
+                        return@get
+                    }
+                    val file = runCatching { TelegramLive.photo(chatId) }.getOrNull()
                     if (file == null) {
                         call.respond(HttpStatusCode.NotFound)
                         return@get

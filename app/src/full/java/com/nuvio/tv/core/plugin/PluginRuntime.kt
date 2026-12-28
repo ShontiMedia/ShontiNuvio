@@ -268,23 +268,23 @@ class PluginRuntime @Inject constructor() {
                 // Define console object - must return null to avoid quickjs conversion issues
                 define("console") {
                         function("log") { args ->
-                            Log.d("Plugin:$scraperId", args.joinToString(" ") { it?.toString() ?: "null" })
+                            Log.d("Plugin:$scraperId", pluginLogText(args.joinToString(" ") { it?.toString() ?: "null" }))
                             null
                         }
                         function("error") { args ->
-                            Log.e("Plugin:$scraperId", args.joinToString(" ") { it?.toString() ?: "null" })
+                            Log.e("Plugin:$scraperId", pluginLogText(args.joinToString(" ") { it?.toString() ?: "null" }))
                             null
                         }
                         function("warn") { args ->
-                            Log.w("Plugin:$scraperId", args.joinToString(" ") { it?.toString() ?: "null" })
+                            Log.w("Plugin:$scraperId", pluginLogText(args.joinToString(" ") { it?.toString() ?: "null" }))
                             null
                         }
                         function("info") { args ->
-                            Log.i("Plugin:$scraperId", args.joinToString(" ") { it?.toString() ?: "null" })
+                            Log.i("Plugin:$scraperId", pluginLogText(args.joinToString(" ") { it?.toString() ?: "null" }))
                             null
                         }
                         function("debug") { args ->
-                            Log.d("Plugin:$scraperId", args.joinToString(" ") { it?.toString() ?: "null" })
+                            Log.d("Plugin:$scraperId", pluginLogText(args.joinToString(" ") { it?.toString() ?: "null" }))
                             null
                         }
                     }
@@ -301,7 +301,7 @@ class PluginRuntime @Inject constructor() {
                         try {
                             performNativeFetch(url, method, headersJson, bodyKind, body, followRedirects, inFlightCalls)
                         } catch (t: Throwable) {
-                            Log.e(TAG, "Async fetch bridge error for $method $url: ${t.message}")
+                            Log.e(TAG, "Async fetch bridge error for $method ${pluginLogText(url)}: ${pluginLogText(t.message)}")
                             gson.toJson(
                                 mapOf(
                                     "ok" to false,
@@ -523,7 +523,7 @@ class PluginRuntime @Inject constructor() {
         followRedirects: Boolean,
         inFlightCalls: MutableSet<Call>
     ): String {
-        Log.d(TAG, "Fetch: $method $url bodyKind=$bodyKind")
+        Log.d(TAG, "Fetch: $method ${pluginLogText(url)} bodyKind=$bodyKind")
         return try {
             val requestBytes = when (bodyKind) {
                 "base64" -> base64Decode(body)
@@ -612,7 +612,7 @@ class PluginRuntime @Inject constructor() {
                             }
                         }
                     } catch (e: Exception) {
-                        Log.w(TAG, "Failed to read/decode response body for $url: ${e.message}")
+                        Log.w(TAG, "Failed to read/decode response body for ${pluginLogText(url)}: ${pluginLogText(e.message)}")
                         BoundedReadResult(ByteArray(0), false)
                     }
 
@@ -631,14 +631,14 @@ class PluginRuntime @Inject constructor() {
                         "truncated" to decodedRead.truncated
                     )
 
-                    Log.d(TAG, "Fetch result: ${httpResponse.code} ${httpResponse.message} url=$url bodyLen=${responseBody.length} bodyPreview=${responseBody.take(300)}")
+                    Log.d(TAG, "Fetch result: ${httpResponse.code} ${httpResponse.message} url=${pluginLogText(url)} bodyLen=${responseBody.length}")
                     gson.toJson(result)
                 }
             } finally {
                 inFlightCalls.remove(call)
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Fetch error: ${e.message}")
+            Log.e(TAG, "Fetch error: ${pluginLogText(e.message)}")
             gson.toJson(mapOf(
                 "ok" to false,
                 "status" to 0,

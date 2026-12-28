@@ -1,0 +1,1 @@
+• Installing an add-on from a link: the selection now starts on "Cancel", so an accidental press installs nothing. Also stability and safety improvements for subtitles, plugins and Telegram broadcasts.

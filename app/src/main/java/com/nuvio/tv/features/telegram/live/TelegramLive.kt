@@ -41,6 +41,7 @@ object TelegramLive {
     private const val KEY_ENABLED = "enabled"
     private const val KEY_AUTO = "auto_live"
     private const val KEY_PICKED = "picked"
+    private const val KEY_ACCESS = "access_key"
     private const val FILE_NAME = "telegram_live_channels.json"
     /** How many chats are asked about between two updates of the list on screen. */
     private const val CHECK_BATCH = 24
@@ -100,6 +101,12 @@ object TelegramLive {
                 .distinctUntilChanged()
                 .collect { runCatching { com.nuvio.tv.reshaped.livetv.LiveTvRepository.syncTelegramSource() } }
         }
+    }
+
+    /** Kept between launches: saved channel lists hold the header. */
+    internal val access: TelegramLiveAccess by lazy {
+        val saved = prefs?.getString(KEY_ACCESS, null)
+        TelegramLiveAccess(saved ?: TelegramLiveAccess.newKey().also { prefs?.edit()?.putString(KEY_ACCESS, it)?.apply() })
     }
 
     /** Reads the channels of the last visit, once. */
