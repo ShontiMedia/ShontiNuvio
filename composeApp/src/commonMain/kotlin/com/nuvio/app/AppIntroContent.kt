@@ -39,6 +39,7 @@ import kotlin.math.sin
 
 internal const val AppIntroMinDurationMs = 1300L
 internal const val AppLaunchIntroMaxDurationMs = 5000L
+private val LaunchBackgroundColor = Color(0xFF0D0D0D)
 
 @Composable
 internal fun AppIntroContent(
@@ -85,7 +86,7 @@ internal fun AppIntroContent(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.nuvio.colors.background),
+            .background(LaunchBackgroundColor),
         contentAlignment = Alignment.Center,
     ) {
         val accent = MaterialTheme.nuvio.colors.accent
@@ -130,7 +131,7 @@ private fun LaunchIntroContent(modifier: Modifier, onIntroFinished: () -> Unit) 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.nuvio.colors.background),
+            .background(LaunchBackgroundColor),
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(LocalLaunchIcon provides launchIcon) {
