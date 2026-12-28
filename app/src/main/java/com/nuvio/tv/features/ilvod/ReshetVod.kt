@@ -22,8 +22,9 @@ class ReshetVod(private val http: IlVodHttp) : IlVodProvider {
                     key = seriesId,
                     title = name,
                     description = asset.str("description").orEmpty(),
-                    poster = image(asset, "2x3") ?: image(asset, "Portrait_9_16") ?: image(asset, "16x9"),
-                    background = image(asset, "16x9") ?: image(asset, "Landscape"),
+                    poster = image(asset, "2x3", 400, 600) ?: image(asset, "Portrait_9_16", 400, 711)
+                        ?: image(asset, "16x9", 640, 360),
+                    background = image(asset, "16x9", 1280, 720) ?: image(asset, "Landscape", 1280, 720),
                     genres = asset.optJSONObject("tags")?.optJSONObject("Genre")?.optJSONArray("objects").objects()
                         .mapNotNull { it.str("value")?.trim() }.toSet()
                 )
@@ -47,7 +48,7 @@ class ReshetVod(private val http: IlVodHttp) : IlVodProvider {
                 episode = episode,
                 title = asset.str("name").orEmpty(),
                 description = meta(asset, "LongSummary") ?: asset.str("description").orEmpty(),
-                thumbnail = image(asset, "16x9") ?: image(asset, "Landscape"),
+                thumbnail = image(asset, "16x9", 640, 360) ?: image(asset, "Landscape", 640, 360),
                 released = metaLong(asset, "CatalogStartDateTime")?.let(::isoDate),
                 playRef = entryId
             )
@@ -113,8 +114,9 @@ class ReshetVod(private val http: IlVodHttp) : IlVodProvider {
     private fun metaInt(asset: JSONObject, name: String): Int? = meta(asset, name)?.toDoubleOrNull()?.toInt()
     private fun metaLong(asset: JSONObject, name: String): Long? = meta(asset, name)?.toDoubleOrNull()?.toLong()
 
-    private fun image(asset: JSONObject, type: String): String? =
+    private fun image(asset: JSONObject, type: String, width: Int, height: Int): String? =
         asset.optJSONArray("images").objects().firstOrNull { it.str("imageTypeName") == type }?.str("url")
+            ?.let { kalturaSized(it, width, height) }
 
     companion object {
         private const val OTT_BASE = "https://5031.frp1.ott.kaltura.com/api_v3/service/"
@@ -141,3 +143,8 @@ class ReshetVod(private val http: IlVodHttp) : IlVodProvider {
         }
     }
 }
+
+/** Kaltura answers a 120x90 thumbnail when the address names no size. */
+internal fun kalturaSized(url: String, width: Int, height: Int): String =
+    if ("/GetImage/" !in url || "/width/" in url) url
+    else "${url.trimEnd('/')}/width/$width/height/$height/quality/75"
