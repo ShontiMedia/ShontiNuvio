@@ -196,11 +196,14 @@ class SkipIntroRepository @Inject constructor(
             if (anilistId != null) fetchFromAnimeSkip(anilistId, animeEpisode, season = null, onFailure) else emptyList()
         }
 
-        return@coroutineScope mergeByPriority(
+        val known = mergeByPriority(
             introDbDeferred.await(),
             aniSkipDeferred.await(),
             animeSkipDeferred.await()
-        ).ifEmpty { if (askIntroHater) fetchFromIntroHater(cacheKey, onFailure) else onFailure().let { emptyList() } }
+        )
+        // Without IntroHater an empty answer is not the last word, so it is not cached.
+        if (known.isEmpty() && !askIntroHater) return@coroutineScope known
+        return@coroutineScope known.ifEmpty { fetchFromIntroHater(cacheKey, onFailure) }
             .also { if (complete) cache[cacheKey] = it }
     }
 
