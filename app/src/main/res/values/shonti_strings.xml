@@ -7,7 +7,7 @@
     <string name="shonti_debrid_status_connected">Debrid track is active</string>
     <string name="shonti_debrid_account_wins">Signed in to a Nuvio account: sources come from the account</string>
     <string name="shonti_debrid_disconnect_title">Disconnect debrid</string>
-    <string name="shonti_debrid_disconnect_description">Go back to the free track</string>
+    <string name="shonti_debrid_disconnect_description">Go back to the free track. The debrid link also leaves your backup and does not come back by itself</string>
     <string name="shonti_debrid_qr_instruction">Scan with your phone, or open shonti-nuvio.dev/tv and type the code</string>
     <string name="shonti_debrid_qr_loading">Getting a code…</string>
     <string name="shonti_debrid_qr_failed">Could not get a code, or it expired. Close and try again.</string>
@@ -34,7 +34,7 @@
     <string name="shonti_gemini_status_off">Free track: without a key you get existing subtitles only; your own free key also translates new episodes, on your key only. Debrid: your translations never wait for the shared quota</string>
     <string name="shonti_gemini_status_on">Your key is linked</string>
     <string name="shonti_gemini_disconnect_title">Disconnect Gemini key</string>
-    <string name="shonti_gemini_disconnect_description">Debrid: back to the shared quota. Free track: existing subtitles only</string>
+    <string name="shonti_gemini_disconnect_description">The key is deleted from our server and disconnected on all your devices. Debrid: back to the shared quota. Free track: existing subtitles only</string>
     <string name="shonti_autoplay_title">Autoplay the first source</string>
     <string name="shonti_autoplay_description">Skip the source list and start playing right away</string>
     <string name="shonti_meta_english_title">Titles in English</string>

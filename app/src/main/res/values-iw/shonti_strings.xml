@@ -7,7 +7,7 @@
     <string name="shonti_debrid_status_connected">מסלול הדבריד פעיל</string>
     <string name="shonti_debrid_account_wins">מחוברים לחשבון Nuvio: המקורות מגיעים מהחשבון</string>
     <string name="shonti_debrid_disconnect_title">ניתוק הדבריד</string>
-    <string name="shonti_debrid_disconnect_description">חזרה למסלול החינמי</string>
+    <string name="shonti_debrid_disconnect_description">חזרה למסלול החינמי. הקישור נמחק גם מהגיבוי ולא חוזר לבד</string>
     <string name="shonti_debrid_qr_instruction">סרקו בטלפון, או פתחו את shonti-nuvio.dev/tv והקלידו את הקוד</string>
     <string name="shonti_debrid_qr_loading">מקבל קוד…</string>
     <string name="shonti_debrid_qr_failed">לא התקבל קוד, או שפג תוקפו. סגרו ונסו שוב.</string>
@@ -34,7 +34,7 @@
     <string name="shonti_gemini_status_off">במסלול החינמי: בלי מפתח מקבלים רק כתוביות שכבר קיימות. מפתח חינמי משלכם מתרגם גם פרקים חדשים, על המפתח שלכם בלבד. בדבריד: התרגומים שלכם לא יחכו למכסה המשותפת</string>
     <string name="shonti_gemini_status_on">המפתח שלכם מחובר</string>
     <string name="shonti_gemini_disconnect_title">ניתוק מפתח Gemini</string>
-    <string name="shonti_gemini_disconnect_description">בדבריד: חזרה למכסה המשותפת. במסלול החינמי: רק כתוביות שכבר קיימות</string>
+    <string name="shonti_gemini_disconnect_description">המפתח נמחק מהשרת שלנו ומתנתק מכל המכשירים. בדבריד: חזרה למכסה המשותפת. במסלול החינמי: רק כתוביות שכבר קיימות</string>
     <string name="shonti_autoplay_title">ניגון אוטומטי של המקור הראשון</string>
     <string name="shonti_autoplay_description">מדלג על רשימת המקורות ומתחיל לנגן מיד</string>
     <string name="shonti_meta_english_title">שמות באנגלית</string>
