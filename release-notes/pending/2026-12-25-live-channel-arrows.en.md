@@ -1,1 +1,0 @@
-• 📡 Live TV: arrows to the previous and next channel in the middle of the player, following the list you picked the channel from. They also show while a channel loads or fails. The channel list now opens from the regular player too.
