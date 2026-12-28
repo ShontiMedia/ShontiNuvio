@@ -12,6 +12,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
@@ -26,6 +27,7 @@ object MusicAudioEngine {
     private var appContext: Context? = null
     private var listener: MusicEngineListener? = null
     private var exo: ExoPlayer? = null
+    private var offlinePolicy: MusicOfflinePolicy? = null
     internal var session: MediaSession? = null
         private set
 
@@ -36,7 +38,9 @@ object MusicAudioEngine {
     private fun player(): ExoPlayer? {
         exo?.let { return it }
         val context = appContext ?: return null
+        val offline = MusicOfflinePolicy.of(context).also { offlinePolicy = it }
         val p = ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(context).setLoadErrorHandlingPolicy(offline))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                 /* handleAudioFocus = */ true,
@@ -122,6 +126,9 @@ object MusicAudioEngine {
     /** Playing, or would be if it had sound to play (loading, or it just failed). */
     fun wantsToPlay(): Boolean = exo?.playWhenReady == true
     fun isPlaying(): Boolean = exo?.isPlaying == true
+
+    /** The song ran out of loaded sound because the device is offline, and carries on by itself after that. */
+    fun waitsForNetwork(): Boolean = exo?.playbackState == Player.STATE_BUFFERING && offlinePolicy?.isWaiting() == true
     fun positionMs(): Long = exo?.currentPosition ?: 0
     fun durationMs(): Long = exo?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0
 

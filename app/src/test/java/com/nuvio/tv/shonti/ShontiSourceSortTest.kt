@@ -111,6 +111,29 @@ class ShontiSourceSortTest {
     }
 
     @Test
+    fun `a dub into a foreign language is read from the name`() {
+        val dubs = listOf(
+            "Film.2026.2160p.WEB-DL.Hindi.Dubbed.x265", "Film 2026 1080p Dublado", "Film.2026.TRUEFRENCH.1080p", "Film.2026.VFF.2160p",
+            "Film 2026 iTA.DUB 1080p", "Film.2026.Dubbed.1080p.English.Subs", "Film 2026 LATINO 1080p", "\u0424\u0438\u043B\u044C\u043C 2026 \u0414\u0443\u0431\u043B\u044F\u0436 1080p",
+        )
+        dubs.forEach { assertTrue(it, ShontiSourceRules.isForeignDub(it)) }
+        val fine = listOf(
+            "Film.2026.2160p.WEB-DL.x265", "Film.2026.Hebrew.Dubbed.1080p", "Film.2026.HebDub.1080p", "\u05D4\u05E1\u05E8\u05D8 \u05DE\u05D3\u05D5\u05D1\u05D1 1080p",
+            "Film.2026.MULTi.VFF.2160p", "Film 2026 Hindi Dubbed Dual Audio", "Film 2026 Dubbed Hindi + English", "Anime S01E01 English Dubbed",
+            "The.Double.2013.1080p.BluRay", "Double.Indemnity.1944.1080p", "Film.2026.KOREAN.1080p.WEB-DL",
+        )
+        fine.forEach { assertFalse(it, ShontiSourceRules.isForeignDub(it)) }
+    }
+
+    @Test
+    fun `a foreign dub loses to any plain file but beats a cinema copy`() {
+        val dub = facts(height = 2160, hdr = ShontiHdrBucket.DV, size = 20L * ShontiSourceRules.GB).copy(foreignDub = true)
+        val best = ShontiSourceRules.matchScore(tv4kDv, true, true, dub, 7200)
+        assertTrue(ShontiSourceRules.matchScore(tv4kDv, false, true, facts(), 7200) > best)
+        assertTrue(best > ShontiSourceRules.matchScore(tv4kDv, true, true, facts(source = -1), 7200))
+    }
+
+    @Test
     fun `full screen resolution is named only when the file has it`() {
         assertEquals(ShontiResBucket.UHD, ShontiSourceRules.fullScreenRes(tv4kDv, facts(height = 2160)))
         assertEquals(null, ShontiSourceRules.fullScreenRes(tv4kDv, facts(height = 1080)))

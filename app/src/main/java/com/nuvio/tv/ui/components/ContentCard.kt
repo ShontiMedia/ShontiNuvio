@@ -107,6 +107,7 @@ fun ContentCard(
     onRequestTrailerPreview: (MetaPreview) -> Unit = {},
     isWatched: Boolean = false,
     isInLibrary: Boolean? = null,
+    topTenPlace: Int? = null,
     onFocus: (MetaPreview) -> Unit = {},
     onBackdropExpandedChanged: ((Boolean) -> Unit)? = null,
     expandedDownFocusRequester: FocusRequester? = null,
@@ -624,6 +625,16 @@ fun ContentCard(
                     )
                 }
 
+                topTenPlace?.let {
+                    // The wide picture has ratings in its top corner and the title in the bottom start one.
+                    TopTenBadge(
+                        place = it,
+                        bottomEnd = isBackdropExpanded,
+                        modifier = Modifier
+                            .align(if (isBackdropExpanded) Alignment.BottomEnd else Alignment.TopStart)
+                            .zIndex(2f)
+                    )
+                }
                 if (isWatched) {
                     WatchedMarker(
                         modifier = Modifier

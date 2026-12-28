@@ -33,6 +33,7 @@ import com.nuvio.tv.domain.model.ListMembershipSnapshot
 import com.nuvio.tv.domain.model.LibraryListPrivacy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -99,6 +100,9 @@ class TraktLibraryService @Inject constructor(
     private val fullRefreshIntervalMs = 24L * 60L * 60L * 1_000L
     private val listFetchConcurrency = 3
 
+    /** The library was loaded and refreshed once since the app started. */
+    private val firstRefreshDone = CompletableDeferred<Unit>()
+
     init {
         scope.launch {
             profileManager.activeProfileId
@@ -112,6 +116,7 @@ class TraktLibraryService @Inject constructor(
                     }
                     loadProfile(profileId)
                     refresh(RefreshMode.AUTOMATIC)
+                    firstRefreshDone.complete(Unit)
                 }
         }
         scope.launch {
@@ -126,10 +131,12 @@ class TraktLibraryService @Inject constructor(
                     val profileId = profileManager.activeProfileId.value
                     val previous = lastMarker
                     lastMarker = profileId to marker
-                    // No earlier date, but the library is already loaded: the date may have changed before this
-                    // collector started. The refresh itself compares the dates and fetches only if they differ.
-                    val changed = if (previous == null) isRecentlyRefreshed() else previous.first == profileId && previous.second != marker
-                    if (changed) {
+                    if (previous == null) {
+                        // The dates may have changed since the library was loaded, before anyone watched them.
+                        // Nothing is fetched when the library is up to date with them.
+                        firstRefreshDone.await()
+                        if (snapshotState.value.updatedAtMs > 0L) refresh(RefreshMode.CHANGED)
+                    } else if (previous.first == profileId && previous.second != marker) {
                         refresh(RefreshMode.CHANGED)
                     }
                 }

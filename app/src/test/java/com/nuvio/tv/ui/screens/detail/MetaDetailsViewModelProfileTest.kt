@@ -329,7 +329,7 @@ class MetaDetailsViewModelProfileTest {
             mockk<MetaDetailsSessionState>(relaxed = true) { every { getNextToWatch(any(), any(), any(), any()) } returns null },
             holder, mockk(relaxed = true),
             mockk<SimklSyncRepository>(relaxed = true) { every { state } returns MutableStateFlow(SimklSyncState()) },
-            mockk(relaxed = true), SavedStateHandle(mapOf("itemId" to contentId, "itemType" to itemType))
+            mockk(relaxed = true), mockk(relaxed = true), SavedStateHandle(mapOf("itemId" to contentId, "itemType" to itemType))
         )
     }
 

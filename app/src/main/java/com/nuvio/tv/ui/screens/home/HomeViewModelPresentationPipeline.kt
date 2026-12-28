@@ -354,7 +354,12 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                         }
                         .distinctUntilChanged()
 
-                    combine(uiState, _currentLocaleTag, posterOverlay) { state, localeTag, overlay ->
+                    combine(
+                        uiState,
+                        _currentLocaleTag,
+                        posterOverlay,
+                        com.nuvio.tv.reshaped.livetv.LiveNowStore.entries // ShontiNuvio: "Live now"
+                    ) { state, localeTag, overlay, liveNow ->
                         ModernHomePresentationInput(
                             homeRows = state.homeRows,
                             catalogRows = state.catalogRows,
@@ -365,7 +370,8 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                             showFullReleaseDate = state.showFullReleaseDate,
                             showImdbRatings = state.homeImdbRatingsVisibility.showRatings,
                             detailImdbRatingsVisibility = state.detailImdbRatingsVisibility,
-                            localeTag = localeTag
+                            localeTag = localeTag,
+                            liveNow = liveNow
                         )
                     }
                         // Compare by row structure only (keys + item counts), not by
@@ -381,6 +387,7 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                                 && old.showFullReleaseDate == new.showFullReleaseDate
                                 && old.showImdbRatings == new.showImdbRatings
                                 && old.localeTag == new.localeTag
+                                && old.liveNow == new.liveNow
                                 && old.catalogRows.size == new.catalogRows.size
                         }
                         .debounce { input ->

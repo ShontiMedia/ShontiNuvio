@@ -11,6 +11,14 @@ class KeshetVod(private val http: IlVodHttp) : IlVodProvider {
 
     override fun shows(): List<IlVodShow> {
         val root = page("/mako-vod-index") ?: return emptyList()
+        return showsOf(root)
+    }
+
+    /** The same index with the site's own genre filter. */
+    override fun genrePage(pageId: String): List<IlVodShow> =
+        page("/mako-vod-index?filter=genre&vcmId=$pageId")?.let(::showsOf).orEmpty()
+
+    private fun showsOf(root: JSONObject): List<IlVodShow> {
         return root.optJSONArray("items").objects().mapNotNull { item ->
             val path = item.str("pageUrl")?.takeIf { it.startsWith("/") } ?: return@mapNotNull null
             val title = item.str("title") ?: return@mapNotNull null

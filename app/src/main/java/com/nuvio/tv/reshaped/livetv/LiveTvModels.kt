@@ -184,6 +184,8 @@ data class LiveTvUiState(
     val shownChannels: List<LiveTvChannel> = emptyList(),
     /** How many channels each source listed. */
     val sourceCounts: Map<String, Int> = emptyMap(),
+    /** When each source's provider last gave its list (a list saved on the TV keeps the time it was fetched). */
+    val sourceUpdatedAt: Map<String, Long> = emptyMap(),
     /** Sources whose last load failed (their earlier channels, if any, stay listed). */
     val sourceErrors: Map<String, LiveTvError> = emptyMap(),
     /** [LiveTvChannel.guideKey] to the programme on air now. */

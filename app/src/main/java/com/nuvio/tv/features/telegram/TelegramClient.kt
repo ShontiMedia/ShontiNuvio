@@ -26,7 +26,16 @@ object TelegramClient {
     private val _authState = MutableStateFlow<TelegramAuthState>(TelegramAuthState.Idle)
     val authState: StateFlow<TelegramAuthState> = _authState.asStateFlow()
 
-    private var client: Client? = null
+    private val _signInError = MutableStateFlow<String?>(null)
+    /** Telegram's refusal of the number, code or password just sent, while its form is still open; null when there is none. */
+    val signInError: StateFlow<String?> = _signInError.asStateFlow()
+
+    @Volatile private var client: Client? = null
+    /** Updates of an older client, still closing, must not touch the state of the one in use. */
+    @Volatile private var generation = 0
+    @Volatile private var reopenWhenClosed = false
+    private val parametersInFlight = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile private var parametersAccepted = false
     private var appContext: Context? = null
 
     val isAvailable: Boolean by lazy {
@@ -46,24 +55,80 @@ object TelegramClient {
     fun initialize(context: Context) {
         appContext = context.applicationContext
         if (client != null) return
-        scope.launch {
-            if (client != null) return@launch
-            if (!isAvailable) {
-                _authState.value = TelegramAuthState.Error("TDLib native library unavailable")
-                return@launch
+        scope.launch { open() }
+    }
+
+    @Synchronized
+    private fun open() {
+        if (client != null) return
+        if (!isAvailable) {
+            _authState.value = TelegramAuthState.Error("TDLib native library unavailable")
+            return
+        }
+        moveTo(TelegramAuthState.Initializing)
+        try {
+            val opened = ++generation
+            parametersInFlight.set(0)
+            parametersAccepted = false
+            client = Client.create(
+                { update -> if (opened == generation) handleUpdate(update) },
+                { e -> Log.e(TAG, "TDLib update exception", e) },
+                { e -> Log.e(TAG, "TDLib default exception", e) }
+            )
+            sendTdlibParameters()
+        } catch (e: Throwable) {
+            Log.e(TAG, "TDLib Client.create failed", e)
+            moveTo(TelegramAuthState.Error("TDLib initialization failed: ${e.message}"))
+        }
+    }
+
+    private fun moveTo(state: TelegramAuthState) {
+        _signInError.value = null
+        _authState.value = state
+    }
+
+    /**
+     * Sends one step of the sign-in. TDLib's Java client drops the answer of a request sent without a handler, so a
+     * refusal ("wrong password", "wait 10 minutes") used to leave the viewer with a window that says nothing.
+     * [onForm]: the viewer typed something, so the form stays open with the refusal under it.
+     */
+    private fun signInStep(function: TdApi.Function<out TdApi.Object>, onForm: Boolean) {
+        val c = client ?: return
+        val sentAt = _authState.value
+        _signInError.value = null
+        c.send(function) { result ->
+            // An old refusal never covers a sign-in that moved on.
+            if (result is TdApi.Error && c === client && _authState.value == sentAt) {
+                Log.w(TAG, "Sign-in step refused: ${result.code} ${result.message}")
+                if (onForm) _signInError.value = result.message
+                else moveTo(TelegramAuthState.Error(result.message))
             }
-            _authState.value = TelegramAuthState.Initializing
-            try {
-                client = Client.create(
-                    { update -> handleUpdate(update) },
-                    { e -> Log.e(TAG, "TDLib update exception", e) },
-                    { e -> Log.e(TAG, "TDLib default exception", e) }
-                )
-                sendTdlibParameters()
-            } catch (e: Throwable) {
-                Log.e(TAG, "TDLib Client.create failed", e)
-                _authState.value = TelegramAuthState.Error("TDLib initialization failed: ${e.message}")
-            }
+        }
+    }
+
+    /** A new attempt after an error or a long silence: closes the client (never signs out) and opens it again. */
+    @Synchronized
+    fun retry() {
+        val c = client
+        if (c == null) {
+            appContext?.let { initialize(it) }
+            return
+        }
+        moveTo(TelegramAuthState.Initializing)
+        if (reopenWhenClosed) return
+        reopenWhenClosed = true
+        c.send(TdApi.Close(), null)
+    }
+
+    /** The client ended by itself (signed out from another device) or on [retry]: it can't be used again. */
+    @Synchronized
+    private fun onClosed() {
+        client = null
+        if (reopenWhenClosed) {
+            reopenWhenClosed = false
+            scope.launch { open() }
+        } else {
+            moveTo(TelegramAuthState.Idle)
         }
     }
 
@@ -73,7 +138,9 @@ object TelegramClient {
         // ShontiNuvio: in the cache folder (see TelegramRepository.tdlibFilesDir), not in app data.
         TelegramRepository.ensureFilesDirs(ctx)
         val filesDir = TelegramRepository.tdlibFilesDir(ctx).absolutePath
-        client?.send(TdApi.SetTdlibParameters().also { p ->
+        val c = client ?: return
+        parametersInFlight.incrementAndGet()
+        c.send(TdApi.SetTdlibParameters().also { p ->
             p.apiId = TelegramConfig.API_ID
             p.apiHash = TelegramConfig.API_HASH
             p.databaseDirectory = dbDir
@@ -83,7 +150,17 @@ object TelegramClient {
             p.systemLanguageCode = "en"
             p.deviceModel = "ShontiNuvio TV"
             p.applicationVersion = com.nuvio.tv.BuildConfig.VERSION_NAME
-        }, null)
+        }) { result ->
+            if (c !== client) return@send
+            // Sent twice (at once, and when TDLib asks): the second is refused when the first was accepted.
+            if (result !is TdApi.Error) parametersAccepted = true
+            val left = parametersInFlight.decrementAndGet()
+            if (result is TdApi.Error && left <= 0 && !parametersAccepted &&
+                _authState.value is TelegramAuthState.Initializing && !reopenWhenClosed
+            ) {
+                moveTo(TelegramAuthState.Error(result.message))
+            }
+        }
     }
 
     private fun handleUpdate(obj: TdApi.Object) {
@@ -91,16 +168,6 @@ object TelegramClient {
             is TdApi.UpdateAuthorizationState -> handleAuthState(obj.authorizationState)
             is TdApi.UpdateChatVideoChat ->
                 com.nuvio.tv.features.telegram.live.TelegramLive.onVideoChat(obj.chatId, obj.videoChat?.groupCallId ?: 0)
-            is TdApi.Error -> {
-                val state = _authState.value
-                if (state is TelegramAuthState.Initializing ||
-                    state is TelegramAuthState.WaitPhone ||
-                    state is TelegramAuthState.WaitQr ||
-                    state is TelegramAuthState.WaitCode ||
-                    state is TelegramAuthState.WaitPassword) {
-                    _authState.value = TelegramAuthState.Error(obj.message)
-                }
-            }
         }
     }
 
@@ -109,7 +176,7 @@ object TelegramClient {
         when (state) {
             is TdApi.AuthorizationStateWaitTdlibParameters -> sendTdlibParameters()
             is TdApi.AuthorizationStateWaitPhoneNumber -> {
-                _authState.value = TelegramAuthState.WaitPhone
+                moveTo(TelegramAuthState.WaitPhone)
             }
             is TdApi.AuthorizationStateWaitCode -> {
                 val len = when (val t = state.codeInfo.type) {
@@ -117,36 +184,36 @@ object TelegramClient {
                     is TdApi.AuthenticationCodeTypeSms -> t.length
                     else -> 5
                 }
-                _authState.value = TelegramAuthState.WaitCode(len)
+                moveTo(TelegramAuthState.WaitCode(len))
             }
             is TdApi.AuthorizationStateWaitOtherDeviceConfirmation -> {
-                _authState.value = TelegramAuthState.WaitQr(state.link)
+                moveTo(TelegramAuthState.WaitQr(state.link))
             }
             is TdApi.AuthorizationStateWaitPassword -> {
-                _authState.value = TelegramAuthState.WaitPassword
+                moveTo(TelegramAuthState.WaitPassword)
             }
             is TdApi.AuthorizationStateReady -> {
                 scope.launch {
-                    val user = sendRequest(TdApi.GetMe()) as? TdApi.User
+                    val user = runCatching { sendRequest(TdApi.GetMe()) }.getOrNull() as? TdApi.User
                     appContext?.let { ctx ->
                         File(ctx.filesDir, "tdlib_session_ok").createNewFile()
                     }
-                    _authState.value = TelegramAuthState.Ready(
-                        firstName = user?.firstName ?: "",
-                        userId = user?.id ?: 0L
+                    moveTo(
+                        TelegramAuthState.Ready(
+                            firstName = user?.firstName ?: "",
+                            userId = user?.id ?: 0L
+                        )
                     )
                 }
             }
-            is TdApi.AuthorizationStateClosing,
-            is TdApi.AuthorizationStateClosed -> {
-                _authState.value = TelegramAuthState.Idle
-            }
+            is TdApi.AuthorizationStateClosing -> if (!reopenWhenClosed) moveTo(TelegramAuthState.Idle)
+            is TdApi.AuthorizationStateClosed -> onClosed()
             else -> {}
         }
     }
 
     fun requestQrCode() {
-        client?.send(TdApi.RequestQrCodeAuthentication(LongArray(0)), null)
+        signInStep(TdApi.RequestQrCodeAuthentication(LongArray(0)), onForm = false)
     }
 
     fun startQrLogin() {
@@ -154,19 +221,19 @@ object TelegramClient {
             appContext?.let { initialize(it) }
             return
         }
-        client?.send(TdApi.RequestQrCodeAuthentication(LongArray(0)), null)
+        requestQrCode()
     }
 
     fun submitPhone(phone: String) {
-        client?.send(TdApi.SetAuthenticationPhoneNumber(phone, null), null)
+        signInStep(TdApi.SetAuthenticationPhoneNumber(phone, null), onForm = true)
     }
 
     fun submitCode(code: String) {
-        client?.send(TdApi.CheckAuthenticationCode(code), null)
+        signInStep(TdApi.CheckAuthenticationCode(code), onForm = true)
     }
 
     fun submitPassword(password: String) {
-        client?.send(TdApi.CheckAuthenticationPassword(password), null)
+        signInStep(TdApi.CheckAuthenticationPassword(password), onForm = true)
     }
 
     suspend fun sendRequest(
@@ -189,9 +256,12 @@ object TelegramClient {
     }
 
     /** Logs the session out on Telegram's side too, so it disappears from the account's device list. */
+    @Synchronized
     fun reset() {
         client?.send(TdApi.LogOut(), null)
         client = null
-        _authState.value = TelegramAuthState.Idle
+        reopenWhenClosed = false
+        generation++
+        moveTo(TelegramAuthState.Idle)
     }
 }

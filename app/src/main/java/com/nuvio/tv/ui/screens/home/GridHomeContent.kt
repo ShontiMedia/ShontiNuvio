@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.screens.home
 
+import androidx.compose.runtime.collectAsState
+import com.nuvio.tv.ui.reshaped.livetv.LIVE_NOW_ROW_KEY
+import com.nuvio.tv.ui.reshaped.livetv.LiveNowRow
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
@@ -94,6 +97,7 @@ import com.nuvio.tv.ui.components.LocalStartupSplashEnabled
 import com.nuvio.tv.ui.components.PosterCardDefaults
 import com.nuvio.tv.ui.components.PosterCardStyle
 import com.nuvio.tv.ui.components.CollectionFolderCoverFallback
+import com.nuvio.tv.ui.components.rememberCardPictureLate
 import com.nuvio.tv.ui.components.collectionFolderCardImageUrl
 import com.nuvio.tv.ui.components.nuvioCardDepth
 import com.nuvio.tv.ui.components.rememberArtworkBackedCardGlow
@@ -163,11 +167,7 @@ fun GridHomeContent(
     }
 
     // Scroll to top when triggered from sidebar Home button.
-    LaunchedEffect(scrollToTopTrigger) {
-        if (scrollToTopTrigger > 0) {
-            gridState.scrollToItem(0, 0)
-        }
-    }
+    ScrollToTopEffect(scrollToTopTrigger) { gridState.scrollToItem(0, 0) }
 
     // Save scroll state when leaving
     DisposableEffect(Unit) {
@@ -209,13 +209,17 @@ fun GridHomeContent(
             emptyList()
         }
     }
-    val continueWatchingOffset = if (continueWatchingItems.isNotEmpty()) 1 else 0
+    val liveNow by com.nuvio.tv.reshaped.livetv.LiveNowStore.entries.collectAsState() // ShontiNuvio: "Live now"
+    val continueWatchingOffset = (if (continueWatchingItems.isNotEmpty()) 1 else 0) + (if (liveNow.isNotEmpty()) 1 else 0)
 
     LaunchedEffect(gridItems, gridFocusState.hasSavedFocus, gridFocusState.focusedItemKey) {
         // Restore once per screen entry, not again when background catalog loads finish.
         if (restoredSavedGridFocus) return@LaunchedEffect
         val targetKey = gridFocusState.focusedItemKey ?: return@LaunchedEffect
         if (!gridFocusState.hasSavedFocus) return@LaunchedEffect
+        // The live row puts the focus back on its channel itself. Asking the row for it, once the focus is
+        // already inside, moves the focus to the card nearest the row's edge.
+        if (targetKey == LIVE_NOW_ROW_KEY) return@LaunchedEffect
         val requester = focusRequesters[targetKey] ?: return@LaunchedEffect
         repeat(2) { withFrameNanos { } }
         if (runCatching { requester.requestFocus() }.getOrDefault(false)) {
@@ -651,6 +655,30 @@ fun GridHomeContent(
                 }
             }
 
+            // ShontiNuvio: the channels on air now, after Continue watching.
+            if (liveNow.isNotEmpty()) {
+                item(
+                    key = LIVE_NOW_ROW_KEY,
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = LIVE_NOW_ROW_KEY
+                ) {
+                    LiveNowRow(
+                        entries = liveNow,
+                        startPadding = NuvioTheme.spacing.none,
+                        largePicture = false,
+                        rowFocusRequester = focusRequesters.getOrPut(LIVE_NOW_ROW_KEY) { FocusRequester() },
+                        restoreIndex = if (!restoredSavedGridFocus && gridFocusState.hasSavedFocus &&
+                            gridFocusState.focusedItemKey == LIVE_NOW_ROW_KEY
+                        ) 0 else -1,
+                        onFocused = {
+                            restoredSavedGridFocus = true
+                            lastFocusedGridItemKey.value = LIVE_NOW_ROW_KEY
+                            activeCwRowKey.value = null
+                        }
+                    )
+                }
+            }
+
             // Emit post-section items (SectionDividers, Content, SeeAll, Collections)
             if (trimmedPostItems.isNotEmpty()) {
                 items(
@@ -1082,7 +1110,8 @@ private fun GridCollectionFolderCard(
                     onError = { coverFailed = true }
                 )
                 // With a visible title the name is already on the tile.
-                if (coverFailed && folder.hideTitle) {
+                val coverLate = rememberCardPictureLate(activeImageUrl, loaded = loadedCover.value != null, enabled = folder.hideTitle)
+                if ((coverFailed || coverLate) && folder.hideTitle) {
                     CollectionFolderCoverFallback(title = folder.title)
                 }
             } else if (!folder.coverEmoji.isNullOrBlank()) {

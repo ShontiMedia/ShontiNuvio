@@ -147,7 +147,9 @@ fun ModernHomeContent(
     scrollToTopTrigger: Int = 0,
     onRequestLazyCatalogLoad: (String) -> Unit = {},
     onRowItemFocusedCallback: (String, Int, Boolean) -> Unit = { _, _, _ -> },
-    blockLeftOnFirstExpandedItem: Boolean = false
+    blockLeftOnFirstExpandedItem: Boolean = false,
+    /** ShontiNuvio launcher mode: "My apps" belongs to Home, not to a folder's page drawn with this layout. */
+    showLauncherApps: Boolean = true
 ) {
     val onRowItemFocusedPassedDown = rememberUpdatedState(onRowItemFocusedCallback)
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
@@ -325,11 +327,7 @@ fun ModernHomeContent(
         }
     }
 
-    LaunchedEffect(scrollToTopTrigger) {
-        if (scrollToTopTrigger > 0) {
-            verticalRowListState.scrollToItem(0, 0)
-        }
-    }
+    ScrollToTopEffect(scrollToTopTrigger) { verticalRowListState.scrollToItem(0, 0) }
 
     val currentView = LocalView.current
     val metricsHolder = PerformanceMetricsState.getHolderForHierarchy(currentView)
@@ -474,7 +472,8 @@ fun ModernHomeContent(
                         (item.payload as? ModernPayload.CollectionFolder)?.focusKey == selection.focusKey
                     }
                 }
-                is ModernPayload.ContinueWatching -> true
+                is ModernPayload.ContinueWatching,
+                is ModernPayload.LiveChannel -> true
             }
         } ?: false
         if (staleSelection) {
@@ -946,7 +945,9 @@ fun ModernHomeContent(
                         trailerPlaybackKey = heroMediaPlaybackKey,
                         trailerMuted = heroMediaMutedState.value,
                         fullScreenBackdrop = fullScreenBackdrop,
-                        previewFinal = activeCarouselItemState.value?.payload is ModernPayload.CollectionFolder
+                        previewFinal = activeCarouselItemState.value?.payload.let {
+                            it is ModernPayload.CollectionFolder || it is ModernPayload.LiveChannel
+                        }
                     )
                 }
             }
@@ -1068,6 +1069,16 @@ fun ModernHomeContent(
                 onFirstFrameRendered = onFirstFrameRenderedLambda
             )
 
+            // ShontiNuvio: a focused channel of the "Live now" row plays where the picture is.
+            LiveNowHero(
+                entry = remember(activeCarouselItemState) {
+                    { (activeCarouselItemState.value?.payload as? ModernPayload.LiveChannel)?.entry }
+                },
+                playing = remember(isSidebarExpanded) { { contentHasFocus.value && !isSidebarExpanded.value } },
+                isFullScreen = isFullScreenLambda,
+                modifier = heroMediaModifier
+            )
+
             val heroMetadataModifier = remember(rowHorizontalPadding, rowsViewportHeight) {
                 Modifier
                     .align(Alignment.BottomStart)
@@ -1096,7 +1107,10 @@ fun ModernHomeContent(
             // Shonti: "מצב קולנוע" (Eclipse TV idea), the focused title full screen after the remote is left alone.
             val cinemaShowImdb = uiState.homeImdbRatingsVisibility.showRatings
             ShontiCinemaMode(
-                titleProvider = { heroSceneStateLambda().preview?.toCinemaTitle(cinemaShowImdb) },
+                titleProvider = {
+                    if (activeCarouselItemState.value?.payload is ModernPayload.LiveChannel) null
+                    else heroSceneStateLambda().preview?.toCinemaTitle(cinemaShowImdb)
+                },
                 trailerPlaying = {
                     val state = heroSceneStateLambda()
                     state.shouldPlayTrailer && state.trailerFirstFrameRendered
@@ -1218,6 +1232,7 @@ fun ModernHomeContent(
                 onFocusedHeroMediaNonceChange = onFocusedHeroMediaNonceChangeLambda,
                 onExpansionInteractionNonceChange = onExpansionInteractionNonceChangeLambda,
                 blockLeftOnFirstExpandedItem = blockLeftOnFirstExpandedItem,
+                showLauncherApps = showLauncherApps,
                 isVerticalRowsScrollingState = isVerticalRowsScrollingState,
                 modifier = Modifier
                     .align(Alignment.BottomStart)

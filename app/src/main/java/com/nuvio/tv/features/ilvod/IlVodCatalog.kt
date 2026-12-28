@@ -44,6 +44,24 @@ class IlVodCatalog(http: IlVodHttp, private val cacheDir: File?) {
         }
     }
 
+    private val genrePages = ConcurrentHashMap<String, Timed<List<IlVodShow>>>()
+
+    fun shows(providerId: String, genre: IlVodGenre): List<IlVodShow> {
+        val pageId = genre.pageId ?: return shows(providerId).filter { show -> show.genres.any { it in genre.tags } }
+        val provider = provider(providerId) ?: return emptyList()
+        val cacheKey = "genre:$providerId:${genre.id}"
+        val now = System.currentTimeMillis()
+        genrePages[cacheKey]?.takeIf { now - it.at < SHOWS_TTL_MS }?.let { return it.value }
+        synchronized(lockFor(cacheKey)) {
+            genrePages[cacheKey]?.takeIf { now - it.at < SHOWS_TTL_MS }?.let { return it.value }
+            val fresh = runCatching { provider.genrePage(pageId) }.getOrElse { IlVodLog.w("genre $cacheKey", it); emptyList() }
+            // Site did not answer: the last list stays, and it is asked again shortly.
+            val value = fresh.ifEmpty { genrePages[cacheKey]?.value.orEmpty() }
+            genrePages[cacheKey] = Timed(if (fresh.isEmpty()) now - SHOWS_TTL_MS + RETRY_MS else now, value)
+            return value
+        }
+    }
+
     /** All channels at once (in parallel), for title matching. */
     fun allShows(): List<IlVodShow> =
         providers.map { p -> pool.submit<List<IlVodShow>> { shows(p.id) } }
@@ -88,6 +106,7 @@ class IlVodCatalog(http: IlVodHttp, private val cacheDir: File?) {
                     JSONObject()
                         .put("key", s.key).put("title", s.title).put("description", s.description)
                         .put("poster", s.poster ?: "").put("background", s.background ?: "")
+                        .put("genres", JSONArray(s.genres))
                 )
             }
             file.parentFile?.mkdirs()
@@ -105,7 +124,8 @@ class IlVodCatalog(http: IlVodHttp, private val cacheDir: File?) {
                     title = o.str("title") ?: return@mapNotNull null,
                     description = o.str("description").orEmpty(),
                     poster = o.str("poster"),
-                    background = o.str("background")
+                    background = o.str("background"),
+                    genres = o.optJSONArray("genres")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }.orEmpty()
                 )
             }
         }.getOrDefault(emptyList())

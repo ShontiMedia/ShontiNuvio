@@ -125,11 +125,11 @@ object IlVodAddon {
         })
         .put("behaviorHints", JSONObject().put("configurable", false))
 
-    /** catalog/series/ilvod_keshet[/search=..&skip=..] */
+    /** catalog/series/ilvod_keshet[/search=..&skip=..], or one genre of it: catalog/series/ilvod_keshet.drama */
     private fun catalog(route: String): JSONObject? {
         val parts = route.split('/')
         if (parts.size < 2) return null
-        val providerId = parts[1].removePrefix("ilvod_")
+        val (providerId, genre) = IlVodGenres.parseCatalogId(parts[1]) ?: return null
         catalog.provider(providerId) ?: return null
         val extra = parts.getOrNull(2).orEmpty().split('&').mapNotNull {
             val k = it.substringBefore('=', "")
@@ -137,10 +137,11 @@ object IlVodAddon {
         }.toMap()
         val skip = extra["skip"]?.toIntOrNull() ?: 0
         val search = extra["search"]?.let(IlVodCatalog::normalize).orEmpty()
-        val list = catalog.shows(providerId)
+        val list = (if (genre == null) catalog.shows(providerId) else catalog.shows(providerId, genre))
             .filter { search.isEmpty() || IlVodCatalog.normalize(it.title).contains(search) }
         val metas = JSONArray()
-        list.drop(skip).take(PAGE_SIZE).forEach { metas.put(preview(it)) }
+        // A genre comes whole: its tab asks for no more pages.
+        list.drop(skip).take(if (genre == null) PAGE_SIZE else Int.MAX_VALUE).forEach { metas.put(preview(it)) }
         return JSONObject().put("metas", metas)
     }
 

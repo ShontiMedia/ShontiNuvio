@@ -216,6 +216,9 @@ private fun AutoPlayBody(
                 Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
                 NextEpisodeStatusLine(text = statusText)
             }
+            if (mode.countdownSec != null) {
+                NextEpisodeStatusLine(text = stringResource(R.string.shonti_next_episode_cancel_hint))
+            }
         }
 
         Row(

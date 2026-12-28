@@ -1,10 +1,13 @@
 package com.nuvio.tv.data.local
 
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.nuvio.tv.core.profile.ProfileManager
+import com.nuvio.tv.core.sync.AccountAddon
+import com.nuvio.tv.core.sync.KnownAddonLists
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -14,6 +17,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -49,6 +53,8 @@ class AddonPreferences @Inject constructor(
     private val userSetNamesKey = stringPreferencesKey("addon_user_set_names")
     private val addonEnabledStatesKey = stringPreferencesKey("installed_addon_enabled_states")
     private val accountListReadByKey = stringPreferencesKey("account_addon_list_read_by")
+    private val accountListKey = stringPreferencesKey("account_addon_list")
+    private val unsentChangesKey = booleanPreferencesKey("account_addon_list_unsent")
     private val manifestSuffix = "/manifest.json"
 
     private fun canonicalizeUrl(url: String): String {
@@ -180,13 +186,47 @@ class AddonPreferences @Inject constructor(
         }
     }
 
-    /** The account whose add-on list this device already took over for [profileId], or null. See AccountAddonPush. */
-    suspend fun accountListReadBy(profileId: Int): String? = store(profileId).data.first()[accountListReadByKey]
+    /** This device's list for [profileId], and what it knows of the account's. See AccountAddonPush. */
+    internal suspend fun knownAddonLists(profileId: Int): KnownAddonLists {
+        val preferences = store(profileId).data.first()
+        val names = preferences[userSetNamesKey]?.let(::parseNameMap).orEmpty()
+        val states = getCurrentEnabledStates(preferences)
+        return KnownAddonLists(
+            local = getCurrentList(preferences).map { url ->
+                val canonical = canonicalizeUrl(url)
+                AccountAddon(url, names[canonical], states[canonical] ?: true)
+            },
+            base = preferences[accountListKey]?.let { saved ->
+                runCatching { Json.decodeFromString<List<AccountAddon>>(saved) }.getOrNull()
+            },
+            readBy = preferences[accountListReadByKey],
+            unsent = preferences[unsentChangesKey] == true
+        )
+    }
 
-    suspend fun setAccountListReadBy(profileId: Int, accountId: String) {
+    /** The account [accountId] holds [addons] for [profileId], and this device's list is based on it. */
+    internal suspend fun setAccountList(profileId: Int, accountId: String, addons: List<AccountAddon>) {
+        store(profileId).edit {
+            it[accountListReadByKey] = accountId
+            it[accountListKey] = Json.encodeToString(addons)
+        }
+    }
+
+    suspend fun setUnsentChanges(profileId: Int, unsent: Boolean) {
         val store = store(profileId)
-        if (store.data.first()[accountListReadByKey] == accountId) return
-        store.edit { it[accountListReadByKey] = accountId }
+        if ((store.data.first()[unsentChangesKey] == true) == unsent) return
+        store.edit { if (unsent) it[unsentChangesKey] = true else it.remove(unsentChangesKey) }
+    }
+
+    /** Takes over [addons] as they are in the account, without sending them back. */
+    internal suspend fun applyAccountList(profileId: Int, addons: List<AccountAddon>) {
+        store(profileId).edit { preferences ->
+            preferences[orderedUrlsKey] = gson.toJson(addons.map { canonicalizeUrl(it.url) })
+            preferences[addonEnabledStatesKey] = gson.toJson(addons.associate { canonicalizeUrl(it.url) to it.enabled })
+            preferences[userSetNamesKey] = gson.toJson(
+                addons.filter { !it.name.isNullOrBlank() }.associate { canonicalizeUrl(it.url) to it.name }
+            )
+        }
     }
 
     private fun getCurrentList(preferences: Preferences): List<String> {

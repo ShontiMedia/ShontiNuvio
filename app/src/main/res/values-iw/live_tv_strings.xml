@@ -31,6 +31,9 @@
     <string name="live_tv_source_add_title">הוספת מקור</string>
     <string name="live_tv_add_source_button">הוספת מקור</string>
     <string name="live_tv_source_summary">%1$s · %2$d ערוצים</string>
+    <string name="live_tv_source_updated_today">עודכן היום, %1$s</string>
+    <string name="live_tv_source_updated">עודכן ב-%1$s, %2$s</string>
+    <string name="settings_live_tv_sources_description">הוספה, עריכה ורענון של רשימות הערוצים, ומתי כל אחת עודכנה</string>
     <string name="live_tv_remove_confirm">לחצו שוב להסרה</string>
     <string name="live_tv_back">חזרה</string>
     <string name="live_tv_source_description">סרקו את הקוד כדי להגדיר מהטלפון, או הזינו כאן.</string>
@@ -94,6 +97,10 @@
     <string name="live_tv_info_hint_start_over">OK פקדים  ·  לחיצה ארוכה על OK מההתחלה  ·  ◀ רשימת ערוצים  ·  ▲▼ החלפת ערוץ</string>
     <string name="live_tv_info_hint_rewind">OK פקדים  ·  ◀ אחורה  ·  ▲▼ החלפת ערוץ</string>
     <string name="live_tv_info_hint_rewind_start_over">OK פקדים  ·  ◀ אחורה  ·  לחיצה ארוכה על OK מההתחלה  ·  ▲▼ החלפת ערוץ</string>
+    <string name="live_tv_info_hint_actions">OK פקדים  ·  ▼ עוד אפשרויות  ·  ◀ רשימת ערוצים  ·  ▲ החלפת ערוץ</string>
+    <string name="live_tv_info_hint_actions_rewind">OK פקדים  ·  ▼ עוד אפשרויות  ·  ◀ אחורה  ·  ▲ החלפת ערוץ</string>
+    <string name="live_tv_info_hint_row">OK בחירה  ·  ◀▶ מעבר  ·  ▲ חזרה</string>
+    <string name="live_tv_info_start_over">מההתחלה</string>
     <string name="live_tv_info_now">עכשיו</string>
     <string name="live_tv_info_next">הבא · %1$s</string>
     <string name="live_tv_info_no_guide">אין מדריך לערוץ הזה</string>

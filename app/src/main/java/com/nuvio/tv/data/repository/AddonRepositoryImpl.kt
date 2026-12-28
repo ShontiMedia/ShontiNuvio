@@ -115,7 +115,8 @@ class AddonRepositoryImpl(
 
     private fun normalizeUrl(url: String): String = canonicalizeUrl(url).lowercase()
 
-    private fun triggerRemoteSync() {
+    private suspend fun triggerRemoteSync() {
+        if (authManager.isAuthenticated) addonSyncService.markChanged()
         if (isSyncingFromRemote) {
             Log.d(TAG, "triggerRemoteSync: skipped (syncing from remote)")
             return

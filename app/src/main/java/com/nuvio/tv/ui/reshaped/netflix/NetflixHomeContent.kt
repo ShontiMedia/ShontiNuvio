@@ -26,6 +26,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,6 +52,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.tv.ui.reshaped.livetv.LIVE_NOW_ROW_INDEX
+import com.nuvio.tv.ui.reshaped.livetv.LIVE_NOW_ROW_KEY
+import com.nuvio.tv.ui.reshaped.livetv.LiveNowRow
 import com.nuvio.tv.LocalContentFocusRequester
 import com.nuvio.tv.R
 import com.nuvio.tv.core.poster.CustomPosterScreen
@@ -68,6 +72,7 @@ import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.LocalStartupSplashEnabled
 import com.nuvio.tv.ui.components.ContinueWatchingSection
 import com.nuvio.tv.ui.components.PosterCardStyle
+import com.nuvio.tv.ui.screens.home.ScrollToTopEffect
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
 import com.nuvio.tv.ui.screens.home.HomeEvent
 import com.nuvio.tv.ui.screens.home.HomeRow
@@ -228,9 +233,7 @@ private fun NetflixHomeContent(
         }
     }
 
-    LaunchedEffect(scrollToTopTrigger) {
-        if (scrollToTopTrigger > 0) columnListState.scrollToItem(0, 0)
-    }
+    ScrollToTopEffect(scrollToTopTrigger) { columnListState.scrollToItem(0, 0) }
     LaunchedEffect(billboardFocused) {
         if (billboardFocused && (columnListState.firstVisibleItemIndex != 0 || columnListState.firstVisibleItemScrollOffset != 0)) {
             columnListState.animateScrollToItem(0)
@@ -396,7 +399,14 @@ private fun NetflixHomeContent(
     val latestOnRequestLazyCatalogLoad = rememberUpdatedState(onRequestLazyCatalogLoad)
     val latestVisibleHomeRows = rememberUpdatedState(visibleHomeRows)
     val showLauncherAppsRow = com.nuvio.tv.shonti.launcher.rememberLauncherAppsRowVisible() // ShontiNuvio launcher mode
+    val liveNow by com.nuvio.tv.reshaped.livetv.LiveNowStore.entries.collectAsState() // ShontiNuvio: "Live now"
+    // Asked for once: the page came back to a "Live now" card (from the channel it opened).
+    val liveNowRestoreIndex = remember {
+        if (focusState.hasSavedFocus && focusState.focusedRowKey == LIVE_NOW_ROW_KEY) focusState.focusedItemIndex else -1
+    }
+    val liveNowFocusRequester = remember { FocusRequester() }
     val latestRowsOffset = rememberUpdatedState(
+        (if (liveNow.isNotEmpty()) 1 else 0) +
         (if (showLauncherAppsRow) 1 else 0) + // ShontiNuvio launcher mode: "My apps" sits above the rows
         (if (heroVisible) 1 else 0) +
             (if (uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty()) 1 else 0) +
@@ -477,6 +487,7 @@ private fun NetflixHomeContent(
         if (heroVisible) add(HERO_KEY)
         if (cwCount > 0) add(CW_KEY)
         if (upcomingCount > 0) add(UPCOMING_KEY)
+        if (liveNow.isNotEmpty()) add(LIVE_NOW_ROW_KEY)
         if (showLauncherAppsRow) add(com.nuvio.tv.shonti.launcher.LAUNCHER_APPS_ROW_KEY) // ShontiNuvio launcher mode
         addAll(homeRowKeys)
     }
@@ -512,6 +523,7 @@ private fun NetflixHomeContent(
                         fun requesterForKey(k: String?): FocusRequester? = when {
                             k == null -> null
                             k == HERO_KEY -> heroFocusRequester
+                            k == LIVE_NOW_ROW_KEY -> liveNowFocusRequester
                             rowFocusRequesters.containsKey(k) -> rowFocusRequesters[k]
                             else -> rowFocusRequesters[k.substringBeforeLast('#')]
                         }
@@ -646,6 +658,31 @@ private fun NetflixHomeContent(
                         cardStyle = uiState.continueWatchingCardStyle,
                         cornerRadius = NetflixTokens.tileCorner,
                         listState = upcomingListState
+                    )
+                }
+            }
+
+            // ShontiNuvio: the channels on air now, after Continue watching.
+            if (liveNow.isNotEmpty()) {
+                item(key = LIVE_NOW_ROW_KEY, contentType = LIVE_NOW_ROW_KEY) {
+                    LiveNowRow(
+                        entries = liveNow,
+                        startPadding = NetflixTokens.pageStart,
+                        largePicture = true,
+                        rowFocusRequester = liveNowFocusRequester,
+                        restoreIndex = if (restoringFocus) liveNowRestoreIndex else -1,
+                        onFocused = { itemIndex ->
+                            restoringFocus = false
+                            billboardFocused = false
+                            cinemaItem.value = null
+                            focusedCatalogItem.value = null
+                            snapshot.rowIndex = LIVE_NOW_ROW_INDEX
+                            snapshot.itemIndex = itemIndex
+                            snapshot.rowKey = LIVE_NOW_ROW_KEY
+                            focusedListKey.value = LIVE_NOW_ROW_KEY
+                            activeRowKeyState.value = null // Back on this row is not "back to the first title"
+                            onFocusedRowKeyChanged(null)
+                        }
                     )
                 }
             }

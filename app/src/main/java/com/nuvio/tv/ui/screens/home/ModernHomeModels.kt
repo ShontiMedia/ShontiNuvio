@@ -98,6 +98,8 @@ sealed class ModernPayload {
         val titleLogoUrl: String?,
         val coverEmoji: String? = null
     ) : ModernPayload()
+    /** ShontiNuvio: a channel of the "Live now" row. */
+    data class LiveChannel(val entry: com.nuvio.tv.reshaped.livetv.LiveNowEntry) : ModernPayload()
 }
 
 @Immutable
@@ -114,7 +116,9 @@ data class ModernCarouselItem(
     val imageUrl: String?,
     val heroPreview: HeroPreview,
     val payload: ModernPayload,
-    val metaPreview: MetaPreview? = null
+    val metaPreview: MetaPreview? = null,
+    /** ShontiNuvio: the title's place in a top 10 row. */
+    val topTenPlace: Int? = null
 )
 
 @Immutable
@@ -290,6 +294,7 @@ internal fun ModernCarouselItem.catalogCardMetrics(
         is ModernPayload.Catalog -> metaPreview?.posterShape ?: PosterShape.POSTER
         is ModernPayload.CollectionFolder -> payload.posterShape
         is ModernPayload.ContinueWatching -> PosterShape.POSTER
+        is ModernPayload.LiveChannel -> PosterShape.LANDSCAPE
     }
 
     return when (posterShape) {

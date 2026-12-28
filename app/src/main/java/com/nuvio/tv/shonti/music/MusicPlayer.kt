@@ -78,6 +78,8 @@ object MusicPlayer : MusicEngineListener {
     private var startPaused = false
     /** The link playing now: the one to avoid when it stops being accepted. */
     private var currentUrl: String? = null
+    /** The current song is waiting for the network to come back. */
+    private var waitingForNetwork = false
     private var originalOrder: List<MusicTrack> = emptyList()
 
     private fun ensureListener() {
@@ -137,6 +139,8 @@ object MusicPlayer : MusicEngineListener {
         val s = stateFlow.value
         when {
             s.current == null -> Unit
+            // Offline: ask again now instead of at the next check.
+            waitingForNetwork -> startCurrent(startAtMs)
             s.isLoading -> Unit
             engineHasCurrent && MusicAudioEngine.isPlaying() -> MusicAudioEngine.pause()
             !engineHasCurrent -> {
@@ -196,6 +200,7 @@ object MusicPlayer : MusicEngineListener {
         engineHasCurrent = false
         startAtMs = 0
         currentUrl = null
+        waitingForNetwork = false
         MusicAudioEngine.stop()
         stateFlow.value = MusicPlayerState()
     }
@@ -203,6 +208,7 @@ object MusicPlayer : MusicEngineListener {
     private fun startCurrent(fromMs: Long = 0) {
         val track = stateFlow.value.current ?: return
         loadJob?.cancel()
+        waitingForNetwork = false
         engineHasCurrent = false
         startAtMs = fromMs
         startPaused = false
@@ -211,13 +217,21 @@ object MusicPlayer : MusicEngineListener {
         MusicAudioEngine.pause()
         stateFlow.value = stateFlow.value.copy(isLoading = true, isPlaying = false, positionMs = fromMs, durationMs = track.durationSec * 1000L, error = null, youtubeId = null)
         loadJob = scope.launch {
-            val url = lookUp(track, refusedUrl = null)
-            if (url == null) {
-                failed(heEn("אין מקור לשיר הזה", "No source for this song"))
-                return@launch
+            val link = findMusicLink(
+                songBroke = false,
+                isOnline = ::isOnline,
+                mayTryAgain = { false },
+                delayMs = { 0L },
+                onWaiting = ::showWaiting,
+            ) { lookUp(track, refusedUrl = null) }
+            when (link) {
+                is MusicLink.Found -> {
+                    playFrom(track, link.url)
+                    MusicLibrary.notePlayed(track)
+                }
+                MusicLink.None -> failed(heEn("אין מקור לשיר הזה", "No source for this song"))
+                MusicLink.Offline -> stayOffline()
             }
-            playFrom(track, url)
-            MusicLibrary.notePlayed(track)
         }
     }
 
@@ -226,21 +240,41 @@ object MusicPlayer : MusicEngineListener {
         val track = stateFlow.value.current ?: return
         val refused = currentUrl
         loadJob?.cancel()
+        waitingForNetwork = false
         engineHasCurrent = false
         startAtMs = atMs
         startPaused = paused
         stateFlow.value = stateFlow.value.copy(isLoading = true, isPlaying = false, positionMs = atMs, error = null)
         loadJob = scope.launch {
-            var url: String?
-            while (true) {
-                delay(recovery.delayMs())
-                url = lookUp(track, refused)
-                if (url != null || !recovery.shouldRetry(songKey(), now())) break
+            val link = findMusicLink(
+                songBroke = true,
+                isOnline = ::isOnline,
+                mayTryAgain = { recovery.shouldRetry(songKey(), now()) },
+                delayMs = recovery::delayMs,
+                onWaiting = ::showWaiting,
+            ) { lookUp(track, refused) }
+            when (link) {
+                is MusicLink.Found -> playFrom(track, link.url)
+                MusicLink.None -> failed(heEn("השיר נקטע ולא נמצא לו קישור חדש", "The song broke off and no new link was found"))
+                MusicLink.Offline -> stayOffline()
             }
-            if (url == null) failed(heEn("השיר נקטע ולא נמצא לו קישור חדש", "The song broke off and no new link was found"))
-            else playFrom(track, url)
         }
     }
+
+    private suspend fun isOnline(): Boolean = MusicNetwork.isInternetReachable()
+
+    private fun showWaiting(waiting: Boolean) {
+        waitingForNetwork = waiting
+        stateFlow.value = stateFlow.value.copy(error = if (waiting) offlineMessage() else null)
+    }
+
+    /** The network stayed away for long: the same song and second stay, and nothing starts by itself any more. */
+    private fun stayOffline() {
+        waitingForNetwork = false
+        stateFlow.value = stateFlow.value.copy(isLoading = false, isPlaying = false, error = heEn("אין חיבור לאינטרנט", "No internet connection"))
+    }
+
+    private fun offlineMessage() = heEn("אין חיבור לאינטרנט. השיר ימשיך כשהחיבור יחזור", "No internet connection. The song carries on when it is back")
 
     private fun playFrom(track: MusicTrack, url: String) {
         currentUrl = url
@@ -255,7 +289,7 @@ object MusicPlayer : MusicEngineListener {
         skipsInARow = 0
         retrying = false
         blocked = false
-        stateFlow.value = stateFlow.value.copy(isLoading = false)
+        stateFlow.value = stateFlow.value.copy(isLoading = false, error = null)
         startTicker()
     }
 
@@ -322,7 +356,10 @@ object MusicPlayer : MusicEngineListener {
         val s = stateFlow.value
         if (s.current == null) return
         val duration = MusicAudioEngine.durationMs().takeIf { it > 0 && engineHasCurrent } ?: s.durationMs
+        // The engine waits out a short time offline by itself, with the song it already has.
+        val engineWaits = engineHasCurrent && MusicAudioEngine.waitsForNetwork()
         stateFlow.value = s.copy(
+            error = if (engineWaits) offlineMessage() else if (engineHasCurrent) null else s.error,
             isPlaying = MusicAudioEngine.isPlaying(),
             positionMs = if (!engineHasCurrent) startAtMs else MusicAudioEngine.positionMs(),
             durationMs = duration,
@@ -337,7 +374,7 @@ object MusicPlayer : MusicEngineListener {
         val s = stateFlow.value
         val at = MusicAudioEngine.positionMs()
         val listedMs = (s.current?.durationSec ?: 0) * 1000L
-        if (recovery.endedEarly(songKey(), at, MusicAudioEngine.durationMs(), listedMs, now())) {
+        if (recovery.endedEarly(songKey(), at, MusicAudioEngine.durationMs(), listedMs)) {
             Log.w(TAG, "ended early at ${at / 1000} s, getting a new link")
             recoverCurrent(at, paused = false)
             return
@@ -360,7 +397,7 @@ object MusicPlayer : MusicEngineListener {
         startPaused = !MusicAudioEngine.wantsToPlay()
         startAtMs = MusicAudioEngine.positionMs()
         // It was playing (or paused) and its link gave out: carry on from the same second with a new one.
-        if (recovery.shouldRetry(songKey(), now())) recoverCurrent(startAtMs, startPaused) else failed(message)
+        recoverCurrent(startAtMs, startPaused)
     }
 
     /** The current song can't be played: on to the next one. */

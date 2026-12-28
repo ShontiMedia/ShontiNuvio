@@ -119,6 +119,7 @@ import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
 import com.nuvio.tv.domain.model.isPlaceholder
 import com.nuvio.tv.ui.components.CollectionFolderCoverFallback
+import com.nuvio.tv.ui.components.rememberCardPictureLate
 import com.nuvio.tv.ui.components.ContinueWatchingCard
 import com.nuvio.tv.ui.components.continueWatchingArtworkWidth
 import com.nuvio.tv.ui.components.continueWatchingImageCacheKey
@@ -128,6 +129,7 @@ import com.nuvio.tv.ui.components.continueWatchingShouldBlur
 import com.nuvio.tv.ui.components.continueWatchingUsesEpisodeThumbnails
 import com.nuvio.tv.ui.components.LocalCardDepthStyle
 import com.nuvio.tv.ui.components.MonochromePosterPlaceholder
+import com.nuvio.tv.ui.components.TopTenBadge
 import com.nuvio.tv.ui.components.TrailerPlayer
 import com.nuvio.tv.ui.components.LibraryMarker
 import com.nuvio.tv.ui.components.LocalLibraryMembershipLookup
@@ -267,7 +269,8 @@ private fun ModernCatalogRowItem(
     val focusKey = when (payload) {
         is ModernPayload.Catalog -> payload.focusKey
         is ModernPayload.CollectionFolder -> payload.focusKey
-        is ModernPayload.ContinueWatching -> error("Unsupported payload for ModernCatalogRowItem")
+        is ModernPayload.ContinueWatching,
+        is ModernPayload.LiveChannel -> error("Unsupported payload for ModernCatalogRowItem")
     }
 
     val metaPreview = item.metaPreview
@@ -330,7 +333,8 @@ private fun ModernCatalogRowItem(
                             )
                         )
                     }
-                    is ModernPayload.ContinueWatching -> Unit
+                    is ModernPayload.ContinueWatching,
+                    is ModernPayload.LiveChannel -> Unit
                 }
             }
         }
@@ -464,7 +468,8 @@ private fun ModernCatalogRowItem(
                         payload.folderId
                     )
                 }
-                is ModernPayload.ContinueWatching -> Unit
+                is ModernPayload.ContinueWatching,
+                is ModernPayload.LiveChannel -> Unit
             }
         },
         onLongPress = onLongPress,
@@ -762,6 +767,7 @@ internal fun ModernRowSection(
                             !item.metaPreview?.landscapePoster.isNullOrBlank()
                         url to cardImageMemoryCacheKey(url, widthPx, heightPx, item.cardImageFallbackUrl(landscapeCustomPoster))
                     }
+                    is ModernPayload.LiveChannel -> null // Logos are small and load with their cards
                     is ModernPayload.ContinueWatching -> {
                         // Use the same model and cache key the card computes so the prefetch warms the entry the card actually reads.
                         val model = continueWatchingImageModel(
@@ -833,6 +839,7 @@ internal fun ModernRowSection(
                                     with(density) { metrics.width.roundToPx() } to with(density) { metrics.height.roundToPx() }
                                 }
                                 is ModernPayload.ContinueWatching -> cwWidthPx to cwHeightPx
+                                is ModernPayload.LiveChannel -> 0 to 0
                             }
                             enqueueIfNeeded(item, wPx, hPx)
                         }
@@ -964,6 +971,7 @@ internal fun ModernRowSection(
                     contentType = { _, item ->
                         when (val payload = item.payload) {
                             is ModernPayload.ContinueWatching -> "modern_cw_card"
+                            is ModernPayload.LiveChannel -> "shonti_live_now_card"
                             is ModernPayload.Catalog -> if (payload.itemId.startsWith("__placeholder_")) "placeholder" else "modern_catalog_card"
                             is ModernPayload.CollectionFolder -> "modern_collection_folder_card"
                         }
@@ -997,6 +1005,18 @@ internal fun ModernRowSection(
                                 onFocused = onFocused,
                                 onContinueWatchingClick = onContinueWatchingClick,
                                 onShowOptions = onContinueWatchingOptions
+                            )
+                        }
+
+                        is ModernPayload.LiveChannel -> {
+                            ModernLiveNowRowItem(
+                                entry = payload.entry,
+                                rowKey = row.key,
+                                itemIndex = index,
+                                requester = requester,
+                                targetFocusStore = targetFocusStore,
+                                clock = com.nuvio.tv.ui.reshaped.livetv.rememberLiveTvMinuteClock(),
+                                onFocused = onFocused
                             )
                         }
 
@@ -1263,6 +1283,7 @@ private fun ModernCarouselCard(
     val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl)
     var customPosterLoadFailed by remember(imageUrl) { mutableStateOf(false) }
     var folderCoverFailed by remember(imageUrl) { mutableStateOf(false) }
+    var pictureLoaded by remember(imageUrl) { mutableStateOf(false) }
     val imageModel = remember(context, imageUrl, requestWidthPx, requestHeightPx, revalidationKey, isCollectionFolder) {
         imageUrl?.let {
             val isLandscapeCustomPoster = useLandscapeOverlayTreatment && !effectiveIgnoreLandscapePoster && !item.metaPreview?.landscapePoster.isNullOrBlank()
@@ -1454,11 +1475,10 @@ private fun ModernCarouselCard(
                     error = backgroundPainter,
                     fallback = backgroundPainter,
                     contentScale = imageContentScale,
-                    onSuccess = loadedCover?.let { cover ->
-                        { success: AsyncImagePainter.State.Success ->
-                            folderCoverFailed = false
-                            cover.value = success.result.image
-                        }
+                    onSuccess = { success: AsyncImagePainter.State.Success ->
+                        pictureLoaded = true
+                        folderCoverFailed = false
+                        loadedCover?.value = success.result.image
                     },
                     onError = {
                         if (isCollectionFolder) folderCoverFailed = true
@@ -1468,8 +1488,13 @@ private fun ModernCarouselCard(
                     }
                 )
                 // The label under the card already carries the name when it is shown.
-                if (payload != null && folderCoverFailed && (!showLabels || item.title.isBlank())) {
-                    CollectionFolderCoverFallback(title = payload.folderTitle)
+                val folderName = payload?.folderTitle?.takeIf { !showLabels || item.title.isBlank() }
+                // A title's wide card has its name or logo over the picture already.
+                val cardName = folderName
+                    ?: item.title.takeIf { payload == null && !showLabels && !useLandscapeOverlayTreatment && !isBackdropExpanded }
+                val pictureLate = rememberCardPictureLate(imageUrl, loaded = pictureLoaded, enabled = !cardName.isNullOrBlank())
+                if (!cardName.isNullOrBlank() && (folderCoverFailed || pictureLate)) {
+                    CollectionFolderCoverFallback(title = cardName)
                 }
             } else if (isCollectionFolder && !payload?.coverEmoji.isNullOrBlank()) {
                 Box(
@@ -1565,6 +1590,7 @@ private fun ModernCarouselCard(
                 )
             }
 
+            item.topTenPlace?.let { TopTenBadge(place = it, modifier = Modifier.align(Alignment.TopStart).zIndex(2f)) }
             if (isWatched) {
                 WatchedMarker(
                     modifier = Modifier

@@ -34,6 +34,9 @@
     <string name="live_tv_source_add_title">Add a source</string>
     <string name="live_tv_add_source_button">Add source</string>
     <string name="live_tv_source_summary">%1$s · %2$d channels</string>
+    <string name="live_tv_source_updated_today">Updated today, %1$s</string>
+    <string name="live_tv_source_updated">Updated %1$s, %2$s</string>
+    <string name="settings_live_tv_sources_description">Add, edit or refresh your channel lists, and see when each was last updated</string>
     <string name="live_tv_remove_confirm">Press again to remove</string>
     <string name="live_tv_back">Back</string>
     <string name="live_tv_source_description">Scan the code to set it up from your phone, or enter it here.</string>
@@ -103,6 +106,10 @@
     <string name="live_tv_info_hint_start_over">OK Controls  ·  Hold OK Start over  ·  ◀ Channel list  ·  ▲▼ Switch channel</string>
     <string name="live_tv_info_hint_rewind">OK Controls  ·  ◀ Rewind  ·  ▲▼ Switch channel</string>
     <string name="live_tv_info_hint_rewind_start_over">OK Controls  ·  ◀ Rewind  ·  Hold OK Start over  ·  ▲▼ Switch channel</string>
+    <string name="live_tv_info_hint_actions">OK Controls  ·  ▼ More  ·  ◀ Channel list  ·  ▲ Switch channel</string>
+    <string name="live_tv_info_hint_actions_rewind">OK Controls  ·  ▼ More  ·  ◀ Rewind  ·  ▲ Switch channel</string>
+    <string name="live_tv_info_hint_row">OK Choose  ·  ◀▶ Move  ·  ▲ Back</string>
+    <string name="live_tv_info_start_over">Start over</string>
     <string name="live_tv_info_now">Now</string>
     <string name="live_tv_info_next">Next · %1$s</string>
     <string name="live_tv_info_no_guide">No guide for this channel</string>
