@@ -497,6 +497,7 @@ dependencies {
     implementation(libs.androidx.profileinstaller)
     // Used by the player menus in libs/lib-ui-release.aar, which lists no dependencies of its own.
     implementation("androidx.recyclerview:recyclerview:1.4.0")
+    implementation("androidx.palette:palette:1.0.0")
     implementation(composeBom)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
