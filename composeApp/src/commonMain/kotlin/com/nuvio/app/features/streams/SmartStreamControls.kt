@@ -209,7 +209,8 @@ internal fun SmartStreamControls(
                     )
                 },
                 onClick = { showSort = true },
-                modifier = Modifier.weight(1f),
+                // Wider than the filters button: "ההתאמה הטובה ביותר" was cut off at half the row.
+                modifier = Modifier.weight(1.7f),
             )
             SmartBarButton(
                 icon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) },
@@ -1038,6 +1039,8 @@ internal fun LazyListScope.smartSortedStreamSection(
     resumePositionMs: Long?,
     resumeProgressFraction: Float?,
 ) {
+    // Cards that would look the same (same add-on, quality, size, file type) get "אפשרות 2", "אפשרות 3"...
+    val copyNumbers = ShontiCleanCards.copyNumbers(streams.filter { it != bestStream })
     itemsIndexed(
         items = streams,
         key = { index, stream ->
@@ -1056,6 +1059,7 @@ internal fun LazyListScope.smartSortedStreamSection(
                 ShontiCleanStreamCard(
                     stream = stream,
                     bestInfo = bestStream?.let { SmartStreamQuality.cached(it) },
+                    copyNumber = copyNumbers[stream],
                     enabled = isSelectable || isUnsupportedTorrentStream,
                     onClick = {
                         if (isSelectable) {
