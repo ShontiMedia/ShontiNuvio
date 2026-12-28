@@ -57,6 +57,8 @@ data class FolderTab(
     val consecutiveDuplicatePages: Int = 0,
     val error: String? = null,
     val isAllTab: Boolean = false,
+    /** Shonti: a genre of the folder's Israeli channel. Its shows are already in the channel's own tab. */
+    val isChannelGenre: Boolean = false,
 ) {
     val canLoadMore: Boolean
         get() = supportsPagination && nextSkip != null
@@ -86,7 +88,7 @@ data class FolderDetailUiState(
         get() {
             val currentTab = selectedTab ?: return false
             return if (currentTab.isAllTab) {
-                tabs.any { !it.isAllTab && it.canLoadMore }
+                tabs.any { !it.isAllTab && !it.isChannelGenre && it.canLoadMore }
             } else {
                 currentTab.canLoadMore
             }
@@ -96,7 +98,7 @@ data class FolderDetailUiState(
         get() {
             val currentTab = selectedTab ?: return false
             return if (currentTab.isAllTab) {
-                tabs.any { !it.isAllTab && it.isLoadingMore }
+                tabs.any { !it.isAllTab && !it.isChannelGenre && it.isLoadingMore }
             } else {
                 currentTab.isLoadingMore
             }
@@ -155,13 +157,13 @@ object FolderDetailRepository {
             return
         }
 
-        val sources = folder.resolvedSources
-        val showAll = collection.showAllTab && sources.size > 1
+        val ownSources = folder.resolvedSources
+        val showAll = collection.showAllTab && ownSources.size > 1
         val addons = AddonRepository.uiState.value.addons + builtIn
 
         // Shonti (port of TV PR #71): right after start or an account sync the add-on list can still be empty or
         // hold add-ons whose manifest isn't loaded yet, and the folder showed nothing. Wait up to 8 s for them.
-        val addonSources = sources.filter { !it.isTmdb && !it.isTrakt }.mapNotNull { it.addonCatalogSource() }
+        val addonSources = ownSources.filter { !it.isTmdb && !it.isTrakt }.mapNotNull { it.addonCatalogSource() }
         fun allResolved(list: List<ManagedAddon>) =
             addonSources.all { list.findCollectionCatalog(it) != null }
         if (!waitedForAddons && addonSources.isNotEmpty() && !allResolved(addons)) {
@@ -182,6 +184,7 @@ object FolderDetailRepository {
             return
         }
 
+        val sources = ownSources + ownSources.channelGenreSources(addons)
         val tabs = buildList {
             if (showAll) {
                 add(
@@ -257,12 +260,14 @@ object FolderDetailRepository {
                     val addon = resolvedCatalog?.addon
                     val catalog = resolvedCatalog?.catalog
                     val typeLabel = localizedMediaTypeLabel(catalogSource.type)
+                    val isChannelGenre = sourceIndex >= ownSources.size
                     add(
                         FolderTab(
                             label = folderCatalogTabLabel(
-                                catalogName = catalog?.name ?: catalogSource.catalogId,
+                                catalogName = if (isChannelGenre) channelGenreLabel(catalogSource.genre.orEmpty())
+                                    else catalog?.name ?: catalogSource.catalogId,
                                 typeLabel = typeLabel,
-                                genre = catalogSource.genre,
+                                genre = catalogSource.genre.takeIf { !isChannelGenre },
                                 showCatalogType = showCatalogType,
                                 withType = { name, type ->
                                     runBlocking { getString(Res.string.home_catalog_default_title, name, type) }
@@ -277,6 +282,7 @@ object FolderDetailRepository {
                             genre = catalogSource.genre,
                             supportsPagination = catalog?.supportsPagination() == true,
                             isLoading = true,
+                            isChannelGenre = isChannelGenre,
                         ),
                     )
                 }
@@ -357,7 +363,7 @@ object FolderDetailRepository {
         val selectedTab = current.selectedTab ?: return
         if (selectedTab.isAllTab) {
             current.tabs.forEachIndexed { index, tab ->
-                if (!tab.isAllTab && tab.canLoadMore && !tab.isLoading && !tab.isLoadingMore) {
+                if (!tab.isAllTab && !tab.isChannelGenre && tab.canLoadMore && !tab.isLoading && !tab.isLoadingMore) {
                     loadTabPage(index, reset = false)
                 }
             }
@@ -486,7 +492,7 @@ object FolderDetailRepository {
     private fun rebuildAllTab() {
         val current = _uiState.value
         if (!current.showAllTab) return
-        val sourceTabs = current.tabs.filter { !it.isAllTab }
+        val sourceTabs = current.tabs.filter { !it.isAllTab && !it.isChannelGenre }
 
         // Round-robin merge
         val merged = mutableListOf<MetaPreview>()
