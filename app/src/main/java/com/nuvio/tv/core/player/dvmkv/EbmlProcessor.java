@@ -89,6 +89,11 @@ public interface EbmlProcessor {
    */
   boolean isLevel1Element(int id);
 
+  /** Whether damaged data may be reported as an error, because the reading goes on after it. */
+  default boolean canSkipDamage() {
+    return false;
+  }
+
   /**
    * Called when the start of a master element is encountered.
    *

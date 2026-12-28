@@ -12,6 +12,9 @@ import com.nuvio.tv.data.remote.api.AnimeSkipTimestamp
 import com.nuvio.tv.data.remote.api.IntroDbApi
 import com.nuvio.tv.data.remote.api.IntroDbSegment
 import com.nuvio.tv.data.remote.api.IntroDbSegmentsResponse
+import com.nuvio.tv.data.remote.api.IntroHaterApi
+import com.nuvio.tv.data.remote.api.SkipDbApi
+import com.nuvio.tv.data.remote.api.TmdbApi
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -19,12 +22,16 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class SkipInterval(
     val startTime: Double, // seconds
     val endTime: Double,   // seconds
     val type: String,      // intro/op, recap, outro/ed, movie-credits, post-credits
-    val provider: String   // "introdb", "aniskip", "animeskip"
+    val provider: String,  // "introdb", "aniskip", "animeskip", "introhater", "skipdb"
+    // False when a scene may play during or after the credits: the button shows, but the
+    // automatic skip leaves the choice to the viewer.
+    val autoSkip: Boolean = true
 )
 
 internal fun IntroDbSegmentsResponse.toSkipIntervals(movie: Boolean): List<SkipInterval> {
@@ -59,7 +66,10 @@ class SkipIntroRepository @Inject constructor(
     private val animeSkipApi: AnimeSkipApi,
     private val simklResolver: SimklIdResolver,
     private val animeSkipSettingsDataStore: AnimeSkipSettingsDataStore,
-    private val tmdbService: TmdbService
+    private val tmdbService: TmdbService,
+    private val introHaterApi: IntroHaterApi,
+    private val skipDbApi: SkipDbApi,
+    private val tmdbApi: TmdbApi
 ) {
     private val cache = ConcurrentHashMap<String, List<SkipInterval>>()
     private val animeSkipShowIdCache = ConcurrentHashMap<String, String>()
@@ -67,8 +77,62 @@ class SkipIntroRepository @Inject constructor(
 
     suspend fun getMovieSkipIntervals(contentId: String?, videoId: String? = null): List<SkipInterval> {
         if (!introDbConfigured) return emptyList()
+        val imdbId = resolveMovieImdbId(contentId, videoId) ?: return emptyList()
+        val key = "movie:$imdbId"
+        cache[key]?.let { return it }
+        var complete = true
+        val onFailure = { complete = false }
+        return fetchFromIntroDb(imdbId, isMovie = true, onFailure = onFailure).also { if (complete) cache[key] = it }
+    }
+
+    /**
+     * Credits of a movie from SkipDB, for movies IntroDB has no credits for. Movies circulate in several
+     * cuts, so the length of the file that is playing decides whether the times apply.
+     */
+    suspend fun getMovieCreditsFromSkipDb(contentId: String?, videoId: String?, durationMs: Long): List<SkipInterval> {
+        if (durationMs < SKIPDB_MIN_MOVIE_MS) return emptyList()
+        val imdbId = resolveMovieImdbId(contentId, videoId) ?: return emptyList()
+        val durationSeconds = (durationMs + 500L) / 1000L
+        val key = "skipdb:$imdbId:$durationSeconds"
+        cache[key]?.let { return it }
+        val credits = try {
+            val response = skipDbApi.getMovieSegments(imdbId, durationSeconds)
+            if (!response.isSuccessful) return emptyList()
+            skipDbCredits(response.body()?.segments, durationMs)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d("SkipIntro", "SkipDB: no data for $imdbId")
+            return emptyList()
+        }
+        if (credits == null) {
+            cache[key] = emptyList()
+            return emptyList()
+        }
+        val creditsScene = mayHaveCreditsScene(imdbId)
+        val result = listOf(credits.copy(autoSkip = creditsScene == false))
+        if (creditsScene != null) cache[key] = result
+        return result
+    }
+
+    /** Whether TMDB tags the movie with a scene during or after the credits. Null when TMDB did not answer. */
+    private suspend fun mayHaveCreditsScene(imdbId: String): Boolean? = try {
+        withTimeoutOrNull(TMDB_KEYWORDS_TIMEOUT_MS) {
+            tmdbService.imdbToTmdb(imdbId, "movie")?.let { tmdbId ->
+                tmdbApi.getMovieKeywords(tmdbId, tmdbService.apiKey()).takeIf { it.isSuccessful }?.body()?.let { body ->
+                    body.keywords.orEmpty().any { it.name?.contains("creditsstinger", ignoreCase = true) == true }
+                }
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    private suspend fun resolveMovieImdbId(contentId: String?, videoId: String?): String? {
         val ids = listOfNotNull(contentId, videoId).distinct()
-        val imdbId = ids.firstNotNullOfOrNull { id ->
+        return ids.firstNotNullOfOrNull { id ->
             id.substringBefore(':').takeIf { it.matches(Regex("tt[0-9]+")) }
         } ?: ids.firstNotNullOfOrNull { id ->
             val parts = id.split(':')
@@ -78,12 +142,7 @@ class SkipIntroRepository @Inject constructor(
                 "mal", "kitsu" -> simklResolver.resolveIds(parts[0], value)?.imdb
                 else -> null
             }
-        } ?: return emptyList()
-        val key = "movie:$imdbId"
-        cache[key]?.let { return it }
-        var complete = true
-        val onFailure = { complete = false }
-        return fetchFromIntroDb(imdbId, isMovie = true, onFailure = onFailure).also { if (complete) cache[key] = it }
+        }
     }
 
     /** TMDB series id -> IMDb id, so series opened from tmdb: catalogs still get IntroDB times. */
@@ -96,9 +155,15 @@ class SkipIntroRepository @Inject constructor(
     }
 
     /**
-     * Standard path for IMDB-identified content.
+     * Standard path for IMDB-identified content. [askIntroHater] is off where someone waits for the
+     * answer: IntroHater can take over ten seconds.
      */
-    suspend fun getSkipIntervals(imdbId: String?, season: Int, episode: Int): List<SkipInterval> = coroutineScope {
+    suspend fun getSkipIntervals(
+        imdbId: String?,
+        season: Int,
+        episode: Int,
+        askIntroHater: Boolean = true
+    ): List<SkipInterval> = coroutineScope {
         if (imdbId == null) return@coroutineScope emptyList()
         val cacheKey = "$imdbId:$season:$episode"
         cache[cacheKey]?.let { return@coroutineScope it }
@@ -131,11 +196,15 @@ class SkipIntroRepository @Inject constructor(
             if (anilistId != null) fetchFromAnimeSkip(anilistId, animeEpisode, season = null, onFailure) else emptyList()
         }
 
-        return@coroutineScope mergeByPriority(
+        val known = mergeByPriority(
             introDbDeferred.await(),
             aniSkipDeferred.await(),
             animeSkipDeferred.await()
-        ).also { if (complete) cache[cacheKey] = it }
+        )
+        // Without IntroHater an empty answer is not the last word, so it is not cached.
+        if (known.isEmpty() && !askIntroHater) return@coroutineScope known
+        return@coroutineScope known.ifEmpty { fetchFromIntroHater(cacheKey, onFailure) }
+            .also { if (complete) cache[cacheKey] = it }
     }
 
     suspend fun getSkipIntervalsForMal(
@@ -266,6 +335,20 @@ class SkipIntroRepository @Inject constructor(
             throw e
         } catch (e: Exception) {
             Log.d("SkipIntro", "IntroDB: no data for $imdbId S${season}E${episode}")
+            onFailure()
+            emptyList()
+        }
+    }
+
+    private suspend fun fetchFromIntroHater(videoId: String, onFailure: () -> Unit): List<SkipInterval> {
+        return try {
+            val response = introHaterApi.getSegments(videoId)
+            if (!response.isSuccessful && response.code() != 404) onFailure()
+            introHaterIntervals(response.body().orEmpty())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d("SkipIntro", "IntroHater: no data for $videoId")
             onFailure()
             emptyList()
         }

@@ -257,6 +257,12 @@ interface TmdbApi {
         @Query("page") page: Int = 1
     ): Response<TmdbKeywordSearchResponse>
 
+    @GET("movie/{movie_id}/keywords")
+    suspend fun getMovieKeywords(
+        @Path("movie_id") movieId: Int,
+        @Query("api_key") apiKey: String
+    ): Response<TmdbMovieKeywordsResponse>
+
     @GET("movie/{movie_id}/alternative_titles")
     suspend fun getMovieAlternativeTitles(
         @Path("movie_id") movieId: Int,
@@ -685,6 +691,11 @@ data class TmdbKeywordSearchResponse(
 data class TmdbKeywordSearchResult(
     @Json(name = "id") val id: Int,
     @Json(name = "name") val name: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbMovieKeywordsResponse(
+    @Json(name = "keywords") val keywords: List<TmdbKeywordSearchResult>? = null
 )
 
 @JsonClass(generateAdapter = true)

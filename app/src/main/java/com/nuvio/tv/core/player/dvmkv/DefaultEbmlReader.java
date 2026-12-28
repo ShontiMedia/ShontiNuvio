@@ -19,6 +19,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
 import static java.lang.annotation.ElementType.TYPE_USE;
 
 import androidx.annotation.IntDef;
+import androidx.annotation.Nullable;
 import androidx.media3.common.C;
 import androidx.media3.common.ParserException;
 import androidx.media3.extractor.ExtractorInput;
@@ -51,6 +52,16 @@ import org.checkerframework.checker.nullness.qual.RequiresNonNull;
   private static final int MAX_INTEGER_ELEMENT_SIZE_BYTES = 8;
   private static final int VALID_FLOAT32_ELEMENT_SIZE_BYTES = 4;
   private static final int VALID_FLOAT64_ELEMENT_SIZE_BYTES = 8;
+
+  /** A frame is a few MB at most; a larger element among them is a damaged size. */
+  private static final long MAX_MEDIA_ELEMENT_SIZE_BYTES = 32L * 1024 * 1024;
+
+  private static final long MAX_PARENT_OVERRUN_BYTES = 1024 * 1024;
+
+  private static final int ID_SEGMENT = 0x18538067;
+
+  /** Fonts and pictures stored in the file, which can be larger than any frame. */
+  private static final int ID_ATTACHMENTS = 0x1941A469;
 
   private final byte[] scratch;
   private final ArrayDeque<MasterElement> masterElementsStack;
@@ -94,6 +105,10 @@ import org.checkerframework.checker.nullness.qual.RequiresNonNull;
       if (elementState == ELEMENT_STATE_READ_ID) {
         long result = varintReader.readUnsignedVarint(input, true, false, MAX_ID_BYTES);
         if (result == C.RESULT_MAX_LENGTH_EXCEEDED) {
+          if (processor.canSkipDamage()) {
+            throw ParserException.createForMalformedContainer(
+                "Invalid element ID", /* cause= */ null);
+          }
           result = maybeResyncToNextLevel1Element(input);
         } else {
           elementIdLength = varintReader.getLastLength();
@@ -113,6 +128,13 @@ import org.checkerframework.checker.nullness.qual.RequiresNonNull;
       }
 
       @EbmlProcessor.ElementType int type = processor.getElementType(elementId);
+      if (((type != EbmlProcessor.ELEMENT_TYPE_MASTER && isImplausibleSize(input))
+              || runsFarPastParent(input, head)
+              || isForeignTopLevelElement(head))
+          && processor.canSkipDamage()) {
+        throw ParserException.createForMalformedContainer(
+            "Implausible element size: " + elementContentSize, /* cause= */ null);
+      }
       switch (type) {
         case EbmlProcessor.ELEMENT_TYPE_MASTER:
           long elementContentPosition = input.getPosition();
@@ -166,6 +188,49 @@ import org.checkerframework.checker.nullness.qual.RequiresNonNull;
           throw ParserException.createForMalformedContainer(
               "Invalid element type " + type, /* cause= */ null);
       }
+    }
+  }
+
+  /** Whether the current element is too large to be real, or claims to go on past the file. */
+  private boolean isImplausibleSize(ExtractorInput input) {
+    return (elementContentSize > MAX_MEDIA_ELEMENT_SIZE_BYTES && elementId != ID_ATTACHMENTS)
+        || (input.getLength() != C.LENGTH_UNSET
+            && elementContentSize > input.getLength() - input.getPosition());
+  }
+
+  /**
+   * Whether the current element goes on long after the element that holds it, such as a frame after its
+   * Cluster. A small overrun is left alone, because some muxers write one. The Segment itself is no
+   * measure: its size is often wrong in files that were cut or never finished.
+   */
+  private boolean runsFarPastParent(ExtractorInput input, @Nullable MasterElement parent) {
+    return parent != null
+        && parent.elementId != ID_SEGMENT
+        && !processor.isLevel1Element(elementId)
+        && input.getPosition() + elementContentSize
+            > parent.elementEndPosition + MAX_PARENT_OVERRUN_BYTES;
+  }
+
+  /**
+   * Whether the current element lies between the Clusters but is none of the elements that belong there.
+   * Damage to a Cluster header leaves the reader there, and any garbage would be read as an element.
+   */
+  private boolean isForeignTopLevelElement(@Nullable MasterElement parent) {
+    if (parent != null && parent.elementId != ID_SEGMENT) {
+      return false;
+    }
+    switch (elementId) {
+      case ID_SEGMENT:
+      case ID_ATTACHMENTS:
+      case 0x1A45DFA3: // EBML header, in files joined together
+      case 0x114D9B74: // SeekHead
+      case 0x1043A770: // Chapters
+      case 0x1254C367: // Tags
+      case 0xEC: // Void
+      case 0xBF: // CRC-32
+        return false;
+      default:
+        return !processor.isLevel1Element(elementId);
     }
   }
 
