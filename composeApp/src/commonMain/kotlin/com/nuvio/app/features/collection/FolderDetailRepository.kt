@@ -2,6 +2,7 @@ package com.nuvio.app.features.collection
 
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.AddonRepository
+import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.catalog.CATALOG_PAGE_SIZE
 import com.nuvio.app.features.catalog.CatalogPage
 import com.nuvio.app.features.catalog.CatalogTarget
@@ -18,6 +19,7 @@ import com.nuvio.app.features.home.filterReleasedItems
 import com.nuvio.app.features.home.stableKey
 import com.nuvio.app.features.trakt.TraktPublicListSourceResolver
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
+import com.nuvio.app.shonti.ShontiBuildService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -114,10 +116,16 @@ object FolderDetailRepository {
     private var activeShowCatalogType: Boolean? = null
 
     private var addonWaitJob: Job? = null
+    private val builtInAddons = BuiltInFolderAddons()
 
     fun initialize(collectionId: String, folderId: String) = initialize(collectionId, folderId, waitedForAddons = false)
 
-    private fun initialize(collectionId: String, folderId: String, waitedForAddons: Boolean) {
+    private fun initialize(
+        collectionId: String,
+        folderId: String,
+        waitedForAddons: Boolean,
+        builtIn: List<ManagedAddon> = emptyList(),
+    ) {
         val current = _uiState.value
         val showCatalogType = HomeCatalogSettingsRepository.snapshot().showCatalogType
         if (
@@ -149,12 +157,12 @@ object FolderDetailRepository {
 
         val sources = folder.resolvedSources
         val showAll = collection.showAllTab && sources.size > 1
-        val addons = AddonRepository.uiState.value.addons
+        val addons = AddonRepository.uiState.value.addons + builtIn
 
         // Shonti (port of TV PR #71): right after start or an account sync the add-on list can still be empty or
         // hold add-ons whose manifest isn't loaded yet, and the folder showed nothing. Wait up to 8 s for them.
         val addonSources = sources.filter { !it.isTmdb && !it.isTrakt }.mapNotNull { it.addonCatalogSource() }
-        fun allResolved(list: List<com.nuvio.app.features.addons.ManagedAddon>) =
+        fun allResolved(list: List<ManagedAddon>) =
             addonSources.all { list.findCollectionCatalog(it) != null }
         if (!waitedForAddons && addonSources.isNotEmpty() && !allResolved(addons)) {
             _uiState.value = FolderDetailUiState(folder = folder, collectionTitle = collection.title, isLoading = true)
@@ -162,12 +170,13 @@ object FolderDetailRepository {
             // An add-on that failed at start (no internet) is not loading any more, so ask for it again.
             AddonRepository.retryMissingManifests()
             addonWaitJob = scope.launch {
+                val found = builtInAddons.find(addonSources, addons, ShontiBuildService.addonUrlsForFolders(collectionId))
                 kotlinx.coroutines.withTimeoutOrNull(8_000) {
-                    AddonRepository.uiState.first { allResolved(it.addons) }
+                    AddonRepository.uiState.first { allResolved(it.addons + found) }
                 }
                 if (activeCollectionId == collectionId && activeFolderId == folderId) {
                     addonWaitJob = null
-                    initialize(collectionId, folderId, waitedForAddons = true)
+                    initialize(collectionId, folderId, waitedForAddons = true, builtIn = found)
                 }
             }
             return

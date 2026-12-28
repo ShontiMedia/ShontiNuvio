@@ -137,7 +137,8 @@ object ShontiBuildService {
 
     /**
      * A signed-in account takes the build when we already put it there, or when it is empty: none of its add-ons
-     * (in the account, and locally) is anything but what the build itself wrote. Accounts with their own are never touched.
+     * (in the account, and locally) is anything but what the build itself wrote or what Nuvio puts into every new
+     * account ([NuvioStartingAddons]). Accounts with their own are never touched.
      */
     private suspend fun accountTakesBuild(): Boolean {
         val userId = (AuthRepository.state.value as? AuthState.Authenticated)?.userId ?: return false
@@ -146,13 +147,22 @@ object ShontiBuildService {
         AddonRepository.initialize()
         val remote = AddonRepository.shontiRemoteAddonUrls().mapNotNull { AddonRepository.shontiNormalize(it) }
         val local = AddonRepository.uiState.value.addons.map { it.manifestUrl }
-        if (!(remote + local).all { it in ours }) return false
+        if (!NuvioStartingAddons.nothingElse(remote + local, ours)) return false
         AddonRepository.shontiAccountIsOurs()
         return true
     }
 
     /** The add-ons the build put on this phone. */
     val appliedAddonUrls: List<String> get() = readList(KEY_APPLIED)
+
+    /**
+     * The add-ons the build's own folders were made for, or nothing for a folder the build did not write. Folders
+     * written before the list of ours was kept are unknown, so they are looked up too.
+     */
+    fun addonUrlsForFolders(collectionId: String): List<String> {
+        val known = ShontiStorage.getString(KEY_COLLECTION_IDS) != null
+        return if (!known || collectionId in readList(KEY_COLLECTION_IDS)) readList(KEY_APPLIED) else emptyList()
+    }
 
     // ---- settings the Shonti page changes ----
 
@@ -427,7 +437,8 @@ object ShontiBuildService {
         }
         // Only what we wrote before is replaced; the viewer's own add-ons stay after ours.
         val previous = readList(KEY_APPLIED)
-        val kept = current.filter { it !in previous && it !in wanted }
+        // The first time in an account, Nuvio's own starting add-ons make way for ours. Added again later, they stay.
+        val kept = current.filter { it !in previous && it !in wanted && !(freshAccount && NuvioStartingAddons.contains(it)) }
         // First with the list as it was: a linked debrid that went missing and comes back now is a new choice.
         switchOffExtraDebrid()
         AddonRepository.shontiSetAddons(wanted + kept)
@@ -479,6 +490,7 @@ object ShontiBuildService {
             if (index >= 0) current[index] = ordered else current.add(ordered)
         }
         CollectionRepository.setCollections(current)
+        writeList(KEY_COLLECTION_IDS, imported.map { it.id })
     }
 
     private suspend fun applyPluginRepos(wanted: List<String>) {
@@ -589,6 +601,7 @@ object ShontiBuildService {
     private const val SHONTI_PLAYLIST_URL = "https://shonti-nuvio.dev/api/public/shonti-tv/playlist.m3u"
     private const val KEY_STATUS = "status"
     private const val KEY_APPLIED = "applied_addon_urls"
+    private const val KEY_COLLECTION_IDS = "applied_collection_ids"
     private const val KEY_SIGNATURE = "build_signature"
     private const val KEY_PLUGIN_REPOS = "applied_plugin_repos"
     private const val KEY_DEBRID = "debrid_manifest_url"
