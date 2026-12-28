@@ -585,7 +585,9 @@ class ShontiBuildService @Inject constructor(
             return@withLock true
         }
         // First run: the stock defaults make way for ours. Later: only what we wrote before is replaced.
-        val ours = STOCK_DEFAULTS + previous
+        val firstInAccount = account != null && accountAddons == null && !kidsInAccount &&
+            prefs.getString(KEY_ACCOUNT_USER, null) != account.userId
+        val ours = (if (firstInAccount) ACCOUNT_DEFAULTS else STOCK_DEFAULTS) + previous
         // In an account, the Shonti TV add-on always stays (owner 2026-12-11): the same account may be used on devices with
         // only the site build and no app of ours, and there it is the user's IPTV. Signed out, nothing else sees the list.
         val names = if (account != null && !kidsInAccount) addonNames() else emptyMap()
@@ -763,7 +765,8 @@ class ShontiBuildService @Inject constructor(
 
     /**
      * A signed-in account takes the build when we already put it there, or when it is empty: none of its
-     * add-ons is anything but Nuvio's stock defaults. An account with add-ons of its own is never touched.
+     * add-ons is anything but the ones Nuvio starts every account with ([ACCOUNT_DEFAULTS]). An account with add-ons
+     * of its own is never touched.
      */
     private suspend fun accountTakesBuild(account: AuthState.FullAccount): Boolean {
         if (prefs.getString(KEY_ACCOUNT_USER, null) == account.userId) return true
@@ -772,11 +775,10 @@ class ShontiBuildService @Inject constructor(
             return false
         }.map(::canonical)
         val local = addonPreferences.installedAddonUrls.first().map(::canonical)
-        val ours = STOCK_DEFAULTS + readList(KEY_APPLIED)
-        fun empty(list: List<String>) = list.all { url -> ours.any { it.equals(url, true) } }
+        val applied = readList(KEY_APPLIED)
         // The startup pull keeps local add-ons when the account has none, so the local list must be stock (or
         // ours from guest use) too: otherwise these are someone's own add-ons that have not been pushed yet.
-        if (!empty(remote) || !empty(local)) return false
+        if (!nothingElse(remote + local, applied)) return false
         // Nothing of the user's in the account: the build may replace its list.
         addonSyncService.remoteListApplied()
         return true
@@ -1034,5 +1036,15 @@ class ShontiBuildService @Inject constructor(
         const val PAIR_URL = "https://shonti-nuvio.dev/api/public/app/pair"
         const val GEMINI_URL = "https://shonti-nuvio.dev/api/public/app/gemini"
         val STOCK_DEFAULTS = setOf("https://v3-cinemeta.strem.io", "https://opensubtitles-v3.strem.io")
+
+        /**
+         * What Nuvio puts into a new account by itself: an account that holds nothing else is still an empty one. The
+         * catalog add-on makes way for the build only the first time in an account; added again later, it stays.
+         */
+        val ACCOUNT_DEFAULTS = STOCK_DEFAULTS + "https://catalog.nuvio.tv"
+
+        /** Whether [urls] (canonical) hold nothing the viewer added: only [ACCOUNT_DEFAULTS] and what we wrote. */
+        fun nothingElse(urls: List<String>, applied: List<String>): Boolean =
+            urls.all { url -> (ACCOUNT_DEFAULTS + applied).any { it.equals(url, true) } }
     }
 }
