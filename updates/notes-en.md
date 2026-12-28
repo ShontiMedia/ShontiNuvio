@@ -1,5 +1,59 @@
 <!-- New items go in updates/pending/ (see README there), not here. English notes, shown in the app's update window when the app language is not Hebrew. Keep in step with notes-he.md: one "• " item per line, an empty line between items. -->
 What's new in ShontiNuvio
+• 🏷️ Slow connection: the title's name shows on Home and on its page until the logo loads, instead of an empty space.
+
+• 📺 A stuck live channel no longer freezes the app when you switch channels or press Back.
+
+• 🎬 Cinema mode on a slow connection: the screen opens only when the picture is ready, and the title stays until the logo appears.
+
+• ⏭️ Broken file: if a file ends the moment it opens, the app moves to the next source by itself instead of staying on the loading screen. If there is no other source, a clear message appears.
+
+• 🔟 Netflix Top 10: every title shows its place in the list.
+
+• 📡 Live TV: channel sources can now be managed from Settings too, with the time each list was last updated and one button that refreshes them all.
+
+• 🧭 Back to exactly where you were: Back from a folder lands on that same folder, and Back from a channel opened on Home returns to Home instead of the guide. A card whose picture is late shows its name meanwhile.
+
+• ✈️ Telegram live broadcasts: the list is kept and opens at once next time, also after leaving a broadcast or the app. The first time, each broadcast shows as soon as it is found, without waiting for the whole check.
+
+• 🎬 Automatic play skips cinema recordings, sample files and add-on messages, and takes them only when there is nothing else. The order of the list has not changed
+
+• 📡 Channels and archive programmes keep playing when the broadcast's clock jumps in the middle
+
+• ⏳ When the debrid service is busy for a moment, the app waits a few seconds and tries again before moving to another source
+
+• 🎵 Music: when the internet drops in the middle of a song, the song waits and carries on from the same second once it is back, instead of skipping to the next one.
+
+• 📺 Weaker TVs: refreshing the TV guide waits for up to an hour while a channel is playing, then runs gently in the background.
+
+• ⚽ Weaker TVs: with the Sports screen closed, the guide is searched only for games you follow. Opening it finds the rest.
+
+• 📺 Live channels on Home: a new row with what is on now, how much is left and what is next. Rest on a channel to watch it right there (not on TVs with little memory), press OK to open it. Your favorite and recent channels come first. You can turn it off in Settings > Shonti.
+
+• ⏪ Live TV info card: press OK and then Down for a row of the channels you watched last. Channels that keep recordings also get a "Start over" button.
+
+• 🎭 Genres in the Israeli channels: the Keshet 12, Reshet 13, Kan 11 and Kan Educational folders now have tabs such as Reality, Drama, Comedy and Cooking.
+
+• 🗣️ Live dubbing (AI): choose who speaks: a woman, a young woman, a man, or a voice like the speaker (trial). In the Shonti settings.
+
+• 📁 Shonti's folders open with their titles also after signing in to a Nuvio account without Shonti's add-ons, instead of getting stuck on grey cards.
+
+• ⚡ Movie and series rows load without holding up the screen and the remote, mostly on weaker devices.
+
+• 🛡️ If a sync fails right after signing in, the add-ons saved in your account stay as they are.
+
+• 🔤 Subtitles that showed as symbols such as "×©×œ" are now shown properly in Hebrew.
+
+• 📋 A side menu with 8 items fits on the screen and no longer covers the logo.
+
+• 🎵 Music: when YouTube is blocking and you press play again, the message still says so.
+
+• ⏳ Live dubbing (AI): the Hebrew voice now waits for the picture instead of coming before it, and you can move it by a second either way. Where the voice is late, the picture can stop briefly for it (in the Shonti settings, off by default).
+
+• 💎 Sources list: Shonti Debrid now comes before Shonti Mobile, even if Mobile was installed first.
+
+• 🔎 A 1080p file made from a 4K disc is no longer taken for 4K.
+
 • Nuvio base updated to 1.2.0-beta.10
 
 • The subtitle you picked stays on when the player is rebuilt (for example with ASS subtitles)
