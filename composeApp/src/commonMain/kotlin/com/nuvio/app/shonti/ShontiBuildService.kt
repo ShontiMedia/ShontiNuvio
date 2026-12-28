@@ -31,6 +31,8 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  * ShontiNuvio: the build the app starts with when no Nuvio account is signed in (guest).
@@ -47,6 +49,7 @@ object ShontiBuildService {
     private val log = Logger.withTag("ShontiBuild")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutex = Mutex()
+    private val geminiMutex = Mutex()
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = true }
     private val stringList = ListSerializer(String.serializer())
     private val folderOrders = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
@@ -95,6 +98,11 @@ object ShontiBuildService {
                     runCatching { checkExtraDebrid() }.onFailure { log.w(it) { "extra debrid check failed" } }
                 }
         }
+        scope.launch {
+            delay(SETTLE_MS)
+            sendGeminiUnlinks()
+            runCatching { forgetDeletedGemini() }.onFailure { log.w(it) { "gemini check failed" } }
+        }
         // Safety net: when all of our add-ons vanish (a profile reset), apply again.
         scope.launch {
             AddonRepository.uiState
@@ -129,7 +137,8 @@ object ShontiBuildService {
 
     /**
      * A signed-in account takes the build when we already put it there, or when it is empty: none of its add-ons
-     * (in the account, and locally) is anything but what the build itself wrote. Accounts with their own are never touched.
+     * (in the account, and locally) is anything but what the build itself wrote or what Nuvio puts into every new
+     * account ([NuvioStartingAddons]). Accounts with their own are never touched.
      */
     private suspend fun accountTakesBuild(): Boolean {
         val userId = (AuthRepository.state.value as? AuthState.Authenticated)?.userId ?: return false
@@ -138,13 +147,22 @@ object ShontiBuildService {
         AddonRepository.initialize()
         val remote = AddonRepository.shontiRemoteAddonUrls().mapNotNull { AddonRepository.shontiNormalize(it) }
         val local = AddonRepository.uiState.value.addons.map { it.manifestUrl }
-        if (!(remote + local).all { it in ours }) return false
+        if (!NuvioStartingAddons.nothingElse(remote + local, ours)) return false
         AddonRepository.shontiAccountIsOurs()
         return true
     }
 
     /** The add-ons the build put on this phone. */
     val appliedAddonUrls: List<String> get() = readList(KEY_APPLIED)
+
+    /**
+     * The add-ons the build's own folders were made for, or nothing for a folder the build did not write. Folders
+     * written before the list of ours was kept are unknown, so they are looked up too.
+     */
+    fun addonUrlsForFolders(collectionId: String): List<String> {
+        val known = ShontiStorage.getString(KEY_COLLECTION_IDS) != null
+        return if (!known || collectionId in readList(KEY_COLLECTION_IDS)) readList(KEY_APPLIED) else emptyList()
+    }
 
     // ---- settings the Shonti page changes ----
 
@@ -185,10 +203,54 @@ object ShontiBuildService {
     val subsToken: String? get() = ShontiStorage.getString(KEY_SUBS_TOKEN)?.takeIf { it.isNotBlank() }
 
     suspend fun setSubsToken(token: String?): Boolean {
+        val old = subsToken
+        if (old != null && old != token) {
+            // The site holds the key itself: it is deleted there too, now or at the next start with a network.
+            writeList(KEY_GEMINI_UNLINK, readList(KEY_GEMINI_UNLINK) + old)
+            writeList(KEY_GEMINI_GONE, readList(KEY_GEMINI_GONE) + old)
+        }
         ShontiStorage.putString(KEY_SUBS_TOKEN, token?.takeIf { it.isNotBlank() })
         if (token.isNullOrBlank()) ShontiAccountInstaller.forget(ShontiAccountInstaller.Slot.GEMINI)
         connectionsTick.value += 1
+        scope.launch { sendGeminiUnlinks() }
         return reapply()
+    }
+
+    /** Gemini tokens whose key was deleted: old copies of them in a backup are ignored. */
+    fun isGeminiGone(token: String): Boolean = token in readList(KEY_GEMINI_GONE)
+
+    private fun writeList(key: String, values: List<String>) =
+        ShontiStorage.putString(key, json.encodeToString(stringList, values.distinct()))
+
+    /** Deletes disconnected Gemini keys from the site; what fails is tried again at the next start. */
+    private suspend fun sendGeminiUnlinks() = geminiMutex.withLock {
+        for (token in readList(KEY_GEMINI_UNLINK)) {
+            val reply = runCatching { postGemini("unlink", token, keep = subsToken) }
+                .onFailure { log.w(it) { "gemini unlink" } }.getOrNull()
+            if (reply?.ok == true) writeList(KEY_GEMINI_UNLINK, readList(KEY_GEMINI_UNLINK) - token)
+        }
+    }
+
+    /**
+     * Clears the Gemini token when its key was deleted on the site (disconnected on another device). It doesn't count
+     * as a disconnect made on this phone: a key linked later on another device may still arrive. Nothing is applied;
+     * the site already treats the old token as "no key".
+     */
+    private suspend fun forgetDeletedGemini() {
+        val token = subsToken ?: return
+        if (postGemini("status", token).linked != false || subsToken != token) return
+        writeList(KEY_GEMINI_GONE, readList(KEY_GEMINI_GONE) + token)
+        ShontiStorage.putString(KEY_SUBS_TOKEN, null)
+        connectionsTick.value += 1
+    }
+
+    private suspend fun postGemini(op: String, token: String, keep: String? = null): GeminiReply {
+        val body = buildJsonObject {
+            put("op", op)
+            put("token", token)
+            keep?.let { put("keep", it) }
+        }.toString()
+        return json.decodeFromString(GeminiReply.serializer(), httpPostJson(GEMINI_URL, body))
     }
 
     /**
@@ -375,7 +437,8 @@ object ShontiBuildService {
         }
         // Only what we wrote before is replaced; the viewer's own add-ons stay after ours.
         val previous = readList(KEY_APPLIED)
-        val kept = current.filter { it !in previous && it !in wanted }
+        // The first time in an account, Nuvio's own starting add-ons make way for ours. Added again later, they stay.
+        val kept = current.filter { it !in previous && it !in wanted && !(freshAccount && NuvioStartingAddons.contains(it)) }
         // First with the list as it was: a linked debrid that went missing and comes back now is a new choice.
         switchOffExtraDebrid()
         AddonRepository.shontiSetAddons(wanted + kept)
@@ -427,6 +490,7 @@ object ShontiBuildService {
             if (index >= 0) current[index] = ordered else current.add(ordered)
         }
         CollectionRepository.setCollections(current)
+        writeList(KEY_COLLECTION_IDS, imported.map { it.id })
     }
 
     private suspend fun applyPluginRepos(wanted: List<String>) {
@@ -522,21 +586,29 @@ object ShontiBuildService {
     @Serializable
     private data class PairDto(val code: String = "", val secret: String = "", val url: String = "", val expiresIn: Int = 900)
 
+    /** Fields the site did not send stay null: only a clear answer counts. */
+    @Serializable
+    private data class GeminiReply(val ok: Boolean? = null, val linked: Boolean? = null)
+
     @Serializable
     private data class PollDto(val status: String = "pending", val manifestUrl: String? = null, val subsToken: String? = null)
 
     private const val BUILD_URL = "https://shonti-nuvio.dev/api/public/app/build"
+    private const val GEMINI_URL = "https://shonti-nuvio.dev/api/public/app/gemini"
     private const val PAIR_URL = "https://shonti-nuvio.dev/api/public/app/pair"
     private const val KEY_LIVE_TV_ADDED = "live_tv_added"
     private const val KEY_LIVE_TV_REMOVED_BY_USER = "live_tv_removed_by_user"
     private const val SHONTI_PLAYLIST_URL = "https://shonti-nuvio.dev/api/public/shonti-tv/playlist.m3u"
     private const val KEY_STATUS = "status"
     private const val KEY_APPLIED = "applied_addon_urls"
+    private const val KEY_COLLECTION_IDS = "applied_collection_ids"
     private const val KEY_SIGNATURE = "build_signature"
     private const val KEY_PLUGIN_REPOS = "applied_plugin_repos"
     private const val KEY_DEBRID = "debrid_manifest_url"
     private const val KEY_EXTRA_DEBRID = "extra_debrid_switched_off"
     private const val KEY_SUBS_TOKEN = "subs_token"
+    private const val KEY_GEMINI_UNLINK = "gemini_tokens_to_unlink"
+    private const val KEY_GEMINI_GONE = "gemini_tokens_gone"
     private const val KEY_META_LANG = "meta_language"
     private const val KEY_APPLIED_UI_LANG = "applied_ui_meta_language"
     private const val KEY_ANIME = "anime_enabled"

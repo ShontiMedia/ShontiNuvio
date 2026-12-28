@@ -107,7 +107,7 @@ object ShontiAccountInstaller {
         if (ShontiBuildService.subsToken != null) unforget(profileId, Slot.GEMINI)
         val trakt = localTrakt(profileId) ?: cached.trakt.takeUnless { forgotten(profileId, Slot.TRAKT) }
         val debrid = ShontiBuildService.debridManifestUrl ?: cached.debrid.takeUnless { forgotten(profileId, Slot.DEBRID) }
-        val gemini = ShontiBuildService.subsToken ?: cached.gemini.takeUnless { forgotten(profileId, Slot.GEMINI) }
+        val gemini = ShontiBuildService.subsToken ?: cached.gemini.takeUnless { forgotten(profileId, Slot.GEMINI) || geminiGone(it) }
         if (trakt == null && debrid == null && gemini == null) return ""
         return json.encodeToString(Backup.serializer(), Backup(trakt = trakt, debrid = debrid, gemini = gemini))
     }
@@ -125,13 +125,19 @@ object ShontiAccountInstaller {
         }
         ShontiBuildService.restoreConnections(
             backup.debrid.takeUnless { forgotten(profileId, Slot.DEBRID) },
-            backup.gemini.takeUnless { forgotten(profileId, Slot.GEMINI) },
+            backup.gemini.takeUnless { forgotten(profileId, Slot.GEMINI) || geminiGone(it) },
         )
     }
 
-    /** The viewer disconnected a slot on this phone: the backup drops it too (a later connect clears the mark). */
+    private fun geminiGone(token: String?): Boolean = token != null && ShontiBuildService.isGeminiGone(token)
+
+    /**
+     * The viewer disconnected a slot on this phone: the backup drops it too (a later connect clears the mark). Trakt is
+     * per profile; the debrid link and the Gemini token are one per phone, so they are marked for every profile.
+     */
     fun forget(slot: Slot, profileId: Int = ProfileRepository.activeProfileId) {
-        ShontiStorage.putString(forgetKey(profileId, slot), "1")
+        val others = if (slot == Slot.TRAKT) emptyList() else ProfileRepository.state.value.profiles.map { it.profileIndex }
+        (others + profileId).distinct().forEach { ShontiStorage.putString(forgetKey(it, slot), "1") }
     }
 
     private fun unforget(profileId: Int, slot: Slot) {

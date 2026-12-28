@@ -1,1 +1,0 @@
-• 📶 The app notices within seconds that the internet is back: an open folder loads by itself, and folders such as Netflix and HBO Max load even if the app was opened without internet, without restarting it.

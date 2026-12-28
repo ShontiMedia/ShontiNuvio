@@ -25,6 +25,15 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import platform.Foundation.NSLock
+import platform.Network.nw_path_get_status
+import platform.Network.nw_path_is_expensive
+import platform.Network.nw_path_monitor_create
+import platform.Network.nw_path_monitor_set_queue
+import platform.Network.nw_path_monitor_set_update_handler
+import platform.Network.nw_path_monitor_start
+import platform.Network.nw_path_monitor_t
+import platform.Network.nw_path_status_satisfied
+import platform.darwin.dispatch_get_main_queue
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -39,9 +48,15 @@ object TelegramClient {
     private val _authState = MutableStateFlow<TelegramAuthState>(TelegramAuthState.Idle)
     val authState: StateFlow<TelegramAuthState> = _authState.asStateFlow()
 
+    private val _signInError = MutableStateFlow<String?>(null)
+    /** Telegram's refusal of the number, code or password just sent, while its form is still open; null when there is none. */
+    val signInError: StateFlow<String?> = _signInError.asStateFlow()
+
     private var clientId: Int? = null
+    private var reopenWhenClosed = false
     private var receiveJob: Job? = null
     private var baseDir: String = ""
+    private var networkMonitor: nw_path_monitor_t = null
 
     private val lock = NSLock()
     private var nextExtra = 1L
@@ -51,13 +66,14 @@ object TelegramClient {
 
     fun initialize(baseDirectory: String) {
         baseDir = baseDirectory
+        watchNetwork()
         if (clientId != null) return
         val bridge = TelegramNativeRegistry.bridge
         if (bridge == null) {
             _authState.value = TelegramAuthState.Error("TDLib unavailable")
             return
         }
-        _authState.value = TelegramAuthState.Initializing
+        moveTo(TelegramAuthState.Initializing)
         try {
             bridge.executeRequest("""{"@type":"setLogVerbosityLevel","new_verbosity_level":1}""")
             val id = bridge.createClientId()
@@ -67,6 +83,35 @@ object TelegramClient {
         } catch (e: Throwable) {
             log.e(e) { "TDLib client create failed" }
             _authState.value = TelegramAuthState.Error("TDLib initialization failed: ${e.message}")
+        }
+    }
+
+    /**
+     * ShontiNuvio: TDLib finds out by itself that its connections died only after a long wait. Telling it about the
+     * network, also when the type is the same, makes it open them again at once.
+     */
+    private fun watchNetwork() {
+        if (networkMonitor != null) return
+        var wasOnline = true
+        var wasExpensive: Boolean? = null
+        networkMonitor = nw_path_monitor_create().also { monitor ->
+            nw_path_monitor_set_update_handler(monitor) { path ->
+                val online = nw_path_get_status(path) == nw_path_status_satisfied
+                val expensive = nw_path_is_expensive(path)
+                // The first report is the network there is now, not a return.
+                val moved = online && (!wasOnline || (wasExpensive != null && wasExpensive != expensive))
+                wasOnline = online
+                if (online) wasExpensive = expensive
+                if (moved) {
+                    val type = if (expensive) "networkTypeMobile" else "networkTypeWiFi"
+                    log.d { "Network is back, reopening Telegram connections" }
+                    send(buildJsonObject {
+                        put("@type", "setNetworkType"); put("type", buildJsonObject { put("@type", type) })
+                    })
+                }
+            }
+            nw_path_monitor_set_queue(monitor, dispatch_get_main_queue())
+            nw_path_monitor_start(monitor)
         }
     }
 
@@ -82,6 +127,53 @@ object TelegramClient {
         }
     }
 
+    private fun moveTo(state: TelegramAuthState) {
+        _signInError.value = null
+        _authState.value = state
+    }
+
+    /**
+     * Sends one step of the sign-in and shows Telegram's refusal: under the form when the viewer typed something
+     * ([onForm]), else as an error with another try. An old refusal never covers a sign-in that moved on.
+     */
+    private fun signInStep(request: JsonObject, onForm: Boolean) {
+        val id = clientId ?: return
+        val sentAt = _authState.value
+        _signInError.value = null
+        scope.launch {
+            try {
+                sendRequest(request)
+            } catch (e: TelegramApiException) {
+                if (clientId != id || _authState.value != sentAt || reopenWhenClosed) return@launch
+                log.w { "Sign-in step refused: ${e.message}" }
+                if (onForm) _signInError.value = e.message else moveTo(TelegramAuthState.Error(e.message.orEmpty()))
+            }
+        }
+    }
+
+    /** A new attempt after an error or a long silence: closes the client (never signs out) and opens it again. */
+    fun retry() {
+        if (clientId == null) {
+            initialize(baseDir)
+            return
+        }
+        moveTo(TelegramAuthState.Initializing)
+        if (reopenWhenClosed) return
+        reopenWhenClosed = true
+        send(buildJsonObject { put("@type", "close") })
+    }
+
+    /** The client ended by itself (signed out from another device) or on [retry]: it can't be used again. */
+    private fun onClosed() {
+        clientId = null
+        if (reopenWhenClosed) {
+            reopenWhenClosed = false
+            initialize(baseDir)
+        } else {
+            moveTo(TelegramAuthState.Idle)
+        }
+    }
+
     private fun handle(obj: JsonObject) {
         val extra = obj["@extra"]?.let { (it as? JsonPrimitive)?.content }
         if (extra != null) {
@@ -93,20 +185,14 @@ object TelegramClient {
             }
             return
         }
+        // Updates of an older client, still closing, must not touch the state of the one in use.
+        val from = obj["@client_id"].asLong()?.toInt()
+        if (from != null && from != clientId) return
         when (obj.type) {
             "updateAuthorizationState" -> (obj["authorization_state"] as? JsonObject)?.let(::handleAuthState)
             "updateChatVideoChat" -> obj["chat_id"].asLong()?.let { chatId ->
                 val groupCallId = obj.obj("video_chat")?.get("group_call_id").asLong()?.toInt() ?: 0
                 com.nuvio.app.features.telegram.live.TelegramLive.onVideoChat(chatId, groupCallId)
-            }
-            "error" -> {
-                val state = _authState.value
-                if (state is TelegramAuthState.Initializing || state is TelegramAuthState.WaitPhone ||
-                    state is TelegramAuthState.WaitQr || state is TelegramAuthState.WaitCode ||
-                    state is TelegramAuthState.WaitPassword
-                ) {
-                    _authState.value = TelegramAuthState.Error(obj.str("message") ?: "error")
-                }
             }
         }
     }
@@ -115,29 +201,32 @@ object TelegramClient {
         log.d { "AuthorizationState -> ${state.type}" }
         when (state.type) {
             "authorizationStateWaitTdlibParameters" -> sendTdlibParameters()
-            "authorizationStateWaitPhoneNumber" -> _authState.value = TelegramAuthState.WaitPhone
+            "authorizationStateWaitPhoneNumber" -> moveTo(TelegramAuthState.WaitPhone)
             "authorizationStateWaitCode" -> {
                 val type = (state["code_info"] as? JsonObject)?.get("type") as? JsonObject
                 val len = type?.str("length")?.toIntOrNull() ?: 5
-                _authState.value = TelegramAuthState.WaitCode(len)
+                moveTo(TelegramAuthState.WaitCode(len))
             }
             "authorizationStateWaitOtherDeviceConfirmation" ->
-                _authState.value = TelegramAuthState.WaitQr(state.str("link").orEmpty())
-            "authorizationStateWaitPassword" -> _authState.value = TelegramAuthState.WaitPassword
+                moveTo(TelegramAuthState.WaitQr(state.str("link").orEmpty()))
+            "authorizationStateWaitPassword" -> moveTo(TelegramAuthState.WaitPassword)
             "authorizationStateReady" -> scope.launch {
                 val me = runCatching { sendRequest(buildJsonObject { put("@type", "getMe") }) }.getOrNull()
                 TelegramRepository.markSessionOk()
-                _authState.value = TelegramAuthState.Ready(
-                    firstName = me?.str("first_name").orEmpty(),
-                    userId = me?.str("id")?.toLongOrNull() ?: 0L,
+                moveTo(
+                    TelegramAuthState.Ready(
+                        firstName = me?.str("first_name").orEmpty(),
+                        userId = me?.str("id")?.toLongOrNull() ?: 0L,
+                    )
                 )
             }
-            "authorizationStateClosing", "authorizationStateClosed" -> _authState.value = TelegramAuthState.Idle
+            "authorizationStateClosing" -> if (!reopenWhenClosed) moveTo(TelegramAuthState.Idle)
+            "authorizationStateClosed" -> onClosed()
         }
     }
 
     private fun sendTdlibParameters() {
-        send(buildJsonObject {
+        signInStep(buildJsonObject {
             put("@type", "setTdlibParameters")
             put("use_test_dc", false)
             put("database_directory", "$baseDir/tdlib")
@@ -153,7 +242,7 @@ object TelegramClient {
             put("device_model", "iOS")
             put("system_version", "")
             put("application_version", "1.0")
-        })
+        }, onForm = false)
     }
 
     private fun send(request: JsonObject) {
@@ -161,19 +250,20 @@ object TelegramClient {
         TelegramNativeRegistry.bridge?.sendRequest(id, request.toString())
     }
 
-    fun requestQrCode() = send(buildJsonObject {
+    fun requestQrCode() = signInStep(buildJsonObject {
         put("@type", "requestQrCodeAuthentication"); put("other_user_ids", JsonArray(emptyList()))
-    })
+    }, onForm = false)
 
-    fun submitPhone(phone: String) = send(buildJsonObject {
+    fun submitPhone(phone: String) = signInStep(buildJsonObject {
         put("@type", "setAuthenticationPhoneNumber"); put("phone_number", phone); put("settings", JsonNull)
-    })
+    }, onForm = true)
 
-    fun submitCode(code: String) = send(buildJsonObject { put("@type", "checkAuthenticationCode"); put("code", code) })
+    fun submitCode(code: String) =
+        signInStep(buildJsonObject { put("@type", "checkAuthenticationCode"); put("code", code) }, onForm = true)
 
-    fun submitPassword(password: String) = send(buildJsonObject {
+    fun submitPassword(password: String) = signInStep(buildJsonObject {
         put("@type", "checkAuthenticationPassword"); put("password", password)
-    })
+    }, onForm = true)
 
     /** Sends [request] and waits for its answer; null on timeout or when no client exists. Throws on a TDLib error. */
     suspend fun sendRequest(request: JsonObject, timeoutMs: Long = 10_000L): JsonObject? {
@@ -198,7 +288,8 @@ object TelegramClient {
     fun reset() {
         send(buildJsonObject { put("@type", "close") })
         clientId = null
-        _authState.value = TelegramAuthState.Idle
+        reopenWhenClosed = false
+        moveTo(TelegramAuthState.Idle)
     }
 }
 

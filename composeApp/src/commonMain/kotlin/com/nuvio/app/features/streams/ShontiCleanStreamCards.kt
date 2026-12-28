@@ -120,6 +120,39 @@ internal object ShontiCleanCards {
         }
     }
 
+    private val fileTypeRegex = Regex("""\.(mkv|mp4|avi|m4v|mov|webm|ts|wmv)\b""", RegexOption.IGNORE_CASE)
+
+    /** "MKV", "MP4"... from the file name the source gives, or nothing. */
+    fun fileType(stream: StreamItem): String? {
+        val text = listOfNotNull(stream.behaviorHints.filename, stream.title, stream.description, stream.name)
+            .joinToString("\n")
+        return fileTypeRegex.find(text)?.groupValues?.get(1)?.uppercase()
+    }
+
+    /** What a card shows, as one string: two sources with the same one look identical in the list. */
+    private fun looks(stream: StreamItem): String {
+        val info = SmartStreamQuality.cached(stream)
+        return listOf(
+            stream.addonName, info.resolution?.label, headline(stream, info), subsLine(stream),
+            info.sizeBytes?.let(::formatSmartSize), fileType(stream),
+        ).joinToString("|")
+    }
+
+    /** For sources that look the same as an earlier one: its number among them (2, 3...). The first gets none. */
+    fun copyNumbers(streams: List<StreamItem>): Map<StreamItem, Int> {
+        val seen = HashMap<String, Int>()
+        val out = HashMap<StreamItem, Int>()
+        streams.forEach { stream ->
+            if (stream in out) return@forEach
+            val n = (seen[looks(stream)] ?: 0) + 1
+            seen[looks(stream)] = n
+            if (n > 1) out[stream] = n
+        }
+        return out
+    }
+
+    private fun isDubbed(stream: StreamItem): Boolean = allText(stream).let { it.contains("מדובב") || it.contains("דיבוב") }
+
     private fun languageName(code: String): String = when (code) {
         "he" -> heEn("עברית", "Hebrew")
         "en" -> heEn("אנגלית", "English")
@@ -150,7 +183,9 @@ internal object ShontiCleanCards {
         val audio = info.audio.joinToString(", ") { audioLabel(it) }
         if (audio.isNotBlank()) add(heEn("שמע", "Sound") to audio)
         info.source?.let { add(heEn("מקור", "Source") to it.label) }
-        val languages = info.languages.codes.joinToString(", ") { languageName(it) }
+        // Hebrew is read from the whole source text and also turns up for Hebrew subtitles only, so it is listed
+        // as a language of the file only when the source says it is dubbed.
+        val languages = info.languages.codes.filter { it != "he" || isDubbed(stream) }.joinToString(", ") { languageName(it) }
         if (languages.isNotBlank()) add(heEn("שפות", "Languages") to languages)
         add(heEn("הגיע מ", "From") to stream.addonName)
         when (info.instant) {
@@ -358,6 +393,7 @@ internal fun ShontiCleanStreamCard(
     stream: StreamItem,
     bestInfo: SmartStreamInfo?,
     enabled: Boolean,
+    copyNumber: Int? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -403,7 +439,7 @@ internal fun ShontiCleanStreamCard(
                     text = ShontiCleanCards.headline(stream, info),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = Color.White,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (subs != null) {
@@ -411,7 +447,7 @@ internal fun ShontiCleanStreamCard(
                         text = subs,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -419,10 +455,15 @@ internal fun ShontiCleanStreamCard(
                 val headline = ShontiCleanCards.headline(stream, info)
                 if (stream.addonName.isNotBlank() && stream.addonName != headline) {
                     Text(
-                        text = stream.addonName,
+                        // With the file type, so the same film as mp4 and as mkv does not look like one card twice.
+                        text = listOfNotNull(
+                            stream.addonName,
+                            ShontiCleanCards.fileType(stream),
+                            copyNumber?.let { heEn("אפשרות $it", "Option $it") },
+                        ).joinToString(" · "),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textMuted,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

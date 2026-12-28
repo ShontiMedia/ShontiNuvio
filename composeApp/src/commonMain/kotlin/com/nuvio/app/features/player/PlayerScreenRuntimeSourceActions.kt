@@ -290,8 +290,8 @@ internal fun PlayerScreenRuntime.switchToP2pSourceStream(stream: StreamItem) {
         pendingP2pSwitch = PendingPlayerP2pSwitch(stream = stream, episode = null, isAutoPlay = false)
         return
     }
-    val leavingPlaceholder = isShortPlaceholderDuration(playbackSnapshot.durationMs)
-    val currentPositionMs = playbackSnapshot.positionMs.coerceAtLeast(0L)
+    // A short "loading" clip says nothing about the film, so the pending resume position is kept.
+    val reachedPositionMs = if (isShortPlaceholderDuration(playbackSnapshot.durationMs)) null else reachedPositionMs()
     flushWatchProgress()
     stopActiveP2pStream()
     // A newer engine session has already replaced it; otherwise the source it played is left.
@@ -323,16 +323,13 @@ internal fun PlayerScreenRuntime.switchToP2pSourceStream(stream: StreamItem) {
     activeSubtitleExtras = SubtitleRequestExtras.from(stream.behaviorHints)
     currentStreamFilename = stream.behaviorHints.filename
     currentStreamInfoHash = stream.infoHash
-    if (!leavingPlaceholder) {
-        activeInitialPositionMs = currentPositionMs
-        activeInitialProgressFraction = null
-    }
+    continueFrom(reachedPositionMs)
     showSourcesPanel = false
     controlsVisible = true
     InAppLogger.info(
         "Player/P2P",
         "switch source hash=$infoHash fileIdx=${stream.p2pFileIdx ?: -1} filename=${stream.behaviorHints.filename.orEmpty()} " +
-            "trackers=${stream.p2pTrackers.size} resumeMs=$currentPositionMs addon=${stream.addonName} stream=${stream.streamLabel}",
+            "trackers=${stream.p2pTrackers.size} resumeMs=${reachedPositionMs ?: activeInitialPositionMs} addon=${stream.addonName} stream=${stream.streamLabel}",
     )
 }
 
@@ -540,8 +537,8 @@ internal fun PlayerScreenRuntime.switchToSource(
         )
         return
     }
-    val leavingPlaceholder = isShortPlaceholderDuration(playbackSnapshot.durationMs)
-    val currentPositionMs = playbackSnapshot.positionMs.coerceAtLeast(0L)
+    // A short "loading" clip says nothing about the film, so the pending resume position is kept.
+    val reachedPositionMs = if (isShortPlaceholderDuration(playbackSnapshot.durationMs)) null else reachedPositionMs()
     flushWatchProgress()
     stopActiveP2pStream()
     // A newer engine session has already replaced it; otherwise the source it played is left.
@@ -568,10 +565,7 @@ internal fun PlayerScreenRuntime.switchToSource(
     activeSubtitleExtras = SubtitleRequestExtras.from(stream.behaviorHints, url)
     currentStreamFilename = stream.behaviorHints.filename
     currentStreamInfoHash = stream.infoHash
-    if (!leavingPlaceholder) {
-        activeInitialPositionMs = currentPositionMs
-        activeInitialProgressFraction = null
-    }
+    continueFrom(reachedPositionMs)
     showSourcesPanel = false
     controlsVisible = true
     InAppLogger.info(

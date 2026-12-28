@@ -209,7 +209,8 @@ internal fun SmartStreamControls(
                     )
                 },
                 onClick = { showSort = true },
-                modifier = Modifier.weight(1f),
+                // Wider than the filters button: "ההתאמה הטובה ביותר" was cut off at half the row.
+                modifier = Modifier.weight(1.7f),
             )
             SmartBarButton(
                 icon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) },
@@ -361,9 +362,9 @@ private fun SmartBarButton(
             )
             .then(if (highlighted) Modifier.border(1.dp, colors.accent.copy(alpha = 0.55f), shape) else Modifier)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
     ) {
         Box(contentAlignment = Alignment.Center) {
             androidx.compose.runtime.CompositionLocalProvider(
@@ -372,10 +373,11 @@ private fun SmartBarButton(
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
             color = colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
         )
         trailing?.invoke()
     }
@@ -1037,6 +1039,8 @@ internal fun LazyListScope.smartSortedStreamSection(
     resumePositionMs: Long?,
     resumeProgressFraction: Float?,
 ) {
+    // Cards that would look the same (same add-on, quality, size, file type) get "אפשרות 2", "אפשרות 3"...
+    val copyNumbers = ShontiCleanCards.copyNumbers(streams.filter { it != bestStream })
     itemsIndexed(
         items = streams,
         key = { index, stream ->
@@ -1055,6 +1059,7 @@ internal fun LazyListScope.smartSortedStreamSection(
                 ShontiCleanStreamCard(
                     stream = stream,
                     bestInfo = bestStream?.let { SmartStreamQuality.cached(it) },
+                    copyNumber = copyNumbers[stream],
                     enabled = isSelectable || isUnsupportedTorrentStream,
                     onClick = {
                         if (isSelectable) {

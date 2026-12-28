@@ -100,4 +100,30 @@ class PlaybackStallResumeTest {
         val session = PlaybackReopenSession(initialPositionMs = 1_000L)
         assertFalse(session.onFailure(PlaybackSourceFailure.ConnectionLost, positionMs = 0L, durationMs = 0L))
     }
+
+    @Test
+    fun silentConnectionAfterTheNetworkReturnsIsReopenedAtOnce() {
+        val watch = NetworkReturnWatch(bufferedMs = 50_000L, returnedAtMs = 0L)
+        // Still playing what was loaded, then it runs out.
+        assertEquals(NetworkReturnWatch.Verdict.Wait, watch.check(9_000L, stalled = false, bufferedMs = 50_000L))
+        assertEquals(NetworkReturnWatch.Verdict.Wait, watch.check(10_000L, stalled = true, bufferedMs = 50_000L))
+        assertEquals(NetworkReturnWatch.Verdict.Wait, watch.check(13_900L, stalled = true, bufferedMs = 50_000L))
+        assertEquals(NetworkReturnWatch.Verdict.Reopen, watch.check(14_000L, stalled = true, bufferedMs = 50_000L))
+
+        val session = PlaybackReopenSession(initialPositionMs = null)
+        session.onSilentAfterNetworkReturn(50_000L)
+        assertEquals(50_000L, session.prepareStartPositionMs())
+        assertEquals(0L, session.takeReopenDelayMs())
+        assertEquals(1, session.resumeGeneration)
+        // The usual tries are still there if this one fails.
+        assertTrue(session.onFailure(PlaybackSourceFailure.ConnectionLost, 50_000L, 0L, deviceOffline = false))
+    }
+
+    @Test
+    fun connectionThatBringsDataAfterTheReturnIsLeftAlone() {
+        val watch = NetworkReturnWatch(bufferedMs = 50_000L, returnedAtMs = 0L)
+        assertEquals(NetworkReturnWatch.Verdict.Wait, watch.check(1_000L, stalled = true, bufferedMs = 50_000L))
+        assertEquals(NetworkReturnWatch.Verdict.Alive, watch.check(2_000L, stalled = true, bufferedMs = 51_000L))
+        assertEquals(NetworkReturnWatch.Verdict.Alive, NetworkReturnWatch(9L, 0L).check(120_000L, false, 9L))
+    }
 }

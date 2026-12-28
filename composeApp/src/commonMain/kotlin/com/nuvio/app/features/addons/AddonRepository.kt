@@ -32,6 +32,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -50,16 +52,9 @@ private data class AddonRow(
     @SerialName("sort_order") val sortOrder: Int = 0,
 )
 
-@Serializable
-private data class AddonPushItem(
-    val url: String,
-    val name: String = "",
-    val enabled: Boolean = true,
-    @SerialName("sort_order") val sortOrder: Int = 0,
-)
-
 private const val ADDON_PUSH_DEBOUNCE_MS = 500L
 private const val KEY_ACCOUNT_LISTS_READ = "account_addon_lists_read"
+private const val KEY_PENDING_EDITS = "account_addon_pending_edits"
 
 internal fun shouldPushAddonsToServer(authState: AuthState): Boolean =
     authState is AuthState.Authenticated && !authState.isAnonymous
@@ -76,6 +71,14 @@ object AddonRepository {
     private var currentProfileId: Int = 1
     private val activeRefreshJobs = AddonRefreshJobs()
     private val pushJobsByProfile = mutableMapOf<Int, Job>()
+    /** Reading the account's list and replacing it never overlap. */
+    private val accountListMutex = Mutex()
+    private val pendingEdits = PendingAddonEdits(
+        load = { ShontiStorage.getString(KEY_PENDING_EDITS) },
+        save = { ShontiStorage.putString(KEY_PENDING_EDITS, it) },
+    )
+    /** Profiles whose whole list has to be sent (the Shonti build was put in); an edit alone doesn't replace that. */
+    private val wholeListProfiles = MutableStateFlow<Set<Int>>(emptySet())
 
     fun initialize() {
         val effectiveProfileId = resolveEffectiveProfileId(ProfileRepository.activeProfileId)
@@ -129,6 +132,8 @@ object AddonRepository {
         pushJobsByProfile.values.forEach(Job::cancel)
         pushJobsByProfile.clear()
         ShontiStorage.putString(KEY_ACCOUNT_LISTS_READ, null)
+        pendingEdits.clear()
+        wholeListProfiles.value = emptySet()
         currentProfileId = 1
         initialized = false
         pulledFromServer = false
@@ -137,18 +142,25 @@ object AddonRepository {
 
     suspend fun pullFromServer(profileId: Int) {
         currentProfileId = resolveEffectiveProfileId(profileId)
+        accountListMutex.withLock { pullAccountList(profileId) }
+    }
+
+    private suspend fun pullAccountList(profileId: Int) {
+        val targetProfileId = currentProfileId
+        val targetUserId = signedInUserId()
         log.i { "pullFromServer() — profileId=$profileId, initialized=$initialized, pulledFromServer=$pulledFromServer" }
         InAppLogger.info("Addons/Repository", "pullFromServer profile=$currentProfileId initialized=$initialized pulled=$pulledFromServer")
         runCatching {
             val rows = SupabaseProvider.client.postgrest
                 .from("addons")
                 .select {
-                    filter { eq("profile_id", currentProfileId) }
+                    filter { eq("profile_id", targetProfileId) }
                     order("sort_order", Order.ASCENDING)
                 }
                 .decodeList<AddonRow>()
 
             val readUserId = signedInUserId()
+            if (currentProfileId != targetProfileId || readUserId != targetUserId) return
             val rowsByUrl = linkedMapOf<String, AddonRow>()
             rows.forEach { row ->
                 val manifestUrl = ensureManifestSuffix(row.url)
@@ -162,6 +174,9 @@ object AddonRepository {
             InAppLogger.info("Addons/Repository", "pullFromServer serverRows=${rows.size} uniqueUrls=${urls.size}")
             urls.forEachIndexed { i, u -> log.d { "  server[$i]: $u" } }
 
+            // Made here, not in the account yet.
+            val unsent = pendingEdits.of(targetProfileId, readUserId)
+            val sending = targetProfileId in pushJobsByProfile
             if (urls.isEmpty() && !pulledFromServer) {
                 val localUrls = dedupeManifestUrls(AddonStorage.loadInstalledAddonUrls(currentProfileId))
                 log.i { "pullFromServer() — server empty, local has ${localUrls.size} addons" }
@@ -189,6 +204,7 @@ object AddonRepository {
                     }
                     SupabaseProvider.client.postgrest.rpc("sync_push_addons", params)
                     markAccountListRead(currentProfileId, readUserId)
+                    if (readUserId != null) pendingEdits.sent(targetProfileId, readUserId, unsent.size)
                     log.i { "pullFromServer() — migration push done (${addons.size} addons)" }
                     InAppLogger.info("Addons/Repository", "migrated local addons to server count=${addons.size}")
                     return
@@ -220,37 +236,49 @@ object AddonRepository {
                     pulledFromServer = true
                     initialized = true
                     markAccountListRead(currentProfileId, readUserId)
+                    if (unsent.isNotEmpty() && !sending) pushToServer(wholeList = false)
                     return
                 }
             }
 
-            val existingByUrl = _uiState.value.addons.associateBy(ManagedAddon::manifestUrl)
-            _uiState.value = AddonsUiState(
-                addons = urls.map { url ->
-                    val row = rowsByUrl[url]
-                    existingByUrl[url].toPendingAddon(
-                        manifestUrl = url,
-                        userSetName = row?.name?.takeIf { it.isNotBlank() },
-                        enabled = row?.enabled,
-                    )
-                },
-            )
-            persist()
-            urls.forEach { url ->
-                val existing = existingByUrl[url]
-                val addon = _uiState.value.addons.firstOrNull { it.manifestUrl == url }
-                if (addon?.enabled == true && (existing == null || (addon.manifest == null && !addon.isRefreshing))) {
-                    refreshAddon(url)
-                }
-            }
+            // Changes made here that the account doesn't have yet go on top of its list, and are sent.
+            val edits = pendingEdits.of(targetProfileId, readUserId)
+            if (!sending) wholeListProfiles.update { it - targetProfileId }
+            applyAccountList(rowsByUrl.values.map(::toPushItem).withEdits(edits))
             pulledFromServer = true
             initialized = true
             markAccountListRead(currentProfileId, readUserId)
             log.i { "pullFromServer() — applied ${urls.size} addons to state" }
-            InAppLogger.info("Addons/Repository", "pullFromServer applied=${urls.size}")
+            InAppLogger.info("Addons/Repository", "pullFromServer applied=${urls.size} edits=${edits.size}")
+            if (edits.isNotEmpty() && !sending) pushToServer(wholeList = false)
         }.onFailure { e ->
             log.e(e) { "pullFromServer() — FAILED" }
             InAppLogger.error("Addons/Repository", "pullFromServer failed: ${InAppLogger.throwableSummary(e)}")
+        }
+    }
+
+    private fun toPushItem(row: AddonRow) =
+        AddonPushItem(url = ensureManifestSuffix(row.url), name = row.name.orEmpty(), enabled = row.enabled)
+
+    /** Shows and keeps [addons], loading the ones that are new here. */
+    private fun applyAccountList(addons: List<AddonPushItem>) {
+        val existingByUrl = _uiState.value.addons.associateBy(ManagedAddon::manifestUrl)
+        _uiState.value = AddonsUiState(
+            addons = addons.map { addon ->
+                existingByUrl[addon.url].toPendingAddon(
+                    manifestUrl = addon.url,
+                    userSetName = addon.name.takeIf { it.isNotBlank() },
+                    enabled = addon.enabled,
+                )
+            },
+        )
+        persist()
+        addons.forEach { (url) ->
+            val existing = existingByUrl[url]
+            val addon = _uiState.value.addons.firstOrNull { it.manifestUrl == url }
+            if (addon?.enabled == true && (existing == null || (addon.manifest == null && !existing.isRefreshing))) {
+                refreshAddon(url)
+            }
         }
     }
 
@@ -367,8 +395,7 @@ object AddonRepository {
                 ),
             )
         }
-        persist()
-        pushToServer()
+        edited(AddonEdit.Install(manifestUrl, manifest.name))
         InAppLogger.info("Addons/Repository", "addAddon success name=${manifest.name} url=${InAppLogger.redactUrl(manifestUrl)}")
         return AddAddonResult.Success(manifest)
     }
@@ -387,14 +414,14 @@ object AddonRepository {
         )
         persist()
         wanted.filter { existingByUrl[it]?.manifest == null }.forEach { refreshAddon(it) }
-        pushToServer()
+        pushToServer(wholeList = true)
         InAppLogger.info("Addons/Repository", "shonti build set addons=${wanted.size}")
     }
 
     internal fun shontiNormalize(url: String): String? = runCatching { normalizeManifestUrl(url) }.getOrNull()
 
     /** ShontiNuvio: push the current list to the signed-in account now (after the build went into an empty one). */
-    internal fun shontiPushNow() = pushToServer()
+    internal fun shontiPushNow() = pushToServer(wholeList = true)
 
     /** ShontiNuvio: the add-on URLs the signed-in account holds for the active profile (to spot an empty account). */
     internal suspend fun shontiRemoteAddonUrls(): List<String> =
@@ -438,13 +465,12 @@ object AddonRepository {
         }
         InAppLogger.info("Addons/Repository", "removeAddon removed=$changed url=${InAppLogger.redactUrl(manifestUrl)}")
         if (!changed) return
-        persist()
-        pushToServer()
+        edited(AddonEdit.Remove(manifestUrl))
     }
 
     fun moveAddon(fromIndex: Int, toIndex: Int): Boolean {
         if (isUsingPrimaryAddonsFromSecondaryProfile()) return false
-        var changed = false
+        var move: AddonEdit.Move? = null
         _uiState.update { current ->
             val addons = current.addons
             if (
@@ -462,12 +488,10 @@ object AddonRepository {
             val reordered = addons.toMutableList()
             val movingAddon = reordered.removeAt(fromIndex)
             reordered.add(toIndex, movingAddon)
-            changed = true
+            move = AddonEdit.Move(movingAddon.manifestUrl, addons[toIndex].manifestUrl, after = fromIndex < toIndex)
             current.copy(addons = reordered)
         }
-        if (!changed) return false
-        persist()
-        pushToServer()
+        edited(move ?: return false)
         return true
     }
 
@@ -496,8 +520,7 @@ object AddonRepository {
             "setAddonEnabled enabled=$enabled changed=$changed shouldRefresh=$shouldRefresh url=${InAppLogger.redactUrl(manifestUrl)}",
         )
         if (!changed) return
-        persist()
-        pushToServer()
+        edited(AddonEdit.SetEnabled(manifestUrl, enabled))
         if (shouldRefresh) {
             refreshAddon(manifestUrl)
         }
@@ -577,7 +600,24 @@ object AddonRepository {
         activeRefreshJobs.start(manifestUrl, refreshJob)
     }
 
-    private fun pushToServer() {
+    /** Keeps a change the user made, and sends it to the account. */
+    private fun edited(edit: AddonEdit) {
+        persist()
+        if (shouldPushAddonsToServer(AuthRepository.state.value)) {
+            signedInUserId()?.let { userId -> pendingEdits.add(currentProfileId, userId, edit) }
+        }
+        pushToServer(wholeList = false)
+    }
+
+    /** Sends the changes that didn't reach the account, for example because there was no internet. */
+    internal fun retryPendingEdits() {
+        val profileId = currentProfileId
+        if (profileId in pushJobsByProfile || pendingEdits.of(profileId, signedInUserId()).isEmpty()) return
+        pushToServer(wholeList = false)
+    }
+
+    /** [wholeList]: this phone's list replaces the account's; otherwise only the user's own changes are made to it. */
+    private fun pushToServer(wholeList: Boolean) {
         if (isUsingPrimaryAddonsFromSecondaryProfile()) return
         if (!shouldPushAddonsToServer(AuthRepository.state.value)) {
             log.d { "pushToServer() — skipped: registered authenticated session required" }
@@ -585,6 +625,7 @@ object AddonRepository {
         }
         val profileId = currentProfileId
         val userId = signedInUserId() ?: return
+        if (wholeList) wholeListProfiles.update { it + profileId }
         // Checked with the list, not after the wait: the account may be read in between, and this list is older.
         val accountRead = accountListWasRead(profileId, userId)
         val localAddons = _uiState.value.addons
@@ -602,23 +643,7 @@ object AddonRepository {
         pushJob = scope.launch {
             try {
                 delay(ADDON_PUSH_DEBOUNCE_MS)
-                if (!shouldPushAddonsToServer(AuthRepository.state.value)) {
-                    log.d { "pushToServer() — cancelled: registered authenticated session no longer active" }
-                    return@launch
-                }
-                val addons = if (accountRead) localAddons else localWithAccountAddons(profileId, localAddons)
-                log.d { "pushToServer() — profileId=$profileId, pushing ${addons.size} addons" }
-                InAppLogger.debug("Addons/Repository", "pushToServer profile=$profileId count=${addons.size}")
-                val params = buildJsonObject {
-                    put("p_profile_id", profileId)
-                    put("p_addons", json.encodeToJsonElement(addons))
-                    putSyncOriginClientId()
-                }
-                SupabaseProvider.client.postgrest.rpc("sync_push_addons", params)
-                log.d { "pushToServer() — success" }
-                // The account was empty, so it now holds exactly this list.
-                if (addons == localAddons) markAccountListRead(profileId, userId)
-                InAppLogger.info("Addons/Repository", "pushToServer success count=${addons.size}")
+                accountListMutex.withLock { sendToAccount(profileId, userId, localAddons, accountRead) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
@@ -633,14 +658,51 @@ object AddonRepository {
         pushJobsByProfile[profileId] = pushJob
     }
 
-    /** For a list that was never read from the account here: throws when it can't be read now, so nothing is sent. */
-    private suspend fun localWithAccountAddons(profileId: Int, local: List<AddonPushItem>): List<AddonPushItem> {
-        InAppLogger.warn("Addons/Repository", "pushToServer: account list not read yet, keeping its addons")
-        val account = fetchAccountRows(profileId).map { row ->
-            AddonPushItem(url = ensureManifestSuffix(row.url), name = row.name.orEmpty(), enabled = row.enabled)
+    /** Throws when the account can't be read or written now; the changes then stay for a later try. */
+    private suspend fun sendToAccount(
+        profileId: Int,
+        userId: String,
+        localAddons: List<AddonPushItem>,
+        accountRead: Boolean,
+    ) {
+        val wholeList = profileId in wholeListProfiles.value
+        val edits = pendingEdits.of(profileId, userId)
+        if (!wholeList && edits.isEmpty()) return
+        val addons = if (wholeList && accountRead) {
+            localAddons
+        } else {
+            val account = fetchAccountRows(profileId).map(::toPushItem).distinctBy { it.url }
+            when {
+                account.isEmpty() -> localAddons
+                // A list that was never read from the account here: its add-ons stay, this phone's come after them.
+                !accountRead -> accountAddonsFirst(account, localAddons, ShontiBuildService.appliedAddonUrls) { it.url }
+                    .withEdits(edits)
+                else -> account.withEdits(edits)
+            }
         }
-        return accountAddonsFirst(account, local, ShontiBuildService.appliedAddonUrls) { it.url }
-            .mapIndexed { index, addon -> addon.copy(sortOrder = index) }
+        if (signedInUserId() != userId || !shouldPushAddonsToServer(AuthRepository.state.value)) {
+            log.d { "pushToServer() — cancelled: registered authenticated session no longer active" }
+            return
+        }
+        log.d { "pushToServer() — profileId=$profileId, pushing ${addons.size} addons" }
+        InAppLogger.debug("Addons/Repository", "pushToServer profile=$profileId count=${addons.size} edits=${edits.size}")
+        val params = buildJsonObject {
+            put("p_profile_id", profileId)
+            put("p_addons", json.encodeToJsonElement(addons))
+            putSyncOriginClientId()
+        }
+        SupabaseProvider.client.postgrest.rpc("sync_push_addons", params)
+        pendingEdits.sent(profileId, userId, edits.size)
+        wholeListProfiles.update { it - profileId }
+        log.d { "pushToServer() — success" }
+        InAppLogger.info("Addons/Repository", "pushToServer success count=${addons.size}")
+        // From here on this phone holds the account's list, with what other devices changed.
+        if (signedInUserId() != userId || currentProfileId != profileId) return
+        if (addons == localAddons) {
+            markAccountListRead(profileId, userId)
+        } else if (accountRead) {
+            applyAccountList(addons.withEdits(pendingEdits.of(profileId, userId)))
+        }
     }
 
     private fun markRefreshing(manifestUrl: String, job: Job) {

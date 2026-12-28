@@ -51,6 +51,9 @@ actual object MusicAudioEngine {
     private val clock = TimeSource.Monotonic.markNow()
     /** When it was last seen playing (or told to): a failure right after that means it should carry on. */
     private var playingAtMs = Long.MIN_VALUE / 2
+    /** Where the sound was when it last moved, and when: a stream that lost its network can hang without failing. */
+    private var movedToMs = -1L
+    private var movedAtMs = 0L
 
     actual fun setListener(listener: MusicEngineListener) {
         this.listener = listener
@@ -91,6 +94,8 @@ actual object MusicAudioEngine {
     private fun startPlaying() {
         player?.play()
         playingAtMs = now()
+        movedToMs = -1L
+        movedAtMs = now()
     }
 
     private fun now(): Long = clock.elapsedNow().inWholeMilliseconds
@@ -126,16 +131,32 @@ actual object MusicAudioEngine {
     // the time a link gives out after that, it hasn't been playing for a while, and it must stay quiet.
     actual fun wantsToPlay(): Boolean = isPlaying() || now() - playingAtMs < 2_000
 
+    // AVPlayer waits for the network by itself; when it gives up, or hangs, [MusicPlayer] takes over.
+    actual fun waitsForNetwork(): Boolean = false
+
     actual fun positionMs(): Long {
         val p = player ?: return 0
-        if (p.currentItem?.status == AVPlayerItemStatusFailed) reportFailure() else if (p.rate > 0f) playingAtMs = now()
-        return seconds(p.currentTime().useContents { if (timescale > 0) value.toDouble() / timescale else 0.0 })
+        val at = seconds(p.currentTime().useContents { if (timescale > 0) value.toDouble() / timescale else 0.0 })
+        if (p.currentItem?.status == AVPlayerItemStatusFailed) {
+            reportFailure()
+        } else if (p.rate > 0f) {
+            playingAtMs = now()
+            if (at != movedToMs) {
+                movedToMs = at
+                movedAtMs = now()
+            } else if (now() - movedAtMs > STALLED_MS) {
+                reportFailure()
+            }
+        }
+        return at
     }
 
     actual fun durationMs(): Long {
         val item = player?.currentItem ?: return 0
         return seconds(item.duration.useContents { if (timescale > 0) value.toDouble() / timescale else 0.0 })
     }
+
+    private const val STALLED_MS = 20_000L
 
     private fun seconds(value: Double): Long =
         if (value.isNaN() || value.isInfinite() || value < 0) 0 else (value * 1000).toLong()
