@@ -715,6 +715,19 @@ private fun SmartFiltersSheet(state: SmartStreamsState, onDismiss: () -> Unit) {
     val filters = state.settings.filters
     SmartSheet(onDismiss = onDismiss) { close ->
         SheetTitle(stringResource(Res.string.smart_streams_filters))
+        // Shonti: the way back to the full cards (file name, release group, the add-on's own text), right on the
+        // sources screen. The same switch as Settings > Shonti > Sources; the choice is kept for next time.
+        GroupCard {
+            SwitchRow(
+                title = com.nuvio.app.shonti.heEn("כרטיסים מלאים", "Full cards"),
+                subtitle = com.nuvio.app.shonti.heEn(
+                    "שם הקובץ, קבוצת השחרור וכל הפרטים בכל כרטיס, כמו קודם. הבחירה נשמרת.",
+                    "File name, release group and every detail on each card, as before. Your choice is kept.",
+                ),
+                checked = !state.settings.cleanCards,
+                onCheckedChange = { full -> SmartStreamSettingsRepository.update { it.copy(cleanCards = !full) } },
+            )
+        }
         SmartFilterSections(filters = filters, labels = labels)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryButton(
