@@ -80,19 +80,27 @@ object ShontiSourceTiers {
      * Shonti Debrid. Release card stays first, YouTube last; files in the same tier keep their order.
      */
     fun orderFlat(streams: List<Stream>, hebrewDubFirst: Boolean = true): List<Stream> =
-        streams.withIndex()
-            .sortedWith(
-                compareBy<IndexedValue<Stream>> { flatTier(it.value) }
+        streams
+            // The keys are found once per file, not in every comparison: each one reads the file's texts with regexes.
+            .map { stream ->
+                val tier = flatTier(stream)
+                FlatKey(
+                    stream = stream,
+                    tier = tier,
                     // Owner 2026-12-19: inside debrid, our debrid add-on (Shonti Debrid) first, then files another
                     // add-on (Shonti Data, Anime Data) only turned into debrid through the app's own debrid ("TB Instant").
-                    .thenBy { if (flatTier(it.value) == 0 && isInAppDebrid(it.value)) 1 else 0 }
+                    inAppDebrid = if (tier == 0 && isInAppDebrid(stream)) 1 else 0,
                     // Owner 2026-12-18: inside debrid / free, Hebrew-audio files first, across add-ons (a Hebrew
                     // debrid file of Shonti Debrid was below 14 foreign files of another add-on). Telegram keeps its
                     // order: its dubbed file is pinned by ShontiDubbedPick.
-                    .thenBy { if (hebrewDubFirst && flatTier(it.value) in 0..1 && hasHebrewAudio(it.value)) 0 else 1 }
-                    .thenBy { it.index },
-            )
-            .map { it.value }
+                    foreign = if (hebrewDubFirst && tier in 0..1 && hasHebrewAudio(stream)) 0 else 1,
+                )
+            }
+            // Stable: files with the same keys keep their order.
+            .sortedWith(compareBy<FlatKey> { it.tier }.thenBy { it.inAppDebrid }.thenBy { it.foreign })
+            .map { it.stream }
+
+    private class FlatKey(val stream: Stream, val tier: Int, val inAppDebrid: Int, val foreign: Int)
 
     /**
      * Hebrew audio: a Hebrew-dub name (מדובב, HebDub, ...) or our AIOStreams card's audio line ("🗣️" with 🇮🇱,
@@ -121,7 +129,10 @@ object ShontiSourceTiers {
     private fun groupTier(group: AddonStreams): Int =
         group.streams
             .filterNot { ShontiReleaseCard.isReleaseCard(it) }
-            .minOfOrNull { bestMatchTier(it) * 2 + if (bestMatchTier(it) == 0 && isInAppDebrid(it)) 1 else 0 } ?: 6
+            .minOfOrNull {
+                val tier = bestMatchTier(it)
+                tier * 2 + if (tier == 0 && isInAppDebrid(it)) 1 else 0
+            } ?: 6
 
     /**
      * A file the app's own debrid (Settings > Debrid, e.g. a user's TorBox) checked or resolved: the add-on sent a

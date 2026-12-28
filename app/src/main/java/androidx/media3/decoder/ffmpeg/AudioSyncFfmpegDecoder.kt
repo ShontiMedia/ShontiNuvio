@@ -6,8 +6,8 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 
 /**
- * Software FFmpeg audio decoder for Nuvio's audio subtitle sync, used when the device has no
- * MediaCodec decoder that can safely run next to the player's (Dolby/DTS on many phones).
+ * Software FFmpeg audio decoder for Nuvio's audio subtitle sync, its first choice for every format
+ * FFmpeg supports: it needs no second MediaCodec next to the player's.
  * Lives in this package because [FfmpegAudioDecoder] is package-private. Outputs float PCM in
  * FFmpeg's channel order (FL, FR, FC, LFE, ...).
  */
