@@ -7,7 +7,9 @@ import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.supports
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -99,7 +101,14 @@ object CloudLibraryRepository {
     private val _uiState = MutableStateFlow(CloudLibraryUiState())
     private var loadedConnectionKeys: List<CloudConnectionKey> = emptyList()
     private var restoredConnectionKeys: List<CloudConnectionKey> = emptyList()
+    private var refreshJob: Job? = null
     val uiState = _uiState.asStateFlow()
+
+    fun onProfileChanged() {
+        refreshJob?.cancel()
+        loadedConnectionKeys = emptyList()
+        _uiState.value = CloudLibraryUiState()
+    }
 
     fun ensureLoaded() {
         DebridSettingsRepository.ensureLoaded()
@@ -134,12 +143,14 @@ object CloudLibraryRepository {
                 providers = current.providers.map { it.copy(isLoading = true, errorMessage = null) },
             )
         }
-        scope.launch {
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
             if (cachedKeys != null) {
                 restoreCachedState(cachedKeys)
             }
             val previous = _uiState.value
             val refreshed = store.refresh().keepingItemsOnFailure(previous)
+            ensureActive()
             loadedConnectionKeys = connectedCloudConnectionKeys()
             _uiState.value = refreshed
             CloudLibraryCacheStore.save(loadedConnectionKeys.cacheSignature(), refreshed.providers)
