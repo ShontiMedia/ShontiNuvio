@@ -117,7 +117,8 @@ import java.util.Date
  * (github.com/Br0ck25/NuvioTVLauncher, GPL-3.0).
  *
  * The strip never takes the remote's focus by itself: its buttons can be focused only after [enter], which the menus
- * call (the pill: past its last item; the side menus: Up with nothing above).
+ * call (the pill: past its last item, and Down from its last buttons when the strip is in the picture below them;
+ * the side menus: Up with nothing above).
  */
 @Stable
 internal object ShontiHomeStrip {
@@ -125,6 +126,8 @@ internal object ShontiHomeStrip {
     var available by mutableStateOf(false)
     /** The remote is in the strip. */
     var entered by mutableStateOf(false)
+    /** No room beside the pill: the buttons are in the top picture's corner, below the menu. */
+    var belowMenu by mutableStateOf(false)
     /** Home's page is scrolled down: the card leaves the picture corner, where the rows are now. */
     var pageScrolled by mutableStateOf(false)
     /** Back to the top pill menu; null with a side menu. */
@@ -135,6 +138,9 @@ internal object ShontiHomeStrip {
         entered = true
         return true
     }
+
+    /** Down from the pill's buttons at its end (settings, profile). True when the strip is below them and took it. */
+    fun enterFromAbove(): Boolean = belowMenu && enter()
 
     /** With a side menu: an Up press the page did nothing with. True when it was used here. */
     fun onUnusedUp(event: KeyEvent, route: String?, focusManager: FocusManager): Boolean {
@@ -209,7 +215,12 @@ internal fun ShontiHomeStripOverlay(pillNavOn: Boolean, onOpenRoute: (String) ->
         ShontiHomeStrip.available = available
         onDispose { ShontiHomeStrip.available = false }
     }
-    DisposableEffect(Unit) { onDispose { ShontiHomeStrip.entered = false } }
+    DisposableEffect(Unit) {
+        onDispose {
+            ShontiHomeStrip.entered = false
+            ShontiHomeStrip.belowMenu = false
+        }
+    }
 
     var quickOpen by remember { mutableStateOf(false) }
     if (quickOpen) {
@@ -250,6 +261,7 @@ internal fun ShontiHomeStripOverlay(pillNavOn: Boolean, onOpenRoute: (String) ->
         val actionsInRow = !pillNavOn || (infoInRow && info.width + gapBetween + actions.width <= room)
         placement.infoInPicture = !infoInRow
         placement.cardInPicture = !actionsInRow
+        ShontiHomeStrip.belowMenu = !actionsInRow
         val bandTop = if (pillNavOn) PillNavTokens.barTopGap.roundToPx() else 14.dp.roundToPx()
         val band = PillNavTokens.barHeight.roundToPx()
         val pictureTop = (PICTURE_TOP + PICTURE_INSET).roundToPx()
@@ -383,7 +395,10 @@ private fun ActionsRow(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
-                    Key.DirectionUp -> true
+                    Key.DirectionUp -> {
+                        if (ShontiHomeStrip.belowMenu) ShontiHomeStrip.exitToMenu?.invoke()
+                        true
+                    }
                     Key.DirectionDown -> { toPage(); true }
                     Key.DirectionLeft, Key.DirectionRight -> {
                         val outwards = (event.key == Key.DirectionRight) != rtl
