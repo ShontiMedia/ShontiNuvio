@@ -21,6 +21,15 @@ object ShontiHebrewBadge {
     private val BADGE_EN = BADGE_HE.copy(name = "Hebrew")
     private val BADGE get() = if (ShontiLang.isHebrew) BADGE_HE else BADGE_EN
 
+    // A plain "עברית" on a file that only has Hebrew subtitles was read as "dubbed": the badge now says which it is.
+    private val DUBBED = Regex("""מדובב|דיבוב""")
+    private val SUBS = Regex("""(?i)(heb[\s._-]?subs?|מתורגם|תרגום|כתוביות)""")
+    private val DUBBED_BADGE get() = BADGE_HE.copy(name = heEn("מדובב", "Hebrew dub"))
+    private val SUBS_BADGE get() = BADGE_HE.copy(name = heEn("כתוביות בעברית", "Hebrew subs"))
+
+    private fun textOf(stream: StreamItem): String =
+        listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints.filename).joinToString(" ")
+
     fun hasHebrew(stream: StreamItem): Boolean {
         val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints.filename)
             .joinToString(" ")
@@ -29,5 +38,16 @@ object ShontiHebrewBadge {
 
     /** The badge to add in front of the stream's own label badges, or nothing. */
     fun extra(stream: StreamItem): List<StreamBadge> =
-        if (stream.badges.none { it.name == BADGE.name } && hasHebrew(stream)) listOf(BADGE) else emptyList()
+        if (stream.badges.none { it.name == BADGE.name } && hasHebrew(stream)) {
+            val text = textOf(stream)
+            listOf(
+                when {
+                    DUBBED.containsMatchIn(text) -> DUBBED_BADGE
+                    SUBS.containsMatchIn(text) -> SUBS_BADGE
+                    else -> BADGE
+                },
+            )
+        } else {
+            emptyList()
+        }
 }
