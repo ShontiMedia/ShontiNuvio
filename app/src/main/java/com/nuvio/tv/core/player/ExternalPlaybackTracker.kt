@@ -528,7 +528,7 @@ class ExternalPlaybackTracker @Inject constructor(
                         ?: return@withTimeoutOrNull null
                     val s = metadata.season ?: return@withTimeoutOrNull null
                     val e = metadata.episode ?: return@withTimeoutOrNull null
-                    skipIntroRepository.getSkipIntervals(imdbId, s, e)
+                    skipIntroRepository.getSkipIntervals(imdbId, s, e, askIntroHater = false)
                 }
             }
         }

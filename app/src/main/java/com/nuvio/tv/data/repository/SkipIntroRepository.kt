@@ -155,9 +155,15 @@ class SkipIntroRepository @Inject constructor(
     }
 
     /**
-     * Standard path for IMDB-identified content.
+     * Standard path for IMDB-identified content. [askIntroHater] is off where someone waits for the
+     * answer: IntroHater can take over ten seconds.
      */
-    suspend fun getSkipIntervals(imdbId: String?, season: Int, episode: Int): List<SkipInterval> = coroutineScope {
+    suspend fun getSkipIntervals(
+        imdbId: String?,
+        season: Int,
+        episode: Int,
+        askIntroHater: Boolean = true
+    ): List<SkipInterval> = coroutineScope {
         if (imdbId == null) return@coroutineScope emptyList()
         val cacheKey = "$imdbId:$season:$episode"
         cache[cacheKey]?.let { return@coroutineScope it }
@@ -194,7 +200,7 @@ class SkipIntroRepository @Inject constructor(
             introDbDeferred.await(),
             aniSkipDeferred.await(),
             animeSkipDeferred.await()
-        ).ifEmpty { fetchFromIntroHater(cacheKey, onFailure) }
+        ).ifEmpty { if (askIntroHater) fetchFromIntroHater(cacheKey, onFailure) else onFailure().let { emptyList() } }
             .also { if (complete) cache[cacheKey] = it }
     }
 
