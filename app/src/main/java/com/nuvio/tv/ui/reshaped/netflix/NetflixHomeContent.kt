@@ -72,6 +72,7 @@ import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.LocalStartupSplashEnabled
 import com.nuvio.tv.ui.components.ContinueWatchingSection
 import com.nuvio.tv.ui.components.PosterCardStyle
+import com.nuvio.tv.ui.screens.home.ScrollToTopEffect
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
 import com.nuvio.tv.ui.screens.home.HomeEvent
 import com.nuvio.tv.ui.screens.home.HomeRow
@@ -232,9 +233,7 @@ private fun NetflixHomeContent(
         }
     }
 
-    LaunchedEffect(scrollToTopTrigger) {
-        if (scrollToTopTrigger > 0) columnListState.scrollToItem(0, 0)
-    }
+    ScrollToTopEffect(scrollToTopTrigger) { columnListState.scrollToItem(0, 0) }
     LaunchedEffect(billboardFocused) {
         if (billboardFocused && (columnListState.firstVisibleItemIndex != 0 || columnListState.firstVisibleItemScrollOffset != 0)) {
             columnListState.animateScrollToItem(0)

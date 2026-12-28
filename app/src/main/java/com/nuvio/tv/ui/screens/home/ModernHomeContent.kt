@@ -327,11 +327,7 @@ fun ModernHomeContent(
         }
     }
 
-    LaunchedEffect(scrollToTopTrigger) {
-        if (scrollToTopTrigger > 0) {
-            verticalRowListState.scrollToItem(0, 0)
-        }
-    }
+    ScrollToTopEffect(scrollToTopTrigger) { verticalRowListState.scrollToItem(0, 0) }
 
     val currentView = LocalView.current
     val metricsHolder = PerformanceMetricsState.getHolderForHierarchy(currentView)
