@@ -1,10 +1,17 @@
 name: ShontiNuvio Tests
 
 # The unit tests, next to shonti-build.yml on the same pushes. A separate workflow so that the APK is not
-# delayed by the tests; a red run here means "look before promoting", it does not stop the test build.
+# delayed by the tests; a red run here does not stop the test build, but shonti-promote.yml refuses to release it.
 # Uses no secrets.
 on:
   workflow_dispatch:
+  # shonti-promote.yml runs the tests itself for a commit that has no finished run.
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to test
+        required: true
+        type: string
   push:
     branches: [main, 'claude/**']
     paths-ignore:
@@ -14,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: shonti-tests-${{ github.ref }}
+  group: shonti-tests-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -25,6 +32,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Set up Java
         uses: actions/setup-java@v4
