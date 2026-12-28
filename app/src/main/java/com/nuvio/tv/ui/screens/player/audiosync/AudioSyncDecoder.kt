@@ -19,13 +19,15 @@ import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Decodes the copied compressed audio on its own low-priority thread with a private [MediaCodec]
+ * Decodes the copied compressed audio on its own low-priority thread with the bundled FFmpeg decoder
  * and feeds mono PCM to [analyzer]. The same thread also analyses the player's own decoded audio
  * handed over by [PlaybackAudioTap] (see [offerPlaybackPcm]) with a separate [liveAnalyzer].
  *
- * Decoders that cannot run a second instance next to the player's are never used, so playback is
- * never starved of its decoder; in that case the bundled FFmpeg software decoder is used instead, and
- * only formats neither can decode fall back to the playback tap. The
+ * FFmpeg comes first because its buffers belong to the app. A second [MediaCodec] next to the player's
+ * lends buffers of the system's media process, and on some TVs writing to one crashed the app in native
+ * code, which cannot be caught. MediaCodec is left for formats FFmpeg cannot decode; there, decoders that
+ * cannot run a second instance next to the player's are never used, so playback is never starved of its
+ * decoder. Only formats neither can decode fall back to the playback tap. The
  * queues are bounded; if analysis falls behind, input is dropped and the gap is left unknown.
  */
 internal class AudioSyncDecoder(
@@ -33,7 +35,7 @@ internal class AudioSyncDecoder(
     private val liveAnalyzer: SpeechAnalyzer?,
     /**
      * Whether a vendor decoder that allows several instances may be used. Off for extra decoders
-     * next to the look-ahead one, which keep to platform software decoders and FFmpeg.
+     * next to the look-ahead one, which keep to FFmpeg and platform software decoders.
      */
     private val allowVendorDecoders: Boolean = true,
     /** Called once per audio format that has no usable decoder. */
@@ -57,6 +59,8 @@ internal class AudioSyncDecoder(
     // Decoder-thread state.
     private var codec: MediaCodec? = null
     private var ffmpeg: AudioSyncFfmpegDecoder? = null
+    /** Failures in a row per format; after [MAX_FFMPEG_FAILURES] the format goes to MediaCodec. */
+    private val ffmpegFailures = HashMap<String, Int>()
     private var codecFormat: Format? = null
     private var outputChannels = 0
     private var outputRate = 0
@@ -182,6 +186,8 @@ internal class AudioSyncDecoder(
         if (thread != null) return
         thread = Thread({ runLoop() }, "NuvioAudioSync").apply {
             isDaemon = true
+            // FFmpeg's own thread inherits this one's Java priority: 4 is Android's background level.
+            priority = Thread.NORM_PRIORITY - 1
             start()
         }
     }
@@ -290,6 +296,7 @@ internal class AudioSyncDecoder(
         } catch (error: Exception) {
             lastError = error.javaClass.simpleName
             SyncLog.w("ffmpeg decode failed for ${sample.format.sampleMimeType}: ${error.message}")
+            sample.format.sampleMimeType?.let { ffmpegFailures[it] = (ffmpegFailures[it] ?: 0) + 1 }
             releaseCodec()
             analyzer?.reset()
         }
@@ -297,6 +304,7 @@ internal class AudioSyncDecoder(
 
     private fun drainFfmpeg(decoder: AudioSyncFfmpegDecoder) {
         decoder.drain { data, timeUs ->
+            if (ffmpegFailures.isNotEmpty()) ffmpegFailures.clear()
             outputChannels = decoder.channelCount
             outputRate = decoder.sampleRate
             centerIndex = if (outputChannels >= 3) 2 else -1
@@ -370,17 +378,7 @@ internal class AudioSyncDecoder(
         outputRate = format.sampleRate
         outputFloat = false
         centerIndex = if (format.channelCount >= 3) 2 else -1
-        val created = runCatching { createCodec(format) }.onFailure {
-            SyncLog.w("no usable MediaCodec for $mime: ${it.message}")
-        }.getOrNull()
-        if (created != null) {
-            codec = created
-            codecFormat = format
-            decoderName = created.name
-            SyncLog.i("decoding $mime ${format.channelCount}ch ${format.sampleRate}Hz with ${created.name}")
-            return true
-        }
-        val software = if (AudioSyncFfmpegDecoder.supports(mime)) {
+        val software = if ((ffmpegFailures[mime] ?: 0) < MAX_FFMPEG_FAILURES && AudioSyncFfmpegDecoder.supports(mime)) {
             runCatching { AudioSyncFfmpegDecoder(format) }.onFailure {
                 SyncLog.w("ffmpeg decoder failed for $mime: ${it.message}")
             }.getOrNull()
@@ -394,6 +392,16 @@ internal class AudioSyncDecoder(
             outputFloat = true
             decoderName = software.name
             SyncLog.i("decoding $mime ${format.channelCount}ch ${format.sampleRate}Hz with ${software.name}")
+            return true
+        }
+        val created = runCatching { createCodec(format) }.onFailure {
+            SyncLog.w("no usable MediaCodec for $mime: ${it.message}")
+        }.getOrNull()
+        if (created != null) {
+            codec = created
+            codecFormat = format
+            decoderName = created.name
+            SyncLog.i("decoding $mime ${format.channelCount}ch ${format.sampleRate}Hz with ${created.name}")
             return true
         }
         unsupportedMimes += mime
@@ -431,7 +439,7 @@ internal class AudioSyncDecoder(
      * Prefers platform software decoders. Otherwise accepts a vendor decoder (Dolby AC3/E-AC3 on many
      * phones) only when the platform reports it is not hardware-backed and it supports more than one
      * instance, so opening a second one next to the player's is safe. Before Android 10 that cannot
-     * be told, so those devices use FFmpeg instead.
+     * be told, so those devices never use one.
      */
     private fun findDecoder(mime: String): String? {
         val infos = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { info ->
@@ -506,5 +514,6 @@ internal class AudioSyncDecoder(
         private const val MAX_QUEUED_BYTES = 8 * 1024 * 1024
         private const val INPUT_TIMEOUT_US = 5_000L
         private const val MAX_INPUT_ATTEMPTS = 40
+        private const val MAX_FFMPEG_FAILURES = 3
     }
 }

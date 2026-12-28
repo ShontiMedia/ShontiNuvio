@@ -111,6 +111,18 @@ internal class AudioSubtitleSyncController(
         }, "NuvioAudioSyncReference").apply { isDaemon = true }
     }
 
+    // Parsing the references and matching them to the chosen subtitle is long, allocating work (seconds each).
+    // Four at once took every core of a 2 GB box and kept its garbage collector busy, which froze the screen:
+    // there they go one at a time. Downloads stay parallel.
+    private val referenceWorkers = if (SpotConnections.isLowMemoryTv(appContext)) 1 else MAX_REFERENCES
+    private val parsePermits = java.util.concurrent.Semaphore(referenceWorkers)
+    private val referenceMatchPool: ExecutorService = Executors.newFixedThreadPool(referenceWorkers) { runnable ->
+        Thread({
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            runnable.run()
+        }, "NuvioAudioSyncMatch").apply { isDaemon = true }
+    }
+
     // Model initialization must not queue behind subtitle HTTP requests. Keep its existing
     // background priority so loading does not take CPU priority over video playback.
     private val recognizerLoader: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
@@ -891,6 +903,7 @@ internal class AudioSubtitleSyncController(
         aligner.shutdownNow()
         fetchPool.shutdownNow()
         referenceFetchPool.shutdownNow()
+        referenceMatchPool.shutdownNow()
         // Do not interrupt native initialization. A late acquisition is returned below by
         // its worker, and the cache can serve the next player instead of starting over.
         recognizerLoader.shutdown()
@@ -1127,7 +1140,12 @@ internal class AudioSubtitleSyncController(
             awaitStartupQuiet()
             val body = downloadWithRetry(candidate)
             val downloadedAt = SystemClock.elapsedRealtime()
-            dialogueOf(parseSidecarTimedCuesRobust(body, url).cues).also { dialogue ->
+            parsePermits.acquire()
+            try {
+                dialogueOf(parseSidecarTimedCuesRobust(body, url).cues)
+            } finally {
+                parsePermits.release()
+            }.also { dialogue ->
                 SyncLog.i(
                     "reference $url: queued ${queuedMs}ms, downloaded in ${downloadedAt - startedAt}ms, " +
                         "parsed in ${SystemClock.elapsedRealtime() - downloadedAt}ms (${dialogue.size} lines)"
@@ -1198,33 +1216,51 @@ internal class AudioSubtitleSyncController(
         engine.expectReferences(REFERENCE_WAIT_MS)
         for (candidate in references) {
             fetchReference(candidate, urgent = true) { dialogue ->
-                if (session !== current) return@fetchReference
-                val bridgingAt = SystemClock.elapsedRealtime()
-                val referenceTrack = SubtitleSpeechTrack.fromCues(dialogue)
-                val bridge = SubtitleBridge.align(current.track, referenceTrack)
-                SyncLog.i("reference ${candidate.url}: bridge=$bridge in ${SystemClock.elapsedRealtime() - bridgingAt}ms")
-                pool?.addReference(candidate.url, dialogue)
-                if (bridge != null) {
-                    matched.incrementAndGet()
-                    engine.addReference(ReferenceSubtitle(candidate.url, dialogue, bridge))
-                    if (noUsableReference) {
-                        noUsableReference = false
-                        updateListening()
+                referenceMatchPool.execute {
+                    try {
+                        matchReference(current, engine, candidate, dialogue, references.size, matched, finished)
+                    } catch (error: Exception) {
+                        SyncLog.w("reference matching failed for ${candidate.url}: ${error.message}")
                     }
                 }
-                val done = finished.incrementAndGet()
-                referenceStatus = when {
-                    matched.get() > 0 -> "${matched.get()} of $done matched your subtitle's timing"
-                    done < references.size -> "checking ($done of ${references.size})…"
-                    else -> "none matched your subtitle's timing"
-                }
-                if (done == references.size && matched.get() == 0) {
-                    problem = "English subtitles don't line up with yours (different release?), using speech detection"
-                    engine.expectReferences(0L)
-                    noUsableReference = true
-                    updateListening()
-                }
             }
+        }
+    }
+
+    private fun matchReference(
+        current: Session,
+        engine: AsrSyncEngine,
+        candidate: ReferenceCandidate,
+        dialogue: List<Triple<Long, Long, String>>,
+        total: Int,
+        matched: java.util.concurrent.atomic.AtomicInteger,
+        finished: java.util.concurrent.atomic.AtomicInteger,
+    ) {
+        if (session !== current) return
+        val bridgingAt = SystemClock.elapsedRealtime()
+        val referenceTrack = SubtitleSpeechTrack.fromCues(dialogue)
+        val bridge = SubtitleBridge.align(current.track, referenceTrack)
+        SyncLog.i("reference ${candidate.url}: bridge=$bridge in ${SystemClock.elapsedRealtime() - bridgingAt}ms")
+        pool?.addReference(candidate.url, dialogue)
+        if (bridge != null) {
+            matched.incrementAndGet()
+            engine.addReference(ReferenceSubtitle(candidate.url, dialogue, bridge))
+            if (noUsableReference) {
+                noUsableReference = false
+                updateListening()
+            }
+        }
+        val done = finished.incrementAndGet()
+        referenceStatus = when {
+            matched.get() > 0 -> "${matched.get()} of $done matched your subtitle's timing"
+            done < total -> "checking ($done of $total)…"
+            else -> "none matched your subtitle's timing"
+        }
+        if (done == total && matched.get() == 0) {
+            problem = "English subtitles don't line up with yours (different release?), using speech detection"
+            engine.expectReferences(0L)
+            noUsableReference = true
+            updateListening()
         }
     }
 

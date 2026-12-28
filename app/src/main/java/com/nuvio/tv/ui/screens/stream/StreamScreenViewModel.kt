@@ -138,9 +138,9 @@ class StreamScreenViewModel @Inject constructor(
     private var pendingCacheSaveJob: Job? = null
     private var streamBadgePresentationJob: Job? = null
     private var streamFilterExpandJob: Job? = null
-    private var streamFilterFullList: List<Stream> = emptyList()
+    @Volatile private var streamFilterFullList: List<Stream> = emptyList()
     /** Shonti: the source last played for this title, marked and shown first in the list. */
-    private var lastPlayedLink: com.nuvio.tv.data.local.CachedStreamLink? = null
+    @Volatile private var lastPlayedLink: com.nuvio.tv.data.local.CachedStreamLink? = null
     private var streamBadgePresentationRequestId = 0L
     private var badgedAddonNames: Set<String> = emptySet()
     private var playbackMetaVideos: List<Video>? = null
@@ -329,7 +329,7 @@ class StreamScreenViewModel @Inject constructor(
             val unplayable = com.nuvio.tv.core.usenet.UnplayableReleases.get(context)
             unplayable.revision.drop(1).collect { arrangeUsenetOutcomes(unplayable) }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             // Shonti: back from a source that did not open, the star moves on to another one. The list stays as it is.
             com.nuvio.tv.core.player.FailedSources.revision.drop(1).collect {
                 val state = _uiState.value
@@ -646,52 +646,38 @@ class StreamScreenViewModel @Inject constructor(
                         connectionFitCaptured = true
                     }
                 }
-                // Shonti (owner rule 2026-12-13): debrid, free, our Telegram, other Telegram add-ons; YouTube last below.
-                val addonOrderedStreams = com.nuvio.tv.shonti.ShontiSourceTiers.orderGroups(
-                    StreamAutoPlaySelector.orderAddonStreams(addonStreamGroups, sourceOrder, preferredServerNames)
-                )
                 val maxQuality = com.nuvio.tv.shonti.ShontiMaxQuality.isEnabled(context).also { maxQualityFirst = it }
+                val listFit = if (maxQuality) null else connectionFit
                 // Shonti (owner 2026-12-23): "best for this screen" weighs the measured speed; not with "max quality first".
-                sourceView.connection = (if (maxQuality) null else connectionFit)
-                    ?.let { com.nuvio.tv.shonti.ShontiConnection(it.connectionMbps, it.maxBitrateMbps) }
-                val deviceFiltered = com.nuvio.tv.shonti.device.ShontiDeviceFilter.apply(
-                    context,
-                    com.nuvio.tv.shonti.ShontiHebrewBadge.hebrewFirst(
+                sourceView.connection = listFit?.let { com.nuvio.tv.shonti.ShontiConnection(it.connectionMbps, it.maxBitrateMbps) }
+                // Shonti: every step below reads each source's texts with regexes. With hundreds of sources that froze
+                // weak TVs for seconds, so none of it runs on the main thread.
+                val orderedAddonStreams = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    // Shonti (owner rule 2026-12-13): debrid, free, our Telegram, other Telegram add-ons; YouTube last below.
+                    val addonOrderedStreams = com.nuvio.tv.shonti.ShontiSourceTiers.orderGroups(
+                        StreamAutoPlaySelector.orderAddonStreams(addonStreamGroups, sourceOrder, preferredServerNames)
+                    )
+                    val deviceFiltered = com.nuvio.tv.shonti.device.ShontiDeviceFilter.apply(
                         context,
-                        // Shonti "max quality first" (owner 2026-12-18) overrides the connection fit.
-                        (if (maxQuality) null else connectionFit)?.applyToGroups(addonOrderedStreams) ?: addonOrderedStreams,
-                    ), // Shonti: Hebrew subtitles/dubbing first inside each add-on
-                ) // Shonti: hide / lower sources this device can't play
-                val orderedAddonStreams = com.nuvio.tv.shonti.ShontiYoutubeLast.pinLast(com.nuvio.tv.shonti.ShontiReleaseCard.pinFirst(
-                    if (maxQuality) {
-                        com.nuvio.tv.shonti.ShontiMaxQuality.sortGroups(deviceFiltered) { com.nuvio.tv.shonti.device.ShontiDeviceFilter.fits(context, it) }
-                    } else deviceFiltered,
-                )) // Shonti: "מתי יגיע לרשת?" card always first, YouTube (from Shonti Data) always last (owner rules 2026-12-12)
+                        com.nuvio.tv.shonti.ShontiHebrewBadge.hebrewFirst(
+                            context,
+                            // Shonti "max quality first" (owner 2026-12-18) overrides the connection fit.
+                            listFit?.applyToGroups(addonOrderedStreams) ?: addonOrderedStreams,
+                        ), // Shonti: Hebrew subtitles/dubbing first inside each add-on
+                    ) // Shonti: hide / lower sources this device can't play
+                    com.nuvio.tv.shonti.ShontiYoutubeLast.pinLast(com.nuvio.tv.shonti.ShontiReleaseCard.pinFirst(
+                        if (maxQuality) {
+                            com.nuvio.tv.shonti.ShontiMaxQuality.sortGroups(deviceFiltered) { com.nuvio.tv.shonti.device.ShontiDeviceFilter.fits(context, it) }
+                        } else deviceFiltered,
+                    )) // Shonti: "מתי יגיע לרשת?" card always first, YouTube (from Shonti Data) always last (owner rules 2026-12-12)
+                }
 
                 // Preserve badges already computed by prior badge jobs so they
                 // don't vanish when repository emits fresh (badge-less) streams.
-                val existingBadgedStreams = _uiState.value.allStreams
-                    .filter { it.badges.isNotEmpty() }
-                    .associateBy { it.badgeMergeKey() }
+                val badgesFrom = _uiState.value.allStreams
+                var mergedAddonStreams = orderedAddonStreams.withKnownBadges(badgesFrom)
 
-                val mergedAddonStreams = if (existingBadgedStreams.isEmpty()) {
-                    orderedAddonStreams
-                } else {
-                    orderedAddonStreams.map { group ->
-                        group.copy(
-                            streams = group.streams.map { stream ->
-                                val existing = existingBadgedStreams[stream.badgeMergeKey()]
-                                if (existing != null && stream.badges.isEmpty()) {
-                                    stream.copy(badges = existing.badges)
-                                } else {
-                                    stream
-                                }
-                            }
-                        )
-                    }
-                }
-
-                val allStreams = mergedAddonStreams.flattenInSearchOrder()
+                var allStreams = mergedAddonStreams.flattenInSearchOrder()
                 // Results-page only: no extra search, delay, or request from details.
                 prefetchTopUsenet(allStreams)
                 val availableAddons = mergedAddonStreams.map { it.addonName }
@@ -763,8 +749,10 @@ class StreamScreenViewModel @Inject constructor(
                 } else if (!shouldAutoSelect) {
                     null
                 } else {
+                    val candidates = allStreams
                     StreamAutoPlaySelector.selectAutoPlayStreamAsync(
-                        streams = maxQualityPick(allStreams), // Shonti: max quality first, when on
+                        // Shonti: max quality first, when on
+                        streams = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { maxQualityPick(candidates) },
                         mode = playerSettings.streamAutoPlayMode,
                         regexPattern = playerSettings.streamAutoPlayRegex,
                         rankedRegexPatterns = playerSettings.streamAutoPlayRankedRegex,
@@ -776,14 +764,33 @@ class StreamScreenViewModel @Inject constructor(
                         preferBingeGroupInSelection = persistedBingeGroup != null
                     )
                 }
+
+                // Shonti: the list is built on the worker too. A sort, filter or add-on picked meanwhile builds it again.
+                val listStreams = allStreams
+                var currentFilter: String?
+                var fullFiltered: List<Stream>
+                do {
+                    val choice = listChoice()
+                    val filter = choice.addon?.takeIf { it in availableAddons }
+                    currentFilter = filter
+                    fullFiltered = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        sourcesListFor(listStreams, filter)
+                    }
+                } while (choice != listChoice())
+                // From here to the state update nothing suspends.
+                // Badges the badge job added while the worker was busy.
+                val badgedNow = _uiState.value.allStreams
+                if (badgedNow !== badgesFrom) {
+                    mergedAddonStreams = mergedAddonStreams.withKnownBadges(badgedNow)
+                    allStreams = mergedAddonStreams.flattenInSearchOrder()
+                    fullFiltered = fullFiltered.withBadgesFrom(badgesByKey(badgedNow))
+                }
                 // A manual selection can complete while matching is on the worker.
                 if (autoPlayHandledForSession || resolvedAutoPlayTarget) selectedAutoPlayStream = null
                 if (selectedAutoPlayStream != null) {
                     resolvedAutoPlayTarget = true
                 }
 
-                val currentFilter = _uiState.value.selectedAddonFilter?.takeIf { it in availableAddons }
-                val fullFiltered = sourcesListFor(allStreams, currentFilter)
                 streamFilterFullList = fullFiltered
                 val currentPageSize = _uiState.value.filteredStreams.size
                 val isFirstLoad = currentPageSize == 0
@@ -1456,6 +1463,17 @@ class StreamScreenViewModel @Inject constructor(
         }
     }
 
+    /** What the user picked that shapes the list; compared around work done off the main thread. */
+    private data class ListChoice(
+        val addon: String?,
+        val sort: com.nuvio.tv.shonti.ShontiSort,
+        val filters: com.nuvio.tv.shonti.ShontiSourceFilters,
+        val lastPlayed: com.nuvio.tv.data.local.CachedStreamLink?,
+    )
+
+    private fun listChoice() =
+        ListChoice(_uiState.value.selectedAddonFilter, sourceView.sort, sourceView.filters, lastPlayedLink)
+
     /** The list shown for [filter] (null = all): grouped by provider, last played source first (Shonti). */
     private fun sourcesListFor(allStreams: List<Stream>, filter: String?): List<Stream> =
         pinned(groupStreamsByProvider(if (filter == null) allStreams else allStreams.filter { it.addonGroupName == filter }))
@@ -1478,13 +1496,18 @@ class StreamScreenViewModel @Inject constructor(
         sourceView.runtimeSeconds = knownRuntime?.times(60)
             ?: if (season != null) 45 * 60 else 120 * 60
         val startsAtOnce: (Stream) -> Boolean = { com.nuvio.tv.shonti.ShontiSourceTiers.isCachedDebrid(it) }
-        val playsWell: (Stream) -> Boolean = { com.nuvio.tv.shonti.device.ShontiDeviceFilter.fits(context, it) }
+        // The texts of a source don't change while the page is open, and this list is built many times.
+        val playsWell: (Stream) -> Boolean = { stream ->
+            playsWellCache.getOrPut(stream.badgeMergeKey()) { com.nuvio.tv.shonti.device.ShontiDeviceFilter.fits(context, stream) }
+        }
         val out = sourceView.apply(streams, { it.badgeMergeKey() }, startsAtOnce, playsWell)
         _bestForScreen.value = sourceView.bestForScreen(
             out, { it.badgeMergeKey() }, startsAtOnce, playsWell, com.nuvio.tv.core.player.FailedSources::contains
         )
         return out
     }
+
+    private val playsWellCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
     private val screenForMatch: com.nuvio.tv.shonti.ShontiScreen by lazy {
         runCatching { com.nuvio.tv.shonti.ShontiScreen.of(com.nuvio.tv.shonti.device.ShontiDeviceCaps.get(context)) }
@@ -1541,7 +1564,7 @@ class StreamScreenViewModel @Inject constructor(
 
     /** Shonti: read the last played source again (after playback) and move it up in the list. */
     private fun refreshLastPlayed() {
-        viewModelScope.launch {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             pendingCacheSaveJob?.join()
             val last = streamLinkCacheDataStore.getValid(streamCacheKey, com.nuvio.tv.shonti.ShontiLastPlayed.MAX_AGE_MS)
             if (last == lastPlayedLink) return@launch
@@ -2758,6 +2781,21 @@ class StreamScreenViewModel @Inject constructor(
         }
     }
 
+}
+
+private fun badgesByKey(streams: List<Stream>): Map<String, Stream> =
+    streams.filter { it.badges.isNotEmpty() }.associateBy { it.badgeMergeKey() }
+
+private fun List<Stream>.withBadgesFrom(badged: Map<String, Stream>): List<Stream> = map { stream ->
+    if (stream.badges.isNotEmpty()) stream
+    else badged[stream.badgeMergeKey()]?.let { stream.copy(badges = it.badges) } ?: stream
+}
+
+/** Badges already found for the same streams in [known] are kept on this fresh copy of them. */
+private fun List<AddonStreams>.withKnownBadges(known: List<Stream>): List<AddonStreams> {
+    val badged = badgesByKey(known)
+    if (badged.isEmpty()) return this
+    return map { group -> group.copy(streams = group.streams.withBadgesFrom(badged)) }
 }
 
 internal fun Stream.badgeMergeKey(): String {

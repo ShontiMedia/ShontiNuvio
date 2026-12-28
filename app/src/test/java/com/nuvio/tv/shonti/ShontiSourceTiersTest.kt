@@ -106,6 +106,21 @@ class ShontiSourceTiersTest {
         assertEquals(listOf(foreign, hebrew, free), ShontiSourceTiers.orderFlat(listOf(foreign, free, hebrew), hebrewDubFirst = false))
     }
 
+    @Test fun flatListKeepsTheIncomingOrderInsideEachTier() {
+        val mixed = (0 until 300).map { i ->
+            when (i % 5) {
+                0 -> s("Telegram", "Stremiogram", "$i")
+                1 -> s("Shonti Data 1080p", "Shonti Data", "🌐 P2P $i")
+                2 -> s("🏆 מאוחסן • 1080p • RD", "Shonti Debrid", "$i")
+                3 -> inAppTb("Shonti Data").copy(description = "$i")
+                else -> s("🏆 מאוחסן • 1080p • RD", "Shonti Debrid", "$i\n🗣️ 🇬🇧,🇮🇱")
+            }
+        }
+        val out = ShontiSourceTiers.orderFlat(mixed)
+        val expected = listOf(4, 2, 3, 1, 0).flatMap { kind -> mixed.filterIndexed { i, _ -> i % 5 == kind } }
+        assertEquals(expected, out)
+    }
+
     @Test fun shontiDebridComesBeforeShontiMobile() {
         assertEquals(
             listOf("A", "Shonti Debrid", "Shonti Debrid (2)", "Shonti Mobile", "B"),
