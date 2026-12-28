@@ -1,0 +1,1 @@
+• 📁 Folders that said "Addon not found" after signing in to a Nuvio account now open with their titles, and a new Nuvio account gets the Shonti build by itself. An account with add-ons you added yourself stays as it is.

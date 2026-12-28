@@ -24,6 +24,7 @@ object TelegramRepository {
     private val markerPath get() = "$baseDir/tdlib_session_ok"
 
     val authState: StateFlow<TelegramAuthState> get() = TelegramClient.authState
+    val signInError: StateFlow<String?> get() = TelegramClient.signInError
 
     internal fun initialize() {
         if (!TelegramConfig.isConfigured || !TelegramClient.isAvailable) return
@@ -49,6 +50,12 @@ object TelegramRepository {
     fun startAuth() {
         if (!TelegramConfig.isConfigured) return
         TelegramClient.initialize(baseDir)
+    }
+
+    /** Another try after a failed or stuck sign-in. */
+    fun retryAuth() {
+        if (!TelegramConfig.isConfigured) return
+        if (TelegramClient.authState.value is TelegramAuthState.Idle) startAuth() else TelegramClient.retry()
     }
 
     fun requestQrCode() = TelegramClient.requestQrCode()

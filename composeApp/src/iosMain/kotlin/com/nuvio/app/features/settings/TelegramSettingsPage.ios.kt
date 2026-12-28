@@ -1,7 +1,6 @@
 package com.nuvio.app.features.settings
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +35,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.telegram.TelegramAuthState
 import com.nuvio.app.features.telegram.TelegramRepository
+import com.nuvio.app.features.telegram.telegramRefusalText
 import com.nuvio.app.shonti.heEn
 
 @Composable
@@ -49,8 +49,20 @@ internal actual fun TelegramSettingsPage(
     var passwordInput by remember { mutableStateOf("") }
     var cacheSize by remember { mutableStateOf(TelegramRepository.getCacheSize()) }
 
+    val refusal by TelegramRepository.signInError.collectAsState()
+
     androidx.compose.runtime.LaunchedEffect(Unit) {
         TelegramRepository.startAuth()
+    }
+    // No answer for long (no internet, or a network that blocks Telegram): say so and offer another try.
+    val connecting = authState is TelegramAuthState.Initializing
+    var attempt by remember { mutableStateOf(0) }
+    var slow by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(connecting, attempt) {
+        slow = false
+        if (!connecting) return@LaunchedEffect
+        kotlinx.coroutines.delay(15_000)
+        slow = true
     }
 
     Column(
@@ -107,6 +119,7 @@ internal actual fun TelegramSettingsPage(
                             }),
                             modifier = Modifier.fillMaxWidth()
                         )
+                        refusal?.let { TelegramRefusalLine(it) }
                         Spacer(modifier = Modifier.height(16.dp))
                         Button(
                             onClick = {
@@ -124,13 +137,28 @@ internal actual fun TelegramSettingsPage(
             }
 
             is TelegramAuthState.Initializing -> {
-                Box(
+                Column(
                     modifier = Modifier.fillMaxWidth().padding(32.dp),
-                    contentAlignment = Alignment.Center
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.padding(end = 16.dp))
                         Text(heEn("מתחבר לטלגרם...", "Connecting to Telegram..."))
+                    }
+                    if (slow) {
+                        Text(
+                            text = heEn(
+                                "אין תשובה מטלגרם. בדקו את החיבור לאינטרנט ונסו שוב",
+                                "Telegram is not answering. Check the internet connection and try again"
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(onClick = {
+                            attempt++
+                            TelegramRepository.retryAuth()
+                        }) { Text(heEn("נסו שוב", "Try again")) }
                     }
                 }
             }
@@ -166,6 +194,7 @@ internal actual fun TelegramSettingsPage(
                             }),
                             modifier = Modifier.fillMaxWidth()
                         )
+                        refusal?.let { TelegramRefusalLine(it) }
                         Spacer(modifier = Modifier.height(16.dp))
                         Button(
                             onClick = {
@@ -211,6 +240,7 @@ internal actual fun TelegramSettingsPage(
                             }),
                             modifier = Modifier.fillMaxWidth()
                         )
+                        refusal?.let { TelegramRefusalLine(it) }
                         Spacer(modifier = Modifier.height(16.dp))
                         Button(
                             onClick = {
@@ -297,13 +327,13 @@ internal actual fun TelegramSettingsPage(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = state.message,
+                            text = telegramRefusalText(state.message),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Button(
-                            onClick = { TelegramRepository.startAuth() },
+                            onClick = { TelegramRepository.retryAuth() },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                         ) {
                             Text(heEn("נסו שוב", "Try again"))
@@ -313,6 +343,16 @@ internal actual fun TelegramSettingsPage(
             }
         }
     }
+}
+
+@Composable
+private fun TelegramRefusalLine(message: String) {
+    Text(
+        text = telegramRefusalText(message),
+        modifier = Modifier.padding(top = 8.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.error
+    )
 }
 
 private fun formatBytes(bytes: Long): String = when {

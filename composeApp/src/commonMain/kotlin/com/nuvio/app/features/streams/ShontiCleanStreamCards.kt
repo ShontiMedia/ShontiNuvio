@@ -129,6 +129,28 @@ internal object ShontiCleanCards {
         return fileTypeRegex.find(text)?.groupValues?.get(1)?.uppercase()
     }
 
+    /** What a card shows, as one string: two sources with the same one look identical in the list. */
+    private fun looks(stream: StreamItem): String {
+        val info = SmartStreamQuality.cached(stream)
+        return listOf(
+            stream.addonName, info.resolution?.label, headline(stream, info), subsLine(stream),
+            info.sizeBytes?.let(::formatSmartSize), fileType(stream),
+        ).joinToString("|")
+    }
+
+    /** For sources that look the same as an earlier one: its number among them (2, 3...). The first gets none. */
+    fun copyNumbers(streams: List<StreamItem>): Map<StreamItem, Int> {
+        val seen = HashMap<String, Int>()
+        val out = HashMap<StreamItem, Int>()
+        streams.forEach { stream ->
+            if (stream in out) return@forEach
+            val n = (seen[looks(stream)] ?: 0) + 1
+            seen[looks(stream)] = n
+            if (n > 1) out[stream] = n
+        }
+        return out
+    }
+
     private fun isDubbed(stream: StreamItem): Boolean = allText(stream).let { it.contains("מדובב") || it.contains("דיבוב") }
 
     private fun languageName(code: String): String = when (code) {
@@ -371,6 +393,7 @@ internal fun ShontiCleanStreamCard(
     stream: StreamItem,
     bestInfo: SmartStreamInfo?,
     enabled: Boolean,
+    copyNumber: Int? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -433,7 +456,11 @@ internal fun ShontiCleanStreamCard(
                 if (stream.addonName.isNotBlank() && stream.addonName != headline) {
                     Text(
                         // With the file type, so the same film as mp4 and as mkv does not look like one card twice.
-                        text = listOfNotNull(stream.addonName, ShontiCleanCards.fileType(stream)).joinToString(" · "),
+                        text = listOfNotNull(
+                            stream.addonName,
+                            ShontiCleanCards.fileType(stream),
+                            copyNumber?.let { heEn("אפשרות $it", "Option $it") },
+                        ).joinToString(" · "),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textMuted,
                         maxLines = 2,

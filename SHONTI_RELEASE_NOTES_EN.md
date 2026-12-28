@@ -1,5 +1,20 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• 📶 When the network returns after a longer cut, the video goes on sooner, Telegram films included
+• 📶 A short Wi-Fi drop no longer stops the video: the app reconnects and continues from the same point
+• ✈️ Telegram live broadcasts: the list is kept and opens at once next time, also after leaving a broadcast or the app. The first time, each broadcast shows as soon as it is found, without waiting for the whole check.
+• 🎵 Music: when the internet drops in the middle of a song, the song waits and carries on from the same second once it is back, instead of skipping to the next one.
+• 📡 Live TV: the settings now say that channels can also come from Xtream and from a Stalker portal (address and MAC), not only from an M3U playlist.
+• 🛡️ If a sync fails right after signing in, the add-ons saved in your account stay as they are.
+• 🔤 Subtitles that showed as symbols such as "×©×œ" are now shown properly in Hebrew.
+• ⏭️ A source that did not open is picked automatically only when nothing else is left, for 6 hours. The sources list keeps its order.
+• 🖼️ iPhone: movies and episodes from Telegram now show small preview pictures when you move along the progress bar
+• 🔎 A 1080p file made from a 4K disc is no longer taken for 4K, in "Play best for this device" and in the order of the sources list
+• 📡 Live TV: arrows to the previous and next channel in the middle of the player, following the list you picked the channel from. They also show while a channel loads or fails. The channel list now opens from the regular player too.
+• ✨ A new, clean sources screen: each source is a short card with quality, picture and sound, subtitles and size, and the arrow opens all the details
+• 🐱 "Shonti picked this for you": the recommended source is one card with the reasons in plain words, and a tap plays it
+• ⚙️ The full cards are still there: Settings, Shonti, Sources, "Clean source cards"
+• 📶 The app notices within seconds that the internet is back: an open folder loads by itself, and folders such as Netflix and HBO Max load even if the app was opened without internet, without restarting it.
 • When a show gets a new episode, your Trakt and other tracker history is no longer removed
 • 📡 Live TV: channels from a Stalker portal that did not open because the portal sends its link in a slightly different format now open.
 • ⚡ Shonti Debrid shows once in the sources list. If there were two, the one linked in the app is on; the other is switched off and can be turned back on in the add-ons list.
