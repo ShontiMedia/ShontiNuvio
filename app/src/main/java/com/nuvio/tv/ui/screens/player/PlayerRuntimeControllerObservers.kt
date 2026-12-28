@@ -740,6 +740,42 @@ internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int
     }
 }
 
+/**
+ * Asks SkipDB for the credits of a movie nothing else marks. It needs the length of the playing file, so
+ * it runs once playback knows it, and again when another source turns out to be another cut.
+ */
+internal fun PlayerRuntimeController.maybeFetchFallbackMovieCredits() {
+    if (!skipIntroEnabled || !contentType.equals("movie", ignoreCase = true)) return
+    val durationMs = currentPlaybackDurationMs()
+    if (durationMs <= 0L) return
+    val id = contentId
+    val videoId = currentVideoId
+    val content = "$id|$videoId"
+    if (content == fallbackMovieCreditsContent &&
+        kotlin.math.abs(durationMs - fallbackMovieCreditsDurationMs) <= SAME_CUT_TOLERANCE_MS
+    ) return
+    fallbackMovieCreditsContent = content
+    fallbackMovieCreditsDurationMs = durationMs
+    fallbackMovieCreditsJob?.cancel()
+    if (fallbackMovieCredits.isNotEmpty()) {
+        fallbackMovieCredits = emptyList()
+        recomputeMergedSkipIntervals()
+    }
+    fallbackMovieCreditsJob = scope.launch {
+        // Some files only settle on their real length after a moment, and IntroDB may answer first.
+        delay(FALLBACK_CREDITS_SETTLE_MS)
+        if (skipIntervals.hasMovieCredits()) return@launch
+        val credits = withTimeoutOrNull(15_000L) {
+            skipIntroRepository.getMovieCreditsFromSkipDb(id, videoId, durationMs)
+        }.orEmpty()
+        fallbackMovieCredits = credits
+        recomputeMergedSkipIntervals()
+    }
+}
+
+private const val SAME_CUT_TOLERANCE_MS = 2_000L
+private const val FALLBACK_CREDITS_SETTLE_MS = 5_000L
+
 /** Store API results and recompute the merged skipIntervals. */
 private fun PlayerRuntimeController.setApiSkipIntervals(api: List<SkipInterval>) {
     apiSkipIntervals = api
@@ -749,7 +785,8 @@ private fun PlayerRuntimeController.setApiSkipIntervals(api: List<SkipInterval>)
 /** Recompute the merged skipIntervals from chapters (priority) + API (gap-fill). */
 internal fun PlayerRuntimeController.recomputeMergedSkipIntervals() {
     val isMovie = contentType.equals("movie", ignoreCase = true)
-    val merged = mergeSkipIntervals(apiSkipIntervals, chapterSkipIntervals, isMovie = isMovie)
+    val known = mergeSkipIntervals(apiSkipIntervals, chapterSkipIntervals, isMovie = isMovie)
+    val merged = if (isMovie) known.withFallbackCredits(fallbackMovieCredits) else known
     if (merged == skipIntervals) return
     skipIntervals = merged
 }

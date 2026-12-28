@@ -46,6 +46,55 @@ data class IntroDbSegment(
     @Json(name = "updated_at") val updatedAt: String? = null
 )
 
+// --- IntroHater API ---
+
+/** Community skip times for shows, keyed by "imdbId:season:episode". Keyless reads. Data: ODbL v1.0. */
+interface IntroHaterApi {
+    @GET("segments/{videoId}")
+    suspend fun getSegments(@Path("videoId") videoId: String): Response<List<IntroHaterSegment>>
+}
+
+@JsonClass(generateAdapter = true)
+data class IntroHaterSegment(
+    @Json(name = "start") val start: Double? = null,
+    @Json(name = "end") val end: Double? = null,
+    @Json(name = "label") val label: String? = null,
+    @Json(name = "votes") val votes: Int? = null
+)
+
+// --- SkipDB API ---
+
+/**
+ * Community skip times, used for the credits of movies. The duration (whole seconds) picks the times
+ * that belong to this cut of the movie. Keyless reads. Data: ODbL v1.0.
+ */
+interface SkipDbApi {
+    @GET("segments")
+    suspend fun getMovieSegments(
+        @Query("imdb_id") imdbId: String,
+        @Query("duration") durationSeconds: Long
+    ): Response<SkipDbResponse>
+}
+
+@JsonClass(generateAdapter = true)
+data class SkipDbResponse(
+    @Json(name = "segments") val segments: SkipDbSegments? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SkipDbSegments(
+    @Json(name = "outro") val outro: SkipDbSegment? = null,
+    @Json(name = "preview") val preview: SkipDbSegment? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SkipDbSegment(
+    @Json(name = "start_ms") val startMs: Long? = null,
+    @Json(name = "end_ms") val endMs: Long? = null,
+    // "exact" and "shifted" fit this file; "out-of-range" and "agnostic" may belong to another cut.
+    @Json(name = "match") val match: String? = null
+)
+
 // --- AniSkip API ---
 
 interface AniSkipApi {

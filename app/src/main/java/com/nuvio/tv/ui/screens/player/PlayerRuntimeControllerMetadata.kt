@@ -471,6 +471,7 @@ internal fun PlayerRuntimeController.showStreamSourceIndicator(stream: Stream) {
 }
 
 internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) {
+    maybeFetchFallbackMovieCredits()
     if (skipIntervals.isEmpty()) {
         if (_uiState.value.activeSkipInterval != null) {
             _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = false) }
@@ -502,6 +503,7 @@ internal fun PlayerRuntimeController.updateActiveSkipInterval(positionMs: Long) 
         val activeKey = active.autoSkipKey()
         if (
             segmentType != null &&
+            active.autoSkip &&
             segmentType in autoSkipSegmentTypes &&
             activeKey !in autoSkippedIntervalKeys &&
             !isPartyControlLocked

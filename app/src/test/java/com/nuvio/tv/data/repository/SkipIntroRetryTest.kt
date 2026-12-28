@@ -20,7 +20,7 @@ class SkipIntroRetryTest {
     private val simkl = mockk<SimklIdResolver> {
         coEvery { resolveIds(any(), any(), any(), any()) } returns null
     }
-    private val repository = SkipIntroRepository(mockk(), aniSkip, mockk(), simkl, mockk(), mockk())
+    private val repository = SkipIntroRepository(mockk(), aniSkip, mockk(), simkl, mockk(), mockk(), mockk(), mockk(), mockk())
 
     private val found = Response.success(
         AniSkipResponse(found = true, results = listOf(AniSkipResult(AniSkipInterval(10.0, 100.0), "op")))

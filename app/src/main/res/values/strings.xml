@@ -477,6 +477,10 @@
     <string name="licenses_attributions_mdblist_body">Nuvio uses MDBList for ratings, watched history and playback tracking. Nuvio is not affiliated with or endorsed by MDBList.</string>
     <string name="licenses_attributions_introdb_title">IntroDB</string>
     <string name="licenses_attributions_introdb_body">Nuvio uses the IntroDB API for community-provided intro, recap, credits, and preview timestamps used by skip controls. Nuvio is not affiliated with or endorsed by IntroDB.</string>
+    <string name="licenses_attributions_introhater_title">IntroHater</string>
+    <string name="licenses_attributions_introhater_body">Community-provided skip times for shows come from the IntroHater database, available under the Open Database License (ODbL) v1.0. The app is not affiliated with or endorsed by IntroHater.</string>
+    <string name="licenses_attributions_skipdb_title">SkipDB</string>
+    <string name="licenses_attributions_skipdb_body">Credits times for movies come from the SkipDB database, available under the Open Database License (ODbL) v1.0. The app is not affiliated with or endorsed by SkipDB.</string>
     <string name="licenses_attributions_imdb_title">IMDb Non-Commercial Datasets</string>
     <string name="licenses_attributions_imdb_body">Nuvio uses IMDb Non-Commercial Datasets, including title.ratings.tsv.gz, for IMDb ratings and vote counts. Information courtesy of IMDb (https://www.imdb.com). Used with permission. IMDb data is for personal and non-commercial use under IMDb terms.</string>
     <string name="licenses_attributions_exoplayer_title">AndroidX Media3 ExoPlayer 1.8.0</string>

@@ -663,6 +663,11 @@ class PlayerRuntimeController(
     internal var autoSkipSegmentTypes: Set<AutoSkipSegmentType> = emptySet()
     internal var playerSettingsInitialized: Boolean = false
     internal var skipIntroFetchedKey: String? = null
+    /** Credits from SkipDB, and the content and file length they were asked for. */
+    internal var fallbackMovieCredits: List<SkipInterval> = emptyList()
+    internal var fallbackMovieCreditsContent: String? = null
+    internal var fallbackMovieCreditsDurationMs: Long = 0L
+    internal var fallbackMovieCreditsJob: Job? = null
     internal val autoSkippedIntervalKeys: MutableSet<String> = mutableSetOf()
     internal var lastActiveSkipType: String? = null
     internal var autoSubtitleSelected: Boolean = false

@@ -52,6 +52,12 @@ import org.checkerframework.checker.nullness.qual.RequiresNonNull;
   private static final int VALID_FLOAT32_ELEMENT_SIZE_BYTES = 4;
   private static final int VALID_FLOAT64_ELEMENT_SIZE_BYTES = 8;
 
+  /** A frame is a few MB at most; a larger element among them is a damaged size. */
+  private static final long MAX_MEDIA_ELEMENT_SIZE_BYTES = 32L * 1024 * 1024;
+
+  /** Fonts and pictures stored in the file, which can be larger than any frame. */
+  private static final int ID_ATTACHMENTS = 0x1941A469;
+
   private final byte[] scratch;
   private final ArrayDeque<MasterElement> masterElementsStack;
   private final VarintReader varintReader;
@@ -94,6 +100,10 @@ import org.checkerframework.checker.nullness.qual.RequiresNonNull;
       if (elementState == ELEMENT_STATE_READ_ID) {
         long result = varintReader.readUnsignedVarint(input, true, false, MAX_ID_BYTES);
         if (result == C.RESULT_MAX_LENGTH_EXCEEDED) {
+          if (processor.canSkipDamage()) {
+            throw ParserException.createForMalformedContainer(
+                "Invalid element ID", /* cause= */ null);
+          }
           result = maybeResyncToNextLevel1Element(input);
         } else {
           elementIdLength = varintReader.getLastLength();
@@ -113,6 +123,12 @@ import org.checkerframework.checker.nullness.qual.RequiresNonNull;
       }
 
       @EbmlProcessor.ElementType int type = processor.getElementType(elementId);
+      if (type != EbmlProcessor.ELEMENT_TYPE_MASTER
+          && isImplausibleSize(input)
+          && processor.canSkipDamage()) {
+        throw ParserException.createForMalformedContainer(
+            "Implausible element size: " + elementContentSize, /* cause= */ null);
+      }
       switch (type) {
         case EbmlProcessor.ELEMENT_TYPE_MASTER:
           long elementContentPosition = input.getPosition();
@@ -167,6 +183,13 @@ import org.checkerframework.checker.nullness.qual.RequiresNonNull;
               "Invalid element type " + type, /* cause= */ null);
       }
     }
+  }
+
+  /** Whether the current element is too large to be real, or claims to go on past the file. */
+  private boolean isImplausibleSize(ExtractorInput input) {
+    return (elementContentSize > MAX_MEDIA_ELEMENT_SIZE_BYTES && elementId != ID_ATTACHMENTS)
+        || (input.getLength() != C.LENGTH_UNSET
+            && elementContentSize > input.getLength() - input.getPosition());
   }
 
   /**

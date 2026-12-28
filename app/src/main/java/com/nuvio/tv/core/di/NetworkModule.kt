@@ -12,6 +12,8 @@ import com.nuvio.tv.data.remote.api.SupportersApi
 import com.nuvio.tv.data.remote.api.TraktApi
 import com.nuvio.tv.data.remote.api.TrailerApi
 import com.nuvio.tv.data.remote.api.IntroDbApi
+import com.nuvio.tv.data.remote.api.IntroHaterApi
+import com.nuvio.tv.data.remote.api.SkipDbApi
 import com.nuvio.tv.data.remote.api.MDBListApi
 import com.nuvio.tv.data.remote.api.ParentalGuideApi
 import com.nuvio.tv.data.remote.api.PlaybackIssueReportApi
@@ -444,6 +446,26 @@ object NetworkModule {
     @Singleton
     fun provideAniSkipApi(@Named("aniSkip") retrofit: Retrofit): AniSkipApi =
         retrofit.create(AniSkipApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideIntroHaterApi(okHttpClient: OkHttpClient, moshi: Moshi): IntroHaterApi =
+        Retrofit.Builder()
+            .baseUrl("https://introhater.com/api/")
+            .client(okHttpClient)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(IntroHaterApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSkipDbApi(okHttpClient: OkHttpClient, moshi: Moshi): SkipDbApi =
+        Retrofit.Builder()
+            .baseUrl("https://api.skipdb.tv/api/")
+            .client(okHttpClient)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(SkipDbApi::class.java)
 
     @Provides
     @Singleton

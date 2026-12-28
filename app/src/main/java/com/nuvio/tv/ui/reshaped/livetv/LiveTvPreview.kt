@@ -247,6 +247,8 @@ internal class LiveTvPreviewPlayer(private val context: Context) {
         return ExoPlayer.Builder(context)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
+            // A 30 fps channel would ask Android to run the whole screen at 30 Hz, guide included.
+            .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
             .build()
             .apply {
                 volume = 0f

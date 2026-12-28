@@ -698,6 +698,30 @@ public class MatroskaExtractor implements Extractor {
   private long seekPositionAfterReadingTracks = C.INDEX_UNSET;
   private long clusterTimecodeUs = C.TIME_UNSET;
 
+  // Files without usable Cues: stock Media3 marks them unseekable, so every seek went back to 0:00. When
+  // the duration and the size are known, a byte position is estimated from the time and reading goes on
+  // from the next Cluster. This and the skipping of damaged data below follow ARVIO (ProdigyV21/ARVIO,
+  // Apache-2.0).
+  private static final int RESYNC_BUFFER_SIZE = 64 * 1024;
+  private static final long MAX_RESYNC_BYTES = 256L * 1024 * 1024;
+  private long inputLength = C.LENGTH_UNSET;
+  private long readStartPosition = C.INDEX_UNSET;
+  private long firstClusterPosition = C.INDEX_UNSET;
+  private boolean indexlessSeeking;
+  private boolean resyncToCluster;
+  @Nullable private byte[] resyncBuffer;
+
+  // A damaged spot (a missing piece of a download is a run of zeros) made the reader throw, which ended
+  // playback for good. The rest of the file is fine, so reading goes on from the next Cluster.
+  /** Files that do not mark their keyframes must not stay without a picture. */
+  private static final long MAX_KEYFRAME_WAIT_US = 15_000_000;
+  /** With this many damaged spots and no picture in between, the file itself is the problem. */
+  private static final int MAX_DAMAGED_SPOTS_IN_A_ROW = 20;
+  private boolean awaitingKeyframe;
+  private long awaitingKeyframeSinceUs = C.TIME_UNSET;
+  private long damagePosition = C.INDEX_UNSET;
+  private int damagedSpotsInARow;
+
   // Reading state.
   private boolean haveOutputSample;
 
@@ -851,11 +875,13 @@ public class MatroskaExtractor implements Extractor {
   @Override
   public void seek(long position, long timeUs) {
     clusterTimecodeUs = C.TIME_UNSET;
-    blockState = BLOCK_STATE_START;
     pendingWholeCuesRetryPosition = C.INDEX_UNSET;
-    reader.reset();
-    varintReader.reset();
-    resetWriteSampleData();
+    // An estimated seek point usually lands inside a Cluster.
+    resyncToCluster = indexlessSeeking && position > 0;
+    awaitingKeyframe = false;
+    damagePosition = C.INDEX_UNSET;
+    damagedSpotsInARow = 0;
+    resetReadingState();
     inCuesElement = false;
     currentCueTimeUs = C.TIME_UNSET;
     currentCueTrackNumber = C.INDEX_UNSET;
@@ -867,6 +893,13 @@ public class MatroskaExtractor implements Extractor {
     if (!sentSeekMap) {
       perTrackCues.clear();
     }
+  }
+
+  private void resetReadingState() {
+    blockState = BLOCK_STATE_START;
+    reader.reset();
+    varintReader.reset();
+    resetWriteSampleData();
     for (int i = 0; i < tracks.size(); i++) {
       tracks.valueAt(i).reset();
     }
@@ -904,9 +937,31 @@ public class MatroskaExtractor implements Extractor {
 
   private int readFromInput(ExtractorInput input, PositionHolder seekPosition) throws IOException {
     haveOutputSample = false;
+    inputLength = input.getLength();
     boolean continueReading = true;
     while (continueReading && !haveOutputSample) {
-      continueReading = reader.read(input);
+      if (resyncToCluster) {
+        // Cleared only once done: a network error on the way comes back here.
+        continueReading = skipToNextCluster(input);
+        resyncToCluster = false;
+        continue;
+      }
+      readStartPosition = input.getPosition();
+      try {
+        continueReading = reader.read(input);
+      } catch (ParserException | IllegalStateException | IndexOutOfBoundsException e) {
+        if (!canSkipDamage() || ++damagedSpotsInARow > MAX_DAMAGED_SPOTS_IN_A_ROW) {
+          throw e;
+        }
+        Log.w(TAG, "Skipping damaged data near byte " + input.getPosition() + ": " + e.getMessage());
+        resetReadingState();
+        clusterTimecodeUs = C.TIME_UNSET;
+        awaitingKeyframe = true;
+        awaitingKeyframeSinceUs = C.TIME_UNSET;
+        damagePosition = input.getPosition();
+        resyncToCluster = true;
+        continue;
+      }
       if (pendingFinishTracks) {
         pendingFinishTracks = false;
         // Input is positioned right after the Tracks element (typically the first cluster),
@@ -941,8 +996,12 @@ public class MatroskaExtractor implements Extractor {
     if (!sentSeekMap || !isTruncatedEbmlTailError(error)) {
       return false;
     }
+    return isInTail(input, input.getPosition());
+  }
+
+  /** Whether so little of the file is left after {@code position} that the movie counts as over. */
+  private static boolean isInTail(ExtractorInput input, long position) {
     long length = input.getLength();
-    long position = input.getPosition();
     if (length == C.LENGTH_UNSET || length <= 0L) {
       return true;
     }
@@ -1137,6 +1196,13 @@ public class MatroskaExtractor implements Extractor {
           seekForTracks = true;
           break;
         }
+        if (firstClusterPosition == C.INDEX_UNSET) {
+          // The element starts where this reader.read() call began (ID and size precede the content).
+          firstClusterPosition =
+              readStartPosition != C.INDEX_UNSET && readStartPosition < contentPosition
+                  ? readStartPosition
+                  : max(0, contentPosition - 12);
+        }
         if (!sentSeekMap) {
           // We need to build cues before parsing the cluster.
           if (seekForCuesEnabled && cuesContentPosition != C.INDEX_UNSET) {
@@ -1149,9 +1215,9 @@ public class MatroskaExtractor implements Extractor {
               followedSeekHeadCount)) {
             seekForSeekHead = true;
           } else {
-            // We don't know where the Cues element is located. It's most likely omitted. Allow
-            // playback, but disable seeking.
-            extractorOutput.seekMap(new SeekMap.Unseekable(durationUs));
+            // We don't know where the Cues element is located. It's most likely omitted. Estimate
+            // seek positions instead when that is possible.
+            extractorOutput.seekMap(buildIndexlessSeekMap());
             sentSeekMap = true;
           }
         }
@@ -1232,7 +1298,7 @@ public class MatroskaExtractor implements Extractor {
           }
           if (!hasAnyCues || durationUs == C.TIME_UNSET) {
             // Cues are missing, empty, or duration is unknown.
-            extractorOutput.seekMap(new SeekMap.Unseekable(durationUs));
+            extractorOutput.seekMap(buildIndexlessSeekMap());
           } else {
             for (int i = 0; i < perTrackCues.size(); i++) {
               Collections.sort(perTrackCues.valueAt(i));
@@ -2129,7 +2195,12 @@ public class MatroskaExtractor implements Extractor {
           size += supplementalDataSize;
         }
       }
-      track.output.sampleMetadata(timeUs, flags, size, offset, track.cryptoData);
+      if (!isUndecodableAfterDamage(track, timeUs, flags)) {
+        track.output.sampleMetadata(timeUs, flags, size, offset, track.cryptoData);
+        if (track.type == C.TRACK_TYPE_VIDEO) {
+          damagedSpotsInARow = 0;
+        }
+      }
     }
     if (track.isHevc) {
       track.pendingDolbyVisionBlockAdditionalData = null;
@@ -2419,6 +2490,10 @@ public class MatroskaExtractor implements Extractor {
           sampleBytesRead += nalUnitLengthFieldLength;
           nalLength.setPosition(0);
           sampleCurrentNalBytesRemaining = nalLength.readUnsignedIntToInt();
+          if (sampleCurrentNalBytesRemaining > size - sampleBytesRead && canSkipDamage()) {
+            throw ParserException.createForMalformedContainer(
+                "NAL unit longer than its sample", /* cause= */ null);
+          }
           // Write a start code for the current NAL unit.
           nalStartCode.setPosition(0);
           output.sampleData(nalStartCode, 4);
@@ -2854,7 +2929,7 @@ public class MatroskaExtractor implements Extractor {
           || target == currentPosition
           || followedSeekHeadCount >= MAX_SEEK_HEAD_FOLLOWS) {
         if (!sentSeekMap) {
-          checkNotNull(extractorOutput).seekMap(new SeekMap.Unseekable(durationUs));
+          checkNotNull(extractorOutput).seekMap(buildIndexlessSeekMap());
           sentSeekMap = true;
         }
         return false;
@@ -2906,7 +2981,7 @@ public class MatroskaExtractor implements Extractor {
         seekForCuesEnabled, cuesContentPosition, pendingSeekHeadPosition, followedSeekHeadCount)) {
       seekForSeekHead = true;
     } else {
-      extractorOutput.seekMap(new SeekMap.Unseekable(durationUs));
+      extractorOutput.seekMap(buildIndexlessSeekMap());
       sentSeekMap = true;
     }
   }
@@ -2935,6 +3010,164 @@ public class MatroskaExtractor implements Extractor {
       return pendingSeekHeadPosition;
     }
     return position;
+  }
+
+  /**
+   * A seek map for a file without usable Cues: positions estimated from the time when the duration and
+   * the end of the data are known, {@link SeekMap.Unseekable} otherwise.
+   */
+  private SeekMap buildIndexlessSeekMap() {
+    long dataEnd = C.LENGTH_UNSET;
+    if (segmentContentPosition != C.INDEX_UNSET
+        && segmentContentSize > 0
+        // An unknown-size Segment decodes to a huge value; it can't be past the input.
+        && (inputLength == C.LENGTH_UNSET
+            || segmentContentSize <= inputLength - segmentContentPosition)) {
+      dataEnd = segmentContentPosition + segmentContentSize;
+    } else if (inputLength != C.LENGTH_UNSET) {
+      dataEnd = inputLength;
+    }
+    if (durationUs == C.TIME_UNSET
+        || durationUs <= 0
+        || firstClusterPosition == C.INDEX_UNSET
+        || dataEnd == C.LENGTH_UNSET
+        || dataEnd <= firstClusterPosition) {
+      return new SeekMap.Unseekable(durationUs);
+    }
+    indexlessSeeking = true;
+    return new IndexlessSeekMap(durationUs, firstClusterPosition, dataEnd);
+  }
+
+  /**
+   * Skips to the start of the next Cluster, after an estimated seek landed inside one or after damaged
+   * data. A Cluster is recognised by its ID, a valid size and a Timestamp (or CRC-32) child right after
+   * it, which random payload bytes practically never match.
+   *
+   * @return false if the end of the input was reached without finding a Cluster.
+   */
+  private boolean skipToNextCluster(ExtractorInput input) throws IOException {
+    if (resyncBuffer == null) {
+      resyncBuffer = new byte[RESYNC_BUFFER_SIZE];
+    }
+    byte[] buffer = resyncBuffer;
+    long skipped = 0;
+    while (skipped < MAX_RESYNC_BYTES) {
+      input.resetPeekPosition();
+      int filled = 0;
+      while (filled < buffer.length) {
+        int result = input.peek(buffer, filled, buffer.length - filled);
+        if (result == C.RESULT_END_OF_INPUT) {
+          break;
+        }
+        filled += result;
+      }
+      input.resetPeekPosition();
+      int match = findClusterStart(buffer, filled);
+      if (match >= 0) {
+        input.skipFully(match);
+        return true;
+      }
+      if (filled < buffer.length) {
+        input.skipFully(filled);
+        if (awaitingKeyframe && !isInTail(input, damagePosition)) {
+          // Ending here would count a movie with a missing part as watched.
+          throw ParserException.createForMalformedContainer(
+              "Nothing readable after the damaged data", /* cause= */ null);
+        }
+        return false;
+      }
+      // Keep the tail: a Cluster header may straddle the buffer boundary.
+      int advance = filled - CLUSTER_HEADER_PROBE_BYTES;
+      input.skipFully(advance);
+      skipped += advance;
+    }
+    if (awaitingKeyframe) {
+      throw ParserException.createForMalformedContainer(
+          "Damage longer than " + MAX_RESYNC_BYTES + " bytes", /* cause= */ null);
+    }
+    Log.w(TAG, "No Cluster found within " + MAX_RESYNC_BYTES + " bytes of the seek point");
+    return false;
+  }
+
+  /** Whether the header and index are read, so that only frames can be lost. */
+  private boolean canSkipDamage() {
+    return sentSeekMap
+        && firstClusterPosition != C.INDEX_UNSET
+        && seekPositionAfterBuildingCues == C.INDEX_UNSET;
+  }
+
+  /** After a damaged spot, frames that build on a lost one would only show garbage. */
+  private boolean isUndecodableAfterDamage(Track track, long timeUs, @C.BufferFlags int flags) {
+    if (!awaitingKeyframe || track.type != C.TRACK_TYPE_VIDEO) {
+      return false;
+    }
+    if (awaitingKeyframeSinceUs == C.TIME_UNSET) {
+      awaitingKeyframeSinceUs = timeUs;
+    }
+    awaitingKeyframe =
+        (flags & C.BUFFER_FLAG_KEY_FRAME) == 0
+            && timeUs - awaitingKeyframeSinceUs < MAX_KEYFRAME_WAIT_US;
+    return awaitingKeyframe;
+  }
+
+  /** ID (4) + longest size varint (8) + child ID byte. */
+  private static final int CLUSTER_HEADER_PROBE_BYTES = 13;
+
+  /* package */ static int findClusterStart(byte[] data, int length) {
+    for (int i = 0; i + CLUSTER_HEADER_PROBE_BYTES <= length; i++) {
+      if (data[i] != 0x1F
+          || data[i + 1] != 0x43
+          || data[i + 2] != (byte) 0xB6
+          || data[i + 3] != 0x75) {
+        continue;
+      }
+      int sizeLength = VarintReader.parseUnsignedVarintLength(data[i + 4]);
+      if (sizeLength == C.LENGTH_UNSET) {
+        continue;
+      }
+      int child = data[i + 4 + sizeLength] & 0xFF;
+      if (child == 0xE7 || child == 0xBF) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /** Maps a time to a byte position by interpolating over the Cluster data. */
+  /* package */ static final class IndexlessSeekMap implements SeekMap {
+
+    /** Land a little early, so the Cluster holding the target is found instead of the next. */
+    private static final long LEAD_IN_US = 3_000_000;
+
+    private final long durationUs;
+    private final long dataStart;
+    private final long dataEnd;
+
+    /* package */ IndexlessSeekMap(long durationUs, long dataStart, long dataEnd) {
+      this.durationUs = durationUs;
+      this.dataStart = dataStart;
+      this.dataEnd = dataEnd;
+    }
+
+    @Override
+    public boolean isSeekable() {
+      return true;
+    }
+
+    @Override
+    public long getDurationUs() {
+      return durationUs;
+    }
+
+    @Override
+    public SeekPoints getSeekPoints(long timeUs) {
+      long targetUs = Util.constrainValue(timeUs, 0, durationUs);
+      long estimateUs = max(0, targetUs - LEAD_IN_US);
+      long position =
+          dataStart + (long) ((double) estimateUs / durationUs * (dataEnd - dataStart));
+      position = Util.constrainValue(position, dataStart, max(dataStart, dataEnd - 1));
+      return new SeekPoints(new SeekPoint(targetUs, position));
+    }
   }
 
   private long scaleTimecodeToUs(long unscaledTimecode) throws ParserException {
@@ -3245,6 +3478,11 @@ public class MatroskaExtractor implements Extractor {
     @Override
     public boolean isLevel1Element(int id) {
       return MatroskaExtractor.this.isLevel1Element(id);
+    }
+
+    @Override
+    public boolean canSkipDamage() {
+      return MatroskaExtractor.this.canSkipDamage();
     }
 
     @Override

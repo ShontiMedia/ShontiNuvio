@@ -74,6 +74,8 @@ private const val PremiumizeUrl = "https://www.premiumize.me"
 private const val TorboxUrl = "https://torbox.app"
 private const val MdbListUrl = "https://mdblist.com"
 private const val IntroDbUrl = "https://introdb.app/"
+private const val IntroHaterUrl = "https://introhater.com/"
+private const val SkipDbUrl = "https://skipdb.tv/"
 private const val ImdbDatasetsUrl = "https://developer.imdb.com/non-commercial-datasets/"
 private const val ApacheLicenseUrl = "https://www.apache.org/licenses/LICENSE-2.0"
 private const val SherpaOnnxUrl = "https://github.com/k2-fsa/sherpa-onnx"
@@ -400,6 +402,16 @@ private fun dataAttributionItems() = listOf(
         body = stringResource(R.string.licenses_attributions_introdb_body),
         url = IntroDbUrl,
         logo = LicenseLogo.Drawable(R.drawable.introdb_favicon)
+    ),
+    LicenseAttributionItem(
+        title = stringResource(R.string.licenses_attributions_introhater_title),
+        body = stringResource(R.string.licenses_attributions_introhater_body),
+        url = IntroHaterUrl
+    ),
+    LicenseAttributionItem(
+        title = stringResource(R.string.licenses_attributions_skipdb_title),
+        body = stringResource(R.string.licenses_attributions_skipdb_body),
+        url = SkipDbUrl
     ),
     LicenseAttributionItem(
         title = stringResource(R.string.licenses_attributions_imdb_title),
