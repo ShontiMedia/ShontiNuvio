@@ -265,7 +265,7 @@ private fun ShontiSettingsBody(isTablet: Boolean, onTelegramClick: () -> Unit) {
                 } else {
                     SettingsNavigationRow(
                         title = heEn("מפתח Gemini מחובר", "Gemini key connected"),
-                        description = heEn("לחיצה מנתקת את המפתח.", "Tap to disconnect the key."),
+                        description = heEn("לחיצה מנתקת את המפתח: הוא נמחק מהשרת שלנו ומתנתק מכל המכשירים.", "Tap to disconnect the key: it is deleted from our server and disconnected on all your devices."),
                         icon = Icons.Rounded.LinkOff,
                         enabled = !busy,
                         isTablet = isTablet,
