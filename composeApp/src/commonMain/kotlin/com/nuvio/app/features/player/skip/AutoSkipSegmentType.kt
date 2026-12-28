@@ -21,7 +21,7 @@ enum class AutoSkipSegmentType(val storedValue: String) {
 }
 
 internal fun SkipInterval.shouldAutoSkip(selectedTypes: Set<AutoSkipSegmentType>): Boolean =
-    startTime.isFinite() && endTime.isFinite() && startTime >= 0 && endTime > startTime &&
+    autoSkip && startTime.isFinite() && endTime.isFinite() && startTime >= 0 && endTime > startTime &&
         AutoSkipSegmentType.fromSkipIntervalType(type) in selectedTypes
 
 internal fun List<SkipInterval>.intervalsAtSeekPositions(fromMs: Long, toMs: Long): List<SkipInterval> =

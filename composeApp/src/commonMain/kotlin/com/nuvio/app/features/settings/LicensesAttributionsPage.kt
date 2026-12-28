@@ -48,6 +48,8 @@ private const val PremiumizeUrl = "https://www.premiumize.me"
 private const val TorboxUrl = "https://torbox.app"
 private const val MdbListUrl = "https://mdblist.com"
 private const val IntroDbUrl = "https://introdb.app/"
+private const val IntroHaterUrl = "https://introhater.com/"
+private const val SkipDbUrl = "https://skipdb.tv/"
 private const val NuvioRepositoryUrl = "https://github.com/NuvioMedia/NuvioMobile"
 private const val MpvKitUrl = "https://github.com/mpvkit/MPVKit"
 private const val ApacheLicenseUrl = "https://www.apache.org/licenses/LICENSE-2.0"
@@ -404,6 +406,18 @@ private fun attributionItems(): List<AttributionItem> = listOf(
         bodyRes = Res.string.settings_licenses_attributions_introdb_body,
         logo = IntegrationLogo.IntroDb,
         link = IntroDbUrl,
+    ),
+    AttributionItem(
+        titleRes = Res.string.settings_licenses_attributions_introhater_title,
+        bodyRes = Res.string.settings_licenses_attributions_introhater_body,
+        logo = null,
+        link = IntroHaterUrl,
+    ),
+    AttributionItem(
+        titleRes = Res.string.settings_licenses_attributions_skipdb_title,
+        bodyRes = Res.string.settings_licenses_attributions_skipdb_body,
+        logo = null,
+        link = SkipDbUrl,
     ),
     AttributionItem(
         titleRes = Res.string.settings_licenses_attributions_imdb_title,

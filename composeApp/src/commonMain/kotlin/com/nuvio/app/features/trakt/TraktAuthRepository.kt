@@ -44,7 +44,9 @@ import kotlinx.coroutines.runBlocking
 
 object TraktAuthRepository : TrackingAuthProvider {
     private const val BASE_URL = "https://api.trakt.tv"
-    private const val AUTHORIZE_URL = "https://trakt.tv/oauth/authorize"
+    // Trakt drops the oauth routes of the api host on 1 February 2027.
+    private const val AUTH_BASE_URL = "https://auth.trakt.tv"
+    private const val AUTHORIZE_URL = "$AUTH_BASE_URL/oauth/authorize"
     internal const val ACTIVATE_URL = "https://trakt.tv/activate"
     private const val API_VERSION = "2"
     private const val DEVICE_CODE_PREFIX = "device:"
@@ -333,7 +335,7 @@ object TraktAuthRepository : TrackingAuthProvider {
 
         val response = runCatching {
             httpPostJsonWithHeaders(
-                url = "$BASE_URL/oauth/device/code",
+                url = "$AUTH_BASE_URL/oauth/device/code",
                 body = requestBody,
                 headers = emptyMap(),
             )
@@ -424,7 +426,7 @@ object TraktAuthRepository : TrackingAuthProvider {
 
         val response = runCatching {
             httpPostJsonWithHeaders(
-                url = "$BASE_URL/oauth/device/token",
+                url = "$AUTH_BASE_URL/oauth/device/token",
                 body = body,
                 headers = emptyMap(),
             )
@@ -526,7 +528,7 @@ object TraktAuthRepository : TrackingAuthProvider {
 
         val response = runCatching {
             httpPostJsonWithHeaders(
-                url = "$BASE_URL/oauth/token",
+                url = "$AUTH_BASE_URL/oauth/token",
                 body = body,
                 headers = emptyMap(),
             )
@@ -587,7 +589,7 @@ object TraktAuthRepository : TrackingAuthProvider {
             )
             runCatching {
                 httpPostJsonWithHeaders(
-                    url = "$BASE_URL/oauth/revoke",
+                    url = "$AUTH_BASE_URL/oauth/revoke",
                     body = body,
                     headers = emptyMap(),
                 )
@@ -629,7 +631,7 @@ object TraktAuthRepository : TrackingAuthProvider {
         val response = runCatching {
             httpRequestRaw(
                 method = "POST",
-                url = "$BASE_URL/oauth/token",
+                url = "$AUTH_BASE_URL/oauth/token",
                 body = body,
                 headers = mapOf(
                     "Accept" to "application/json",

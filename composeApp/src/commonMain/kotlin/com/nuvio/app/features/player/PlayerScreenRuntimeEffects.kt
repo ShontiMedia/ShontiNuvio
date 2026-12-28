@@ -55,6 +55,8 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 
 private const val SKIP_INTERVAL_RESOLVE_TIMEOUT_MS = 4_000L
+private const val COMMUNITY_SKIP_TIMEOUT_MS = 15_000L
+private const val FALLBACK_CREDITS_SETTLE_MS = 5_000L
 
 /**
  * Coarse view of the playback snapshot. The engine publishes a snapshot every 250ms, while the
@@ -785,9 +787,36 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
                     )
                 }
             }
-            apiSkipIntervals = intervals ?: return@launch
+            if (!intervals.isNullOrEmpty()) {
+                apiSkipIntervals = intervals
+                recomputeMergedSkipIntervals()
+                return@launch
+            }
+            val imdbId = vid.substringBefore(':').takeIf { it.startsWith("tt") } ?: return@launch
+            apiSkipIntervals = withTimeoutOrNull(COMMUNITY_SKIP_TIMEOUT_MS) {
+                SkipIntroRepository.getSkipIntervalsFromIntroHater(imdbId, season, episode)
+            }.orEmpty()
             recomputeMergedSkipIntervals()
         }
+    }
+
+    // Credits from SkipDB, for a movie nothing else marks. They depend on the length of the playing file,
+    // so another source that turns out to be another cut is looked up again.
+    LaunchedEffect(parentMetaId, activeVideoId, playbackSnapshot.durationMs, playerSettingsUiState.skipIntroEnabled) {
+        if (fallbackMovieCredits.isNotEmpty()) {
+            fallbackMovieCredits = emptyList()
+            recomputeMergedSkipIntervals()
+        }
+        val isMovie = (contentType ?: parentMetaType).equals("movie", ignoreCase = true)
+        val durationMs = playbackSnapshot.durationMs
+        if (!isMovie || durationMs <= 0L || !playerSettingsUiState.skipIntroEnabled) return@LaunchedEffect
+        // Some files only settle on their real length after a moment, and IntroDB may answer first.
+        delay(FALLBACK_CREDITS_SETTLE_MS)
+        if (playbackSnapshot.discExtraPlaying || skipIntervals.hasMovieCredits() || isNetworkOffline()) return@LaunchedEffect
+        fallbackMovieCredits = withTimeoutOrNull(COMMUNITY_SKIP_TIMEOUT_MS) {
+            SkipIntroRepository.getMovieCreditsFromSkipDb(parentMetaId, activeVideoId, durationMs)
+        }.orEmpty()
+        recomputeMergedSkipIntervals()
     }
 
     LaunchedEffect(

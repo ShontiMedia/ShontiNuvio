@@ -12,6 +12,34 @@ internal object SkipIntroApi {
     private const val ANISKIP_BASE = "https://api.aniskip.com/v2/"
     private const val ARM_BASE = "https://arm.haglund.dev/api/v2/"
     private const val ANIMESKIP_BASE = "https://api.anime-skip.com/"
+    private const val INTROHATER_BASE = "https://introhater.com/api/"
+    private const val SKIPDB_BASE = "https://api.skipdb.tv/api/"
+
+    // --- IntroHater and SkipDB: community times, keyless reads, data under ODbL v1.0 ---
+
+    /** Null when the request failed, so that the caller asks again next time. */
+    suspend fun getIntroHaterSegments(imdbId: String, season: Int, episode: Int): List<IntroHaterSegment>? =
+        try {
+            json.decodeFromString<List<IntroHaterSegment>>(
+                httpGetText("${INTROHATER_BASE}segments/$imdbId:$season:$episode"),
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+
+    /** The duration (whole seconds) picks the times that belong to this cut. Null when the request failed. */
+    suspend fun getSkipDbMovieSegments(imdbId: String, durationSeconds: Long): SkipDbResponse? =
+        try {
+            json.decodeFromString<SkipDbResponse>(
+                httpGetText("${SKIPDB_BASE}segments?imdb_id=$imdbId&duration=$durationSeconds"),
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
 
     // --- IntroDb ---
 
