@@ -2587,7 +2587,7 @@ private fun ExoPlayerSurface(
         playerView.applySubtitleStyleIfNeeded(subtitleStyle, assSubtitleStyle, subtitleLiftPx, subtitleTextSizePx)
     }
     // Nuvio RS hook: custom subtitle font, re-applied when it finishes loading or changes
-    LaunchedEffect(playerView) { com.nuvio.tv.reshaped.subtitlefont.SubtitleFontStore.font.collect { playerView.applySubtitleStyleIfNeeded(latestSubtitleStyle, latestAssSubtitleStyle, latestSubtitleLiftPx, force = true) } }
+    LaunchedEffect(playerView) { com.nuvio.tv.reshaped.subtitlefont.SubtitleFontStore.font.collect { playerView.applySubtitleStyleIfNeeded(latestSubtitleStyle, latestAssSubtitleStyle, latestSubtitleLiftPx, latestTextSizePx, force = true) } }
 }
 
 private fun PlayerView.enableComposeSurfaceSyncWorkaroundIfAvailable() {
