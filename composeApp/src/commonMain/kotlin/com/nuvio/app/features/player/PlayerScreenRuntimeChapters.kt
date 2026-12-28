@@ -95,5 +95,6 @@ internal fun PlayerScreenRuntime.clearChapterSkipState() {
 /** Recompute the merged skipIntervals from chapters (priority) + API (gap-fill). */
 internal fun PlayerScreenRuntime.recomputeMergedSkipIntervals() {
     val isMovie = (contentType ?: parentMetaType).equals("movie", ignoreCase = true)
-    skipIntervals = mergeSkipIntervals(apiSkipIntervals, chapterSkipIntervals, isMovie = isMovie)
+    val known = mergeSkipIntervals(apiSkipIntervals, chapterSkipIntervals, isMovie = isMovie)
+    skipIntervals = if (isMovie) known.withFallbackCredits(fallbackMovieCredits) else known
 }

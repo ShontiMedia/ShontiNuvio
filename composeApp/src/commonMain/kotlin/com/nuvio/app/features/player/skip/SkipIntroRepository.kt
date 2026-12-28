@@ -31,15 +31,48 @@ object SkipIntroRepository {
         if (!introDbConfigured ||
             (requireSkipIntroEnabled && !PlayerSettingsRepository.uiState.value.skipIntroEnabled)
         ) return emptyList()
-        val imdbId = resolveMovieSkipImdbId(
-            contentId, videoId,
-            resolveTmdb = { TmdbService.tmdbToImdb(it, "movie") },
-            resolveAnime = { source, id -> SimklIdResolver.resolveIds(source, id)?.imdb },
-        ) ?: return emptyList()
+        val imdbId = resolveMovieImdbId(contentId, videoId) ?: return emptyList()
         val cacheKey = "movie:$imdbId"
         cache[cacheKey]?.let { return it }
         val data = SkipIntroApi.getIntroDbMovieSegments(imdbId) ?: return emptyList()
         return data.movieSkipIntervals().also { cache[cacheKey] = it }
+    }
+
+    private suspend fun resolveMovieImdbId(contentId: String?, videoId: String?): String? =
+        resolveMovieSkipImdbId(
+            contentId, videoId,
+            resolveTmdb = { TmdbService.tmdbToImdb(it, "movie") },
+            resolveAnime = { source, id -> SimklIdResolver.resolveIds(source, id)?.imdb },
+        )
+
+    /**
+     * Credits of a movie from SkipDB, for movies IntroDB has no credits for. Movies circulate in several
+     * cuts, so the length of the file that is playing decides whether the times apply.
+     */
+    suspend fun getMovieCreditsFromSkipDb(contentId: String?, videoId: String?, durationMs: Long): List<SkipInterval> {
+        if (durationMs < SKIPDB_MIN_MOVIE_MS) return emptyList()
+        val imdbId = resolveMovieImdbId(contentId, videoId) ?: return emptyList()
+        val durationSeconds = (durationMs + 500L) / 1000L
+        val cacheKey = "skipdb:$imdbId:$durationSeconds"
+        cache[cacheKey]?.let { return it }
+        val response = SkipIntroApi.getSkipDbMovieSegments(imdbId, durationSeconds) ?: return emptyList()
+        val credits = skipDbCredits(response.segments, durationMs)
+        if (credits == null) {
+            cache[cacheKey] = emptyList()
+            return emptyList()
+        }
+        val creditsScene = withTimeoutOrNull(TMDB_KEYWORDS_TIMEOUT_MS) { TmdbService.movieHasCreditsScene(imdbId) }
+        val result = listOf(credits.copy(autoSkip = creditsScene == false))
+        if (creditsScene != null) cache[cacheKey] = result
+        return result
+    }
+
+    /** Times from IntroHater, for episodes no other provider knows. It can take over ten seconds. */
+    suspend fun getSkipIntervalsFromIntroHater(imdbId: String, season: Int, episode: Int): List<SkipInterval> {
+        val cacheKey = "introhater:$imdbId:$season:$episode"
+        cache[cacheKey]?.let { return it }
+        val segments = SkipIntroApi.getIntroHaterSegments(imdbId, season, episode) ?: return emptyList()
+        return introHaterIntervals(segments).also { cache[cacheKey] = it }
     }
 
     suspend fun getSkipIntervals(

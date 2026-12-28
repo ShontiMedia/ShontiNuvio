@@ -51,6 +51,15 @@ object TmdbService {
         return null
     }
 
+    /** Whether TMDB tags the movie with a scene during or after the credits. Null when TMDB did not answer. */
+    suspend fun movieHasCreditsScene(imdbId: String): Boolean? {
+        val tmdbId = ensureTmdbId(imdbId, "movie") ?: return null
+        return fetch<TmdbMovieKeywords>(
+            endpoint = "movie/$tmdbId/keywords",
+            apiKey = TmdbSettingsRepository.effectiveApiKey(),
+        )?.keywords?.any { it.name.orEmpty().contains("creditsstinger", ignoreCase = true) }
+    }
+
     suspend fun tmdbToImdb(tmdbId: Int, mediaType: String): String? {
         val apiKey = TmdbSettingsRepository.effectiveApiKey()
 
@@ -162,6 +171,12 @@ object TmdbService {
             else -> mediaType.trim().lowercase()
         }
 }
+
+@Serializable
+private data class TmdbMovieKeywords(val keywords: List<TmdbKeyword> = emptyList())
+
+@Serializable
+private data class TmdbKeyword(val name: String? = null)
 
 internal fun buildTmdbUrl(
     endpoint: String,

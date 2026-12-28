@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.player.skip.PlayerNextEpisodeRules
 import com.nuvio.app.features.player.skip.SkipInterval
 import com.nuvio.app.features.player.skip.segmentCategory
 
@@ -132,4 +133,17 @@ internal fun mergeSkipIntervals(
     val uncategorized = (chapterIntervals + apiIntervals)
         .filter { segmentCategory(it.type) == null }
     return chosen.values.toList() + uncategorized
+}
+
+internal fun List<SkipInterval>.hasMovieCredits(): Boolean =
+    any { it.type == "movie-credits" || it.type in PlayerNextEpisodeRules.OUTRO_SEGMENT_TYPES }
+
+/** Adds [credits] when nothing else marks the credits, ending before a known post-credits scene. */
+internal fun List<SkipInterval>.withFallbackCredits(credits: List<SkipInterval>): List<SkipInterval> {
+    if (credits.isEmpty() || hasMovieCredits()) return this
+    val scenes = filter { it.type == "post-credits" }
+    return this + credits.mapNotNull { credit ->
+        val end = scenes.filter { it.endTime > credit.startTime }.minOfOrNull { it.startTime }
+        if (end == null || end >= credit.endTime) credit else credit.copy(endTime = end).takeIf { end > it.startTime }
+    }
 }

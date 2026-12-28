@@ -269,6 +269,7 @@ internal class PlayerScreenRuntime(
      */
     var contentEndIntervals by mutableStateOf<List<SkipInterval>>(emptyList())
     var chapterSkipIntervals: List<SkipInterval> = emptyList()
+    var fallbackMovieCredits: List<SkipInterval> = emptyList()
     var apiSkipIntervals: List<SkipInterval> = emptyList()
     var skipDetectionChapters: List<PlayerChapter> = emptyList()
     var skipChaptersComputedForDuration: Long = 0L

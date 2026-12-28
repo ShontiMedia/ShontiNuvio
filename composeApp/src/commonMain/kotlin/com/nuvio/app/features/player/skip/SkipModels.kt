@@ -8,6 +8,9 @@ data class SkipInterval(
     val endTime: Double,
     val type: String,
     val provider: String,
+    // False when a scene may play during or after the credits: the button shows, but the
+    // automatic skip leaves the choice to the viewer.
+    val autoSkip: Boolean = true,
 )
 
 data class NextEpisodeInfo(
@@ -140,6 +143,37 @@ data class SubmitIntroRequest(
     @SerialName("start_ms") val startMs: Long,
     @SerialName("end_ms") val endMs: Long,
     @SerialName("segment_type") val segmentType: String,
+)
+
+// --- IntroHater API response model ---
+
+@Serializable
+data class IntroHaterSegment(
+    @SerialName("start") val start: Double? = null,
+    @SerialName("end") val end: Double? = null,
+    @SerialName("label") val label: String? = null,
+    @SerialName("votes") val votes: Int? = null,
+)
+
+// --- SkipDB API response models ---
+
+@Serializable
+data class SkipDbResponse(
+    @SerialName("segments") val segments: SkipDbSegments? = null,
+)
+
+@Serializable
+data class SkipDbSegments(
+    @SerialName("outro") val outro: SkipDbSegment? = null,
+    @SerialName("preview") val preview: SkipDbSegment? = null,
+)
+
+@Serializable
+data class SkipDbSegment(
+    @SerialName("start_ms") val startMs: Long? = null,
+    @SerialName("end_ms") val endMs: Long? = null,
+    // "exact" and "shifted" fit this file; "out-of-range" and "agnostic" may belong to another cut.
+    @SerialName("match") val match: String? = null,
 )
 
 // --- AniSkip API response models ---
