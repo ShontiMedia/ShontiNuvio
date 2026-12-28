@@ -322,7 +322,13 @@ internal fun PillNavScaffold(
                     }
                 },
                 onExitDown = {
-                    if (!focusManager.moveFocus(FocusDirection.Down)) {
+                    // Shonti: the settings and profile buttons sit above Home's strip when it is in the picture's corner.
+                    val atEnd = entries.any {
+                        it.key == state.focusedKey && (it.kind == PillNavEntryKind.Settings || it.kind == PillNavEntryKind.Profile)
+                    }
+                    val toStrip = atEnd && currentRoute == Screen.Home.route &&
+                        com.nuvio.tv.ui.screens.home.ShontiHomeStrip.enterFromAbove()
+                    if (!toStrip && !focusManager.moveFocus(FocusDirection.Down)) {
                         runCatching { contentFocusRequester.requestFocus() }
                     }
                 },
