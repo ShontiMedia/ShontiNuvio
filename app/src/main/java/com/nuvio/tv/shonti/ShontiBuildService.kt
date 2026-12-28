@@ -67,6 +67,7 @@ class ShontiBuildService @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gson = Gson()
     private val mutex = Mutex()
+    private val geminiMutex = Mutex()
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     /** What happened the last time the build was applied, for the settings row ("ok:..." or "error:..."). */
@@ -336,7 +337,7 @@ class ShontiBuildService @Inject constructor(
     var debridManifestUrl: String?
         get() = prefs.getString(KEY_DEBRID, null)?.takeIf { it.isNotBlank() }
         private set(value) {
-            prefs.edit().putString(KEY_DEBRID, value.orEmpty()).apply()
+            saveConnection(KEY_DEBRID, value, ShontiConnectionsBackup.DEBRID)
             connectionsTick.value++
         }
 
@@ -372,9 +373,31 @@ class ShontiBuildService @Inject constructor(
     var subsToken: String?
         get() = prefs.getString(KEY_SUBS_TOKEN, null)?.takeIf { it.isNotBlank() }
         private set(value) {
-            prefs.edit().putString(KEY_SUBS_TOKEN, value.orEmpty()).apply()
+            saveConnection(KEY_SUBS_TOKEN, value, ShontiConnectionsBackup.GEMINI)
             connectionsTick.value++
         }
+
+    /** Slots disconnected on this TV and not linked again ([ShontiConnectionsBackup]): a backup never fills them. */
+    val disconnected: Set<String>
+        get() = prefs.getStringSet(KEY_DISCONNECTED, emptySet()).orEmpty().toSet()
+
+    /** Marks of the links that were disconnected or replaced: old copies of them leave the backup. */
+    val goneConnections: Set<String>
+        get() = prefs.getStringSet(KEY_GONE, emptySet()).orEmpty().toSet()
+
+    /** One write for the link and its marks, so a TV switched off right after a disconnect still remembers it. */
+    private fun saveConnection(key: String, value: String?, slot: String, onThisTv: Boolean = true) {
+        val new = value?.takeIf { it.isNotBlank() }
+        val old = prefs.getString(key, null)?.takeIf { it.isNotBlank() && it != new }
+        val gone = goneConnections +
+            setOfNotNull(old?.let { ShontiConnectionsBackup.mark(slot, it) }) -
+            setOfNotNull(new?.let { ShontiConnectionsBackup.mark(slot, it) })
+        prefs.edit()
+            .putString(key, new.orEmpty())
+            .putStringSet(KEY_DISCONNECTED, if (new == null && onThisTv) disconnected + slot else disconnected - slot)
+            .putStringSet(KEY_GONE, gone)
+            .apply()
+    }
 
     private val connectionsTick = kotlinx.coroutines.flow.MutableStateFlow(0)
 
@@ -391,8 +414,56 @@ class ShontiBuildService @Inject constructor(
     }
 
     suspend fun setSubsToken(token: String?): Boolean {
+        val old = subsToken
+        if (old != null && old != token) {
+            // The site holds the key itself: it is deleted there too, now or at the next start with a network.
+            prefs.edit().putStringSet(KEY_GEMINI_UNLINK, pendingGeminiUnlinks() + old).apply()
+        }
         subsToken = token
+        scope.launch { sendGeminiUnlinks() }
         return withContext(Dispatchers.IO) { runCatching { updateAccount() }.getOrDefault(false) }
+    }
+
+    private fun pendingGeminiUnlinks(): Set<String> = prefs.getStringSet(KEY_GEMINI_UNLINK, emptySet()).orEmpty().toSet()
+
+    /** Deletes disconnected Gemini keys from the site; what fails is tried again at the next start. */
+    suspend fun sendGeminiUnlinks() = withContext(Dispatchers.IO) {
+        geminiMutex.withLock {
+            for (token in pendingGeminiUnlinks()) {
+                val (code, reply) = postGemini("unlink", token, keep = subsToken) ?: continue
+                // 400: not a token the site knows how to delete, no use asking again.
+                if (code != 400 && reply?.ok != true) continue
+                prefs.edit().putStringSet(KEY_GEMINI_UNLINK, pendingGeminiUnlinks() - token).apply()
+            }
+        }
+    }
+
+    /**
+     * Clears the Gemini token when its key was deleted on the site (disconnected on another device). It doesn't count
+     * as a disconnect made on this TV: a key linked later on another device may still arrive. Nothing is applied; the
+     * site already treats the old token as "no key".
+     */
+    suspend fun forgetDeletedGemini() = withContext(Dispatchers.IO) {
+        val token = subsToken ?: return@withContext
+        if (postGemini("status", token)?.second?.linked != false || subsToken != token) return@withContext
+        saveConnection(KEY_SUBS_TOKEN, null, ShontiConnectionsBackup.GEMINI, onThisTv = false)
+        connectionsTick.value++
+    }
+
+    private fun postGemini(op: String, token: String, keep: String? = null): Pair<Int, GeminiReply?>? {
+        val body = com.google.gson.JsonObject().apply {
+            addProperty("op", op)
+            addProperty("token", token)
+            keep?.let { addProperty("keep", it) }
+        }
+        val request = Request.Builder().url(GEMINI_URL)
+            .post(gson.toJson(body).toRequestBody("application/json".toMediaType()))
+            .header("User-Agent", "ShontiNuvio").build()
+        return runCatching {
+            okHttpClient.newCall(request).execute().use { response ->
+                response.code to runCatching { gson.fromJson(response.body?.string(), GeminiReply::class.java) }.getOrNull()
+            }
+        }.getOrNull()
     }
 
     /**
@@ -514,7 +585,9 @@ class ShontiBuildService @Inject constructor(
             return@withLock true
         }
         // First run: the stock defaults make way for ours. Later: only what we wrote before is replaced.
-        val ours = STOCK_DEFAULTS + previous
+        val firstInAccount = account != null && accountAddons == null && !kidsInAccount &&
+            prefs.getString(KEY_ACCOUNT_USER, null) != account.userId
+        val ours = (if (firstInAccount) ACCOUNT_DEFAULTS else STOCK_DEFAULTS) + previous
         // In an account, the Shonti TV add-on always stays (owner 2026-12-11): the same account may be used on devices with
         // only the site build and no app of ours, and there it is the user's IPTV. Signed out, nothing else sees the list.
         val names = if (account != null && !kidsInAccount) addonNames() else emptyMap()
@@ -692,7 +765,8 @@ class ShontiBuildService @Inject constructor(
 
     /**
      * A signed-in account takes the build when we already put it there, or when it is empty: none of its
-     * add-ons is anything but Nuvio's stock defaults. An account with add-ons of its own is never touched.
+     * add-ons is anything but the ones Nuvio starts every account with ([ACCOUNT_DEFAULTS]). An account with add-ons
+     * of its own is never touched.
      */
     private suspend fun accountTakesBuild(account: AuthState.FullAccount): Boolean {
         if (prefs.getString(KEY_ACCOUNT_USER, null) == account.userId) return true
@@ -701,11 +775,10 @@ class ShontiBuildService @Inject constructor(
             return false
         }.map(::canonical)
         val local = addonPreferences.installedAddonUrls.first().map(::canonical)
-        val ours = STOCK_DEFAULTS + readList(KEY_APPLIED)
-        fun empty(list: List<String>) = list.all { url -> ours.any { it.equals(url, true) } }
+        val applied = readList(KEY_APPLIED)
         // The startup pull keeps local add-ons when the account has none, so the local list must be stock (or
         // ours from guest use) too: otherwise these are someone's own add-ons that have not been pushed yet.
-        if (!empty(remote) || !empty(local)) return false
+        if (!nothingElse(remote + local, applied)) return false
         // Nothing of the user's in the account: the build may replace its list.
         addonSyncService.remoteListApplied()
         return true
@@ -902,6 +975,12 @@ class ShontiBuildService @Inject constructor(
         @SerializedName("subsToken") val subsToken: String? = null
     )
 
+    /** Fields the site did not send stay null: only a clear answer counts. */
+    private data class GeminiReply(
+        @SerializedName("ok") val ok: Boolean? = null,
+        @SerializedName("linked") val linked: Boolean? = null
+    )
+
     private data class AddonDto(
         @SerializedName("name") val name: String = "",
         @SerializedName("url") val url: String = ""
@@ -932,6 +1011,9 @@ class ShontiBuildService @Inject constructor(
         const val KEY_SIGNATURE = "applied_signature"
         const val KEY_DEBRID = "debrid_manifest_url"
         const val KEY_EXTRA_DEBRID = "extra_debrid_switched_off"
+        const val KEY_DISCONNECTED = "disconnected_connections"
+        const val KEY_GONE = "disconnected_link_marks"
+        const val KEY_GEMINI_UNLINK = "gemini_tokens_to_unlink"
         const val KEY_STATUS = "last_status"
         const val KEY_ACCOUNT_USER = "built_account_user_id"
         const val KEY_TIDIED_ACCOUNTS = "tidied_account_user_ids"
@@ -952,6 +1034,17 @@ class ShontiBuildService @Inject constructor(
         const val MANIFEST = "/manifest.json"
         const val BUILD_URL = "https://shonti-nuvio.dev/api/public/app/build"
         const val PAIR_URL = "https://shonti-nuvio.dev/api/public/app/pair"
+        const val GEMINI_URL = "https://shonti-nuvio.dev/api/public/app/gemini"
         val STOCK_DEFAULTS = setOf("https://v3-cinemeta.strem.io", "https://opensubtitles-v3.strem.io")
+
+        /**
+         * What Nuvio puts into a new account by itself: an account that holds nothing else is still an empty one. The
+         * catalog add-on makes way for the build only the first time in an account; added again later, it stays.
+         */
+        val ACCOUNT_DEFAULTS = STOCK_DEFAULTS + "https://catalog.nuvio.tv"
+
+        /** Whether [urls] (canonical) hold nothing the viewer added: only [ACCOUNT_DEFAULTS] and what we wrote. */
+        fun nothingElse(urls: List<String>, applied: List<String>): Boolean =
+            urls.all { url -> (ACCOUNT_DEFAULTS + applied).any { it.equals(url, true) } }
     }
 }

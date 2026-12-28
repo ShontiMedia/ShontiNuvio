@@ -182,8 +182,10 @@ internal fun buildModernHomePresentation(
                                 rowItemOccurrenceCounts[item.id] = occurrence + 1
                                 val cacheKey = "${item.id}_$occurrence"
                                 val cachedItem = rowItemCache[cacheKey]
+                                val topTenPlace = com.nuvio.tv.shonti.ShontiTopTen.placeIn(row, itemIndex)
                                 if (cachedItem != null &&
                                     cachedItem.source == item &&
+                                    cachedItem.carouselItem.topTenPlace == topTenPlace &&
                                     cachedItem.useLandscapePosters == input.useLandscapePosters &&
                                     cachedItem.showFullReleaseDate == input.showFullReleaseDate &&
                                     cachedItem.showImdbRatings == input.showImdbRatings
@@ -204,7 +206,7 @@ internal fun buildModernHomePresentation(
                                         showFullReleaseDate = input.showFullReleaseDate,
                                         showImdbRatings = input.showImdbRatings,
                                         previousCachedItem = cachedItem?.carouselItem
-                                    ).copy(key = row.stableItemKey(item, occurrence))
+                                    ).copy(key = row.stableItemKey(item, occurrence), topTenPlace = topTenPlace)
                                     rowItemCache[cacheKey] = CachedCarouselItem(
                                         source = item,
                                         useLandscapePosters = input.useLandscapePosters,

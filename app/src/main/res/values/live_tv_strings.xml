@@ -34,6 +34,9 @@
     <string name="live_tv_source_add_title">Add a source</string>
     <string name="live_tv_add_source_button">Add source</string>
     <string name="live_tv_source_summary">%1$s · %2$d channels</string>
+    <string name="live_tv_source_updated_today">Updated today, %1$s</string>
+    <string name="live_tv_source_updated">Updated %1$s, %2$s</string>
+    <string name="settings_live_tv_sources_description">Add, edit or refresh your channel lists, and see when each was last updated</string>
     <string name="live_tv_remove_confirm">Press again to remove</string>
     <string name="live_tv_back">Back</string>
     <string name="live_tv_source_description">Scan the code to set it up from your phone, or enter it here.</string>

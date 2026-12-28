@@ -7,7 +7,7 @@
     <string name="shonti_debrid_status_connected">Debrid track is active</string>
     <string name="shonti_debrid_account_wins">Signed in to a Nuvio account: sources come from the account</string>
     <string name="shonti_debrid_disconnect_title">Disconnect debrid</string>
-    <string name="shonti_debrid_disconnect_description">Go back to the free track</string>
+    <string name="shonti_debrid_disconnect_description">Go back to the free track. The debrid link also leaves your backup and does not come back by itself</string>
     <string name="shonti_debrid_qr_instruction">Scan with your phone, or open shonti-nuvio.dev/tv and type the code</string>
     <string name="shonti_debrid_qr_loading">Getting a code…</string>
     <string name="shonti_debrid_qr_failed">Could not get a code, or it expired. Close and try again.</string>
@@ -23,6 +23,9 @@
     <string name="shonti_telegram_password_instruction">Enter your Telegram two-step verification password</string>
     <string name="shonti_telegram_submit">Confirm</string>
     <string name="shonti_telegram_failed">Could not connect: %1$s</string>
+    <string name="shonti_telegram_wrong_password">Wrong password. Try again</string>
+    <string name="shonti_telegram_wait">Telegram asks you to wait %1$d min before trying again</string>
+    <string name="shonti_telegram_slow">Telegram is not answering. Check the internet connection and try again</string>
     <string name="shonti_build_title">Update Shonti</string>
     <string name="shonti_build_status_account">Your Nuvio account. Press to update Shonti\'s add-ons and folders in it and put them first</string>
     <string name="shonti_build_status_none">Not loaded yet. Press to load now</string>
@@ -34,7 +37,7 @@
     <string name="shonti_gemini_status_off">Free track: without a key you get existing subtitles only; your own free key also translates new episodes, on your key only. Debrid: your translations never wait for the shared quota</string>
     <string name="shonti_gemini_status_on">Your key is linked</string>
     <string name="shonti_gemini_disconnect_title">Disconnect Gemini key</string>
-    <string name="shonti_gemini_disconnect_description">Debrid: back to the shared quota. Free track: existing subtitles only</string>
+    <string name="shonti_gemini_disconnect_description">The key is deleted from our server and disconnected on all your devices. Debrid: back to the shared quota. Free track: existing subtitles only</string>
     <string name="shonti_autoplay_title">Autoplay the first source</string>
     <string name="shonti_autoplay_description">Skip the source list and start playing right away</string>
     <string name="shonti_meta_english_title">Titles in English</string>
@@ -317,4 +320,6 @@
     <string name="shonti_install_report_backup">Backup: the Trakt sign-in, debrid link and Gemini key are kept in your Nuvio account and, when Google sync is on, in your Google Drive, so a new device gets them without asking</string>
     <!-- Voice search: prompt on the system voice screen (fallback when the in-app recognizer fails). -->
     <string name="shonti_search_voice_prompt">Say what to search for</string>
+    <string name="player_error_file_did_not_open">This file could not be opened. Its format may not be supported, or the file may be broken.</string>
+    <string name="shonti_next_episode_cancel_hint">Press Back to cancel</string>
 </resources>

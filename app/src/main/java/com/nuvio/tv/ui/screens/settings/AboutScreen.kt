@@ -160,7 +160,7 @@ fun AboutSettingsContent(
                                 onClick = {
                                     val intent = Intent(
                                         Intent.ACTION_VIEW,
-                                        Uri.parse("https://nuvio.tv/privacy-policy")
+                                        Uri.parse(PRIVACY_URL)
                                     )
                                     context.startActivity(intent)
                                 }
@@ -189,3 +189,5 @@ fun AboutSettingsContent(
         }
     }
 }
+
+private const val PRIVACY_URL = "https://shonti-nuvio.dev/privacy"

@@ -230,6 +230,8 @@ internal fun filterFor(key: String): LiveTvFilter = when {
 @Composable
 fun LiveTvScreen(
     onPlay: (String) -> Unit,
+    /** Plays a channel picked on Home: the player takes this screen's place, so Back from it returns to Home. */
+    onPlayFromHome: (String) -> Unit = onPlay,
     showBuiltInHeader: Boolean = true,
     viewModel: LiveTvScreenModel = hiltViewModel(),
 ) {
@@ -337,7 +339,7 @@ fun LiveTvScreen(
     LaunchedEffect(started) { if (!started) launching = false }
 
     /** Plays [channel] live, or its past [programme] (catch-up) when one is given. */
-    val launchPlay: (LiveTvChannel, LiveTvProgramme?) -> Unit = { channel, programme ->
+    val launchPlay: (LiveTvChannel, LiveTvProgramme?, Boolean) -> Unit = { channel, programme, fromHome ->
         if (!launching) {
             launching = true
             // The player needs the decoder and, with one-connection providers, the connection.
@@ -360,7 +362,7 @@ fun LiveTvScreen(
                     }
                     viewModel.restoreFocusOnReturn = true
                     viewModel.launchedUrl = channel.streamUrl
-                    onPlay(route)
+                    if (fromHome) onPlayFromHome(route) else onPlay(route)
                 } catch (cancel: kotlinx.coroutines.CancellationException) {
                     launching = false
                     throw cancel
@@ -386,11 +388,11 @@ fun LiveTvScreen(
         } else null
         if (channel == null) {
             // Loaded, and the channel is gone from every list: nothing to play.
-            if (uiState.channels.isNotEmpty() && !uiState.isLoading) com.nuvio.tv.reshaped.livetv.LiveTvLauncherRecents.pendingPlayUrl.value = null
+            if (uiState.channels.isNotEmpty() && !uiState.isLoading) com.nuvio.tv.reshaped.livetv.LiveTvLauncherRecents.takePending()
             return@LaunchedEffect
         }
-        com.nuvio.tv.reshaped.livetv.LiveTvLauncherRecents.pendingPlayUrl.value = null
-        currentLaunchPlay(channel, null)
+        val fromHome = com.nuvio.tv.reshaped.livetv.LiveTvLauncherRecents.takePending()
+        currentLaunchPlay(channel, null, fromHome)
     }
 
     val categoryList = rememberLazyListState()
@@ -435,8 +437,8 @@ fun LiveTvScreen(
         LiveTvGuideState(
             channels = emptyList(),
             startIndex = 0,
-            onPlay = { channel -> currentLaunchPlay(channel, null) },
-            onCatchup = { channel, programme -> currentLaunchPlay(channel, programme) },
+            onPlay = { channel -> currentLaunchPlay(channel, null, false) },
+            onCatchup = { channel, programme -> currentLaunchPlay(channel, programme, false) },
             // Back, and ◀ from what is on now, go to the categories, as in TV guides: to the one
             // selected, or (scrolled out of view) the nearest one.
             onClose = { currentToCategories() },

@@ -145,6 +145,7 @@ class MetaDetailsViewModel @Inject constructor(
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     private val simklSyncRepository: com.nuvio.tv.data.simkl.SimklSyncRepository,
     private val simklTrackingHistoryWriter: com.nuvio.tv.data.simkl.SimklTrackingHistoryWriter,
+    private val sourcePrefetcher: DetailSourcePrefetcher,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
     private val itemId: String = savedStateHandle["itemId"] ?: ""
@@ -170,6 +171,8 @@ class MetaDetailsViewModel @Inject constructor(
     val effectiveAutoplayEnabled = playerSettingsDataStore.playerSettings
         .map(StreamAutoPlayPolicy::isEffectivelyEnabled)
         .distinctUntilChanged()
+
+    internal suspend fun prefetchSources(target: DetailPrefetchTarget) = sourcePrefetcher.prefetch(target)
 
     private var idleTimerJob: Job? = null
     private var listPickerLoadJob: Job? = null

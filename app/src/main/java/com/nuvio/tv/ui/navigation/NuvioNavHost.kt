@@ -1520,7 +1520,15 @@ private fun PlaybackNavHost(
         }
 
         rootComposable(com.nuvio.tv.reshaped.livetv.LIVE_TV_ROUTE) { // Nuvio RS hook: Live TV
-            com.nuvio.tv.ui.reshaped.livetv.LiveTvScreen(onPlay = { navController.navigate(it) }, showBuiltInHeader = !hideBuiltInHeaders)
+            com.nuvio.tv.ui.reshaped.livetv.LiveTvScreen(
+                onPlay = { navController.navigate(it) },
+                onPlayFromHome = { route ->
+                    navController.navigate(route) {
+                        popUpTo(com.nuvio.tv.reshaped.livetv.LIVE_TV_ROUTE) { inclusive = true }
+                    }
+                },
+                showBuiltInHeader = !hideBuiltInHeaders
+            )
         }
 
         rootComposable(Screen.Settings.route) {

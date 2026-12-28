@@ -54,8 +54,10 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Scale
 import androidx.compose.ui.unit.Density
+import com.nuvio.tv.ui.components.LogoOrTitle
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
+import com.nuvio.tv.ui.components.TopTenBadge
 import com.nuvio.tv.ui.components.TrailerPlayer
 import com.nuvio.tv.ui.components.WatchedMarker
 import com.nuvio.tv.ui.components.placeholderCardShimmer
@@ -74,6 +76,7 @@ import kotlinx.coroutines.delay
 internal fun NetflixTile(
     item: MetaPreview,
     isWatched: Boolean,
+    topTenPlace: Int? = null,
     focusRequester: FocusRequester,
     expansion: () -> Float,
     onFocused: () -> Unit,
@@ -252,6 +255,7 @@ internal fun NetflixTile(
                 }
             }
 
+            topTenPlace?.let { TopTenBadge(place = it, modifier = Modifier.align(Alignment.TopStart)) }
             if (isWatched) {
                 WatchedMarker(modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
             }
@@ -271,31 +275,24 @@ private fun NetflixTileTitle(item: MetaPreview, modifier: Modifier = Modifier) {
             .height(NetflixTokens.tileHeight * 0.5f)
             .background(shade)
     ) {
-        var logoFailed by remember(item.logo) { mutableStateOf(false) }
-        if (!item.logo.isNullOrBlank() && !logoFailed) {
-            AsyncImage(
-                model = item.logo,
-                contentDescription = item.name,
-                contentScale = ContentScale.Fit,
-                alignment = Alignment.BottomStart,
-                onError = { logoFailed = true },
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 14.dp, bottom = 12.dp)
-                    .widthIn(max = 200.dp)
-                    .heightIn(max = 64.dp)
-            )
-        } else {
+        LogoOrTitle(
+            logo = item.logo,
+            name = item.name,
+            alignment = Alignment.BottomStart,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+            logoModifier = Modifier
+                .widthIn(max = 200.dp)
+                .heightIn(max = 64.dp)
+        ) {
             Text(
                 text = item.name,
                 color = NetflixTokens.textPrimary,
                 fontSize = NetflixTokens.headerSize,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 14.dp, end = 14.dp, bottom = 12.dp)
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

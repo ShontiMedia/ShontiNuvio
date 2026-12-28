@@ -71,6 +71,7 @@ fun GridContentCard(
     imageCrossfade: Boolean = true,
     isWatched: Boolean = false,
     isInLibrary: Boolean? = null,
+    topTenPlace: Int? = null,
     focusRequester: FocusRequester? = null,
     upFocusRequester: FocusRequester? = null,
     downFocusRequester: FocusRequester? = null,
@@ -340,6 +341,7 @@ fun GridContentCard(
                     )
                 }
 
+                topTenPlace?.let { TopTenBadge(place = it, modifier = Modifier.align(Alignment.TopStart).zIndex(2f)) }
                 if (isWatched) {
                     WatchedMarker(
                         modifier = Modifier

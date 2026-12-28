@@ -7,7 +7,7 @@
     <string name="shonti_debrid_status_connected">מסלול הדבריד פעיל</string>
     <string name="shonti_debrid_account_wins">מחוברים לחשבון Nuvio: המקורות מגיעים מהחשבון</string>
     <string name="shonti_debrid_disconnect_title">ניתוק הדבריד</string>
-    <string name="shonti_debrid_disconnect_description">חזרה למסלול החינמי</string>
+    <string name="shonti_debrid_disconnect_description">חזרה למסלול החינמי. הקישור נמחק גם מהגיבוי ולא חוזר לבד</string>
     <string name="shonti_debrid_qr_instruction">סרקו בטלפון, או פתחו את shonti-nuvio.dev/tv והקלידו את הקוד</string>
     <string name="shonti_debrid_qr_loading">מקבל קוד…</string>
     <string name="shonti_debrid_qr_failed">לא התקבל קוד, או שפג תוקפו. סגרו ונסו שוב.</string>
@@ -23,6 +23,9 @@
     <string name="shonti_telegram_password_instruction">הקלידו את סיסמת האימות הדו שלבי של טלגרם</string>
     <string name="shonti_telegram_submit">אישור</string>
     <string name="shonti_telegram_failed">החיבור נכשל: %1$s</string>
+    <string name="shonti_telegram_wrong_password">הסיסמה שגויה. נסו שוב</string>
+    <string name="shonti_telegram_wait">טלגרם מבקשת לחכות %1$d דק\' לפני ניסיון נוסף</string>
+    <string name="shonti_telegram_slow">אין תשובה מטלגרם. בדקו את החיבור לאינטרנט ונסו שוב</string>
     <string name="shonti_build_title">עדכון שונטי</string>
     <string name="shonti_build_status_account">החשבון שלכם ב-Nuvio. לחצו כדי לעדכן בו את התוספים והתיקיות של שונטי ולסדר אותם ראשונים</string>
     <string name="shonti_build_status_none">עוד לא נטען. לחצו כדי לטעון עכשיו</string>
@@ -34,7 +37,7 @@
     <string name="shonti_gemini_status_off">במסלול החינמי: בלי מפתח מקבלים רק כתוביות שכבר קיימות. מפתח חינמי משלכם מתרגם גם פרקים חדשים, על המפתח שלכם בלבד. בדבריד: התרגומים שלכם לא יחכו למכסה המשותפת</string>
     <string name="shonti_gemini_status_on">המפתח שלכם מחובר</string>
     <string name="shonti_gemini_disconnect_title">ניתוק מפתח Gemini</string>
-    <string name="shonti_gemini_disconnect_description">בדבריד: חזרה למכסה המשותפת. במסלול החינמי: רק כתוביות שכבר קיימות</string>
+    <string name="shonti_gemini_disconnect_description">המפתח נמחק מהשרת שלנו ומתנתק מכל המכשירים. בדבריד: חזרה למכסה המשותפת. במסלול החינמי: רק כתוביות שכבר קיימות</string>
     <string name="shonti_autoplay_title">ניגון אוטומטי של המקור הראשון</string>
     <string name="shonti_autoplay_description">מדלג על רשימת המקורות ומתחיל לנגן מיד</string>
     <string name="shonti_meta_english_title">שמות באנגלית</string>
@@ -317,4 +320,6 @@
     <string name="shonti_install_report_backup">גיבוי: החיבור ל-Trakt, הדבריד ומפתח ה-Gemini נשמרים בחשבון ה-Nuvio שלך, וכשסנכרון Google פועל גם ב-Google Drive, כך שמכשיר חדש מקבל אותם בלי לשאול</string>
     <!-- Voice search: prompt on the system voice screen (fallback when the in-app recognizer fails). -->
     <string name="shonti_search_voice_prompt">מה לחפש? אפשר בעברית או באנגלית</string>
+    <string name="player_error_file_did_not_open">לא ניתן לפתוח את הקובץ. ייתכן שהפורמט לא נתמך או שהקובץ פגום.</string>
+    <string name="shonti_next_episode_cancel_hint">לביטול לחצו על \"חזור\"</string>
 </resources>

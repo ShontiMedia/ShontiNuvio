@@ -64,6 +64,33 @@ internal fun PlayerRuntimeController.restartSourceFallback(
     autoSelection?.let { tried -> sourceFallbackTriedKeys += tried.keys }
 }
 
+/**
+ * Shonti: the file ended as soon as it started (see [endedWithoutOpening]), which left the loading screen up for
+ * good. The next source is tried at once, or the error says what happened.
+ */
+internal fun PlayerRuntimeController.handleSourceNeverOpened() {
+    val message = context.getString(R.string.player_error_file_did_not_open)
+    Log.w(PlayerRuntimeController.TAG, "Source ended without opening: firstFrame=$hasRenderedFirstFrame")
+    if (autoSourceRecovery?.failDefinitively(message) == true) return
+    if (tryNextStream(message)) return
+    cancelFirstFrameWatchdog()
+    if (tryFallbackToNextSourceAfterError(message, neverOpened = true)) return
+    cancelNextEpisodeAutoPlayOnFatalError()
+    _uiState.update {
+        it.copy(
+            error = message,
+            showSwitchToMpvErrorAction = !clearKeysNeedExoPlayer,
+            isPlaying = false,
+            isBuffering = false,
+            showControls = false,
+            showLoadingOverlay = false,
+            showPauseOverlay = false,
+            playbackEnded = false,
+            postPlayMode = null
+        )
+    }
+}
+
 /** Shows [errorMessage] as the playback error unless the next matching source is tried instead. */
 internal fun PlayerRuntimeController.showErrorUnlessSourceFallback(errorMessage: String) {
     if (tryFallbackToNextSourceAfterError(errorMessage)) return
@@ -83,16 +110,19 @@ internal fun PlayerRuntimeController.showErrorUnlessSourceFallback(errorMessage:
  * auto source selection would pick, up to the configured number of further sources. It never
  * applies to a source the user picked, and it excludes the engine switch on error.
  *
+ * [neverOpened]: a frame may have shown, but the file ended with it.
+ *
  * Returns `true` when a fallback was started and the error must not be shown yet.
  */
 internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(
     errorMessage: String,
+    neverOpened: Boolean = false,
     onFallbackFailure: (() -> Unit)? = null
 ): Boolean {
     if (currentStreamUrl == sourceFallbackExhaustedUrl) return false
-    rememberFailedSource()
+    rememberFailedSource(neverOpened)
     if (!streamAutoPlayFallbackActive || autoSwitchInternalPlayerOnErrorEnabled) return false
-    if (hasRenderedFirstFrame && !tunneledFirstFrameAssumed) return false
+    if (!neverOpened && hasRenderedFirstFrame && !tunneledFirstFrameAssumed) return false
     val failedUrl = currentStreamUrl
     if (failedUrl.isBlank() || (failedUrl != autoSelectedSourceUrl && failedUrl != manualPickedSourceUrl)) return false
     if (sourceFallbackJob?.isActive == true) return true
@@ -111,6 +141,10 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(
     val season = currentSeason
     val episode = currentEpisode
 
+    // Something else plays by now: another source or episode, or this source after all.
+    fun replaced() = currentStreamUrl != failedUrl || currentVideoId != expectedVideoId ||
+        (hasRenderedFirstFrame && !neverOpened)
+
     sourceFallbackJob = scope.launch {
         showRecoveryOverlay()
         _uiState.update { it.copy(loadingMessage = context.getString(R.string.shonti_next_source_switching)) }
@@ -122,7 +156,7 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(
         var polls = 0
         while (sourceFallbackAttempts < streamAutoPlayFallbackMaxSources) {
             val sources = _uiState.value
-            if (currentStreamUrl != failedUrl || currentVideoId != expectedVideoId || hasRenderedFirstFrame) return@launch
+            if (replaced()) return@launch
             val next = com.nuvio.tv.core.streams.ranking.RankedRegexWork.run(
                 enabled = settings.streamAutoPlayRankedRegex.isNotEmpty()
             ) { checkpoint ->
@@ -146,11 +180,13 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(
                 continue
             }
             sourceFallbackTriedKeys += next.sourceFallbackKey()
-            sourceFallbackAttempts++
 
             val playable = (directDebridResolver.resolveToPlayableStream(next, season, episode)
                 as? DirectDebridPlayableResult.Success)?.stream
             val url = playable?.getStreamUrl()
+            // A source without any link (a torrent here) was never tried, so it does not use up one of the tries.
+            // One that a debrid service could not open does: it was asked, and that takes time.
+            if (playable == null || !url.isNullOrBlank()) sourceFallbackAttempts++
             if (playable == null || url.isNullOrBlank() || url == failedUrl) {
                 Log.d(PlayerRuntimeController.TAG, "Fallback source from ${next.addonName} has no playable link, trying the next one")
                 continue
@@ -159,22 +195,22 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(
                 PlayerRuntimeController.TAG,
                 "Source failed to start, falling back to ${playable.name ?: playable.addonName} from ${playable.addonName}"
             )
-            if (currentStreamUrl != failedUrl || currentVideoId != expectedVideoId || hasRenderedFirstFrame) return@launch
+            if (replaced()) return@launch
             switchToSourceStream(playable)
             autoSelectedSourceUrl = currentStreamUrl
             sourceFallbackTriedKeys += "url:$currentStreamUrl"
             return@launch
         }
 
-        if (currentStreamUrl != failedUrl || currentVideoId != expectedVideoId || hasRenderedFirstFrame) return@launch
+        if (replaced()) return@launch
         // Resume the original engine/audio/server recovery once, without restarting this search.
         sourceFallbackExhaustedUrl = failedUrl
         // A failed last source must not remain the saved link when legacy recovery resumes.
         streamCacheKey?.let { streamLinkCacheDataStore.remove(it) }
-        if (currentStreamUrl != failedUrl || currentVideoId != expectedVideoId || hasRenderedFirstFrame) return@launch
+        if (replaced()) return@launch
         if (onFallbackFailure != null) {
             yield() // Release the initiating handler's re-entry guard before continuing it.
-            if (currentStreamUrl != failedUrl || currentVideoId != expectedVideoId || hasRenderedFirstFrame) return@launch
+            if (replaced()) return@launch
             onFallbackFailure()
             return@launch
         }
@@ -192,8 +228,8 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(
 }
 
 /** Shonti: auto-play and "best for this screen" leave a source that gave no picture for last; [recordPlayedRelease] undoes it. */
-private fun PlayerRuntimeController.rememberFailedSource() {
-    if (hasRenderedFirstFrame && !tunneledFirstFrameAssumed) return
+private fun PlayerRuntimeController.rememberFailedSource(neverOpened: Boolean) {
+    if (!neverOpened && hasRenderedFirstFrame && !tunneledFirstFrameAssumed) return
     val url = currentStreamUrl
     // Usenet has its own memory (UnplayableReleases); a Live TV channel is not a release.
     if (isInBackground || url.isBlank() || UsenetSidecar.isSessionUrl(url)) return

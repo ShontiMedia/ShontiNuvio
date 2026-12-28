@@ -116,6 +116,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nuvio.tv.ui.util.localizedGenreLabel
 import com.nuvio.tv.ui.util.recompositionHighlighter
@@ -992,6 +993,25 @@ fun MetaDetailsScreen(
                         nextToWatch = uiState.nextToWatch,
                         episodesForSeason = uiState.episodesForSeason
                     )
+                }
+
+                // ShontiNuvio: search the sources Play would open once the viewer stays on the page.
+                val prefetchTarget = remember(meta, isSeries, uiState.nextToWatch, playOnLoadVideo, playbackAvailability) {
+                    detailPrefetchTarget(
+                        type = meta.apiType,
+                        contentId = meta.id,
+                        isSeries = isSeries,
+                        nextToWatchKnown = uiState.nextToWatch != null,
+                        video = playOnLoadVideo,
+                        availability = playbackAvailability
+                    )
+                }
+                LaunchedEffect(prefetchTarget, lifecycleOwner) {
+                    val target = prefetchTarget ?: return@LaunchedEffect
+                    lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                        delay(DetailSourcePrefetcher.DWELL_MS)
+                        viewModel.prefetchSources(target)
+                    }
                 }
 
                 LaunchedEffect(

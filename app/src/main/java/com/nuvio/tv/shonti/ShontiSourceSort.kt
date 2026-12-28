@@ -99,6 +99,8 @@ data class ShontiSourceFacts(
     val upscaled: Boolean = false,
     /** From a group known for squeezing films into very small files (YTS, MeGusta, ...). */
     val squeezed: Boolean = false,
+    /** Says it is dubbed into a language that is neither Hebrew nor English, and names no second sound track. */
+    val foreignDub: Boolean = false,
 ) {
     val cam: Boolean get() = source < 0
 }
@@ -160,6 +162,7 @@ object ShontiSourceRules {
             ),
             upscaled = isUpscaled(textOf(stream)),
             squeezed = isSqueezed(textOf(stream)),
+            foreignDub = isForeignDub(textOf(stream)),
         )
     }
 
@@ -172,6 +175,27 @@ object ShontiSourceRules {
 
     fun isUpscaled(text: String): Boolean = UPSCALED.containsMatchIn(text)
     fun isSqueezed(text: String): Boolean = SQUEEZING_GROUP.containsMatchIn(text)
+
+    // A link that says it is dubbed, or a mark used only for dubs. "Latino", "VFF" and the like name the dub's language.
+    private val DUBBED = Regex(
+        "(?<![\\p{L}0-9])(dubbed|dublado|dublaj|doubl\u00E9|doublage|dubbing|truefrench|vff|vfq|vfi|latino|\u0434\u0443\u0431\u043B\u044F\u0436|\u0434\u0443\u0431\u043B\u0438\u0440\u043E\u0432\u0430\u043D\\p{L}*)(?![\\p{L}0-9])" +
+            "|(?<![\\p{L}0-9])(ita|hin|hindi|rus|russian|spa|spanish|ger|german|fre|french|por|tur|turkish|pol|polish|tam|tamil|tel|telugu|ukr|ara|arabic)[ ._-]?dub(?![\\p{L}0-9])",
+        RegexOption.IGNORE_CASE,
+    )
+    private val MANY_TRACKS = Regex("(?<![A-Za-z0-9])(multi|dual)(?![A-Za-z0-9])|(multi|dual)[ ._-]?audio", RegexOption.IGNORE_CASE)
+    private val HEBREW_SOUND = Regex("(?<![A-Za-z])(heb|hebrew|heb[ ._-]?dub(bed)?)(?![A-Za-z])|\u05E2\u05D1\u05E8\u05D9\u05EA|\u05DE\u05D3\u05D5\u05D1\u05D1|\uD83C\uDDEE\uD83C\uDDF1", RegexOption.IGNORE_CASE)
+    private val ENGLISH_SOUND = Regex("(?<![A-Za-z])(eng|english)(?![A-Za-z])|\uD83C\uDDEC\uD83C\uDDE7|\uD83C\uDDFA\uD83C\uDDF8", RegexOption.IGNORE_CASE)
+    private val SUBTITLE_NOTE = Regex("(?<![A-Za-z])(eng|english|heb|hebrew)[ ._-]*e?subs?(titles?)?(?![A-Za-z])", RegexOption.IGNORE_CASE)
+
+    /**
+     * Usually a dub into some other language, so any other link is better (after AsafNuvio, GPL-3, 2026-12-26). Only
+     * links that say so: a film in its own foreign language is not a dub.
+     */
+    fun isForeignDub(text: String): Boolean {
+        if (!DUBBED.containsMatchIn(text) || MANY_TRACKS.containsMatchIn(text)) return false
+        val sound = SUBTITLE_NOTE.replace(text, " ")
+        return !HEBREW_SOUND.containsMatchIn(sound) && !ENGLISH_SOUND.containsMatchIn(sound)
+    }
 
     /**
      * The file can't hold what its label says: an enlarged picture, or far too small for its resolution and source
@@ -226,7 +250,7 @@ object ShontiSourceRules {
      * starts at once first, then the sharpest picture the screen shows, an HDR kind the screen takes, a bitrate
      * that suits the resolution, a codec the box decodes in hardware, the release's source and sound. A link this
      * device can't play well, a cinema copy, a file too heavy for the measured [connection], or one that can't
-     * hold what its label says ([isDoubtful]) sinks. Higher is better.
+     * hold what its label says ([isDoubtful]) sinks, and so does a dub into a foreign language. Higher is better.
      */
     fun matchScore(
         screen: ShontiScreen,
@@ -244,6 +268,8 @@ object ShontiSourceRules {
         // The same for a false 4K label against a real 1080p file. A squeezed file loses to others that start as fast.
         if (isDoubtful(facts, runtimeSeconds, runtimeKnown)) score -= 45.0
         if (facts.squeezed) score -= 12.0
+        // More than an instant 4K Dolby Vision file gains over a plain 1080p one that has to load.
+        if (facts.foreignDub) score -= 80.0
 
         val height = facts.height
         val target = screen.maxHeight.coerceIn(720, 2160)

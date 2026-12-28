@@ -17,11 +17,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -39,10 +42,12 @@ import com.nuvio.tv.R
 import com.nuvio.tv.core.qr.QrCodeGenerator
 import com.nuvio.tv.features.telegram.TelegramAuthState
 import com.nuvio.tv.features.telegram.TelegramConfig
+import com.nuvio.tv.features.telegram.TelegramRefusal
 import com.nuvio.tv.features.telegram.TelegramRepository
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.screens.ambient.AmbientHold
 import com.nuvio.tv.ui.theme.NuvioTheme
+import kotlinx.coroutines.delay
 
 /**
  * ShontiNuvio: the viewer links their own Telegram account (QR from the Telegram phone app), and
@@ -93,11 +98,28 @@ internal fun LazyListScope.shontiTelegramSettingsItems() {
 @Composable
 internal fun ShontiTelegramDialog(authState: TelegramAuthState, onDismiss: () -> Unit) {
     var password by remember { mutableStateOf("") }
+    val refusal by TelegramRepository.signInError.collectAsState()
 
-    LaunchedEffect(Unit) { TelegramRepository.startAuth() }
     // TV login is by QR: as soon as TDLib asks for a phone number, ask it for a QR link instead.
+    // Idle: not started yet, or the session ended (signed out from another device), so start again.
     LaunchedEffect(authState) {
+        if (authState is TelegramAuthState.Idle) TelegramRepository.startAuth()
         if (authState is TelegramAuthState.WaitPhone) TelegramRepository.requestQrCode()
+    }
+    // No answer for long (no internet, or a network that blocks Telegram): say so and offer another try.
+    val waiting = authState is TelegramAuthState.Idle || authState is TelegramAuthState.Initializing ||
+        authState is TelegramAuthState.WaitPhone
+    var attempt by remember { mutableIntStateOf(0) }
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(waiting, attempt) {
+        slow = false
+        if (!waiting) return@LaunchedEffect
+        delay(SLOW_SIGN_IN_MS)
+        slow = true
+    }
+    val retry = {
+        attempt++
+        TelegramRepository.retryAuth()
     }
 
     NuvioDialog(
@@ -146,23 +168,60 @@ internal fun ShontiTelegramDialog(authState: TelegramAuthState, onDismiss: () ->
                             contentColor = NuvioTheme.colors.TextPrimary,
                         ),
                     ) { Text(stringResource(R.string.shonti_telegram_submit)) }
+                    refusal?.let {
+                        Text(
+                            text = telegramRefusalText(it),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NuvioTheme.colors.Error,
+                        )
+                    }
                 }
                 is TelegramAuthState.Ready -> Text(
                     text = stringResource(R.string.shonti_telegram_status_connected, authState.firstName),
                     style = MaterialTheme.typography.titleMedium,
                     color = NuvioTheme.colors.TextPrimary,
                 )
-                is TelegramAuthState.Error -> Text(
-                    text = stringResource(R.string.shonti_telegram_failed, authState.message),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NuvioTheme.colors.TextSecondary,
-                )
-                else -> Text(
-                    text = stringResource(R.string.shonti_debrid_qr_loading),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NuvioTheme.colors.TextSecondary,
-                )
+                is TelegramAuthState.Error -> {
+                    Text(
+                        text = telegramRefusalText(authState.message),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NuvioTheme.colors.TextSecondary,
+                    )
+                    RetryButton(retry)
+                }
+                else -> {
+                    Text(
+                        text = stringResource(if (slow) R.string.shonti_telegram_slow else R.string.shonti_debrid_qr_loading),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NuvioTheme.colors.TextSecondary,
+                    )
+                    if (slow) RetryButton(retry)
+                }
             }
         }
     }
+}
+
+private const val SLOW_SIGN_IN_MS = 15_000L
+
+/** Appears when there is nothing else to press in the window, so it takes the focus. */
+@Composable
+private fun RetryButton(onClick: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Button(
+        onClick = onClick,
+        modifier = Modifier.focusRequester(focus),
+        colors = ButtonDefaults.colors(
+            containerColor = NuvioTheme.colors.BackgroundCard,
+            contentColor = NuvioTheme.colors.TextPrimary,
+        ),
+    ) { Text(stringResource(R.string.action_retry)) }
+}
+
+@Composable
+private fun telegramRefusalText(message: String): String = when (val refusal = TelegramRefusal.of(message)) {
+    TelegramRefusal.WrongPassword -> stringResource(R.string.shonti_telegram_wrong_password)
+    is TelegramRefusal.Wait -> stringResource(R.string.shonti_telegram_wait, refusal.minutes)
+    is TelegramRefusal.Other -> stringResource(R.string.shonti_telegram_failed, refusal.message)
 }
