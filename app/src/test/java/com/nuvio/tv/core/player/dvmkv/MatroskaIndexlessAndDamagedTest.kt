@@ -3,6 +3,7 @@ package com.nuvio.tv.core.player.dvmkv
 import androidx.media3.common.C
 import androidx.media3.common.DataReader
 import androidx.media3.common.Format
+import androidx.media3.common.util.Log
 import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.extractor.DefaultExtractorInput
 import androidx.media3.extractor.Extractor
@@ -15,11 +16,26 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import java.io.IOException
+import kotlin.random.Random
 
 /** Seeking in files without Cues, and playing on after a damaged spot. One Cluster is one second. */
 class MatroskaIndexlessAndDamagedTest {
+
+    /** The default logger needs android.util.Log.getStackTraceString, which is null in unit tests. */
+    @Before
+    fun silenceLog() = Log.setLogger(object : Log.Logger {
+        override fun d(tag: String, message: String, throwable: Throwable?) = Unit
+        override fun i(tag: String, message: String, throwable: Throwable?) = Unit
+        override fun w(tag: String, message: String, throwable: Throwable?) = Unit
+        override fun e(tag: String, message: String, throwable: Throwable?) = Unit
+    })
+
+    @After
+    fun restoreLog() = Log.setLogger(Log.Logger.DEFAULT)
 
     @Test
     fun `a file without cues is seekable`() {
@@ -104,6 +120,22 @@ class MatroskaIndexlessAndDamagedTest {
             fail("a movie that lost most of its length counted as finished")
         } catch (e: IOException) {
             assertTrue(session.output.videoTimes.size >= 10)
+        }
+    }
+
+    @Test
+    fun `random garbage anywhere among the frames never ends playback`() {
+        val file = mkv(clusters = 60, payload = 100_000)
+        for (seed in 1..200) {
+            val random = Random(seed)
+            val damaged = file.bytes.copyOf()
+            // Right at the elements of a Cluster, where garbage does the most harm.
+            val from = file.clusterStarts[random.nextInt(2, 40)] + random.nextInt(-50, 20)
+            for (i in from until from + random.nextInt(1, 2_000)) damaged[i] = random.nextInt(256).toByte()
+            val session = Session(damaged)
+            session.readToEnd()
+            val seconds = session.output.videoTimes.map { it / SECOND_US }
+            assertTrue("seed $seed: $seconds", seconds.containsAll(listOf(0L, 1L, 58L, 59L)))
         }
     }
 
