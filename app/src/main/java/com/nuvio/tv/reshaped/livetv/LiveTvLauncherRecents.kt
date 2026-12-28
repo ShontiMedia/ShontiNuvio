@@ -40,6 +40,25 @@ object LiveTvLauncherRecents {
     /** A channel picked on the launcher, waiting for Live TV to play it once the list is loaded. */
     val pendingPlayUrl = MutableStateFlow<String?>(null)
 
+    /** Whether [pendingPlayUrl] was picked on the app's own Home: Back from the player goes there, not to the guide. */
+    @Volatile
+    var pendingFromHome = false
+        private set
+
+    /** Plays the channel at [streamUrl], picked on the app's Home. */
+    fun playFromHome(streamUrl: String) {
+        pendingFromHome = true
+        pendingPlayUrl.value = streamUrl
+    }
+
+    /** The waiting channel was played, or can't be. True when it had been picked on the app's Home. */
+    fun takePending(): Boolean {
+        val fromHome = pendingFromHome
+        pendingFromHome = false
+        pendingPlayUrl.value = null
+        return fromHome
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var publishJob: Job? = null
 

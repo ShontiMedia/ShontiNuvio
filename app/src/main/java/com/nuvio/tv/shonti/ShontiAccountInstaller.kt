@@ -56,7 +56,8 @@ interface ShontiAccountInstallerEntryPoint {
  * It also keeps a BACKUP of the connections a new device would otherwise ask for again: the Trakt sign-in, the Shonti
  * Debrid link and the Gemini token. The backup rides the Nuvio account (profile settings feature [FEATURE]) and the
  * Google sync (section [GOOGLE_SECTION]), and is only ever restored into an EMPTY slot, so a device never loses a
- * sign-in of its own. Signing out of Trakt on a device removes it from the backup too.
+ * sign-in of its own. Signing out of Trakt on a device removes it from the backup too, and so does disconnecting
+ * debrid or Gemini ([ShontiConnectionsBackup]): they leave the backup of every profile and stay disconnected.
  */
 @Singleton
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -91,6 +92,7 @@ class ShontiAccountInstaller @Inject constructor(
     )
 
     fun start() {
+        scope.launch { runCatching { buildService.sendGeminiUnlinks() } }
         // Keep the backup current whenever this device's connections change.
         scope.launch {
             combine(
@@ -103,14 +105,22 @@ class ShontiAccountInstaller @Inject constructor(
                     runCatching { backupNow(traktSignedOut = !authenticated && traktSeenSignedIn) }
                         .onFailure { Log.w(TAG, "backup failed", it) }
                     if (!authenticated) traktSeenSignedIn = false
+                    runCatching { buildService.forgetDeletedGemini() }.onFailure { Log.w(TAG, "gemini check failed", it) }
                 }
         }
         // A backup that arrives from the account (another device, a new install): fill what this device lacks.
         scope.launch {
             profileManager.activeProfileId
-                .flatMapLatest { pid -> factory.get(pid, FEATURE).data.map { it[backupKey].orEmpty() } }
+                .flatMapLatest { pid -> factory.get(pid, FEATURE).data.map { pid to it[backupKey].orEmpty() } }
                 .distinctUntilChanged()
-                .collect { json -> if (json.isNotBlank()) runCatching { restoreIfMissing(json) } }
+                .collect { (pid, json) ->
+                    if (json.isBlank()) return@collect
+                    runCatching {
+                        restoreIfMissing(json)
+                        // An old copy (another device, a profile not opened since) of what was disconnected here.
+                        editBackup(pid) { ShontiConnectionsBackup.without(it, buildService.goneConnections) }
+                    }
+                }
         }
     }
 
@@ -178,7 +188,8 @@ class ShontiAccountInstaller @Inject constructor(
         val pid = profileManager.activeProfileId.value
         val store = factory.get(pid, FEATURE)
         val old = parse(store.data.first()[backupKey].orEmpty()) ?: JsonObject()
-        val next = old.deepCopy()
+        val gone = buildService.goneConnections
+        val next = ShontiConnectionsBackup.without(old, gone).deepCopy()
         val trakt = traktAuth.getCurrentState(pid)
         when {
             trakt.isAuthenticated -> next.add("trakt", JsonObject().apply {
@@ -192,17 +203,32 @@ class ShontiAccountInstaller @Inject constructor(
             })
             traktSignedOut -> next.remove("trakt")
         }
-        buildService.debridManifestUrl?.let { next.addProperty("shonti_debrid", it) }
-        buildService.subsToken?.let { next.addProperty("gemini_token", it) }
+        buildService.debridManifestUrl?.let { next.addProperty(ShontiConnectionsBackup.DEBRID, it) }
+        buildService.subsToken?.let { next.addProperty(ShontiConnectionsBackup.GEMINI, it) }
         val json = gson.toJson(next)
         cachedBackup = json
+        // The links are kept once per TV, so a disconnect holds for every profile's backup.
+        if (gone.isNotEmpty()) {
+            profileManager.profiles.value.map { it.id }.filter { it != pid }
+                .forEach { id -> editBackup(id) { ShontiConnectionsBackup.without(it, gone) } }
+        }
         if (old == next) return
         store.edit { it[backupKey] = json }
     }
 
+    /** Rewrites the stored backup of [profileId] when [change] returns something else than what it was given. */
+    private suspend fun editBackup(profileId: Int, change: (JsonObject) -> JsonObject) {
+        val store = factory.get(profileId, FEATURE)
+        val old = parse(store.data.first()[backupKey].orEmpty()) ?: return
+        if (change(old) === old) return
+        store.edit { prefs -> parse(prefs[backupKey].orEmpty())?.let { prefs[backupKey] = gson.toJson(change(it)) } }
+    }
+
     private suspend fun restoreIfMissing(json: String) {
-        val backup = parse(json) ?: return
-        cachedBackup = json
+        val off = buildService.disconnected
+        val gone = buildService.goneConnections
+        val backup = parse(json)?.let { ShontiConnectionsBackup.without(it, gone) } ?: return
+        cachedBackup = gson.toJson(backup)
         val pid = profileManager.activeProfileId.value
         val trakt = backup.getAsJsonObject("trakt")
         if (trakt != null && !traktAuth.getCurrentState(pid).isAuthenticated) {
@@ -222,8 +248,8 @@ class ShontiAccountInstaller @Inject constructor(
                 Log.d(TAG, "Trakt sign-in restored from the backup")
             }
         }
-        val debrid = backup.str("shonti_debrid")?.takeIf { buildService.debridManifestUrl == null }
-        val gemini = backup.str("gemini_token")?.takeIf { buildService.subsToken == null }
+        val debrid = ShontiConnectionsBackup.toRestore(backup, ShontiConnectionsBackup.DEBRID, buildService.debridManifestUrl, off, gone)
+        val gemini = ShontiConnectionsBackup.toRestore(backup, ShontiConnectionsBackup.GEMINI, buildService.subsToken, off, gone)
         if (debrid != null || gemini != null) {
             buildService.restoreConnections(debridManifestUrl = debrid, subsToken = gemini)
             Log.d(TAG, "Shonti connections restored from the backup (debrid=${debrid != null}, gemini=${gemini != null})")
@@ -233,8 +259,7 @@ class ShontiAccountInstaller @Inject constructor(
     private fun parse(json: String): JsonObject? =
         runCatching { JsonParser.parseString(json).takeIf { it.isJsonObject }?.asJsonObject }.getOrNull()
 
-    private fun JsonObject.str(name: String): String? =
-        get(name)?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
+    private fun JsonObject.str(name: String): String? = ShontiConnectionsBackup.text(this, name)
 
     // ---- Site -----------------------------------------------------------------------------------------------
 

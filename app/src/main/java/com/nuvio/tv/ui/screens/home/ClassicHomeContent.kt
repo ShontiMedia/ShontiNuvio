@@ -189,11 +189,7 @@ fun ClassicHomeContent(
     }
 
     // Scroll to top when triggered from sidebar Home button.
-    LaunchedEffect(scrollToTopTrigger) {
-        if (scrollToTopTrigger > 0) {
-            columnListState.scrollToItem(0, 0)
-        }
-    }
+    ScrollToTopEffect(scrollToTopTrigger) { columnListState.scrollToItem(0, 0) }
 
     LaunchedEffect(focusState.verticalScrollIndex, focusState.verticalScrollOffset) {
         val targetIndex = focusState.verticalScrollIndex

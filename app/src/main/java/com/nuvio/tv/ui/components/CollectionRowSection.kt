@@ -76,6 +76,9 @@ import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.domain.model.CollectionFolder
 import com.nuvio.tv.domain.model.PosterShape
 
+/** How many frames the row tries to put the focus back on a folder. */
+private const val FOLDER_FOCUS_ATTEMPTS = 20
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun CollectionRowSection(
@@ -96,6 +99,11 @@ fun CollectionRowSection(
     val itemFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
     var lastRequestedFocusKey by remember { mutableStateOf<String?>(null) }
     var lastFocusedItemIndex by remember { mutableIntStateOf(-1) }
+    // ShontiNuvio: the folder the row is being sent back to, until it holds the focus. Focus entering the
+    // row lands there, and any other folder it touches on the way is not reported as the viewer's choice.
+    var restoringItemIndex by remember {
+        mutableIntStateOf(if (focusedItemIndex in collection.folders.indices) focusedItemIndex else -1)
+    }
     // Shonti: folder carousel (ShontiFolderCarousel, Shonti page switch).
     val carouselContext = androidx.compose.ui.platform.LocalContext.current
     val carouselOn by remember { com.nuvio.tv.shonti.ShontiFolderCarousel.enabled(carouselContext) }
@@ -119,6 +127,17 @@ fun CollectionRowSection(
         return "collection_${collection.id}_folder_${folder.id}"
     }
 
+    // The folder that holds the focus, also while restoring.
+    var touchedItemIndex by remember { mutableIntStateOf(-1) }
+
+    fun reportFocused(index: Int, folder: CollectionFolder) {
+        if (lastFocusedItemIndex != index) {
+            lastFocusedItemIndex = index
+            currentOnItemFocused(index)
+        }
+        currentOnFolderFocused(collection, folder)
+    }
+
     // Clean up stale focus requesters when folders change
     LaunchedEffect(collection.folders) {
         val validKeys = collection.folders.mapIndexedTo(mutableSetOf()) { index, folder ->
@@ -132,20 +151,37 @@ fun CollectionRowSection(
 
     // Request focus on the target item when focusedItemIndex is set
     LaunchedEffect(focusedItemIndex, collection.folders) {
-        if (focusedItemIndex >= 0 && focusedItemIndex < collection.folders.size) {
-            val targetFolder = collection.folders[focusedItemIndex]
-            val targetKey = folderFocusKey(focusedItemIndex, targetFolder)
-            if (lastRequestedFocusKey == targetKey) return@LaunchedEffect
-            val requester = itemFocusRequesters.getOrPut(targetKey) { FocusRequester() }
-            repeat(2) { withFrameNanos { } }
-            val focused = runCatching { requester.requestFocus() }.isSuccess
-            if (focused) {
-                lastRequestedFocusKey = targetKey
-            }
-        } else {
+        val targetFolder = collection.folders.getOrNull(focusedItemIndex)
+        if (targetFolder == null) {
+            restoringItemIndex = -1
             lastRequestedFocusKey = null
+            return@LaunchedEffect
+        }
+        val targetKey = folderFocusKey(focusedItemIndex, targetFolder)
+        if (lastRequestedFocusKey == targetKey) return@LaunchedEffect
+        restoringItemIndex = focusedItemIndex
+        val requester = itemFocusRequesters.getOrPut(targetKey) { FocusRequester() }
+        withFrameNanos { }
+        for (attempt in 0 until FOLDER_FOCUS_ATTEMPTS) {
+            withFrameNanos { }
+            if (listState.layoutInfo.visibleItemsInfo.none { it.index == focusedItemIndex }) {
+                listState.scrollToItem(focusedItemIndex)
+                continue
+            }
+            runCatching { requester.requestFocus() }
+            if (rowHasFocus && touchedItemIndex == focusedItemIndex) {
+                lastRequestedFocusKey = targetKey
+                break
+            }
+        }
+        restoringItemIndex = -1
+        // The target never took the focus: the folder that did is the one to remember.
+        if (lastRequestedFocusKey != targetKey && rowHasFocus) {
+            collection.folders.getOrNull(touchedItemIndex)?.let { reportFocused(touchedItemIndex, it) }
         }
     }
+
+    val currentReportFocused by rememberUpdatedState(::reportFocused)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -215,7 +251,8 @@ fun CollectionRowSection(
                     .focusRequester(rowFocusRequester)
                     .derivedFocusRestorer {
                         val visibleIndices = listState.layoutInfo.visibleItemsInfo.map { it.index }
-                        val restoreIdx = lastFocusedItemIndex.takeIf { it in visibleIndices }
+                        val restoreIdx = restoringItemIndex.takeIf { it in visibleIndices }
+                            ?: lastFocusedItemIndex.takeIf { it in visibleIndices }
                             ?: visibleIndices.firstOrNull()
                         restoreIdx?.let { index ->
                             collection.folders.getOrNull(index)?.let { folder ->
@@ -252,11 +289,9 @@ fun CollectionRowSection(
                         onClick = remember(collection.id, folder.id) { { currentOnFolderClick(collection.id, folder.id) } },
                         onFocused = remember(index, folder.id) {
                             {
-                                if (lastFocusedItemIndex != index) {
-                                    lastFocusedItemIndex = index
-                                    currentOnItemFocused(index)
-                                }
-                                currentOnFolderFocused(collection, folder)
+                                touchedItemIndex = index
+                                val target = restoringItemIndex
+                                if (target < 0 || target == index) currentReportFocused(index, folder)
                             }
                         },
                         modifier = (if (isEntryTarget) Modifier.focusRequester(entryFocusRequester!!) else Modifier)
@@ -366,7 +401,8 @@ private fun FolderCard(
                     onError = { coverFailed = true }
                 )
                 // With a visible title the name is already on the tile.
-                if (coverFailed && folder.hideTitle) {
+                val coverLate = rememberCardPictureLate(activeImageUrl, loaded = loadedCover.value != null, enabled = folder.hideTitle)
+                if ((coverFailed || coverLate) && folder.hideTitle) {
                     CollectionFolderCoverFallback(title = folder.title)
                 }
             } else if (!folder.coverEmoji.isNullOrBlank()) {

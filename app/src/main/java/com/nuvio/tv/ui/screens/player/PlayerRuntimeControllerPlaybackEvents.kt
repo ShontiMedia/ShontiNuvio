@@ -378,7 +378,7 @@ internal fun endedWithoutOpening(
     else -> !hasRenderedFirstFrame && hasVideoTrack && isShortPlaceholderDuration(endMs)
 }
 
-private const val UNOPENED_END_MS = 5_000L
+internal const val UNOPENED_END_MS = 5_000L
 
 internal fun PlayerRuntimeController.startProgressUpdates() {
     progressJob?.cancel()

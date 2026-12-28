@@ -180,11 +180,13 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(
                 continue
             }
             sourceFallbackTriedKeys += next.sourceFallbackKey()
-            sourceFallbackAttempts++
 
             val playable = (directDebridResolver.resolveToPlayableStream(next, season, episode)
                 as? DirectDebridPlayableResult.Success)?.stream
             val url = playable?.getStreamUrl()
+            // A source without any link (a torrent here) was never tried, so it does not use up one of the tries.
+            // One that a debrid service could not open does: it was asked, and that takes time.
+            if (playable == null || !url.isNullOrBlank()) sourceFallbackAttempts++
             if (playable == null || url.isNullOrBlank() || url == failedUrl) {
                 Log.d(PlayerRuntimeController.TAG, "Fallback source from ${next.addonName} has no playable link, trying the next one")
                 continue
