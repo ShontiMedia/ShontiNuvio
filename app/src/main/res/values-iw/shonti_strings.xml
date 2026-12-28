@@ -23,6 +23,9 @@
     <string name="shonti_telegram_password_instruction">הקלידו את סיסמת האימות הדו שלבי של טלגרם</string>
     <string name="shonti_telegram_submit">אישור</string>
     <string name="shonti_telegram_failed">החיבור נכשל: %1$s</string>
+    <string name="shonti_telegram_wrong_password">הסיסמה שגויה. נסו שוב</string>
+    <string name="shonti_telegram_wait">טלגרם מבקשת לחכות %1$d דק\' לפני ניסיון נוסף</string>
+    <string name="shonti_telegram_slow">אין תשובה מטלגרם. בדקו את החיבור לאינטרנט ונסו שוב</string>
     <string name="shonti_build_title">עדכון שונטי</string>
     <string name="shonti_build_status_account">החשבון שלכם ב-Nuvio. לחצו כדי לעדכן בו את התוספים והתיקיות של שונטי ולסדר אותם ראשונים</string>
     <string name="shonti_build_status_none">עוד לא נטען. לחצו כדי לטעון עכשיו</string>
@@ -318,4 +321,5 @@
     <!-- Voice search: prompt on the system voice screen (fallback when the in-app recognizer fails). -->
     <string name="shonti_search_voice_prompt">מה לחפש? אפשר בעברית או באנגלית</string>
     <string name="player_error_file_did_not_open">לא ניתן לפתוח את הקובץ. ייתכן שהפורמט לא נתמך או שהקובץ פגום.</string>
+    <string name="shonti_next_episode_cancel_hint">לביטול לחצו על \"חזור\"</string>
 </resources>

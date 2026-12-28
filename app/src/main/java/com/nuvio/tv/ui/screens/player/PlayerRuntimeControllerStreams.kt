@@ -2503,7 +2503,12 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
             if (streamToPlay != null) {
                 val sourceName = (streamToPlay.name?.takeIf { it.isNotBlank() } ?: streamToPlay.addonName).trim()
                 val countdownStartedAt = android.os.SystemClock.elapsedRealtime()
-                for (remaining in 3 downTo 1) {
+                val countdownSeconds = NextEpisodeCountdown.seconds(
+                    userInitiated = userInitiated,
+                    positionMs = currentPlaybackPositionMs() ?: 0L,
+                    durationMs = currentPlaybackDurationMs()
+                )
+                for (remaining in countdownSeconds downTo 1) {
                     _uiState.update { current ->
                         val episodeForMode = current.nextEpisode ?: nextInfo
                         current.copy(
