@@ -15,6 +15,7 @@ import platform.AVFoundation.currentTime
 import platform.AVFoundation.duration
 import platform.AVFoundation.pause
 import platform.AVFoundation.play
+import platform.AVFoundation.preferredForwardBufferDuration
 import platform.AVFoundation.rate
 import platform.AVFoundation.replaceCurrentItemWithPlayerItem
 import platform.AVFoundation.seekToTime
@@ -37,8 +38,8 @@ import platform.darwin.NSObjectProtocol
 import kotlin.time.TimeSource
 
 /**
- * iPhone music sound: one AVPlayer, the "playback" audio session (keeps playing with the screen locked;
- * Info.plist already has UIBackgroundModes audio), Now Playing info and the lock-screen / headset buttons.
+ * iPhone music sound: one AVPlayer (a second one only loads the next song), the "playback" audio session (keeps
+ * playing with the screen locked; Info.plist already has UIBackgroundModes audio), Now Playing info and the lock-screen / headset buttons.
  */
 @OptIn(ExperimentalForeignApi::class)
 actual object MusicAudioEngine {
@@ -48,6 +49,11 @@ actual object MusicAudioEngine {
     private var info: MusicNowPlaying? = null
     private var commandsReady = false
     private var failureReported = false
+    /** The next song, loading in a second, silent player. */
+    private var nextPlayer: AVPlayer? = null
+    private var nextUrl: String? = null
+    /** The current song was told to load to its end. */
+    private var loadsAhead = false
     private val clock = TimeSource.Monotonic.markNow()
     /** When it was last seen playing (or told to): a failure right after that means it should carry on. */
     private var playingAtMs = Long.MIN_VALUE / 2
@@ -70,7 +76,14 @@ actual object MusicAudioEngine {
         removeObservers()
         failureReported = false
         this.info = info
-        val item = AVPlayerItem(uRL = nsUrl)
+        loadsAhead = false
+        // Loaded already as the next song, unless it failed meanwhile.
+        val waiting = nextPlayer.takeIf { nextUrl == url && startMs <= 0 && it?.currentItem?.status != AVPlayerItemStatusFailed }
+        val waitingItem = waiting?.currentItem
+        if (waitingItem == null) clearNext()
+        nextPlayer = null
+        nextUrl = null
+        val item = waitingItem ?: AVPlayerItem(uRL = nsUrl)
         val center = NSNotificationCenter.defaultCenter
         observers = listOf(
             center.addObserverForName(AVPlayerItemDidPlayToEndTimeNotification, item, NSOperationQueue.mainQueue) { _ ->
@@ -81,7 +94,11 @@ actual object MusicAudioEngine {
             },
         )
         val current = player
-        if (current == null) {
+        if (waitingItem != null) {
+            current?.pause()
+            current?.replaceCurrentItemWithPlayerItem(null)
+            player = waiting
+        } else if (current == null) {
             player = AVPlayer(playerItem = item)
         } else {
             current.replaceCurrentItemWithPlayerItem(item)
@@ -90,6 +107,22 @@ actual object MusicAudioEngine {
         if (paused) player?.pause() else startPlaying()
         updateNowPlaying(startMs / 1000.0)
     }
+
+    actual fun prepareNext(url: String, info: MusicNowPlaying): Boolean {
+        val nsUrl = NSURL.URLWithString(url) ?: return false
+        nextPlayer = AVPlayer(playerItem = AVPlayerItem(uRL = nsUrl))
+        nextUrl = url
+        return true
+    }
+
+    actual fun clearNext() {
+        nextPlayer?.replaceCurrentItemWithPlayerItem(null)
+        nextPlayer = null
+        nextUrl = null
+    }
+
+    // Not known here: the next song is looked up near the end of this one.
+    actual fun isLoadedToEnd(): Boolean = false
 
     private fun startPlaying() {
         player?.play()
@@ -118,6 +151,7 @@ actual object MusicAudioEngine {
     }
 
     actual fun stop() {
+        clearNext()
         removeObservers()
         player?.pause()
         player?.replaceCurrentItemWithPlayerItem(null)
@@ -141,6 +175,11 @@ actual object MusicAudioEngine {
             reportFailure()
         } else if (p.rate > 0f) {
             playingAtMs = now()
+            // Only once it plays, so that it doesn't start later for it. A request: iOS decides how much it loads.
+            if (at > 0 && !loadsAhead) {
+                loadsAhead = true
+                p.currentItem?.preferredForwardBufferDuration = LOAD_AHEAD_SECONDS
+            }
             if (at != movedToMs) {
                 movedToMs = at
                 movedAtMs = now()
@@ -157,6 +196,7 @@ actual object MusicAudioEngine {
     }
 
     private const val STALLED_MS = 20_000L
+    private const val LOAD_AHEAD_SECONDS = 30 * 60.0
 
     private fun seconds(value: Double): Long =
         if (value.isNaN() || value.isInfinite() || value < 0) 0 else (value * 1000).toLong()

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import com.nuvio.app.shonti.heEn
 import kotlin.time.TimeSource
 
@@ -33,6 +34,8 @@ data class MusicPlayerState(
     val error: String? = null,
     /** The YouTube video the song's sound comes from: its clip can be shown (🎬). */
     val youtubeId: String? = null,
+    /** The sound comes from the viewer's debrid cloud. */
+    val fromDebrid: Boolean = false,
 ) {
     val current: MusicTrack? get() = queue.getOrNull(index)
     val hasNext: Boolean get() = index in 0 until queue.lastIndex
@@ -50,6 +53,16 @@ data class MusicNowPlaying(val title: String, val artist: String, val album: Str
 expect object MusicAudioEngine {
     /** Plays [url] from [startMs]; [paused]: made ready there, but not started. */
     fun play(url: String, info: MusicNowPlaying, startMs: Long, paused: Boolean)
+
+    /**
+     * Starts loading [url], the song after this one; [play] with the same link then starts it at once. The engine
+     * never moves on to it by itself. False: too late for this song.
+     */
+    fun prepareNext(url: String, info: MusicNowPlaying): Boolean
+    fun clearNext()
+
+    /** The rest of the song is loaded: nothing more is needed from the network. */
+    fun isLoadedToEnd(): Boolean
     fun pause()
     fun resume()
     fun seekTo(positionMs: Long)
@@ -82,6 +95,10 @@ interface MusicEngineListener {
  */
 object MusicPlayer : MusicEngineListener {
     private val log = Logger.withTag("MusicPlayer")
+    /** Of the 30 seconds a look-up has, the most the debrid cloud may take. */
+    private const val DEBRID_WAIT_MS = 10_000L
+    private const val RADIO_WAIT_MS = 15_000L
+    private const val RADIO_RETRY_MS = 30_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val stateFlow = MutableStateFlow(MusicPlayerState())
     val state: StateFlow<MusicPlayerState> = stateFlow.asStateFlow()
@@ -105,6 +122,22 @@ object MusicPlayer : MusicEngineListener {
     private var waitingForNetwork = false
     private val clock = TimeSource.Monotonic.markNow()
     private var originalOrder: List<MusicTrack> = emptyList()
+    private val nextUp = MusicNextUp()
+    private var nextJob: Job? = null
+    /** The song [nextJob] looks up. */
+    private var nextJobSong: String? = null
+    /** The engine is loading the next song too. */
+    private var engineHasNext = false
+    private var radioJob: Job? = null
+    /** The place in the queue [radioJob] looks for songs after. */
+    private var radioFor: String? = null
+    /** The place in the queue that similar songs were asked for already, found or not. */
+    private var radioAsked: String? = null
+    private var radioNotBefore = 0L
+    /** The queue has ended (or "next" was pressed on its last song): play the first song the radio brings. */
+    private var radioThenNext = false
+    /** Links that came from the viewer's debrid cloud. */
+    private val debridUrls = mutableSetOf<String>()
 
     private fun ensureListener() {
         if (!listenerSet) {
@@ -117,6 +150,7 @@ object MusicPlayer : MusicEngineListener {
     fun playQueue(tracks: List<MusicTrack>, startIndex: Int = 0, shuffle: Boolean = false) {
         if (tracks.isEmpty()) return
         ensureListener()
+        forgetRadio()
         originalOrder = tracks
         val queue: List<MusicTrack>
         val index: Int
@@ -174,6 +208,7 @@ object MusicPlayer : MusicEngineListener {
         if (s.hasNext) jumpTo(s.index + 1) else if (s.queue.isNotEmpty()) {
             MusicAudioEngine.pause()
             MusicAudioEngine.seekTo(0)
+            goOnWithRadio()
             refreshNow()
         }
     }
@@ -242,11 +277,14 @@ object MusicPlayer : MusicEngineListener {
 
     fun stop() {
         loadJob?.cancel()
+        forgetNext()
+        forgetRadio()
         tickJob?.cancel()
         engineHasCurrent = false
         startAtMs = 0
         currentUrl = null
         waitingForNetwork = false
+        debridUrls.clear()
         MusicAudioEngine.stop()
         stateFlow.value = MusicPlayerState()
     }
@@ -254,6 +292,9 @@ object MusicPlayer : MusicEngineListener {
     private fun startCurrent(fromMs: Long = 0) {
         val track = stateFlow.value.current ?: return
         loadJob?.cancel()
+        // Being looked up already (it was the next song): wait for that answer instead of asking twice.
+        val underWay = nextJob?.takeIf { it.isActive && nextJobSong == track.key() }
+        if (underWay == null) nextJob?.cancel()
         waitingForNetwork = false
         engineHasCurrent = false
         startAtMs = fromMs
@@ -261,15 +302,23 @@ object MusicPlayer : MusicEngineListener {
         currentUrl = null
         recovery.newSong(songKey())
         MusicAudioEngine.pause()
-        stateFlow.value = stateFlow.value.copy(isLoading = true, isPlaying = false, positionMs = fromMs, durationMs = track.durationSec * 1000L, error = null, youtubeId = null)
+        stateFlow.value = stateFlow.value.copy(isLoading = true, isPlaying = false, positionMs = fromMs, durationMs = track.durationSec * 1000L, error = null, youtubeId = null, fromDebrid = false)
         loadJob = scope.launch {
+            underWay?.join()
+            val ready = nextUp.take(track.key(), now())
+            if (ready != null) {
+                stateFlow.value = stateFlow.value.copy(youtubeId = ready.youtubeId)
+                playFrom(track, ready.url)
+                MusicLibrary.notePlayed(track)
+                return@launch
+            }
             val link = findMusicLink(
                 songBroke = false,
                 isOnline = ::isOnline,
                 mayTryAgain = { false },
                 delayMs = { 0L },
                 onWaiting = ::showWaiting,
-            ) { lookUp(track, refusedUrl = null) }
+            ) { lookUp(track, refusedUrl = null, onVideo = ::showVideo) }
             when (link) {
                 is MusicLink.Found -> {
                     playFrom(track, link.url)
@@ -298,7 +347,7 @@ object MusicPlayer : MusicEngineListener {
                 mayTryAgain = { recovery.shouldRetry(songKey(), now()) },
                 delayMs = recovery::delayMs,
                 onWaiting = ::showWaiting,
-            ) { lookUp(track, refused) }
+            ) { lookUp(track, refused, onVideo = ::showVideo) }
             when (link) {
                 is MusicLink.Found -> playFrom(track, link.url)
                 MusicLink.None -> failed(heEn("השיר נקטע ולא נמצא לו קישור חדש", "The song broke off and no new link was found"))
@@ -326,20 +375,144 @@ object MusicPlayer : MusicEngineListener {
         currentUrl = url
         MusicAudioEngine.play(
             url,
-            MusicNowPlaying(track.title, track.artist, track.album, track.artworkUrl, track.durationSec * 1000L),
+            track.nowPlaying(),
             startAtMs,
             startPaused,
         )
         startPaused = false
         engineHasCurrent = true
+        engineHasNext = false
         gettingToStart = startAtMs > 0
         skipsInARow = 0
-        stateFlow.value = stateFlow.value.copy(isLoading = false, error = null)
+        val fromDebrid = url in debridUrls
+        stateFlow.value = stateFlow.value.copy(isLoading = false, error = null, fromDebrid = fromDebrid)
         startTicker()
+        if (fromDebrid && stateFlow.value.youtubeId == null) findVideo(track)
     }
 
-    private suspend fun lookUp(track: MusicTrack, refusedUrl: String?): String? = try {
-        withTimeout(30_000) { resolveSound(track, refusedUrl) }
+    /** Looks the next song up while this one plays, and lets the engine load it. */
+    private fun prepareNext() {
+        val s = stateFlow.value
+        val next = s.queue.getOrNull(s.index + 1)
+        if (next == null || s.repeatOne) {
+            if (engineHasNext || nextJob?.isActive == true) forgetNext()
+            return
+        }
+        if (!engineHasCurrent) return
+        val song = next.key()
+        val ready = nextUp.readyFor(song, now())
+        if (ready != null) {
+            if (!engineHasNext) engineHasNext = MusicAudioEngine.prepareNext(ready.url, next.nowPlaying())
+            return
+        }
+        // The queue changed: what was made ready isn't next any more.
+        if (engineHasNext) forgetNext()
+        if (!MusicAudioEngine.isPlaying()) return
+        val at = MusicAudioEngine.positionMs()
+        if (!nextUp.shouldAsk(song, at, MusicAudioEngine.durationMs(), MusicAudioEngine.isLoadedToEnd(), now())) return
+        nextUp.asking(song)
+        nextJob?.cancel()
+        nextJobSong = song
+        nextJob = scope.launch {
+            if (!isOnline()) {
+                nextUp.offline(song, now())
+                return@launch
+            }
+            var video: String? = null
+            val url = lookUp(next, refusedUrl = null, onVideo = { video = it })
+            if (url != null) nextUp.found(song, url, video, now())
+        }
+    }
+
+    /**
+     * "More like this": [track] keeps playing (or starts), and similar songs replace what was to come after it.
+     * [onDone] says whether there were any.
+     */
+    fun startRadio(track: MusicTrack, onDone: (Boolean) -> Unit) {
+        if (stateFlow.value.current?.key() != track.key()) playQueue(listOf(track))
+        askRadio(seeds = listOf(track), replace = true, onDone = onDone)
+    }
+
+    /** The last song is playing: similar ones join the queue in good time, so that the next one can be made ready too. */
+    private fun extendWithRadio() {
+        val s = stateFlow.value
+        if (s.hasNext || s.repeatOne || !MusicRadio.auto.value || !engineHasCurrent) return
+        if (radioJob?.isActive == true || radioAsked == songKey() || now() < radioNotBefore) return
+        if (!MusicAudioEngine.isPlaying() || MusicAudioEngine.positionMs() < MusicNextUp.SETTLED_MS) return
+        askRadio(seeds = s.queue.asReversed(), replace = false)
+    }
+
+    /** Nothing is left to play: wait for the radio's first song, if there may be one. */
+    private fun goOnWithRadio() {
+        val s = stateFlow.value
+        if (!MusicRadio.auto.value || s.repeatOne) return
+        val place = songKey()
+        if (radioJob?.isActive != true || radioFor != place) {
+            if (radioAsked == place) return
+            askRadio(seeds = s.queue.asReversed(), replace = false)
+        }
+        radioThenNext = true
+        stateFlow.value = stateFlow.value.copy(isLoading = true)
+    }
+
+    private fun askRadio(seeds: List<MusicTrack>, replace: Boolean, onDone: (Boolean) -> Unit = {}) {
+        forgetRadio()
+        val place = songKey()
+        radioFor = place
+        radioJob = scope.launch {
+            val heard = stateFlow.value.run { if (replace) queue.take(index + 1) else queue }
+            val songs = try {
+                withTimeout(RADIO_WAIT_MS) { MusicRadio.songsLike(seeds, heard) }
+            } catch (e: Throwable) {
+                // Only a timeout is a failure; another queue having been picked stops here.
+                currentCoroutineContext().ensureActive()
+                log.w { "radio: ${e.message}" }
+                null
+            }
+            val goOn = radioThenNext
+            radioThenNext = false
+            if (songs == null) radioNotBefore = now() + RADIO_RETRY_MS else radioAsked = place
+            // Another song was picked meanwhile: these are not for it.
+            if (songKey() != place) return@launch onDone(false)
+            val s = stateFlow.value
+            if (!songs.isNullOrEmpty() && (replace || !s.hasNext)) {
+                val queue = (if (replace) s.queue.take(s.index + 1) else s.queue) + songs
+                originalOrder = if (replace) queue else originalOrder + songs
+                stateFlow.value = s.copy(queue = queue, shuffle = s.shuffle && !replace)
+            }
+            if (goOn) {
+                stateFlow.value = stateFlow.value.copy(isLoading = false)
+                if (stateFlow.value.hasNext) jumpTo(stateFlow.value.index + 1)
+            }
+            onDone(!songs.isNullOrEmpty())
+        }
+    }
+
+    private fun forgetRadio() {
+        radioJob?.cancel()
+        radioFor = null
+        radioAsked = null
+        radioNotBefore = 0
+        radioThenNext = false
+    }
+
+    private fun forgetNext() {
+        nextJob?.cancel()
+        nextUp.clear()
+        engineHasNext = false
+        MusicAudioEngine.clearNext()
+    }
+
+    private fun MusicTrack.key(): String = "$addonBase/$id"
+
+    private fun MusicTrack.nowPlaying() = MusicNowPlaying(title, artist, album, artworkUrl, durationSec * 1000L)
+
+    private fun showVideo(youtubeId: String) {
+        stateFlow.value = stateFlow.value.copy(youtubeId = youtubeId)
+    }
+
+    private suspend fun lookUp(track: MusicTrack, refusedUrl: String?, onVideo: (String) -> Unit): String? = try {
+        withTimeout(30_000) { resolveSound(track, refusedUrl, onVideo) }
     } catch (e: CancellationException) {
         // Only a timeout is "no link"; another song having been picked stops here.
         currentCoroutineContext().ensureActive()
@@ -349,11 +522,42 @@ object MusicPlayer : MusicEngineListener {
         null
     }
 
-    private suspend fun resolveSound(track: MusicTrack, refusedUrl: String?): String? {
+    private suspend fun resolveSound(track: MusicTrack, refusedUrl: String?, onVideo: (String) -> Unit): String? {
+        // Our own add-on always answers with YouTube: no need to wait for it before looking in the debrid cloud.
+        val ours = track.addonBase == MusicLibrary.SHONTI_MUSIC_URL
+        if (ours) debridSound(track, refusedUrl)?.let { return it }
         val answer = EclipseMusicClient.stream(track)
-        val youtubeId = answer.youtubeId ?: return answer.url
-        stateFlow.value = stateFlow.value.copy(youtubeId = youtubeId)
+        val youtubeId = answer.youtubeId ?: return answer.url.also { if (track.addonBase == DebridCloudMusic.BASE) debridUrls += it }
+        if (!ours) debridSound(track, refusedUrl)?.let {
+            onVideo(youtubeId)
+            return it
+        }
+        onVideo(youtubeId)
         return TrailerPlaybackResolver.resolveAudioUrlFromYouTubeUrl("https://www.youtube.com/watch?v=$youtubeId", refusedUrl)
+    }
+
+    /** The song from the viewer's debrid cloud. Null (not there, too slow, just failed): YouTube has it. */
+    private suspend fun debridSound(track: MusicTrack, refusedUrl: String?): String? {
+        // The link that broke off may have been the debrid one: carry on with YouTube's.
+        if (refusedUrl != null) return null
+        return try {
+            withTimeoutOrNull(DEBRID_WAIT_MS) { DebridCloudMusic.findSong(track)?.let { DebridCloudMusic.streamUrl(it) } }
+                ?.also { debridUrls += it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            log.w { "debrid ${track.title}: ${e.message}" }
+            null
+        }
+    }
+
+    /** A debrid song has its clip (🎬) too: which video it is, asked for while the song already plays. */
+    private fun findVideo(track: MusicTrack) {
+        if (track.addonBase == DebridCloudMusic.BASE) return
+        scope.launch {
+            val id = runCatching { EclipseMusicClient.stream(track).youtubeId }.getOrNull() ?: return@launch
+            if (stateFlow.value.current?.key() == track.key()) showVideo(id)
+        }
     }
 
     /** The song in its place in the queue: the same song listed twice is two. */
@@ -377,6 +581,8 @@ object MusicPlayer : MusicEngineListener {
         tickJob = scope.launch {
             while (isActive) {
                 refreshNow()
+                prepareNext()
+                extendWithRadio()
                 delay(500)
             }
         }
@@ -417,7 +623,12 @@ object MusicPlayer : MusicEngineListener {
                 MusicAudioEngine.resume()
             }
             s.hasNext -> jumpTo(s.index + 1)
-            else -> refreshNow()
+            else -> {
+                // Play must not go on to a song that has left the queue.
+                forgetNext()
+                goOnWithRadio()
+                refreshNow()
+            }
         }
     }
 
