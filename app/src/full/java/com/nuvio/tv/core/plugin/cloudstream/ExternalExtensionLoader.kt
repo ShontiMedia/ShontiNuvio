@@ -735,6 +735,11 @@ class ExternalExtensionLoader @Inject constructor(
 
             val dexFile = File(extensionsDir, "${safeFileName(scraperId)}.cs3")
             if (!dexFile.exists()) continue
+            if (!isInstalledCodeUnchanged(scraperId, dexFile)) {
+                // Looked at again once a refresh put the installed file back.
+                extractorPreloadedIds.remove(scraperId)
+                continue
+            }
 
             // Ensure read-only
             ensureDexReadOnly(dexFile)
