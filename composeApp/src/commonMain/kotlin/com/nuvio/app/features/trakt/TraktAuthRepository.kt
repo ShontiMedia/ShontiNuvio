@@ -137,6 +137,11 @@ object TraktAuthRepository : TrackingAuthProvider {
 
     // Trakt API apps made since 2026-10 get only a Client ID and sign in with PKCE; an older app's
     // secret is still sent when the build has one.
+    internal fun currentAccountKey(): String? {
+        val state = authState
+        return state.userSlug?.takeIf(String::isNotBlank) ?: state.username?.takeIf(String::isNotBlank)
+    }
+
     fun hasRequiredCredentials(): Boolean =
         TraktConfig.CLIENT_ID.isNotBlank()
 
