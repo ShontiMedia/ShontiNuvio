@@ -250,6 +250,14 @@ fun MusicScreen() {
     }
     }
     actionsFor?.let { track -> TrackActionsDialog(track, onDismiss = { actionsFor = null }) }
+    if (lyricsOpen) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { lyricsOpen = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            MusicLyricsScreen(player, onClose = { lyricsOpen = false })
+        }
+    }
     if (clipOpen) {
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { },
@@ -262,6 +270,9 @@ fun MusicScreen() {
 
 /** Shows the song's clip full screen, like Spotify's music videos (🎬). Back returns to sound only. */
 private var clipOpen by mutableStateOf(false)
+
+/** The song's words, full screen (🎤). */
+private var lyricsOpen by mutableStateOf(false)
 
 @Composable
 private fun MusicClipScreen(state: MusicPlayerState, onClose: () -> Unit) {
@@ -789,6 +800,7 @@ private fun AddonsPage() {
                 }
             }
         }
+        RealDebridLink()
         SectionTitle(heEn("הוספת תוסף", "Add add-on"))
         OutlinedTextField(
             value = url,
@@ -810,6 +822,62 @@ private fun AddonsPage() {
                     .onFailure { Toast.makeText(context, heEn("לא הצלחנו להוסיף: ${it.message ?: "קישור לא תקין"}", "Could not add: ${it.message ?: "invalid link"}"), Toast.LENGTH_LONG).show() }
                 busy = false
             }
+        }
+    }
+}
+
+/** Links the viewer's own Real-Debrid account, for the songs saved in it: a code typed on their site. */
+@Composable
+private fun RealDebridLink() {
+    val linked by RealDebridMusic.linked.collectAsState()
+    val scope = rememberCoroutineScope()
+    var link by remember { mutableStateOf<RealDebridMusic.Link?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    // Waits only while this page is open.
+    LaunchedEffect(link) {
+        val waiting = link ?: return@LaunchedEffect
+        val done = RealDebridMusic.awaitLink(waiting)
+        note = if (done) null else heEn("הקוד פג. אפשר לבקש קוד חדש", "The code ran out. You can ask for a new one")
+        link = null
+    }
+    SectionTitle("Real-Debrid")
+    Note(
+        heEn(
+            "מוזיקה ששמורה בחשבון ה-Real-Debrid שלכם תופיע במסך המוזיקה, ושירים לועזיים שנמצאים שם יתנגנו ממנו. החיבור נשמר רק במכשיר הזה ומשמש רק למוזיקה.",
+            "Music saved in your Real-Debrid account shows on the music screen, and non-Hebrew songs found there play from it. The link stays on this device only and is used for music only.",
+        ),
+    )
+    val waiting = link
+    if (waiting != null && !linked) {
+        Note(heEn("בטלפון או במחשב, פתחו את ${waiting.page} והקלידו את הקוד:", "On a phone or a computer, open ${waiting.page} and type this code:"))
+        Text(waiting.code, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Black, style = MaterialTheme.typography.headlineMedium)
+    }
+    note?.let { Note(it) }
+    Pill(
+        when {
+            linked -> heEn("ניתוק Real-Debrid", "Unlink Real-Debrid")
+            busy -> heEn("רגע…", "One moment…")
+            waiting != null -> heEn("ביטול", "Cancel")
+            else -> heEn("חיבור Real-Debrid", "Link Real-Debrid")
+        },
+        filled = !linked && waiting == null,
+    ) {
+        if (busy) return@Pill
+        if (waiting != null && !linked) {
+            link = null
+            return@Pill
+        }
+        busy = true
+        note = null
+        scope.launch {
+            if (linked) {
+                RealDebridMusic.unlink()
+            } else {
+                link = RealDebridMusic.startLink()
+                if (link == null) note = heEn("לא הצלחנו להגיע ל-Real-Debrid. נסו שוב", "Could not reach Real-Debrid. Try again")
+            }
+            busy = false
         }
     }
 }
@@ -924,6 +992,8 @@ private fun NowPlayingPage(
     }
     val liked by MusicLibrary.liked.collectAsState()
     val isLiked = liked.any { it.sameAs(track) }
+    val autoRadio by MusicRadio.auto.collectAsState()
+    val context = LocalContext.current
     val coverShape = RoundedCornerShape(24.dp)
     val scope = rememberCoroutineScope()
     // A TV is 960dp wide: cover and song side by side, the queue below them. (Three columns left the song and
@@ -943,7 +1013,8 @@ private fun NowPlayingPage(
     ) {
         Artwork(track.artworkUrl, Modifier.size(250.dp).shadow(30.dp, coverShape), coverShape)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(heEn("מתנגן עכשיו", "Now playing"), color = Color.White.copy(alpha = 0.65f), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            val playingFrom = if (state.fromDebrid) heEn("מתנגן עכשיו · דבריד", "Now playing · Debrid") else heEn("מתנגן עכשיו", "Now playing")
+            Text(playingFrom, color = Color.White.copy(alpha = 0.65f), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Text(track.title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 34.sp, lineHeight = 38.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(track.artist, color = Color.White.copy(alpha = 0.85f), fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
@@ -980,9 +1051,16 @@ private fun NowPlayingPage(
             ) {
                 Pill(if (isLiked) heEn("❤️ אהבתי", "❤️ Liked") else heEn("🤍 אהבתי", "🤍 Like"), filled = false) { MusicLibrary.toggleLike(track) }
                 if (state.youtubeId != null) Pill(heEn("🎬 קליפ", "🎬 Video"), filled = true) { clipOpen = true }
+                Pill(heEn("🎤 מילים", "🎤 Lyrics"), filled = false) { lyricsOpen = true }
+                Pill(heEn("📻 עוד כמו זה", "📻 More like this"), filled = false) {
+                    MusicPlayer.startRadio(track) { found ->
+                        Toast.makeText(context, if (found) heEn("📻 שירים דומים נוספו לתור", "📻 Similar songs are in the queue") else heEn("לא מצאנו שירים דומים כרגע", "No similar songs found right now"), Toast.LENGTH_SHORT).show()
+                    }
+                }
                 Pill(heEn("📁 לפלייליסט", "📁 To playlist"), filled = false) { actionsFor = track }
                 Pill(if (state.shuffle) heEn("🔀 ערבוב: פעיל", "🔀 Shuffle: on") else heEn("🔀 ערבוב", "🔀 Shuffle"), filled = false) { MusicPlayer.toggleShuffle() }
                 Pill(if (state.repeatOne) heEn("🔂 חזרה: פעיל", "🔂 Repeat: on") else heEn("🔂 חזרה", "🔂 Repeat"), filled = false) { MusicPlayer.toggleRepeatOne() }
+                Pill(if (autoRadio) heEn("♾ שירים דומים בסוף: פעיל", "♾ Similar songs at the end: on") else heEn("♾ שירים דומים בסוף: כבוי", "♾ Similar songs at the end: off"), filled = false) { MusicRadio.setAuto(!autoRadio) }
                 track.artistId?.let { id -> Pill("👤 ${track.artist}", filled = false) { onOpenArtist(MusicArtist(id, track.addonBase, track.artist)) } }
                 Pill(heEn("⏹ עצירה", "⏹ Stop"), filled = false) { MusicPlayer.stop() }
             }
@@ -1138,6 +1216,10 @@ private fun TrackActionsDialog(track: MusicTrack, onDismiss: () -> Unit) {
             Text(track.title, style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.artist, color = NuvioTheme.colors.TextSecondary)
             Pill(heEn("⏮ יתנגן הבא", "⏭ Play next"), filled = true) { MusicPlayer.playNext(track); toast(heEn("יתנגן הבא", "Plays next")); onDismiss() }
+            Pill(heEn("📻 עוד כמו זה", "📻 More like this"), filled = false) {
+                MusicPlayer.startRadio(track) { found -> if (!found) toast(heEn("לא מצאנו שירים דומים כרגע", "No similar songs found right now")) }
+                onDismiss()
+            }
             Pill(heEn("➕ הוספה לתור", "➕ Add to queue"), filled = false) { MusicPlayer.addToQueue(track); toast(heEn("נוסף לתור", "Added to queue")); onDismiss() }
             Pill(if (MusicLibrary.isLiked(track)) heEn("💔 הסרה מאהבתי", "💔 Remove from Liked") else heEn("❤️ אהבתי", "❤️ Liked"), filled = false) { MusicLibrary.toggleLike(track); onDismiss() }
             Text(heEn("הוספה לפלייליסט", "Add to playlist"), color = NuvioTheme.colors.TextTertiary, modifier = Modifier.padding(top = 6.dp))
@@ -1324,7 +1406,7 @@ private fun CoverCard(
 }
 
 @Composable
-private fun Artwork(url: String?, modifier: Modifier, shape: Shape) {
+internal fun Artwork(url: String?, modifier: Modifier, shape: Shape) {
     Box(modifier.clip(shape).background(NuvioTheme.colors.SurfaceVariant), contentAlignment = Alignment.Center) {
         Icon(Icons.Default.MusicNote, contentDescription = null, tint = NuvioTheme.colors.TextTertiary)
         if (!url.isNullOrBlank()) {
@@ -1334,7 +1416,7 @@ private fun Artwork(url: String?, modifier: Modifier, shape: Shape) {
 }
 
 @Composable
-private fun Pill(text: String, filled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun Pill(text: String, filled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     Surface(
         onClick = onClick,

@@ -27,6 +27,7 @@ object MusicLibrary {
     fun initialize(context: Context) {
         if (prefs != null) return
         DebridCloudMusic.initialize(context)
+        MusicPlatform.initialize(context)
         prefs = context.applicationContext.getSharedPreferences("shonti_music", Context.MODE_PRIVATE)
         addonsFlow.value = loadAddons()
         likedFlow.value = load(KEY_LIKED)

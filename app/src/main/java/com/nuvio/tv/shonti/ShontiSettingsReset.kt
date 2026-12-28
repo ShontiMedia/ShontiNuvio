@@ -64,6 +64,7 @@ class ShontiSettingsReset @Inject constructor(
             ShontiDns.setEncrypted(true)
             ShontiCastPortrait.setEnabled(context, true)
             ShontiFolderCarousel.setEnabled(context, false)
+            com.nuvio.tv.shonti.music.MusicRadio.setAuto(true)
             // The weather's city stays: it's the user's own, not a recommendation.
             com.nuvio.tv.ui.screens.home.ShontiHomeCard.setEnabled(context, true)
             com.nuvio.tv.reshaped.livetv.LiveNowStore.setEnabled(context, true)
