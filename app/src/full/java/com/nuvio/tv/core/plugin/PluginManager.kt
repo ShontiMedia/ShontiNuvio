@@ -2,6 +2,7 @@ package com.nuvio.tv.core.plugin
 
 import com.nuvio.tv.core.diagnostics.deviceLogText
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.nuvio.tv.core.device.DeviceMemoryTier
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.plugin.cloudstream.toNuvioType
@@ -92,7 +93,8 @@ class PluginManager @Inject constructor(
         .build()
 
     /** For what decides which code runs here (repository manifests and scraper files): a redirect may not leave https. */
-    private val codeClient = httpClient.newBuilder()
+    @VisibleForTesting
+    internal var codeClient = httpClient.newBuilder()
         .followSslRedirects(false)
         .build()
 
