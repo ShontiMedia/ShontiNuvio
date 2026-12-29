@@ -27,6 +27,7 @@ internal fun ShontiDubSection(state: ShontiDubState, modifier: Modifier = Modifi
     val woman by ShontiDub.woman.collectAsState()
     val man by ShontiDub.man.collectAsState()
     val hideSubtitles by ShontiDub.hideSubtitles.collectAsState()
+    val perCharacter by ShontiDub.perCharacter.collectAsState()
     val platform = ShontiDub.platform ?: return
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -75,12 +76,17 @@ internal fun ShontiDubSection(state: ShontiDubState, modifier: Modifier = Modifi
                             checked = hideSubtitles,
                             onCheckedChange = ShontiDub::setHideSubtitles,
                         )
+                        AudioToggleChip(
+                            label = heEn("קול לכל דמות", "A voice per character"),
+                            checked = perCharacter,
+                            onCheckedChange = ShontiDub::setPerCharacter,
+                        )
                     }
                 }
                 if (enabled) {
                     status(state)?.let { Note(it) }
-                    Voices(heEn("קול לנשים", "Women's voice"), ShontiDubVoice.women, woman)
-                    Voices(heEn("קול לגברים", "Men's voice"), ShontiDubVoice.men, man)
+                    Voices(if (perCharacter) heEn("הקול של האישה הראשית", "The main woman's voice") else heEn("קול לנשים", "Women's voice"), ShontiDubVoice.women, woman)
+                    Voices(if (perCharacter) heEn("הקול של הגבר הראשי", "The main man's voice") else heEn("קול לגברים", "Men's voice"), ShontiDubVoice.men, man)
                 }
                 Action(heEn("מחיקת הקולות", "Delete the voices"), platform::delete)
             }

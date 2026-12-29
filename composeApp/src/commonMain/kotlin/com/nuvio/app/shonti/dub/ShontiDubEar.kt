@@ -195,6 +195,8 @@ internal class ShontiDubEar(
 
     private val heard = HashMap<Long, Heard>()
     private var checked = 0
+    private val cast = ShontiDubCast()
+    private var castSize = 0
 
     /** How far the voices are from the subtitle's times; see [ShontiDubPitch.shift]. */
     var shiftMs = 0L
@@ -271,7 +273,25 @@ internal class ShontiDubEar(
         }
     }
 
+    /** The dub voice of the character who says [line], the same one through the film. */
+    fun voice(line: ShontiDubLine, lines: List<ShontiDubLine>, speaker: ShontiDubGender, chosen: ShontiDubVoice): ShontiDubVoice {
+        if (heard.size >= castSize + 6 || heard.size < castSize) {
+            castSize = heard.size
+            // Around this line, not the whole film: what was settled earlier is remembered.
+            val near = lines.filter { it.startMs > line.startMs - CAST_MS && it.startMs in heard }
+            cast.update(
+                near.mapNotNull { other ->
+                    val sound = heard.getValue(other.startMs)
+                    val print = sound.print ?: return@mapNotNull null
+                    if (sound.score == 0f) null else ShontiDubCast.Heard(other.startMs, gender(other), other.endMs - other.startMs, print)
+                },
+            )
+        }
+        return cast.voice(line.startMs, speaker, heard[line.startMs]?.print, chosen)
+    }
+
     companion object {
+        private const val CAST_MS = 600_000L
         private const val MAX_MS = 3_000L
         private const val MIN_SAMPLES = 6_400
         private const val ALIKE = 0.25f

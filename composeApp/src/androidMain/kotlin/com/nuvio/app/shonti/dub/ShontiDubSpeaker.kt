@@ -28,8 +28,7 @@ internal class ShontiDubSpeaker(
 
     private class Script(
         val lines: List<ShontiDubLine>,
-        val woman: ShontiDubVoice,
-        val man: ShontiDubVoice,
+        val voices: ShontiDubVoices,
         val duck: (Float) -> Unit,
     ) {
         val clips = ConcurrentHashMap<Int, Clip>()
@@ -71,11 +70,11 @@ internal class ShontiDubSpeaker(
         stopped = true
     }
 
-    fun speak(lines: List<ShontiDubLine>, woman: ShontiDubVoice, man: ShontiDubVoice, duck: (Float) -> Unit) {
+    fun speak(lines: List<ShontiDubLine>, voices: ShontiDubVoices, duck: (Float) -> Unit) {
         val old = script
-        val next = Script(lines, woman, man, duck)
+        val next = Script(lines, voices, duck)
         // A sync change moves the lines but not their words: speech that still fits is kept.
-        if (old != null && old.woman == woman && old.man == man) {
+        if (old != null && old.voices == voices) {
             for ((index, clip) in old.clips) {
                 if (lines.getOrNull(index)?.text == clip.line.text && abs(next.slotMs(index) - clip.slotMs) < 250) {
                     next.clips[index] = clip
@@ -147,7 +146,8 @@ internal class ShontiDubSpeaker(
                 val speaker = ShontiDubPitch.speaker(near, genders, at - from, lastVoice)
                 val listener = ShontiDubPitch.listener(near, genders, at - from)
                 lastVoice = speaker
-                val voice = if (speaker == ShontiDubGender.WOMAN) current.woman else current.man
+                val chosen = if (speaker == ShontiDubGender.WOMAN) current.voices.woman else current.voices.man
+                val voice = if (current.voices.perCharacter) ear.voice(line, current.lines, speaker, chosen) else chosen
                 val slot = current.slotMs(at)
                 val samples = try {
                     synth.speak(synth.pronounce(line.text, voice.gender, listener), voice, slot / 1_000f)

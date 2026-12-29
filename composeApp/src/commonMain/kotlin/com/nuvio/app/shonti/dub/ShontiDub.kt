@@ -26,6 +26,9 @@ internal enum class ShontiDubActivity { IDLE, LOADING, SPEAKING, FAILED }
 /** Why the dub that is turned on can't speak in this playback. */
 internal enum class ShontiDubObstacle { NONE, NO_HEBREW_SUBTITLES, OTHER_PLAYER }
 
+/** The viewer's chosen voices; with [perCharacter] every other character gets one of the rest. */
+internal data class ShontiDubVoices(val woman: ShontiDubVoice, val man: ShontiDubVoice, val perCharacter: Boolean)
+
 /** The part that runs on the device; installed by the platform at app start. */
 internal interface ShontiDubPlatform {
     fun download()
@@ -33,7 +36,7 @@ internal interface ShontiDubPlatform {
     fun delete()
 
     /** Starts, or continues with new [lines] after a sync change. Times include every subtitle shift. */
-    fun speak(lines: List<ShontiDubLine>, woman: ShontiDubVoice, man: ShontiDubVoice, duck: (Float) -> Unit)
+    fun speak(lines: List<ShontiDubLine>, voices: ShontiDubVoices, duck: (Float) -> Unit)
     fun position(positionMs: Long, playing: Boolean, speed: Float)
     fun stop()
 }
@@ -45,6 +48,7 @@ internal interface ShontiDubPlatform {
 internal object ShontiDub {
     private const val KEY_ENABLED = "shonti_dub_enabled"
     private const val KEY_HIDE_SUBTITLES = "shonti_dub_hide_subtitles"
+    private const val KEY_PER_CHARACTER = "shonti_dub_voice_per_character"
     private const val KEY_WOMAN = "shonti_dub_voice_woman"
     private const val KEY_MAN = "shonti_dub_voice_man"
 
@@ -58,6 +62,11 @@ internal object ShontiDub {
 
     /** Our subtitle isn't drawn while the dub reads it: some films already have Hebrew burned into the picture. */
     val hideSubtitles: StateFlow<Boolean> = _hideSubtitles.asStateFlow()
+
+    private val _perCharacter = MutableStateFlow(true)
+
+    /** Each character gets a voice of his own. Off: one woman's voice and one man's voice for everybody. */
+    val perCharacter: StateFlow<Boolean> = _perCharacter.asStateFlow()
 
     private val _woman = MutableStateFlow(ShontiDubVoice.NOA)
     val woman: StateFlow<ShontiDubVoice> = _woman.asStateFlow()
@@ -73,6 +82,7 @@ internal object ShontiDub {
         this.platform = platform
         _enabled.value = ShontiStorage.getString(KEY_ENABLED) == "true"
         _hideSubtitles.value = ShontiStorage.getString(KEY_HIDE_SUBTITLES) == "true"
+        _perCharacter.value = ShontiStorage.getString(KEY_PER_CHARACTER) != "false"
         ShontiDubVoice.women.firstOrNull { it.id == ShontiStorage.getString(KEY_WOMAN) }?.let { _woman.value = it }
         ShontiDubVoice.men.firstOrNull { it.id == ShontiStorage.getString(KEY_MAN) }?.let { _man.value = it }
         _state.value = state
@@ -93,6 +103,11 @@ internal object ShontiDub {
     fun setHideSubtitles(hide: Boolean) {
         _hideSubtitles.value = hide
         ShontiStorage.putString(KEY_HIDE_SUBTITLES, hide.toString())
+    }
+
+    fun setPerCharacter(on: Boolean) {
+        _perCharacter.value = on
+        ShontiStorage.putString(KEY_PER_CHARACTER, on.toString())
     }
 
     fun setVoice(voice: ShontiDubVoice) {

@@ -106,14 +106,14 @@ internal object ShontiDubAndroid : ShontiDubPlatform {
     }
 
     @Synchronized
-    override fun speak(lines: List<ShontiDubLine>, woman: ShontiDubVoice, man: ShontiDubVoice, duck: (Float) -> Unit) {
+    override fun speak(lines: List<ShontiDubLine>, voices: ShontiDubVoices, duck: (Float) -> Unit) {
         val current = speaker ?: ShontiDubSpeaker(directory, pitch) { activity ->
             ShontiDub.update { it.copy(activity = activity) }
         }.also {
             speaker = it
             it.start()
         }
-        current.speak(lines, woman, man, duck)
+        current.speak(lines, voices, duck)
     }
 
     override fun position(positionMs: Long, playing: Boolean, speed: Float) {

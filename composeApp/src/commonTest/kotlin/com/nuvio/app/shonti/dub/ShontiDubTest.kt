@@ -157,4 +157,29 @@ class ShontiDubTest {
         assertEquals(ShontiDubGender.WOMAN, ShontiDubPitch.listener(lines, genders, 0))
         assertEquals(ShontiDubGender.UNKNOWN, ShontiDubPitch.listener(lines, List(2) { ShontiDubGender.MAN }, 0))
     }
+
+    @Test
+    fun everyCharacterKeepsOneVoice() {
+        val woman = ShontiDubGender.WOMAN
+        fun line(at: Int, print: FloatArray) = ShontiDubCast.Heard(at * 2_000L, woman, 1_500, print)
+        val anna = floatArrayOf(1f, 0f, 0f)
+        val dana = floatArrayOf(0f, 1f, 0f)
+        val cast = ShontiDubCast()
+        val first = List(6) { line(it, anna) }
+        cast.update(first)
+        val chosen = ShontiDubVoice.TAMAR
+        // The first character has the chosen voice, and so has somebody not known yet.
+        assertEquals(chosen, cast.voice(0, woman, anna, chosen))
+        assertEquals(chosen, cast.voice(99_000, woman, dana, chosen))
+        val second = List(8) { line(it + 6, dana) }
+        cast.update(first + second)
+        val hers = cast.voice(second[0].at, woman, dana, chosen)
+        assertTrue(hers != chosen && hers.gender == woman)
+        // Later in the film, with only one of them heard, both are still who they were.
+        cast.update(List(4) { line(it + 500, dana) })
+        assertEquals(hers, cast.voice(1_000_000, woman, dana, chosen))
+        assertEquals(chosen, cast.voice(5_000_000, woman, anna, chosen))
+        // A man never gets a woman's voice.
+        assertEquals(ShontiDubVoice.DAVID, cast.voice(0, ShontiDubGender.MAN, anna, ShontiDubVoice.DAVID))
+    }
 }

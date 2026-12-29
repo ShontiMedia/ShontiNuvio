@@ -10,6 +10,7 @@ import com.nuvio.app.shonti.dub.ShontiDub
 import com.nuvio.app.shonti.dub.ShontiDubLine
 import com.nuvio.app.shonti.dub.ShontiDubObstacle
 import com.nuvio.app.shonti.dub.ShontiDubText
+import com.nuvio.app.shonti.dub.ShontiDubVoices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -25,6 +26,8 @@ internal fun PlayerScreenRuntime.BindShontiDubEffect() {
     val state by ShontiDub.state.collectAsState()
     val woman by ShontiDub.woman.collectAsState()
     val man by ShontiDub.man.collectAsState()
+    val perCharacter by ShontiDub.perCharacter.collectAsState()
+    val voices = ShontiDubVoices(woman, man, perCharacter)
     val controller = playerController
     val available = state.supported && !state.tooSlow && !isLiveTvPlayback && playbackSnapshot.castDeviceName == null
     val wanted = enabled && available && state.downloaded && !state.downloading
@@ -37,7 +40,7 @@ internal fun PlayerScreenRuntime.BindShontiDubEffect() {
         onDispose { controller?.setShontiDubActive(false) }
     }
 
-    LaunchedEffect(controller, wanted, woman, man) {
+    LaunchedEffect(controller, wanted, voices) {
         val platform = ShontiDub.platform
         if (!wanted || controller == null || platform == null) return@LaunchedEffect
         if (!controller.supportsShontiDub) {
@@ -62,7 +65,7 @@ internal fun PlayerScreenRuntime.BindShontiDubEffect() {
                     val lines = withContext(Dispatchers.Default) { shiftedLines(cues, shift) }
                     if (lines.isNotEmpty() || speaking) {
                         speaking = true
-                        platform.speak(lines, woman, man, controller::setShontiDubGain)
+                        platform.speak(lines, voices, controller::setShontiDubGain)
                         playbackSnapshot.let { platform.position(it.positionMs, it.isPlaying, it.playbackSpeed) }
                     }
                     val obstacle = if (lines.isEmpty()) ShontiDubObstacle.NO_HEBREW_SUBTITLES else ShontiDubObstacle.NONE

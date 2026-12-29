@@ -215,6 +215,7 @@ object ProfileSettingsSync {
                 com.nuvio.app.shonti.ShontiResumeRewind.setEnabled(true)
                 com.nuvio.app.shonti.dub.ShontiDub.setEnabled(false)
                 com.nuvio.app.shonti.dub.ShontiDub.setHideSubtitles(false)
+                com.nuvio.app.shonti.dub.ShontiDub.setPerCharacter(true)
                 true
             }.onFailure { error ->
                 log.e(error) { "resetToShontiDefaults() — FAILED" }
