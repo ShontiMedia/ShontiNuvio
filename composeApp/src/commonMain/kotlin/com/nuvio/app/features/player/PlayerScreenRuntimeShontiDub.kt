@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,8 +26,16 @@ internal fun PlayerScreenRuntime.BindShontiDubEffect() {
     val woman by ShontiDub.woman.collectAsState()
     val man by ShontiDub.man.collectAsState()
     val controller = playerController
-    val wanted = enabled && state.supported && state.downloaded && !state.downloading && !state.tooSlow &&
-        !isLiveTvPlayback && playbackSnapshot.castDeviceName == null
+    val available = state.supported && !state.tooSlow && !isLiveTvPlayback && playbackSnapshot.castDeviceName == null
+    val wanted = enabled && available && state.downloaded && !state.downloading
+
+    // Listens from the start of the film, also while the dub is off: turned on in the middle, it would otherwise
+    // not know who speaks in the part that is already downloaded.
+    val listening = available && (state.downloaded || state.downloading)
+    DisposableEffect(controller, listening) {
+        if (listening) controller?.setShontiDubActive(true)
+        onDispose { controller?.setShontiDubActive(false) }
+    }
 
     LaunchedEffect(controller, wanted, woman, man) {
         val platform = ShontiDub.platform
@@ -36,7 +45,6 @@ internal fun PlayerScreenRuntime.BindShontiDubEffect() {
             return@LaunchedEffect
         }
         try {
-            controller.setShontiDubActive(true)
             launch {
                 snapshotFlow { playbackSnapshot }.collect {
                     platform.position(it.positionMs, it.isPlaying, it.playbackSpeed)
@@ -64,7 +72,6 @@ internal fun PlayerScreenRuntime.BindShontiDubEffect() {
             }
         } finally {
             platform.stop()
-            controller.setShontiDubActive(false)
         }
     }
 }

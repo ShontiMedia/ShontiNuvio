@@ -143,6 +143,8 @@ internal class ShontiDubSpeaker(
                     ShortArray(0)
                 }
                 current.clips[at] = Clip(line, slot, samples)
+                // No text in the log: who was heard, who it is said to, and how early the line was ready.
+                Log.d(TAG, "line ${line.startMs} heard=$heard listener=$listener voice=${voice.id} ready=${line.startMs - nowMs()}ms")
                 current.clips.keys.removeAll { index ->
                     val start = current.lines[index].startMs
                     start < now - KEEP_BEHIND_MS || start > now + AHEAD_MS * 2

@@ -492,7 +492,9 @@ private fun ExoPlayerSurface(
             } as ExtractorsFactory
             ).let { factory -> // AutoSync hook: no observation while disabled.
                 AutoSyncPreferencesRepository.ensureLoaded()
-                val dub = ShontiDub.state.value.downloaded // ShontiNuvio: the local dub hears who speaks
+                // ShontiNuvio: the local dub hears who speaks. Also before its voices are downloaded: that may
+                // happen while this film plays, and an extractor can't be wrapped later.
+                val dub = ShontiDub.state.value.supported
                 if (AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value) {
                     AudioSyncFallback.initialize(context)
                     val audioDelegate = if (AudioSyncSettings.fallbackEnabled.value || dub) {

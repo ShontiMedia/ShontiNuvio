@@ -78,7 +78,10 @@ private fun status(state: ShontiDubState): String? = when {
     state.obstacle == ShontiDubObstacle.OTHER_PLAYER ->
         heEn("הדיבוב עובד רק בנגן ExoPlayer.", "The dub works only in the ExoPlayer engine.")
     state.obstacle == ShontiDubObstacle.NO_HEBREW_SUBTITLES ->
-        heEn("בחרו כתוביות בעברית, והדיבוב יתחיל.", "Pick Hebrew subtitles and the dub starts.")
+        heEn(
+            "בחרו כתוביות בעברית מתוסף, והדיבוב יתחיל. כתוביות שמובנות בקובץ הסרט עוד לא נתמכות.",
+            "Pick Hebrew subtitles from an add-on and the dub starts. Subtitles built into the film's file aren't supported yet.",
+        )
     state.activity == ShontiDubActivity.LOADING -> heEn("טוען את הקולות...", "Loading the voices...")
     state.activity == ShontiDubActivity.FAILED ->
         heEn("הדיבוב נעצר בגלל תקלה. כבו והדליקו אותו שוב.", "The dub stopped after an error. Switch it off and on again.")
