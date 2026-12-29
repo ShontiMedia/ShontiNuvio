@@ -35,7 +35,7 @@ internal object ShontiDubAndroid : ShontiDubPlatform {
             this,
             ShontiDubState(
                 supported = isStrong(context),
-                sizeMb = ShontiDubModels.sizeMb,
+                sizeMb = ShontiDubModels.missingMb(directory),
                 downloaded = downloaded,
                 tooSlow = downloaded && ShontiStorage.getString(KEY_SPEED)?.toFloatOrNull()?.let { it < MIN_SPEED } == true,
             ),
@@ -69,6 +69,7 @@ internal object ShontiDubAndroid : ShontiDubPlatform {
             ShontiDub.update {
                 it.copy(
                     downloading = false,
+                    sizeMb = ShontiDubModels.missingMb(directory),
                     downloaded = failure == null && ShontiDubModels.isReady(directory),
                     downloadFailed = failure != null && !cancelled,
                 )
@@ -101,7 +102,7 @@ internal object ShontiDubAndroid : ShontiDubPlatform {
         ShontiDub.setEnabled(false)
         directory.deleteRecursively()
         ShontiStorage.putString(KEY_SPEED, null)
-        ShontiDub.update { it.copy(downloaded = false, tooSlow = false, downloadFailed = false) }
+        ShontiDub.update { it.copy(downloaded = false, sizeMb = ShontiDubModels.missingMb(directory), tooSlow = false, downloadFailed = false) }
     }
 
     @Synchronized

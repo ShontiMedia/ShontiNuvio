@@ -63,7 +63,10 @@ internal object ShontiDubModels {
     )
 
     private val totalBytes = files.sumOf { it.asset.size }
-    val sizeMb = (totalBytes / 1_000_000).toInt()
+
+    /** What is left to download, in MB: everything at first, less after a stopped download or an update that adds a model. */
+    fun missingMb(directory: File): Int =
+        ((files.filterNot { it.present(directory) }.sumOf { it.asset.size } + 999_999) / 1_000_000).toInt()
 
     fun isReady(directory: File): Boolean = files.all { it.present(directory) }
 
