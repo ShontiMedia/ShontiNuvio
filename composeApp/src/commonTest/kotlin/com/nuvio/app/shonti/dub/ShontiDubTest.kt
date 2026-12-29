@@ -70,6 +70,18 @@ class ShontiDubTest {
     }
 
     @Test
+    fun anAnswerTooShortToHearIsTheOtherPerson() {
+        val lines = ShontiDubText.lines(
+            listOf(Triple(0L, 2_000L, "שלום לך."), Triple(2_000L, 4_000L, "מה שמך?\n- פיטר."), Triple(4_000L, 5_000L, "יופי.")),
+        )
+        assertEquals(listOf(false, false, true, false), lines.map { it.answers })
+        val (man, woman, unknown) = listOf(ShontiDubGender.MAN, ShontiDubGender.WOMAN, ShontiDubGender.UNKNOWN)
+        assertEquals(man, ShontiDubPitch.speaker(lines, listOf(man, woman, unknown, unknown), 2, woman))
+        assertEquals(woman, ShontiDubPitch.speaker(lines, listOf(woman, woman, unknown, unknown), 2, woman))
+        assertEquals(man, ShontiDubPitch.speaker(lines, listOf(man, woman, unknown, unknown), 3, man))
+    }
+
+    @Test
     fun theOtherVoiceNearbyIsTheListener() {
         val lines = List(2) { ShontiDubLine(it, it * 2_000L, it * 2_000L + 1_500, "כן") }
         val genders = listOf(ShontiDubGender.MAN, ShontiDubGender.WOMAN)

@@ -6,6 +6,8 @@ internal data class ShontiDubLine(
     val startMs: Long,
     val endMs: Long,
     val text: String,
+    /** True when it follows another person's words in the same subtitle ("מה שמך? - פיטר"). */
+    val answers: Boolean = false,
 )
 
 /** Turns Hebrew subtitle cues into lines a voice can read: no tags, songs or sound descriptions. */
@@ -50,9 +52,9 @@ internal object ShontiDubText {
             val total = spoken.sumOf { it.length }
             if (total == 0) continue
             var from = start
-            for (text in spoken) {
+            for ((turn, text) in spoken.withIndex()) {
                 val to = from + (end - start) * text.length / total
-                result += ShontiDubLine(result.size, from, to, text)
+                result += ShontiDubLine(result.size, from, to, text, answers = turn > 0)
                 from = to
             }
         }

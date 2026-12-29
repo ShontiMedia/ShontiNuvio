@@ -147,6 +147,26 @@ internal class ShontiDubPitch {
             return ShontiDubGender.UNKNOWN
         }
 
+        /**
+         * The voice for the line at [at]: the one that was heard, or a guess for a line too short to tell. An answer
+         * in the same subtitle is the other person, when both kinds of voice are near; anything else goes on as before.
+         */
+        fun speaker(
+            lines: List<ShontiDubLine>,
+            genders: List<ShontiDubGender>,
+            at: Int,
+            last: ShontiDubGender,
+        ): ShontiDubGender {
+            if (genders[at] != ShontiDubGender.UNKNOWN) return genders[at]
+            val mixed = ShontiDubGender.MAN in genders && ShontiDubGender.WOMAN in genders
+            if (!lines[at].answers || !mixed) return last
+            return when (last) {
+                ShontiDubGender.MAN -> ShontiDubGender.WOMAN
+                ShontiDubGender.WOMAN -> ShontiDubGender.MAN
+                ShontiDubGender.UNKNOWN -> last
+            }
+        }
+
         private const val NEAR_MS = 6_000L
     }
 }

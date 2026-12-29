@@ -129,9 +129,9 @@ internal class ShontiDubSpeaker(
                 val near = current.lines.subList(from, (at + 5).coerceAtMost(current.lines.size))
                 val genders = near.map { pitch.gender(it.startMs, it.endMs) }
                 val heard = genders[at - from]
-                val speaker = if (heard != ShontiDubGender.UNKNOWN) heard else lastVoice
+                val speaker = ShontiDubPitch.speaker(near, genders, at - from, lastVoice)
                 val listener = ShontiDubPitch.listener(near, genders, at - from)
-                if (heard != ShontiDubGender.UNKNOWN) lastVoice = heard
+                lastVoice = speaker
                 val voice = if (speaker == ShontiDubGender.WOMAN) current.woman else current.man
                 val slot = current.slotMs(at)
                 val samples = try {
