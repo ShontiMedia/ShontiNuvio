@@ -194,11 +194,34 @@ internal class ShontiDubEar(
     private class Heard(val score: Float, val print: FloatArray?)
 
     private val heard = HashMap<Long, Heard>()
+    private var checked = 0
+
+    /** How far the voices are from the subtitle's times; see [ShontiDubPitch.shift]. */
+    var shiftMs = 0L
+        private set
+
+    /** Looks again whether the subtitle is early or late, now and then until enough lines were heard. */
+    fun align(lines: List<ShontiDubLine>) {
+        if (heard.size < checked + 12 || checked >= 80) return
+        checked = heard.size
+        val known = lines.filter { it.startMs in heard }
+        val shift = pitch.shift(known)
+        if (abs(shift - shiftMs) < 150) return
+        shiftMs = shift
+        // Lines whose sound is still kept are heard again in the right place.
+        for (line in known) {
+            if (pitch.sound.read(line.startMs + shift, line.endMs + shift) == null) continue
+            val before = heard.remove(line.startMs) ?: continue
+            if (!listen(line)) heard[line.startMs] = before
+        }
+    }
 
     /** True when [line] was heard now, false when it was known already or its sound isn't here yet. */
     fun listen(line: ShontiDubLine): Boolean {
-        if (line.startMs in heard || !pitch.covers(line.startMs, line.endMs)) return false
-        val sound = pitch.sound.read(line.startMs, minOf(line.endMs, line.startMs + MAX_MS))
+        val from = line.startMs + shiftMs
+        val to = line.endMs + shiftMs
+        if (line.startMs in heard || !pitch.covers(from, to)) return false
+        val sound = pitch.sound.read(from, minOf(to, from + MAX_MS))
         val vector = if (print == null || sound == null || sound.size < MIN_SAMPLES) null else {
             print.invoke(ShontiDubMel.features(sound), ShontiDubMel.frames(sound.size)).also { vector ->
                 var length = 0f
@@ -207,7 +230,7 @@ internal class ShontiDubEar(
                 for (i in vector.indices) vector[i] /= length
             }
         }
-        val sounds = score(pitch.voiced(line.startMs, line.endMs))
+        val sounds = score(pitch.voiced(from, to))
         // "אני שמחה" is said by a woman, however low her voice is.
         heard[line.startMs] = Heard(
             when (ShontiDubText.saidBy(line.text)) {
@@ -223,7 +246,7 @@ internal class ShontiDubEar(
     fun gender(line: ShontiDubLine): ShontiDubGender {
         val said = ShontiDubText.saidBy(line.text)
         if (said != ShontiDubGender.UNKNOWN) return said
-        val own = heard[line.startMs] ?: return pitch.gender(line.startMs, line.endMs)
+        val own = heard[line.startMs] ?: return pitch.gender(line.startMs + shiftMs, line.endMs + shiftMs)
         var total = own.score
         var weight = if (own.score == 0f) 0f else 1f
         own.print?.let { mine ->
@@ -237,8 +260,8 @@ internal class ShontiDubEar(
             }
             alike.sortByDescending { it.first }
             for ((likeness, score) in alike.take(40)) {
-                total += 3f * likeness * score
-                weight += 3f * likeness
+                total += 5f * likeness * score
+                weight += 5f * likeness
             }
         }
         return when {
@@ -257,7 +280,7 @@ internal class ShontiDubEar(
          * Below the middle on purpose: over several lines a woman with a low voice still comes out near 0,
          * and nearly every man far below it.
          */
-        private const val WOMAN_ABOVE = -0.9f
+        private const val WOMAN_ABOVE = -0.7f
 
         /** Above 0 a woman, below 0 a man. Fitted on 97 readers (LibriSpeech), clean and under film sound. */
         internal fun score(voiced: List<Float>): Float {

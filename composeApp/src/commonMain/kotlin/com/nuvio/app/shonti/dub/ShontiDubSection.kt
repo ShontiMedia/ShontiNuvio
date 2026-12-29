@@ -59,18 +59,26 @@ internal fun ShontiDubSection(state: ShontiDubState, modifier: Modifier = Modifi
                 Action(heEn("מחיקת הקולות", "Delete the voices"), platform::delete)
             }
             else -> {
-                AudioToggleChip(
-                    label = heEn("דיבוב לעברית", "Hebrew dub"),
-                    checked = enabled,
-                    onCheckedChange = ShontiDub::setEnabled,
-                )
+                // Side by side: under each other the second one falls below the panel's edge in landscape.
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AudioToggleChip(
+                        label = heEn("דיבוב לעברית", "Hebrew dub"),
+                        checked = enabled,
+                        onCheckedChange = ShontiDub::setEnabled,
+                    )
+                    if (enabled) {
+                        AudioToggleChip(
+                            label = heEn("להסתיר כתוביות", "Hide subtitles"),
+                            checked = hideSubtitles,
+                            onCheckedChange = ShontiDub::setHideSubtitles,
+                        )
+                    }
+                }
                 if (enabled) {
                     status(state)?.let { Note(it) }
-                    AudioToggleChip(
-                        label = heEn("להסתיר את הכתוביות בזמן הדיבוב", "Hide the subtitles while dubbing"),
-                        checked = hideSubtitles,
-                        onCheckedChange = ShontiDub::setHideSubtitles,
-                    )
                     Voices(heEn("קול לנשים", "Women's voice"), ShontiDubVoice.women, woman)
                     Voices(heEn("קול לגברים", "Men's voice"), ShontiDubVoice.men, man)
                 }

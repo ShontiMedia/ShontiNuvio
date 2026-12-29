@@ -110,6 +110,25 @@ class ShontiDubTest {
     }
 
     @Test
+    fun aLateSubtitleIsNoticed() {
+        val lines = (0 until 24).map { ShontiDubLine(it, 2_000L + it * 4_000 + it % 5 * 300, 3_200L + it * 4_000 + it % 7 * 250, "שלום") }
+        for (early in listOf(0L, 300L)) {
+            val pitch = ShontiDubPitch()
+            val chunk = FloatArray(800)
+            for (part in 0 until 1_050) {
+                val at = part * 100L
+                val speaks = lines.any { at + early >= it.startMs && at + early < it.endMs }
+                for (i in chunk.indices) {
+                    chunk[i] = if (speaks) (0.2 * kotlin.math.sin(2 * kotlin.math.PI * 200 * (part * 800 + i) / 8_000)).toFloat() else 0f
+                }
+                pitch.accept(chunk, chunk.size, 8_000, at * 1_000)
+            }
+            assertEquals(-early, pitch.shift(lines))
+            assertEquals(0L, pitch.shift(lines.take(10)))
+        }
+    }
+
+    @Test
     fun linesOfTheSamePersonDecideTogether() {
         val rate = 48_000
         val pitch = ShontiDubPitch()

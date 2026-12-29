@@ -3,6 +3,7 @@ package com.nuvio.app.shonti.dub
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
@@ -79,6 +80,44 @@ internal class ShontiDubPitch {
         (startMs * 1_000 / BUCKET_US..endMs * 1_000 / BUCKET_US).mapNotNull { bucket -> pitch[bucket]?.takeIf { it > 0f } }
     }
 
+    /**
+     * How far the voices are from the subtitle, in ms: negative when a line is shown after it is said. 0 when
+     * [lines] fit as they are, or it isn't clear. A subtitle a third of a second off gives many lines the
+     * voice of the person before or after.
+     */
+    fun shift(lines: List<ShontiDubLine>): Long = synchronized(lock) {
+        val heard = lines.filter { covers(it.startMs - 1_500, it.endMs + 1_500) }
+        if (heard.size < 20) return@synchronized 0L
+        val fits = (-SHIFT_STEPS..SHIFT_STEPS).map { fit(heard, it * SHIFT_MS) }
+        val best = fits.max()
+        if (best - fits[SHIFT_STEPS] < 0.08f) return@synchronized 0L
+        // The middle of all that are nearly as good.
+        val near = fits.indices.filter { fits[it] > best - 0.01f }
+        (near.average() - SHIFT_STEPS).roundToInt() * SHIFT_MS
+    }
+
+    /** How well "a voice is heard" agrees with "a line is shown", from -1 to 1, in and right around the lines. */
+    private fun fit(lines: List<ShontiDubLine>, shiftMs: Long): Float {
+        val shown = HashMap<Long, Boolean>()
+        for (line in lines) {
+            val from = (line.startMs + shiftMs) * 1_000 / BUCKET_US
+            val to = (line.endMs + shiftMs) * 1_000 / BUCKET_US
+            for (bucket in from - AROUND..to + AROUND) {
+                if (bucket in from..to) shown[bucket] = true else if (bucket !in shown) shown[bucket] = false
+            }
+        }
+        var both = 0f
+        var shownOnly = 0f
+        var voicedOnly = 0f
+        var neither = 0f
+        for ((bucket, inLine) in shown) {
+            val voiced = (pitch[bucket] ?: continue) > 0f
+            if (inLine) { if (voiced) both++ else shownOnly++ } else { if (voiced) voicedOnly++ else neither++ }
+        }
+        val spread = (both + shownOnly) * (voicedOnly + neither) * (both + voicedOnly) * (shownOnly + neither)
+        return if (spread <= 0f) 0f else (both * neither - shownOnly * voicedOnly) / sqrt(spread)
+    }
+
     fun gender(startMs: Long, endMs: Long): ShontiDubGender = synchronized(lock) {
         val voiced = voiced(startMs, endMs)
         if (voiced.size < MIN_VOICED) return@synchronized ShontiDubGender.UNKNOWN
@@ -131,6 +170,9 @@ internal class ShontiDubPitch {
         private const val MIN_LAG = 20 // 400 Hz
         private const val MAX_LAG = 115 // 70 Hz
         private const val MIN_VOICED = 5
+        private const val SHIFT_MS = 100L
+        private const val SHIFT_STEPS = 8
+        private const val AROUND = 47L // 1.5 s
         private const val MAN_BELOW_HZ = 158f
         private const val WOMAN_ABOVE_HZ = 172f
 

@@ -141,6 +141,7 @@ internal class ShontiDubSpeaker(
                     if (ahead.startMs > now + LISTEN_MS || fresh >= 10 || stopped) break
                     if (ear.listen(ahead)) fresh++
                 }
+                ear.align(current.lines)
                 val genders = near.map(ear::gender)
                 val heard = genders[at - from]
                 val speaker = ShontiDubPitch.speaker(near, genders, at - from, lastVoice)
@@ -158,7 +159,7 @@ internal class ShontiDubSpeaker(
                 }
                 current.clips[at] = Clip(line, slot, samples)
                 // No text in the log: who was heard, who it is said to, and how early the line was ready.
-                Log.d(TAG, "line ${line.startMs} heard=$heard listener=$listener voice=${voice.id} ready=${line.startMs - nowMs()}ms")
+                Log.d(TAG, "line ${line.startMs} heard=$heard listener=$listener voice=${voice.id} ready=${line.startMs - nowMs()}ms shift=${ear.shiftMs}")
                 current.clips.keys.removeAll { index ->
                     val start = current.lines[index].startMs
                     start < now - KEEP_BEHIND_MS || start > now + AHEAD_MS * 2
