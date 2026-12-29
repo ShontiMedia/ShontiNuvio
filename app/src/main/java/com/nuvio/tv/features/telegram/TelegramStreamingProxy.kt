@@ -1,6 +1,7 @@
 package com.nuvio.tv.features.telegram
 
 import android.util.Log
+import com.nuvio.tv.features.telegram.live.TelegramLiveAccess
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
@@ -49,6 +50,7 @@ object TelegramStreamingProxy {
     private var port: Int = 0
     private var server: io.ktor.server.engine.EmbeddedServer<*, *>? = null
     @Volatile private var lastStreamedFileId: Int? = null
+    private val access = TelegramFileAccess(TelegramLiveAccess.newKey())
 
 
     @Synchronized
@@ -59,8 +61,13 @@ object TelegramStreamingProxy {
         // network could pull the viewer's Telegram files through the TV. Players on the TV use 127.0.0.1 anyway.
         server = embeddedServer(CIO, port = port, host = "127.0.0.1") {
             routing {
-                get("/file/{fileId}") {
-                    val fileId = call.parameters["fileId"]?.toIntOrNull()
+                get(TelegramFileAccess.ROUTE) {
+                    // First of all: a request for another file also drops the one that is playing.
+                    if (!access.allows(call.parameters[TelegramFileAccess.KEY])) {
+                        call.respond(HttpStatusCode.Forbidden)
+                        return@get
+                    }
+                    val fileId = call.parameters[TelegramFileAccess.FILE_ID]?.toIntOrNull()
                     Log.d(TAG, "Streaming request: fileId=$fileId range=${call.request.headers[HttpHeaders.Range]}")
                     if (fileId == null) {
                         call.respond(HttpStatusCode.BadRequest)
@@ -153,9 +160,7 @@ object TelegramStreamingProxy {
 
     fun getUrl(fileId: Int): String {
         if (server == null) start()
-        val url = "http://127.0.0.1:$port/file/$fileId"
-        Log.d("Telegram", "Generated stream URL: $url" )
-        return url
+        return "http://127.0.0.1:$port${access.path(fileId)}"
     }
 
     /** [window]: how far ahead TDLib may download, never past the range asked for (thumbnails read small ranges). */

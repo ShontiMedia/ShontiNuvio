@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.plugin
 
+import com.nuvio.tv.core.diagnostics.deviceLogText
 import com.nuvio.tv.core.plugin.cloudstream.isPinnedCode
 import com.nuvio.tv.core.plugin.cloudstream.securePluginUrl
 import com.nuvio.tv.core.plugin.cloudstream.sha256Hex
@@ -40,8 +41,8 @@ class PluginSafetyRulesTest {
     fun `the log keeps only the host of a link`() {
         assertEquals(
             "got https://api.example.com and (\"https://b.example\") ok",
-            pluginLogText("got https://user:pw@api.example.com/KEY/stream?token=abc and (\"https://b.example/x\") ok")
+            deviceLogText("got https://user:pw@api.example.com/KEY/stream?token=abc and (\"https://b.example/x\") ok")
         )
-        assertEquals("", pluginLogText(null))
+        assertEquals("", deviceLogText(null))
     }
 }
