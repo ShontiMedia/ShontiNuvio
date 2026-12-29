@@ -82,6 +82,19 @@ class ShontiDubTest {
     }
 
     @Test
+    fun theWordsCanTellWhoSpeaks() {
+        for (line in listOf("אני שמחה שגם אתה רואה", "אני לא אוהבת אותו.", "תבין, אני חוזרת היום לפריז.", "כשאני מדברת לאט.", "אני צריכה ללכת")) {
+            assertEquals(ShontiDubGender.WOMAN, ShontiDubText.saidBy(line), line)
+        }
+        for (line in listOf("אני חושב שעשינו את זה", "אני ממש מתנצל.", "גם אני חוזר לפריז.", "אני לא כועס.", "אני מסתדר עם כולם", "אני בטוח")) {
+            assertEquals(ShontiDubGender.MAN, ShontiDubText.saidBy(line), line)
+        }
+        for (line in listOf("אני רוצה ללכת", "אוכל לדבר בכנות?", "אני אוכל לבוא", "אני כאן.", "אני אשלח לך", "אני מחר בבית", "שמי רג'ינה", "אני עם אשתי", "אתה יודע מה")) {
+            assertEquals(ShontiDubGender.UNKNOWN, ShontiDubText.saidBy(line), line)
+        }
+    }
+
+    @Test
     fun linesOfTheSamePersonDecideTogether() {
         val rate = 48_000
         val pitch = ShontiDubPitch()

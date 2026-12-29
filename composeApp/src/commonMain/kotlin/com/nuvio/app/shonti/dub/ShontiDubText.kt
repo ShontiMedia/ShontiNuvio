@@ -61,6 +61,44 @@ internal object ShontiDubText {
         return result
     }
 
+    /** Who says it, when the Hebrew itself tells: "אני שמחה" or "אני חושב". Unknown for most lines. */
+    fun saidBy(text: String): ShontiDubGender {
+        val words = text.split(notLetters)
+        for (at in words.indices) {
+            if (words[at] !in SELF) continue
+            val word = words.drop(at + 1).firstOrNull { it !in FILLERS } ?: continue
+            when {
+                word.isEmpty() || word in AMBIGUOUS -> continue
+                word in MEN_ADJECTIVES || manVerb.matches(word) -> return ShontiDubGender.MAN
+                womanVerb.matches(word) || (word.last() in "הת" && lastForm(word.dropLast(1)) in MEN_ADJECTIVES) ->
+                    return ShontiDubGender.WOMAN
+            }
+        }
+        return ShontiDubGender.UNKNOWN
+    }
+
+    /** "צריכ" from "צריכה" back to "צריך". */
+    private fun lastForm(stem: String): String {
+        val at = "כמנפצ".indexOf(stem.lastOrNull() ?: return stem)
+        return if (at < 0) stem else stem.dropLast(1) + "ךםןףץ"[at]
+    }
+
+    private val notLetters = Regex("[^\u05d0-\u05ea']+")
+    private val manVerb = Regex("[\u05d0-\u05ea]ו[\u05d0-\u05ea][\u05d0-\u05d3\u05d5-\u05e9]|מ[\u05d0-\u05ea]{2,3}[\u05d0-\u05d3\u05d5-\u05d8\u05da-\u05dc\u05df-\u05e9]")
+    private val womanVerb = Regex("[\u05d0-\u05ea]ו[\u05d0-\u05ea]{1,2}ת|[מנ][\u05d0-\u05ea]{2,4}ת")
+    private val SELF = setOf("אני", "ואני", "שאני", "כשאני", "ושאני", "אנוכי")
+    private val FILLERS = setOf(
+        "לא", "גם", "ממש", "כבר", "רק", "כל", "כך", "פשוט", "תמיד", "עדיין", "מאוד", "די", "באמת", "בטח", "קצת", "כן", "עוד",
+    )
+    private val AMBIGUOUS = setOf(
+        "אוכל", "יותר", "אולי", "אותך", "אותי", "אותו", "אותם", "אותן", "אותה", "מאות", "מחר", "מיד", "מכאן", "מזמן", "ממך", "מהיום", "מפה", "מפחד", "מוות", "נחת", "מתחת", "מבית", "מול", "מתי",
+        "מעכשיו", "מכל", "משם", "מישהו", "משהו", "מצד", "מספר", "מלך", "מורה", "מנהל", "רופא", "שוטר", "שומר",
+    )
+    private val MEN_ADJECTIVES = setOf(
+        "שמח", "בטוח", "עייף", "צריך", "יכול", "מוכן", "עסוק", "רעב", "עצוב", "רגיל", "לבוש", "גרוש", "בודד", "מסוגל", "חייב",
+        "מצטער", "נרגש", "אחראי", "גר", "זקוק", "אסיר", "שיכור", "צמא", "חופשי", "נשוי",
+    )
+
     private fun speakable(text: String): String = numbersToWords(
         text.replace(points, "")
             .replace('\u05be', '-')

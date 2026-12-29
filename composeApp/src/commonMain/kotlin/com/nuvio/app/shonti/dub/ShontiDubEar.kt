@@ -207,13 +207,25 @@ internal class ShontiDubEar(
                 for (i in vector.indices) vector[i] /= length
             }
         }
-        heard[line.startMs] = Heard(score(pitch.voiced(line.startMs, line.endMs)), vector)
+        val sounds = score(pitch.voiced(line.startMs, line.endMs))
+        // "אני שמחה" is said by a woman, however low her voice is.
+        heard[line.startMs] = Heard(
+            when (ShontiDubText.saidBy(line.text)) {
+                ShontiDubGender.WOMAN -> (sounds + 3f) / 2 + 0.01f
+                ShontiDubGender.MAN -> (sounds - 3f) / 2 - 0.01f
+                ShontiDubGender.UNKNOWN -> sounds
+            },
+            vector,
+        )
         return true
     }
 
     fun gender(line: ShontiDubLine): ShontiDubGender {
+        val said = ShontiDubText.saidBy(line.text)
+        if (said != ShontiDubGender.UNKNOWN) return said
         val own = heard[line.startMs] ?: return pitch.gender(line.startMs, line.endMs)
         var total = own.score
+        var weight = if (own.score == 0f) 0f else 1f
         own.print?.let { mine ->
             val alike = ArrayList<Pair<Float, Float>>()
             for (other in heard.values) {
@@ -224,12 +236,15 @@ internal class ShontiDubEar(
                 if (likeness > ALIKE) alike += (likeness - ALIKE) to other.score
             }
             alike.sortByDescending { it.first }
-            for ((likeness, score) in alike.take(12)) total += 3f * likeness * score
+            for ((likeness, score) in alike.take(40)) {
+                total += 3f * likeness * score
+                weight += 3f * likeness
+            }
         }
         return when {
-            total > SURE -> ShontiDubGender.WOMAN
-            total < -SURE -> ShontiDubGender.MAN
-            else -> ShontiDubGender.UNKNOWN
+            weight == 0f -> ShontiDubGender.UNKNOWN
+            total / weight > WOMAN_ABOVE -> ShontiDubGender.WOMAN
+            else -> ShontiDubGender.MAN
         }
     }
 
@@ -237,7 +252,12 @@ internal class ShontiDubEar(
         private const val MAX_MS = 3_000L
         private const val MIN_SAMPLES = 6_400
         private const val ALIKE = 0.25f
-        private const val SURE = 0.1f
+
+        /**
+         * Below the middle on purpose: over several lines a woman with a low voice still comes out near 0,
+         * and nearly every man far below it.
+         */
+        private const val WOMAN_ABOVE = -0.9f
 
         /** Above 0 a woman, below 0 a man. Fitted on 97 readers (LibriSpeech), clean and under film sound. */
         internal fun score(voiced: List<Float>): Float {
