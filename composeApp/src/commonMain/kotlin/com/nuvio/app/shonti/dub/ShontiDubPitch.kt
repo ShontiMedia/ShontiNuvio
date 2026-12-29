@@ -71,12 +71,14 @@ internal class ShontiDubPitch {
     fun gender(startMs: Long, endMs: Long): ShontiDubGender = synchronized(lock) {
         val voiced = (startMs * 1_000 / BUCKET_US..endMs * 1_000 / BUCKET_US)
             .mapNotNull { bucket -> pitch[bucket]?.takeIf { it > 0f } }
-            .sorted()
         if (voiced.size < MIN_VOICED) return@synchronized ShontiDubGender.UNKNOWN
-        val median = voiced[voiced.size / 2]
+        // Not the middle value: a man's low voice is heard clearly in fewer frames, and the edges of his line
+        // often hold the woman he talks to. Low frames are rare in a woman's line, so a third of them is enough.
+        val low = voiced.count { it < MAN_BELOW_HZ }
+        val high = voiced.count { it > WOMAN_ABOVE_HZ }
         when {
-            median < MAN_BELOW_HZ -> ShontiDubGender.MAN
-            median > WOMAN_ABOVE_HZ -> ShontiDubGender.WOMAN
+            low * 3 >= voiced.size -> ShontiDubGender.MAN
+            high * 2 > voiced.size -> ShontiDubGender.WOMAN
             else -> ShontiDubGender.UNKNOWN
         }
     }

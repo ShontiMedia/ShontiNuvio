@@ -15,6 +15,7 @@ internal object ShontiDubText {
     private val descriptions = Regex("\\[[^\\]]*\\]|\\([^)]*\\)")
     private val points = Regex("[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7]")
     private val dashStart = Regex("^\\s*[-\u2013\u2014\u05be]\\s*")
+    private val inlineTurn = Regex("(?<=[.?!\u2026][\"']?)\\s+[-\u2013\u2014]\\s*(?=[\"']?[\u05d0-\u05ea])")
     private val spaces = Regex("\\s+")
     private val number = Regex("\\d+(?:,\\d{3})*(?:\\.\\d+)?")
     private val clock = Regex("(?<!\\d)([01]?\\d|2[0-3]):([0-5]\\d)(?!\\d)")
@@ -32,10 +33,11 @@ internal object ShontiDubText {
         for ((start, end, raw) in cues.sortedBy { it.first }) {
             if ('\u266a' in raw || '\u266b' in raw || end <= start) continue
             val rows = raw.replace(directionMarks, "").replace(tags, "").replace(descriptions, " ")
+                .replace(inlineTurn, "\n- ")
                 .split('\n').map { it.trim() }.filter { it.isNotEmpty() }
-            // Two dashes = two people talking in one cue: each gets a share of the time by text length.
+            // A dash after the first row = another person answers: each gets a share of the time by text length.
             val turns = ArrayList<StringBuilder>()
-            val split = rows.count { dashStart.containsMatchIn(it) } >= 2
+            val split = rows.drop(1).any { dashStart.containsMatchIn(it) }
             for (row in rows) {
                 val body = row.replace(dashStart, "")
                 if (turns.isEmpty() || (split && dashStart.containsMatchIn(row))) {

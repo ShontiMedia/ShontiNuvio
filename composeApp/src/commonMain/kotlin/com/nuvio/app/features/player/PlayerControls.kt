@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.VoiceOverOff
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Flag
@@ -1217,7 +1218,7 @@ private fun ProgressControls(
                                             val dubOn by ShontiDub.enabled.collectAsState()
                                             PlayerActionPillButton(
                                                 label = heEn("דיבוב", "Dub"),
-                                                icon = Icons.Rounded.RecordVoiceOver,
+                                                icon = if (dubOn) Icons.Rounded.RecordVoiceOver else Icons.Rounded.VoiceOverOff,
                                                 onClick = onDubClick,
                                                 tint = if (dubOn) MaterialTheme.colorScheme.primary else Color.White,
                                             )

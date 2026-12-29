@@ -32,6 +32,13 @@ class ShontiDubTest {
     }
 
     @Test
+    fun aDashAfterTheFirstSentenceIsTheAnswer() {
+        assertEquals(listOf("מה שמך?", "פיטר ג'ושוע."), texts(Triple(0L, 2_000L, "מה שמך? -פיטר ג'ושוע.")))
+        assertEquals(listOf("מה שמך?", "פיטר."), texts(Triple(0L, 2_000L, "מה שמך?\n- פיטר.")))
+        assertEquals(listOf("הוא בא - ואז הלך."), texts(Triple(0L, 2_000L, "הוא בא - ואז הלך.")))
+    }
+
+    @Test
     fun otherLanguagesAreNotHebrew() {
         assertFalse(ShontiDubText.isHebrew(listOf(Triple(0L, 1L, "Hello"), Triple(1L, 2L, "Bye"))))
         assertTrue(ShontiDubText.isHebrew(listOf(Triple(0L, 1L, "שלום"), Triple(1L, 2L, "ביי"))))

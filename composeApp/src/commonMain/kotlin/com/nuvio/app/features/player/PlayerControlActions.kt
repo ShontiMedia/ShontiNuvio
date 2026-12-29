@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.VoiceOverOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -255,7 +256,7 @@ internal fun PlayerControlActions(
         onDubClick?.let {
             this[PlayerToolbarButton.DUB] = PlayerControlAction(
                 heEn("דיבוב לעברית", "Hebrew dub"), it,
-                icon = Icons.Rounded.RecordVoiceOver,
+                icon = if (dubOn) Icons.Rounded.RecordVoiceOver else Icons.Rounded.VoiceOverOff,
                 tint = if (dubOn) MaterialTheme.colorScheme.primary else Color.White,
             )
         }
@@ -480,7 +481,7 @@ internal fun playerControlActions(
         onDubClick?.let {
             PlayerControlAction(
                 heEn("דיבוב לעברית", "Hebrew dub"), it,
-                icon = Icons.Rounded.RecordVoiceOver,
+                icon = if (dubOn) Icons.Rounded.RecordVoiceOver else Icons.Rounded.VoiceOverOff,
                 tint = if (dubOn) MaterialTheme.colorScheme.primary else Color.White,
             )
         },
