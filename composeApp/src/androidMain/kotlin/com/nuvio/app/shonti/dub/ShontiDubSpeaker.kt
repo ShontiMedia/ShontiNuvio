@@ -161,7 +161,7 @@ internal class ShontiDubSpeaker(
         for (at in script.firstAt(now) until script.lines.size) {
             val line = script.lines[at]
             if (line.startMs > now + AHEAD_MS) return -1
-            if (at in script.clips || line.startMs < now + MIN_NOTICE_MS) continue
+            if (script.clips.containsKey(at) || line.startMs < now + MIN_NOTICE_MS) continue
             // Its sound isn't downloaded yet: a later look will know who speaks.
             if (line.startMs > now + DECIDE_MS && !pitch.covers(line.startMs, line.endMs)) continue
             return at
@@ -171,11 +171,11 @@ internal class ShontiDubSpeaker(
 
     private fun play() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
-        var track: AudioTrack? = null
+        var opened: AudioTrack? = null
         var duck = 1f
         var ducked: ((Float) -> Unit)? = null
         try {
-            track = createTrack()
+            var track = createTrack().also { opened = it }
             val chunk = ShortArray(CHUNK)
             val mix = IntArray(CHUNK)
             val active = ArrayList<Playing>()
@@ -242,7 +242,8 @@ internal class ShontiDubSpeaker(
                 val result = track.write(chunk, 0, CHUNK)
                 if (result < 0) {
                     track.release()
-                    track = createTrack()
+                    opened = null
+                    track = createTrack().also { opened = it }
                     running = false
                     written = 0L
                 } else {
@@ -264,7 +265,7 @@ internal class ShontiDubSpeaker(
             if (!stopped) onActivity(ShontiDubActivity.FAILED)
             stopped = true
         } finally {
-            track?.release()
+            opened?.release()
             ducked?.let { restore -> main.post { restore(1f) } }
         }
     }
