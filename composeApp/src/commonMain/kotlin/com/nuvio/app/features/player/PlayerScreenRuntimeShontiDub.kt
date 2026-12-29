@@ -73,3 +73,16 @@ private fun shiftedLines(cues: List<Triple<Long, Long, String>>, shiftMs: Int): 
     if (!ShontiDubText.isHebrew(cues)) return emptyList()
     return ShontiDubText.lines(cues).map { it.copy(startMs = it.startMs + shiftMs, endMs = it.endMs + shiftMs) }
 }
+
+/**
+ * The quick button. False when the audio panel should open instead: the voices aren't downloaded yet, or the
+ * dub is on but can't speak here, which the panel explains.
+ */
+internal fun PlayerScreenRuntime.toggleShontiDub(): Boolean {
+    val state = ShontiDub.state.value
+    if (!state.downloaded || state.downloading || state.tooSlow) return false
+    val turnOn = !ShontiDub.enabled.value
+    ShontiDub.setEnabled(turnOn)
+    val controller = playerController
+    return !turnOn || (controller?.supportsShontiDub == true && ShontiDubText.isHebrew(controller.shontiDubCues()))
+}

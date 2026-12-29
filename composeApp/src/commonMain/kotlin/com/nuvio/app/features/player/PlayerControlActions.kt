@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Toc
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Tune
@@ -68,6 +69,8 @@ import com.nuvio.app.core.ui.AppIconResource
 import com.nuvio.app.core.ui.NuvioBackButton
 import com.nuvio.app.core.ui.appIconPainter
 import com.nuvio.app.core.ui.nuvioTypeScale
+import com.nuvio.app.shonti.dub.ShontiDub
+import com.nuvio.app.shonti.heEn
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -182,6 +185,7 @@ internal fun PlayerControlActions(
     resizeMode: PlayerResizeMode,
     onSubtitleClick: () -> Unit,
     onAudioClick: () -> Unit,
+    onDubClick: (() -> Unit)?,
     onSourcesClick: (() -> Unit)?,
     onEpisodesClick: (() -> Unit)?,
     onChaptersClick: (() -> Unit)? = null,
@@ -204,6 +208,7 @@ internal fun PlayerControlActions(
     onLiveChannelsClick: (() -> Unit)? = null,
     onInteraction: () -> Unit,
 ) {
+    val dubOn by ShontiDub.enabled.collectAsState()
     val availableActions = buildMap<PlayerToolbarButton, PlayerControlAction> {
         onNextEpisodeClick?.let {
             this[PlayerToolbarButton.NEXT_EPISODE] = PlayerControlAction(
@@ -247,6 +252,13 @@ internal fun PlayerControlActions(
             stringResource(Res.string.compose_player_audio), onAudioClick,
             painter = appIconPainter(AppIconResource.PlayerAudioFilled),
         )
+        onDubClick?.let {
+            this[PlayerToolbarButton.DUB] = PlayerControlAction(
+                heEn("דיבוב לעברית", "Hebrew dub"), it,
+                icon = Icons.Rounded.RecordVoiceOver,
+                tint = if (dubOn) MaterialTheme.colorScheme.primary else Color.White,
+            )
+        }
         onQualityClick?.let {
             this[PlayerToolbarButton.QUALITY] = PlayerControlAction(
                 qualityLabel?.takeIf { label -> label.isNotBlank() }
@@ -434,6 +446,7 @@ internal fun playerControlActions(
     resizeMode: PlayerResizeMode,
     onSubtitleClick: () -> Unit,
     onAudioClick: () -> Unit,
+    onDubClick: (() -> Unit)?,
     onSourcesClick: (() -> Unit)?,
     onEpisodesClick: (() -> Unit)?,
     onChaptersClick: (() -> Unit)?,
@@ -447,8 +460,9 @@ internal fun playerControlActions(
     onOpenInExternalPlayer: (() -> Unit)?,
     onStreamInfoClick: () -> Unit,
     onSubmitIntroClick: (() -> Unit)?,
-): List<PlayerControlAction> =
-    listOfNotNull(
+): List<PlayerControlAction> {
+    val dubOn by ShontiDub.enabled.collectAsState()
+    return listOfNotNull(
         onNextEpisodeClick?.let {
             PlayerControlAction(
                 stringResource(Res.string.player_next_episode), it,
@@ -463,6 +477,13 @@ internal fun playerControlActions(
             stringResource(Res.string.compose_player_audio), onAudioClick,
             painter = appIconPainter(AppIconResource.PlayerAudioFilled),
         ),
+        onDubClick?.let {
+            PlayerControlAction(
+                heEn("דיבוב לעברית", "Hebrew dub"), it,
+                icon = Icons.Rounded.RecordVoiceOver,
+                tint = if (dubOn) MaterialTheme.colorScheme.primary else Color.White,
+            )
+        },
         onChaptersClick?.let {
             PlayerControlAction(
                 stringResource(Res.string.compose_player_chapters), it,
@@ -520,6 +541,7 @@ internal fun playerControlActions(
             )
         },
     )
+}
 
 internal data class PlayerControlAction(
     val description: String,

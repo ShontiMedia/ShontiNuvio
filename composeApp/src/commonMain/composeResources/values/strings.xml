@@ -3164,6 +3164,7 @@
     <string name="settings_playback_toolbar_placement_arrow">Arrow</string>
     <string name="settings_playback_toolbar_placement_off">Off</string>
     <string name="player_toolbar_button_resize">Resize</string>
+    <string name="player_toolbar_button_dub">Hebrew AI dub (Android, strong phones)</string>
     <string name="player_toolbar_button_quality">Quality</string>
     <string name="settings_playback_legacy_bottom_buttons">Bottom bar buttons</string>
     <string name="settings_playback_legacy_bottom_buttons_description">Choose which buttons appear in the bottom bar and their order.</string>
