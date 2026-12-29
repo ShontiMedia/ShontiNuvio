@@ -1,0 +1,149 @@
+package com.nuvio.app.shonti.dub
+
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+/**
+ * Listens to the film's own audio ahead of playback and keeps the voice pitch over time, so each line can be
+ * read by a man's or a woman's voice. Only a pitch number per 32 ms is kept, never the audio.
+ */
+internal class ShontiDubPitch {
+    private val lock = SynchronizedObject()
+    private val pitch = HashMap<Long, Float>()
+    private val frame = FloatArray(FRAME)
+    private var filled = 0
+    private var expectedUs = Long.MIN_VALUE
+    private var frameStartUs = 0L
+    private var sum = 0f
+    private var summed = 0
+    private var phase = 0.0
+
+    fun reset() = synchronized(lock) { restart() }
+
+    fun clear() = synchronized(lock) {
+        restart()
+        pitch.clear()
+    }
+
+    private fun restart() {
+        filled = 0
+        sum = 0f
+        summed = 0
+        phase = 0.0
+        expectedUs = Long.MIN_VALUE
+    }
+
+    fun accept(mono: FloatArray, count: Int, rate: Int, timeUs: Long) = synchronized(lock) {
+        if (count <= 0 || rate < RATE) return@synchronized
+        if (expectedUs != Long.MIN_VALUE && abs(timeUs - expectedUs) > 60_000L) restart()
+        expectedUs = timeUs + count * 1_000_000L / rate
+        val step = rate.toDouble() / RATE
+        for (i in 0 until count) {
+            // Averaging before dropping samples is filter enough for a pitch below 400 Hz.
+            sum += mono[i]
+            summed++
+            phase += 1.0
+            if (phase < step) continue
+            phase -= step
+            if (filled == 0) frameStartUs = timeUs + i * 1_000_000L / rate
+            frame[filled++] = sum / summed
+            sum = 0f
+            summed = 0
+            if (filled == FRAME) {
+                val hz = detect(frame)
+                pitch[(frameStartUs + FRAME * 500_000L / RATE) / BUCKET_US] = hz
+                frame.copyInto(frame, 0, HOP, FRAME)
+                filled = FRAME - HOP
+                frameStartUs += HOP * 1_000_000L / RATE
+            }
+        }
+    }
+
+    /** True once the audio between the two times was heard. */
+    fun covers(startMs: Long, endMs: Long): Boolean = synchronized(lock) {
+        val from = startMs * 1_000 / BUCKET_US
+        val to = maxOf(from, endMs * 1_000 / BUCKET_US)
+        (from..to).count { it in pitch } * 10 >= (to - from + 1) * 8
+    }
+
+    fun gender(startMs: Long, endMs: Long): ShontiDubGender = synchronized(lock) {
+        val voiced = (startMs * 1_000 / BUCKET_US..endMs * 1_000 / BUCKET_US)
+            .mapNotNull { bucket -> pitch[bucket]?.takeIf { it > 0f } }
+            .sorted()
+        if (voiced.size < MIN_VOICED) return@synchronized ShontiDubGender.UNKNOWN
+        val median = voiced[voiced.size / 2]
+        when {
+            median < MAN_BELOW_HZ -> ShontiDubGender.MAN
+            median > WOMAN_ABOVE_HZ -> ShontiDubGender.WOMAN
+            else -> ShontiDubGender.UNKNOWN
+        }
+    }
+
+    /** The voice pitch of one 64 ms frame, or 0 when there is no clear voice. */
+    private fun detect(x: FloatArray): Float {
+        val window = FRAME - MAX_LAG
+        var energy = 0f
+        for (i in 0 until window) energy += x[i] * x[i]
+        if (sqrt(energy / window) < 0.004f) return 0f
+        val scores = FloatArray(MAX_LAG + 1)
+        var best = 0f
+        for (lag in MIN_LAG..MAX_LAG) {
+            var cross = 0f
+            var other = 0f
+            for (i in 0 until window) {
+                cross += x[i] * x[i + lag]
+                other += x[i + lag] * x[i + lag]
+            }
+            val score = cross / sqrt(energy * other + 1e-9f)
+            scores[lag] = score
+            if (score > best) best = score
+        }
+        if (best < 0.6f) return 0f
+        // The first strong peak, or a man's voice reads an octave low.
+        for (lag in MIN_LAG + 1 until MAX_LAG) {
+            if (scores[lag] >= best * 0.88f && scores[lag] >= scores[lag - 1] && scores[lag] >= scores[lag + 1]) {
+                return RATE.toFloat() / lag
+            }
+        }
+        return 0f
+    }
+
+    companion object {
+        private const val RATE = 8_000
+        private const val FRAME = 512
+        private const val HOP = 256
+        private const val BUCKET_US = 32_000L
+        private const val MIN_LAG = 20 // 400 Hz
+        private const val MAX_LAG = 115 // 70 Hz
+        private const val MIN_VOICED = 5
+        private const val MAN_BELOW_HZ = 158f
+        private const val WOMAN_ABOVE_HZ = 172f
+
+        /**
+         * Who a line is said to, from who speaks around it: in a talk between a man and a woman it is the other
+         * one. Unknown when only one kind of voice is near; then the model reads the text on its own.
+         */
+        fun listener(lines: List<ShontiDubLine>, genders: List<ShontiDubGender>, at: Int): ShontiDubGender {
+            val speaker = genders[at]
+            if (speaker == ShontiDubGender.UNKNOWN) return ShontiDubGender.UNKNOWN
+            var before = at - 1
+            var after = at + 1
+            repeat(3) {
+                val previous = genders.getOrNull(before)
+                    ?.takeIf { lines[at].startMs - lines[before].endMs < NEAR_MS }
+                val next = genders.getOrNull(after)
+                    ?.takeIf { lines[after].startMs - lines[at].endMs < NEAR_MS }
+                for (other in listOf(previous, next)) {
+                    if (other != null && other != ShontiDubGender.UNKNOWN && other != speaker) return other
+                }
+                before--
+                after++
+            }
+            return ShontiDubGender.UNKNOWN
+        }
+
+        private const val NEAR_MS = 6_000L
+    }
+}

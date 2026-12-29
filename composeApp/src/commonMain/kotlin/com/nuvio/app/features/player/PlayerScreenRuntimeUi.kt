@@ -1213,6 +1213,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         showNightMode = playerController?.supportsNightMode == true,
         nightMode = playerSettingsUiState.nightMode,
         onNightModeChanged = { mode -> setNightMode(mode) },
+        showShontiDub = !isLiveTvPlayback,
         showSubtitleModal = showSubtitleModal,
         subtitleTracks = serverSubtitleTracks.ifEmpty { subtitleTracks },
         selectedSubtitleIndex = if (serverSubtitleTracks.isEmpty()) {

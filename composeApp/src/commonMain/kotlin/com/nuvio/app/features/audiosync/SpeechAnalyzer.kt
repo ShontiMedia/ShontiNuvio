@@ -15,7 +15,7 @@ import kotlin.math.sin
  * Blocks must arrive in presentation order. A timestamp jump, a rate change or [reset] restarts the
  * resampler and the VAD state, so seeks and dropped input never smear speech across the gap.
  */
-internal class SpeechAnalyzer(
+internal open class SpeechAnalyzer(
     private val vad: SileroVad,
     private val timeline: SpeechTimeline,
 ) {
@@ -58,7 +58,7 @@ internal class SpeechAnalyzer(
     var lastStartReason: String = "not started"
         private set
 
-    fun reset() {
+    open fun reset() {
         running = false
         chunkFill = 0
         historyLength = 0
@@ -67,7 +67,7 @@ internal class SpeechAnalyzer(
     }
 
     /** Feeds [count] mono samples starting at media time [timeUs]. */
-    fun accept(samples: FloatArray, count: Int, sampleRate: Int, timeUs: Long) {
+    open fun accept(samples: FloatArray, count: Int, sampleRate: Int, timeUs: Long) {
         if (count <= 0 || sampleRate <= 0) return
         val deltaUs = if (running) timeUs - expectedNextTimeUs() else 0L
         val reason = when {

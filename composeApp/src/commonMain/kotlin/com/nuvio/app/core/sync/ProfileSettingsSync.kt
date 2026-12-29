@@ -213,6 +213,7 @@ object ProfileSettingsSync {
                 // TMDB's code default is English; Shonti rows and titles are Hebrew (English on the English install).
                 TmdbSettingsRepository.setLanguage(if (com.nuvio.app.shonti.ShontiEdition.isEnglish) "en" else "he")
                 com.nuvio.app.shonti.ShontiResumeRewind.setEnabled(true)
+                com.nuvio.app.shonti.dub.ShontiDub.setEnabled(false)
                 true
             }.onFailure { error ->
                 log.e(error) { "resetToShontiDefaults() — FAILED" }

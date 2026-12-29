@@ -40,6 +40,7 @@ internal fun PlayerScreenModalHosts(
     showNightMode: Boolean,
     nightMode: NightMode,
     onNightModeChanged: (NightMode) -> Unit,
+    showShontiDub: Boolean,
     showSubtitleModal: Boolean,
     subtitleTracks: List<SubtitleTrack>,
     selectedSubtitleIndex: Int,
@@ -168,6 +169,7 @@ internal fun PlayerScreenModalHosts(
         showNightMode = showNightMode,
         nightMode = nightMode,
         onNightModeChanged = onNightModeChanged,
+        showShontiDub = showShontiDub,
     )
 
     SubtitleModal(

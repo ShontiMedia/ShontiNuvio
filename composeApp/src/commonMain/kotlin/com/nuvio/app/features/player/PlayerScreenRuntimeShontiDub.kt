@@ -1,0 +1,75 @@
+package com.nuvio.app.features.player
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
+import com.nuvio.app.shonti.dub.ShontiDub
+import com.nuvio.app.shonti.dub.ShontiDubLine
+import com.nuvio.app.shonti.dub.ShontiDubObstacle
+import com.nuvio.app.shonti.dub.ShontiDubText
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * ShontiNuvio: feeds the local dub with the Hebrew subtitle on screen and the film's position. Follows the
+ * subtitle through sync changes and swaps, and stops with the player, the switch or a cast.
+ */
+@Composable
+internal fun PlayerScreenRuntime.BindShontiDubEffect() {
+    val enabled by ShontiDub.enabled.collectAsState()
+    val state by ShontiDub.state.collectAsState()
+    val woman by ShontiDub.woman.collectAsState()
+    val man by ShontiDub.man.collectAsState()
+    val controller = playerController
+    val wanted = enabled && state.supported && state.downloaded && !state.downloading && !state.tooSlow &&
+        !isLiveTvPlayback && playbackSnapshot.castDeviceName == null
+
+    LaunchedEffect(controller, wanted, woman, man) {
+        val platform = ShontiDub.platform
+        if (!wanted || controller == null || platform == null) return@LaunchedEffect
+        if (!controller.supportsShontiDub) {
+            ShontiDub.update { it.copy(obstacle = ShontiDubObstacle.OTHER_PLAYER) }
+            return@LaunchedEffect
+        }
+        try {
+            controller.setShontiDubActive(true)
+            launch {
+                snapshotFlow { playbackSnapshot }.collect {
+                    platform.position(it.positionMs, it.isPlaying, it.playbackSpeed)
+                }
+            }
+            var shown: List<Triple<Long, Long, String>>? = null
+            var shownDelay = 0
+            var speaking = false
+            while (true) {
+                val cues = controller.shontiDubCues()
+                val shift = subtitleDelayMs - audioDelayMs
+                if (cues !== shown || shift != shownDelay) {
+                    shown = cues
+                    shownDelay = shift
+                    val lines = withContext(Dispatchers.Default) { shiftedLines(cues, shift) }
+                    if (lines.isNotEmpty() || speaking) {
+                        speaking = true
+                        platform.speak(lines, woman, man, controller::setShontiDubGain)
+                        playbackSnapshot.let { platform.position(it.positionMs, it.isPlaying, it.playbackSpeed) }
+                    }
+                    val obstacle = if (lines.isEmpty()) ShontiDubObstacle.NO_HEBREW_SUBTITLES else ShontiDubObstacle.NONE
+                    ShontiDub.update { it.copy(obstacle = obstacle) }
+                }
+                delay(500)
+            }
+        } finally {
+            platform.stop()
+            controller.setShontiDubActive(false)
+        }
+    }
+}
+
+private fun shiftedLines(cues: List<Triple<Long, Long, String>>, shiftMs: Int): List<ShontiDubLine> {
+    if (!ShontiDubText.isHebrew(cues)) return emptyList()
+    return ShontiDubText.lines(cues).map { it.copy(startMs = it.startMs + shiftMs, endMs = it.endMs + shiftMs) }
+}

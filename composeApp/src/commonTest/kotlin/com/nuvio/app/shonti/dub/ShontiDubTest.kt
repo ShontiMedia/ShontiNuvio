@@ -1,0 +1,72 @@
+package com.nuvio.app.shonti.dub
+
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ShontiDubTest {
+    private fun texts(vararg cues: Triple<Long, Long, String>) = ShontiDubText.lines(cues.toList()).map { it.text }
+
+    @Test
+    fun readsOnlyWhatIsSpoken() {
+        assertEquals(
+            listOf("אני בא."),
+            texts(
+                Triple(0L, 1_000L, "♪ שיר ♪"),
+                Triple(1_000L, 2_000L, "<i>[דלת נטרקת]</i>"),
+                Triple(2_000L, 3_000L, "<i>אני\nבא.</i>"),
+            ),
+        )
+    }
+
+    @Test
+    fun twoDashesAreTwoPeople() {
+        val lines = ShontiDubText.lines(listOf(Triple(1_000L, 3_000L, "- מי שם?\n- אני.")))
+        assertEquals(2, lines.size)
+        assertEquals(1_000L, lines[0].startMs)
+        assertEquals(lines[0].endMs, lines[1].startMs)
+        assertEquals(3_000L, lines[1].endMs)
+    }
+
+    @Test
+    fun otherLanguagesAreNotHebrew() {
+        assertFalse(ShontiDubText.isHebrew(listOf(Triple(0L, 1L, "Hello"), Triple(1L, 2L, "Bye"))))
+        assertTrue(ShontiDubText.isHebrew(listOf(Triple(0L, 1L, "שלום"), Triple(1L, 2L, "ביי"))))
+    }
+
+    @Test
+    fun aYearJoinsItsPrefix() {
+        val line = texts(Triple(0L, 2_000L, "זה קרה ב-1987.")).single()
+        assertTrue("באלף" in line, line)
+        assertFalse(line.any { it.isDigit() }, line)
+    }
+
+    @Test
+    fun pitchTellsManFromWoman() {
+        assertEquals(ShontiDubGender.MAN, heard(110.0))
+        assertEquals(ShontiDubGender.WOMAN, heard(215.0))
+    }
+
+    private fun heard(hz: Double): ShontiDubGender {
+        val rate = 48_000
+        val sound = FloatArray(rate * 2) { i -> (1..5).sumOf { sin(2 * PI * hz * it * i / rate) / it }.toFloat() * 0.2f }
+        val pitch = ShontiDubPitch()
+        for (from in sound.indices step 4_800) {
+            pitch.accept(sound.copyOfRange(from, from + 4_800), 4_800, rate, from * 1_000_000L / rate)
+        }
+        assertTrue(pitch.covers(200, 1_700))
+        assertFalse(pitch.covers(5_000, 6_000))
+        return pitch.gender(200, 1_700)
+    }
+
+    @Test
+    fun theOtherVoiceNearbyIsTheListener() {
+        val lines = List(2) { ShontiDubLine(it, it * 2_000L, it * 2_000L + 1_500, "כן") }
+        val genders = listOf(ShontiDubGender.MAN, ShontiDubGender.WOMAN)
+        assertEquals(ShontiDubGender.WOMAN, ShontiDubPitch.listener(lines, genders, 0))
+        assertEquals(ShontiDubGender.UNKNOWN, ShontiDubPitch.listener(lines, List(2) { ShontiDubGender.MAN }, 0))
+    }
+}

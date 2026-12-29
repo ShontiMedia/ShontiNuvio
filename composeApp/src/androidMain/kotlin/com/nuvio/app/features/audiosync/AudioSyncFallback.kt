@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.text.CuesWithTiming
+import com.nuvio.app.shonti.dub.ShontiDubTap
 import com.nuvio.app.features.audiosync.asr.AsrModel
 import com.nuvio.app.features.autosync.AutoSyncMpvAudioFallback
 import com.nuvio.app.features.autosync.AutoSyncPreferencesRepository
@@ -743,13 +744,19 @@ internal object AudioSyncTaps {
         AudioSyncExtractorsFactory(factory, object : AudioSampleSink {
             private fun current() = active?.takeIf { it.currentSourceKey == sourceKey }
 
-            override fun wantsSamples(format: Format): Boolean = current()?.wantsSamples(format) == true
+            override fun wantsSamples(format: Format): Boolean =
+                current()?.wantsSamples(format) == true || ShontiDubTap.wantsSamples(sourceKey, format)
 
             override fun onSample(format: Format, timeUs: Long, data: ByteArray, offset: Int, size: Int) {
-                current()?.onSample(format, timeUs, data, offset, size)
+                // ShontiNuvio: the local dub listens to the same copy, maybe to a track Audio Sync doesn't want.
+                if (ShontiDubTap.wantsSamples(sourceKey, format)) {
+                    ShontiDubTap.onSample(sourceKey, format, timeUs, data, offset, size)
+                }
+                current()?.takeIf { it.wantsSamples(format) }?.onSample(format, timeUs, data, offset, size)
             }
 
             override fun onDiscontinuity() {
+                ShontiDubTap.onDiscontinuity(sourceKey)
                 current()?.onDiscontinuity()
             }
         })
@@ -757,10 +764,13 @@ internal object AudioSyncTaps {
     /** Hears the player's own decoded audio where the look-ahead copy can't be decoded. */
     fun wrapAudioSink(sink: AudioSink): AudioSink = PlaybackAudioTap(sink, object : PlaybackPcmListener {
         override fun wantsPlaybackPcm(mediaTimeUs: Long, durationUs: Long): Boolean =
-            active?.wantsPlaybackPcm(mediaTimeUs, durationUs) == true
+            active?.wantsPlaybackPcm(mediaTimeUs, durationUs) == true ||
+                ShontiDubTap.wantsPlaybackPcm(mediaTimeUs, durationUs)
 
         override fun onPlaybackPcm(mono: FloatArray, frames: Int, sampleRate: Int, mediaTimeUs: Long) {
-            active?.onPlaybackPcm(mono, frames, sampleRate, mediaTimeUs)
+            ShontiDubTap.onPlaybackPcm(mono, frames, sampleRate, mediaTimeUs)
+            active?.takeIf { it.wantsPlaybackPcm(mediaTimeUs, frames * 1_000_000L / sampleRate) }
+                ?.onPlaybackPcm(mono, frames, sampleRate, mediaTimeUs)
         }
     })
 }
