@@ -498,6 +498,12 @@
     <string name="settings_experience">Experience</string>
     <string name="settings_account">Account</string>
     <string name="settings_profiles">Profiles</string>
+    <string name="settings_search_title">Search settings</string>
+    <string name="settings_search_subtitle">Find a setting by its name and go straight to it</string>
+    <string name="settings_search_placeholder">Name of a setting, for example subtitles</string>
+    <string name="settings_search_none">No setting matches. Try another word.</string>
+    <string name="shonti_rewind_after_pause_title">Rewind after a pause</string>
+    <string name="shonti_debrid_plays_now_title">Play debrid right away</string>
     <string name="settings_layout">Layout</string>
     <string name="settings_content_discovery">Content &amp; Discovery</string>
     <string name="settings_content_discovery_subtitle">Add-ons, plugins, catalogs, and discovery sources</string>

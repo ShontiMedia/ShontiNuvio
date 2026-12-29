@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -55,6 +56,7 @@ internal fun SettingsCollapsibleSection(
     onFocused: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
+    SettingsSearchOpensGroup(title, expanded, onToggle)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
@@ -71,8 +73,10 @@ internal fun SettingsCollapsibleSection(
         )
 
         if (expanded) {
-            SettingsGroupCard(modifier = Modifier.padding(start = NuvioTheme.spacing.lg)) {
-                content()
+            CompositionLocalProvider(LocalSettingsSearchSection provides title) {
+                SettingsGroupCard(modifier = Modifier.padding(start = NuvioTheme.spacing.lg)) {
+                    content()
+                }
             }
         }
     }

@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -13,7 +14,10 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 /** ShontiNuvio: our own settings page, first in the rail: built-in build, debrid QR, Telegram. */
 @Composable
 internal fun ShontiSettingsContent(initialFocusRequester: FocusRequester?) {
+    val listState = rememberLazyListState()
+    SettingsSearchScroll(listState)
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
     ) {

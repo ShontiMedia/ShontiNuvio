@@ -9,7 +9,8 @@ internal enum class SettingsRailGroup {
 }
 
 internal enum class SettingsCategory(val group: SettingsRailGroup) {
-    SHONTI(SettingsRailGroup.YOU), // ShontiNuvio hook: our own page, first in the rail
+    SEARCH(SettingsRailGroup.YOU),
+    SHONTI(SettingsRailGroup.YOU), // ShontiNuvio hook: our own page, first after the search
     ACCOUNT(SettingsRailGroup.YOU),
     PROFILES(SettingsRailGroup.YOU),
     WATCH_PARTY(SettingsRailGroup.YOU),
@@ -25,6 +26,10 @@ internal enum class SettingsCategory(val group: SettingsRailGroup) {
     DEBUG(SettingsRailGroup.SYSTEM),
     EXPERIENCE(SettingsRailGroup.SYSTEM)
 }
+
+/** The page that is open when the settings open: the search is first in the rail but is not where people start. */
+internal fun List<SettingsCategory>.startPage(): SettingsCategory =
+    firstOrNull { it != SettingsCategory.SEARCH } ?: SettingsCategory.APPEARANCE
 
 internal fun visibleSettingsCategories(
     isPrimaryProfile: Boolean,

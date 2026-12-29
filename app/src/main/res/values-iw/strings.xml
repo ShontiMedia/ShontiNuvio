@@ -500,6 +500,12 @@
     <string name="settings_experience">חווית שימוש</string>
     <string name="settings_account">חשבון</string>
     <string name="settings_profiles">פרופילים</string>
+    <string name="settings_search_title">חיפוש בהגדרות</string>
+    <string name="settings_search_subtitle">מוצאים הגדרה לפי השם ועוברים ישר אליה</string>
+    <string name="settings_search_placeholder">שם של הגדרה, למשל כתוביות</string>
+    <string name="settings_search_none">לא נמצאה הגדרה כזאת. אפשר לנסות מילה אחרת.</string>
+    <string name="shonti_rewind_after_pause_title">חזרה אחורה אחרי השהיה</string>
+    <string name="shonti_debrid_plays_now_title">דבריד מנגן מיד</string>
     <string name="settings_layout">תצוגה</string>
     <string name="settings_content_discovery">תוכן וגילוי</string>
     <string name="settings_content_discovery_subtitle">תוספים, פלאגינים, קטלוגים ומקורות גילוי</string>

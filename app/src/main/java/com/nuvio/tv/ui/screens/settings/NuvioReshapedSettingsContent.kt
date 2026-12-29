@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -52,7 +53,10 @@ internal fun NuvioReshapedSettingsContent(
     val builtInPlayer = playerSettings.playerPreference != PlayerPreference.EXTERNAL
     var openGroups by rememberSaveable { mutableStateOf(emptyList<String>()) }
 
+    val listState = rememberLazyListState()
+    SettingsSearchScroll(listState)
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
     ) {
@@ -73,11 +77,13 @@ internal fun NuvioReshapedSettingsContent(
         ) {
             val open = id in openGroups
             item(key = "reshaped_group_$id") {
+                val toggle = { openGroups = if (open) openGroups - id else openGroups + id }
+                SettingsSearchOpensGroup(stringResource(title), open, toggle)
                 SettingsActionRow(
                     title = stringResource(title),
                     subtitle = stringResource(description),
                     value = stringResource(if (open) R.string.layout_open else R.string.layout_closed),
-                    onClick = { openGroups = if (open) openGroups - id else openGroups + id },
+                    onClick = toggle,
                     leadingIcon = icon,
                     trailingIcon = if (open) Icons.Default.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     modifier = if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier,

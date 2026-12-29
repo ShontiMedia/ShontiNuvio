@@ -17,6 +17,7 @@ class SettingsCatalogTest {
 
         assertEquals(
             listOf(
+                SettingsCategory.SEARCH,
                 SettingsCategory.SHONTI,
                 SettingsCategory.ACCOUNT,
                 SettingsCategory.PROFILES,
@@ -45,7 +46,7 @@ class SettingsCatalogTest {
 
         assertFalse(SettingsCategory.ACCOUNT in categories)
         assertFalse(SettingsCategory.PROFILES in categories)
-        assertEquals(listOf(SettingsCategory.SHONTI, SettingsCategory.APPEARANCE), categories.take(2))
+        assertEquals(listOf(SettingsCategory.SEARCH, SettingsCategory.SHONTI, SettingsCategory.APPEARANCE), categories.take(3))
     }
 
     @Test
@@ -129,9 +130,23 @@ class SettingsCatalogTest {
             assertFalse(SettingsCategory.WATCH_PARTY in unavailable)
         }
         assertEquals(
-            listOf(SettingsCategory.SHONTI, SettingsCategory.ACCOUNT, SettingsCategory.PROFILES, SettingsCategory.WATCH_PARTY),
-            visibleSettingsCategories(true, isEssentialMode = false, isDebugBuild = false, isWatchPartyAvailable = true).take(4)
+            listOf(
+                SettingsCategory.SEARCH,
+                SettingsCategory.SHONTI,
+                SettingsCategory.ACCOUNT,
+                SettingsCategory.PROFILES,
+                SettingsCategory.WATCH_PARTY
+            ),
+            visibleSettingsCategories(true, isEssentialMode = false, isDebugBuild = false, isWatchPartyAvailable = true).take(5)
         )
+    }
+
+    @Test
+    fun `settings open on our own page, not on the search`() {
+        allCombinations().forEach { categories ->
+            assertEquals(SettingsCategory.SEARCH, categories.first())
+            assertEquals(SettingsCategory.SHONTI, categories.startPage())
+        }
     }
 
     private fun allCombinations(): List<List<SettingsCategory>> =

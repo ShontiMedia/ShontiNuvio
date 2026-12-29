@@ -220,7 +220,7 @@ internal fun PlaybackStreamSelectionSection(
 
     // Shonti (idea from Nuvio ReSeq): don't wait for the timer when a cached debrid source is ready.
     SettingsToggleRow(
-        title = com.nuvio.tv.shonti.heEn("דבריד מנגן מיד", "Play debrid right away"),
+        title = stringResource(R.string.shonti_debrid_plays_now_title),
         subtitle = com.nuvio.tv.shonti.heEn(
             "כשמקור דבריד מאוחסן מגיע, הוא מתחיל לנגן אחרי חצי שנייה בלי לחכות לזמן הקצוב",
             "When a cached debrid source arrives, it plays after half a second instead of waiting for the timer"
