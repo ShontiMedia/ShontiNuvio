@@ -251,6 +251,12 @@
     <string name="detail_tab_ratings">Ratings</string>
     <string name="detail_tab_more_like_this">More like this</string>
     <string name="detail_tab_trailer">Trailer</string>
+    <string name="trailer_type_teaser">Teaser</string>
+    <string name="trailer_type_clip">Clip</string>
+    <string name="trailer_type_featurette">Featurette</string>
+    <string name="trailer_type_behind_the_scenes">Behind the Scenes</string>
+    <string name="trailer_type_bloopers">Bloopers</string>
+    <string name="trailer_type_opening_credits">Opening Credits</string>
     <string name="detail_more_like_this_powered_by_tmdb">Powered by TMDB</string>
     <string name="detail_more_like_this_powered_by_trakt">Powered by Trakt</string>
     <string name="detail_more_like_this_powered_by_simkl">Powered by Simkl</string>

@@ -252,6 +252,12 @@
     <string name="detail_tab_ratings">דירוגים</string>
     <string name="detail_tab_more_like_this">עוד כמו זה</string>
     <string name="detail_tab_trailer">טריילר</string>
+    <string name="trailer_type_teaser">טיזר</string>
+    <string name="trailer_type_clip">קטע</string>
+    <string name="trailer_type_featurette">סרטון קצר על ההפקה</string>
+    <string name="trailer_type_behind_the_scenes">מאחורי הקלעים</string>
+    <string name="trailer_type_bloopers">פספוסים</string>
+    <string name="trailer_type_opening_credits">פתיח</string>
     <string name="detail_more_like_this_powered_by_tmdb">מבוסס על TMDB</string>
     <string name="detail_more_like_this_powered_by_trakt">מבוסס על Trakt</string>
     <string name="detail_more_like_this_powered_by_simkl">מבוסס על Simkl</string>
