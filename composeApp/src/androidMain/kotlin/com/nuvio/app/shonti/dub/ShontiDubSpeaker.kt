@@ -298,7 +298,7 @@ internal class ShontiDubSpeaker(
     private companion object {
         const val TAG = "ShontiDub"
         const val CHUNK = 882 // 20 ms
-        const val DUCK = 0.25f
+        const val DUCK = 0.18f
         const val DUCK_STEP = 0.08f
         const val JUMP_MS = 700L
         const val AHEAD_MS = 45_000L
@@ -306,7 +306,7 @@ internal class ShontiDubSpeaker(
         const val MIN_NOTICE_MS = 400L
         const val KEEP_BEHIND_MS = 20_000L
         const val LATE_MS = 1_200L
-        const val OVERLAP_MS = 250L
+        const val OVERLAP_MS = 60L
         const val OUTPUT_DELAY_MS = 40L
     }
 }

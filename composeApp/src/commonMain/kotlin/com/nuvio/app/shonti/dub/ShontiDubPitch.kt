@@ -88,7 +88,7 @@ internal class ShontiDubPitch {
         val window = FRAME - MAX_LAG
         var energy = 0f
         for (i in 0 until window) energy += x[i] * x[i]
-        if (sqrt(energy / window) < 0.004f) return 0f
+        if (sqrt(energy / window) < 0.002f) return 0f
         val scores = FloatArray(MAX_LAG + 1)
         var best = 0f
         for (lag in MIN_LAG..MAX_LAG) {
@@ -102,7 +102,8 @@ internal class ShontiDubPitch {
             scores[lag] = score
             if (score > best) best = score
         }
-        if (best < 0.6f) return 0f
+        // Low on purpose: a man behind music or in an old film scores less than a woman does.
+        if (best < 0.45f) return 0f
         // The first strong peak, or a man's voice reads an octave low.
         for (lag in MIN_LAG + 1 until MAX_LAG) {
             if (scores[lag] >= best * 0.88f && scores[lag] >= scores[lag - 1] && scores[lag] >= scores[lag + 1]) {
