@@ -26,6 +26,7 @@ internal fun ShontiDubSection(state: ShontiDubState, modifier: Modifier = Modifi
     val enabled by ShontiDub.enabled.collectAsState()
     val woman by ShontiDub.woman.collectAsState()
     val man by ShontiDub.man.collectAsState()
+    val hideSubtitles by ShontiDub.hideSubtitles.collectAsState()
     val platform = ShontiDub.platform ?: return
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -65,6 +66,11 @@ internal fun ShontiDubSection(state: ShontiDubState, modifier: Modifier = Modifi
                 )
                 if (enabled) {
                     status(state)?.let { Note(it) }
+                    AudioToggleChip(
+                        label = heEn("להסתיר את הכתוביות בזמן הדיבוב", "Hide the subtitles while dubbing"),
+                        checked = hideSubtitles,
+                        onCheckedChange = ShontiDub::setHideSubtitles,
+                    )
                     Voices(heEn("קול לנשים", "Women's voice"), ShontiDubVoice.women, woman)
                     Voices(heEn("קול לגברים", "Men's voice"), ShontiDubVoice.men, man)
                 }
@@ -79,13 +85,22 @@ private fun status(state: ShontiDubState): String? = when {
         heEn("הדיבוב עובד רק בנגן ExoPlayer.", "The dub works only in the ExoPlayer engine.")
     state.obstacle == ShontiDubObstacle.NO_HEBREW_SUBTITLES ->
         heEn(
-            "בחרו כתוביות בעברית מתוסף, והדיבוב יתחיל. כתוביות שמובנות בקובץ הסרט עוד לא נתמכות.",
-            "Pick Hebrew subtitles from an add-on and the dub starts. Subtitles built into the film's file aren't supported yet.",
+            "בחרו כתוביות בעברית מתוסף, והדיבוב יתחיל (אפשר להסתיר אותן מהמסך). כתוביות שמובנות בקובץ הסרט עוד לא נתמכות.",
+            "Pick Hebrew subtitles from an add-on and the dub starts (they can be hidden). Subtitles built into the film's file aren't supported yet.",
         )
     state.activity == ShontiDubActivity.LOADING -> heEn("טוען את הקולות...", "Loading the voices...")
     state.activity == ShontiDubActivity.FAILED ->
         heEn("הדיבוב נעצר בגלל תקלה. כבו והדליקו אותו שוב.", "The dub stopped after an error. Switch it off and on again.")
     else -> null
+}
+
+/** True while the dub really reads the subtitle: when it stops or can't speak, the subtitle comes back. */
+@Composable
+internal fun shontiDubHidesSubtitles(): Boolean {
+    val enabled by ShontiDub.enabled.collectAsState()
+    val hide by ShontiDub.hideSubtitles.collectAsState()
+    val state by ShontiDub.state.collectAsState()
+    return enabled && hide && state.activity == ShontiDubActivity.SPEAKING && state.obstacle == ShontiDubObstacle.NONE
 }
 
 @Composable

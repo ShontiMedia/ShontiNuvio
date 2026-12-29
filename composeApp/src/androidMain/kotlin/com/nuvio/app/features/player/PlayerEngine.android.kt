@@ -4,6 +4,7 @@ import androidx.media3.extractor.text.CuesWithTiming
 import com.nuvio.app.shonti.dub.ShontiDubTap
 import com.nuvio.app.shonti.dub.ShontiDubAndroid
 import com.nuvio.app.shonti.dub.ShontiDub
+import com.nuvio.app.shonti.dub.shontiDubHidesSubtitles
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 
@@ -2077,6 +2078,7 @@ private fun ExoPlayerSurface(
         }
     }
 
+    val dubHidesSubtitles = shontiDubHidesSubtitles()
     Box(modifier = modifier) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -2123,6 +2125,7 @@ private fun ExoPlayerSurface(
                 if (resizeChanged && !sidecarController.isSidecarActive()) {
                     cueNormalizingOutputRef.get()?.reapplyCurrentCues()
                 }
+                playerView.subtitleView?.alpha = if (dubHidesSubtitles) 0f else 1f
                 sidecarController.bindSubtitleView(playerView.subtitleView)
                 syncPlayerViewKeepScreenOn()
                 playerView.syncLibassOverlay(
@@ -2140,13 +2143,15 @@ private fun ExoPlayerSurface(
                 playerView.updateSubtitleBottomPaddingForControls(currentSubtitleStyle, controlsVisible)
             },
         )
-        StyledSubtitleOverlay(
-            subtitlePresenter.cues,
-            currentSubtitleStyle,
-            videoAspectRatio = videoAspectRatio,
-            videoResizeMode = resizeMode,
-            controlsVisible = controlsVisible,
-        )
+        if (!dubHidesSubtitles) {
+            StyledSubtitleOverlay(
+                subtitlePresenter.cues,
+                currentSubtitleStyle,
+                videoAspectRatio = videoAspectRatio,
+                videoResizeMode = resizeMode,
+                controlsVisible = controlsVisible,
+            )
+        }
     }
 }
 

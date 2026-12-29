@@ -214,6 +214,7 @@ object ProfileSettingsSync {
                 TmdbSettingsRepository.setLanguage(if (com.nuvio.app.shonti.ShontiEdition.isEnglish) "en" else "he")
                 com.nuvio.app.shonti.ShontiResumeRewind.setEnabled(true)
                 com.nuvio.app.shonti.dub.ShontiDub.setEnabled(false)
+                com.nuvio.app.shonti.dub.ShontiDub.setHideSubtitles(false)
                 true
             }.onFailure { error ->
                 log.e(error) { "resetToShontiDefaults() — FAILED" }
