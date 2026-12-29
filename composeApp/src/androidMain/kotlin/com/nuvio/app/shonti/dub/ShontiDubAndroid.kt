@@ -20,7 +20,7 @@ internal object ShontiDubAndroid : ShontiDubPlatform {
     private const val MIN_RAM_BYTES = 5_300_000_000L
 
     /** Seconds of speech made per second. Under this the voice would fall behind in busy scenes. */
-    private const val MIN_SPEED = 1.8f
+    private const val MIN_SPEED = 2.2f
 
     private lateinit var directory: File
     private lateinit var assets: AssetManager

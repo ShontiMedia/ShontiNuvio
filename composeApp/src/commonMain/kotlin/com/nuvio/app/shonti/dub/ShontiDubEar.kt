@@ -281,7 +281,7 @@ internal class ShontiDubEar(
 
     /** The dub voice of the character who says [line], the same one through the film. */
     fun voice(line: ShontiDubLine, lines: List<ShontiDubLine>, speaker: ShontiDubGender, chosen: ShontiDubVoice): ShontiDubVoice {
-        if (heard.size >= castSize + 6 || heard.size < castSize) {
+        if (heard.size >= castSize + 3 || heard.size < castSize) {
             castSize = heard.size
             // Around this line, not the whole film: what was settled earlier is remembered.
             val near = lines.filter { it.startMs > line.startMs - CAST_MS && it.startMs in heard }
