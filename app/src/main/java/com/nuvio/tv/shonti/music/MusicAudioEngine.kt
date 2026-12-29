@@ -11,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -46,7 +47,7 @@ object MusicAudioEngine {
         val context = appContext ?: return null
         val offline = MusicOfflinePolicy.of(context).also { offlinePolicy = it }
         val p = ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(context).setLoadErrorHandlingPolicy(offline))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(MusicPiecesDataSource.Factory(DefaultDataSource.Factory(context))).setLoadErrorHandlingPolicy(offline))
             .setLoadControl(
                 DefaultLoadControl.Builder()
                     .setBufferDurationsMs(
