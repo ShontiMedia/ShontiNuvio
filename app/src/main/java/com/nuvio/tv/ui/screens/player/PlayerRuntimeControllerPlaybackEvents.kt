@@ -311,19 +311,26 @@ internal fun PlayerRuntimeController.resetPostPlayStateAfterPlaybackEnded() {
         return
     }
 
-    // If auto-play is enabled and the user dismissed the card earlier,
-    // still auto-play the next episode when playback ends naturally.
     val state = _uiState.value
+    // Shonti: the card says "press Back to cancel", so a cancelled next episode doesn't start at the end either.
+    // Keeping the dismissed state also keeps the card from coming back over the ended video.
+    if (state.nextEpisodeCancelled()) return
+
+    // The card never came up: still auto-play the next episode when playback ends naturally.
     val autoPlayEligible = streamAutoPlayNextEpisodeEnabledSetting &&
         state.nextEpisode?.hasAired == true &&
         nextEpisodeVideo != null
-    if (autoPlayEligible && (state.postPlayDismissedForCurrentEpisode || state.postPlayMode == null)) {
+    if (autoPlayEligible && state.postPlayMode == null) {
         playNextEpisode()
         return
     }
 
     resetPostPlayOverlayState(clearEpisode = false)
 }
+
+/** The viewer pressed Back on the countdown card, so this episode's end leads back to the show's page. */
+internal fun PlayerUiState.nextEpisodeCancelled(): Boolean =
+    streamAutoPlayNextEpisodeEnabled && postPlayDismissedForCurrentEpisode
 
 internal fun shouldResetPostPlayStateAfterPlaybackEnded(
     state: PlayerUiState,

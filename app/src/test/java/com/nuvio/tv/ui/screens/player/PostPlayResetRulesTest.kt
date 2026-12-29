@@ -73,4 +73,16 @@ class PostPlayResetRulesTest {
             )
         )
     }
+
+    @Test
+    fun `back on the countdown card cancels the next episode for this end`() {
+        val cancelled = PlayerUiState(
+            nextEpisode = nextInfo,
+            streamAutoPlayNextEpisodeEnabled = true,
+            postPlayDismissedForCurrentEpisode = true
+        )
+        assertTrue(cancelled.nextEpisodeCancelled())
+        assertFalse(cancelled.copy(postPlayDismissedForCurrentEpisode = false).nextEpisodeCancelled())
+        assertFalse(cancelled.copy(streamAutoPlayNextEpisodeEnabled = false).nextEpisodeCancelled())
+    }
 }
