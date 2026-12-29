@@ -108,9 +108,15 @@ internal class ShontiDubSpeaker(
         // Above the "background" class on purpose: Android keeps that one on the slow cores.
         Process.setThreadPriority(5)
         var synth: ShontiDubSynth? = null
+        var prints: ShontiDubSession? = null
         try {
             onActivity(ShontiDubActivity.LOADING)
             synth = ShontiDubSynth(directory)
+            val model = ShontiDubSession(File(directory, ShontiDubModels.VOICE_PRINT), 2).also { prints = it }
+            val ear = ShontiDubEar(pitch) { mel, frames ->
+                val input = ShontiDubSession.Tensor("x", mel, 1, frames.toLong(), ShontiDubMel.BANDS.toLong())
+                model.run(arrayOf("embedding"), input)[0]
+            }
             if (stopped) return
             onActivity(ShontiDubActivity.SPEAKING)
             var lastVoice = ShontiDubGender.UNKNOWN
@@ -127,7 +133,15 @@ internal class ShontiDubSpeaker(
                 // The sound of the lines around, as far as it was heard, also tells who is being spoken to.
                 val from = (at - 4).coerceAtLeast(0)
                 val near = current.lines.subList(from, (at + 5).coerceAtMost(current.lines.size))
-                val genders = near.map { pitch.gender(it.startMs, it.endMs) }
+                // Everything heard so far, so lines of the same person help each other. A few at a time: after a
+                // jump the next line must not wait for all of them.
+                var fresh = 0
+                for (index in from until current.lines.size) {
+                    val ahead = current.lines[index]
+                    if (ahead.startMs > now + LISTEN_MS || fresh >= 10 || stopped) break
+                    if (ear.listen(ahead)) fresh++
+                }
+                val genders = near.map(ear::gender)
                 val heard = genders[at - from]
                 val speaker = ShontiDubPitch.speaker(near, genders, at - from, lastVoice)
                 val listener = ShontiDubPitch.listener(near, genders, at - from)
@@ -156,6 +170,7 @@ internal class ShontiDubSpeaker(
             stopped = true
         } finally {
             synth?.close()
+            prints?.close()
         }
     }
 
@@ -303,6 +318,7 @@ internal class ShontiDubSpeaker(
         const val JUMP_MS = 700L
         const val AHEAD_MS = 45_000L
         const val DECIDE_MS = 12_000L
+        const val LISTEN_MS = 60_000L
         const val MIN_NOTICE_MS = 400L
         const val KEEP_BEHIND_MS = 20_000L
         const val LATE_MS = 1_200L

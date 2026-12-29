@@ -12,8 +12,8 @@ import java.net.URL
  * The dub's model files, downloaded once from their makers' Hugging Face pages when the viewer asks for the dub.
  * Pinned to a commit, size and SHA-256, so the files can't change under us.
  *
- * RenikudPlus: Apache-2.0. BlueV3: MIT, its voices made from LibriTTS-R (CC BY 4.0). Credits are in
- * composeResources/files/licenses/shonti_dub_NOTICE.md.
+ * RenikudPlus and the voice print model (3D-Speaker CAM++): Apache-2.0. BlueV3: MIT, its voices made from
+ * LibriTTS-R (CC BY 4.0). Credits are in composeResources/files/licenses/shonti_dub_NOTICE.md.
  */
 internal object ShontiDubModels {
     const val PRONUNCIATION = "renikud.int8.onnx"
@@ -21,6 +21,7 @@ internal object ShontiDubModels {
     const val TEXT = "text_encoder.onnx"
     const val FLOW = "vector_estimator.int8.onnx"
     const val VOCODER = "vocoder.onnx"
+    const val VOICE_PRINT = "voice-print.onnx"
 
     fun voiceFile(voice: ShontiDubVoice) = "voice-${voice.id}.json"
 
@@ -28,6 +29,9 @@ internal object ShontiDubModels {
         "https://huggingface.co/notmax123/RenikudPlus/resolve/679c56ca449d41873fb8ff7711ddf7563d28198f/"
     private const val BLUE =
         "https://huggingface.co/notmax123/BlueV3-onnx/resolve/e9fbcd90b01e0f265c176ce00533bb14fc329944/"
+
+    private const val PRINTS =
+        "https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/7829dca2f727a909e19d85983779c16db91a8f98/"
 
     private class Remote(val url: String, val asset: Asset)
 
@@ -37,6 +41,10 @@ internal object ShontiDubModels {
         Remote(BLUE + "onnx/text_encoder.onnx", Asset("text_encoder.onnx", 27_951_369L, "9dd84651a48048dce980d9d54c11fd3c04170602fb4f9e66957c08eeee2e55ba")),
         Remote(BLUE + "onnx/vector_estimator.int8.onnx", Asset("vector_estimator.int8.onnx", 66_080_072L, "0f9ac63e1e501a1b4996d508b2c3b1aeb5d4ff4b4e91aa5e46fdbe9dc967f61e")),
         Remote(BLUE + "onnx/vocoder.onnx", Asset("vocoder.onnx", 101_428_551L, "054a700e9ef17d43de203212dca335fa2cd000cd9ca7701df49fcc544b49ccbe")),
+        Remote(
+            PRINTS + "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
+            Asset("voice-print.onnx", 28_281_165L, "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b"),
+        ),
         Remote(BLUE + "voices/noa.json", Asset("voice-noa.json", 287_992L, "34fea6e7746dc16399640604c8de87564bd759659ee91c536c1d30a3e9bab49d")),
         Remote(BLUE + "voices/maya.json", Asset("voice-maya.json", 288_319L, "e0e1ab7de876c6097b2c3e378ed4add4aef2744d98a7755c38e684f2d3760c41")),
         Remote(BLUE + "voices/shira.json", Asset("voice-shira.json", 288_188L, "b42d26f1cb8d6ae58b0df074eba753442b56291aaf8d6e5ad2ac45ab66efcd53")),

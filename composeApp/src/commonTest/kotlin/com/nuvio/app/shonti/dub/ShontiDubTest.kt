@@ -82,6 +82,28 @@ class ShontiDubTest {
     }
 
     @Test
+    fun linesOfTheSamePersonDecideTogether() {
+        val rate = 48_000
+        val pitch = ShontiDubPitch()
+        // Three clear lines of a woman, then one where her voice drops to a man's height.
+        val sound = FloatArray(rate * 8) { i ->
+            val hz = if (i < rate * 6) 215.0 else 148.0
+            (1..5).sumOf { sin(2 * PI * hz * it * i / rate) / it }.toFloat() * 0.2f
+        }
+        for (from in sound.indices step 4_800) {
+            pitch.accept(sound.copyOfRange(from, from + 4_800), 4_800, rate, from * 1_000_000L / rate)
+        }
+        val lines = List(4) { ShontiDubLine(it, it * 2_000L + 100, it * 2_000L + 1_800, "כן") }
+        val alone = ShontiDubEar(pitch, null)
+        val together = ShontiDubEar(pitch) { _, _ -> floatArrayOf(3f, 4f) }
+        lines.forEach { assertTrue(alone.listen(it)) }
+        lines.forEach { assertTrue(together.listen(it)) }
+        assertFalse(together.listen(lines[0]))
+        assertEquals(ShontiDubGender.MAN, alone.gender(lines[3]))
+        assertEquals(ShontiDubGender.WOMAN, together.gender(lines[3]))
+    }
+
+    @Test
     fun theOtherVoiceNearbyIsTheListener() {
         val lines = List(2) { ShontiDubLine(it, it * 2_000L, it * 2_000L + 1_500, "כן") }
         val genders = listOf(ShontiDubGender.MAN, ShontiDubGender.WOMAN)

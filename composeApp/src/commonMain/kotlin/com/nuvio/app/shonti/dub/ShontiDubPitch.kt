@@ -7,11 +7,12 @@ import kotlin.math.sqrt
 
 /**
  * Listens to the film's own audio ahead of playback and keeps the voice pitch over time, so each line can be
- * read by a man's or a woman's voice. Only a pitch number per 32 ms is kept, never the audio.
+ * read by a man's or a woman's voice. A pitch number per 32 ms is kept, and the sound itself for two minutes, in memory.
  */
 internal class ShontiDubPitch {
     private val lock = SynchronizedObject()
     private val pitch = HashMap<Long, Float>()
+    val sound = ShontiDubSound()
     private val frame = FloatArray(FRAME)
     private var filled = 0
     private var expectedUs = Long.MIN_VALUE
@@ -20,11 +21,15 @@ internal class ShontiDubPitch {
     private var summed = 0
     private var phase = 0.0
 
-    fun reset() = synchronized(lock) { restart() }
+    fun reset() = synchronized(lock) {
+        restart()
+        sound.reset()
+    }
 
     fun clear() = synchronized(lock) {
         restart()
         pitch.clear()
+        sound.clear()
     }
 
     private fun restart() {
@@ -37,6 +42,7 @@ internal class ShontiDubPitch {
 
     fun accept(mono: FloatArray, count: Int, rate: Int, timeUs: Long) = synchronized(lock) {
         if (count <= 0 || rate < RATE) return@synchronized
+        sound.accept(mono, count, rate, timeUs)
         if (expectedUs != Long.MIN_VALUE && abs(timeUs - expectedUs) > 60_000L) restart()
         expectedUs = timeUs + count * 1_000_000L / rate
         val step = rate.toDouble() / RATE
@@ -68,9 +74,13 @@ internal class ShontiDubPitch {
         (from..to).count { it in pitch } * 10 >= (to - from + 1) * 8
     }
 
+    /** The pitch of every frame with a clear voice between the two times. */
+    fun voiced(startMs: Long, endMs: Long): List<Float> = synchronized(lock) {
+        (startMs * 1_000 / BUCKET_US..endMs * 1_000 / BUCKET_US).mapNotNull { bucket -> pitch[bucket]?.takeIf { it > 0f } }
+    }
+
     fun gender(startMs: Long, endMs: Long): ShontiDubGender = synchronized(lock) {
-        val voiced = (startMs * 1_000 / BUCKET_US..endMs * 1_000 / BUCKET_US)
-            .mapNotNull { bucket -> pitch[bucket]?.takeIf { it > 0f } }
+        val voiced = voiced(startMs, endMs)
         if (voiced.size < MIN_VOICED) return@synchronized ShontiDubGender.UNKNOWN
         // Not the middle value: a man's low voice is heard clearly in fewer frames, and the edges of his line
         // often hold the woman he talks to. Low frames are rare in a woman's line, so a third of them is enough.
