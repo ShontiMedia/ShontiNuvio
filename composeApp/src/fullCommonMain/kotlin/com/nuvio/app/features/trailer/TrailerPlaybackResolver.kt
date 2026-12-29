@@ -18,6 +18,8 @@ actual object TrailerPlaybackResolver {
         return extractor.extractAudioUrl(youtubeUrl, refusedUrl)
     }
 
+    actual fun songWasRefused(): Boolean = extractor.songWasRefused
+
     actual suspend fun captionTracksForYouTubeUrl(youtubeUrl: String): List<YouTubeCaptionTrack> {
         if (youtubeUrl.isBlank()) return emptyList()
         return extractor.captionTracks(youtubeUrl)
