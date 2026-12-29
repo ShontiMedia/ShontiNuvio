@@ -59,6 +59,8 @@ object MusicPlayer : MusicEngineListener {
     private const val TAG = "MusicPlayer"
     /** Of the 30 seconds a look-up has, the most the debrid cloud may take. */
     private const val DEBRID_WAIT_MS = 10_000L
+    /** YouTube's first pause is a minute; a longer one isn't waited for. */
+    private const val LONGEST_WAIT_MS = 65_000L
     private const val RADIO_WAIT_MS = 15_000L
     private const val RADIO_RETRY_MS = 30_000L
     private val youtube by lazy { InAppYouTubeExtractor() }
@@ -70,6 +72,8 @@ object MusicPlayer : MusicEngineListener {
     private var tickJob: Job? = null
     private var listenerSet = false
     private var skipsInARow = 0
+    /** Waits for a refusing YouTube since something last played. */
+    private var refusedWaits = 0
     /** The song the skipping began at: the player goes back to it when the songs after it fail too. */
     private var firstFailed = -1
     /** Play was pressed on a song that failed: only that one is tried again. */
@@ -130,6 +134,7 @@ object MusicPlayer : MusicEngineListener {
         }
         stateFlow.value = stateFlow.value.copy(queue = queue, index = index, shuffle = shuffle, error = null)
         skipsInARow = 0
+        refusedWaits = 0
         retrying = false
         blocked = false
         startCurrent()
@@ -154,6 +159,7 @@ object MusicPlayer : MusicEngineListener {
         if (index !in s.queue.indices) return
         stateFlow.value = s.copy(index = index)
         skipsInARow = 0
+        refusedWaits = 0
         retrying = false
         blocked = false
         startCurrent()
@@ -169,6 +175,7 @@ object MusicPlayer : MusicEngineListener {
             engineHasCurrent && MusicAudioEngine.isPlaying() -> MusicAudioEngine.pause()
             !engineHasCurrent -> {
                 skipsInARow = 0
+        refusedWaits = 0
                 retrying = true
                 startCurrent(startAtMs)
             }
@@ -259,8 +266,8 @@ object MusicPlayer : MusicEngineListener {
             val link = findMusicLink(
                 songBroke = false,
                 isOnline = ::isOnline,
-                mayTryAgain = { false },
-                delayMs = { 0L },
+                mayTryAgain = ::waitForYouTube,
+                delayMs = { youtube.rateLimitRemainingMs() + 500 },
                 onWaiting = ::showWaiting,
             ) { lookUp(track, refusedUrl = null, onVideo = ::showVideo) }
             when (link) {
@@ -300,6 +307,14 @@ object MusicPlayer : MusicEngineListener {
         }
     }
 
+    /** YouTube refused for now, and the song may wait for it once more instead of being skipped. */
+    private fun waitForYouTube(): Boolean {
+        if (!youtube.isRateLimited() || youtube.rateLimitRemainingMs() > LONGEST_WAIT_MS || refusedWaits >= 1) return false
+        refusedWaits++
+        stateFlow.value = stateFlow.value.copy(error = heEn("יוטיוב לא עונה כרגע. מנסים שוב תוך דקה", "YouTube isn't answering right now. Trying again within a minute"))
+        return true
+    }
+
     private suspend fun isOnline(): Boolean = MusicNetwork.isInternetReachable()
 
     private fun showWaiting(waiting: Boolean) {
@@ -327,6 +342,7 @@ object MusicPlayer : MusicEngineListener {
         engineHasCurrent = true
         engineHasNext = false
         skipsInARow = 0
+        refusedWaits = 0
         retrying = false
         blocked = false
         val fromDebrid = url in debridUrls
@@ -365,7 +381,7 @@ object MusicPlayer : MusicEngineListener {
             }
             var video: String? = null
             val url = lookUp(next, refusedUrl = null, onVideo = { video = it })
-            if (url != null) nextUp.found(song, url, video, now())
+            if (url != null) nextUp.found(song, url, video, now()) else if (youtube.isRateLimited()) nextUp.refused(song, now())
         }
     }
 

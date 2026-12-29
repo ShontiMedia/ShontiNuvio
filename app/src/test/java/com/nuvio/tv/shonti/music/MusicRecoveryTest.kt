@@ -1,6 +1,6 @@
 package com.nuvio.tv.shonti.music
 
-import com.nuvio.tv.data.trailer.clientOfStream
+import com.nuvio.tv.data.trailer.lastByteRange
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,11 +37,15 @@ class MusicRecoveryTest {
         assertFalse(recovery.endedEarly("a", 60_000, 0, 0))
     }
 
-    @Test fun theClientOfALinkIsReadFromIt() {
-        assertEquals("ios", clientOfStream("https://r1.googlevideo.com/videoplayback?expire=1&c=IOS&itag=140"))
-        assertEquals("visionos", clientOfStream("https://r1.googlevideo.com/videoplayback?c=VISIONOS"))
-        assertNull(clientOfStream("https://example.com/song.mp3?abc=IOS"))
-        assertNull(clientOfStream(null))
+    @Test fun aLinkIsCheckedAtItsLastByte() {
+        assertEquals("bytes=999-999", lastByteRange("https://r1.googlevideo.com/videoplayback?expire=1&clen=1000&itag=140"))
+        assertEquals("bytes=0-0", lastByteRange("https://r1.googlevideo.com/videoplayback?expire=1"))
+    }
+
+    @Test fun onlyAYouTubeFileOfAKnownSizeIsReadInPieces() {
+        assertEquals(1000L, MusicPiecesDataSource.songSize("https://r1.googlevideo.com/videoplayback?clen=1000&itag=140"))
+        assertNull(MusicPiecesDataSource.songSize("https://r1.googlevideo.com/videoplayback?itag=140"))
+        assertNull(MusicPiecesDataSource.songSize("https://example.com/song.mp3?clen=1000"))
     }
 
     @Test fun aBrokenSongWaitsForTheNetworkWithoutUsingItsTries() = runTest {

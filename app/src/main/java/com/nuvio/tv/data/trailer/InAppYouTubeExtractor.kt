@@ -189,10 +189,14 @@ private val CLIENTS = listOf(
     )
 )
 
-/** The client (its key in [CLIENTS]) a googlevideo link was given to: the link names it in its `c` value. */
-internal fun clientOfStream(url: String?): String? {
-    val name = url?.substringAfter('?', "")?.split('&')?.firstOrNull { it.startsWith("c=") }?.substring(2) ?: return null
-    return CLIENTS.firstOrNull { (it.context["clientName"] as? String).equals(name, ignoreCase = true) }?.key
+/**
+ * The range that asks for the last byte of a googlevideo file (its size is the link's `clen` value). Some links
+ * give the first megabyte and refuse the rest: asking for the first byte says nothing about them.
+ */
+internal fun lastByteRange(url: String): String {
+    val size = url.substringAfter('?', "").split('&').firstOrNull { it.startsWith("clen=") }?.substring(5)?.toLongOrNull()
+    val last = if (size != null && size > 0) size - 1 else 0
+    return "bytes=$last-$last"
 }
 
 @Singleton
@@ -361,16 +365,17 @@ class InAppYouTubeExtractor internal constructor(
     /**
      * Shonti music: one audio-only URL (m4a first) for the music player, no video download.
      * Rides the same client queries as trailers; [AUDIO_ONLY_HEIGHT] tells the picker.
-     * [refusedUrl]: the link that stopped working mid-song; the client that gave it is asked last.
+     * The link is checked to its end before it is given out.
+     * [refusedUrl]: the link that stopped working mid-song; the visitor id it came with isn't used again.
      */
     suspend fun extractAudioUrl(youtubeUrl: String, refusedUrl: String? = null): String? =
-        extract(youtubeUrl, singleUrl = false, maxVideoHeight = AUDIO_ONLY_HEIGHT, askLast = clientOfStream(refusedUrl))?.videoUrl
+        extract(youtubeUrl, singleUrl = false, maxVideoHeight = AUDIO_ONLY_HEIGHT, freshConfig = refusedUrl != null)?.videoUrl
 
     private suspend fun extract(
         youtubeUrl: String,
         singleUrl: Boolean,
         maxVideoHeight: Int = Int.MAX_VALUE,
-        askLast: String? = null
+        freshConfig: Boolean = false
     ): TrailerPlaybackSource? = withContext(Dispatchers.IO) {
         if (youtubeUrl.isBlank()) return@withContext null
         if (rateLimitGate.isBlocked()) {
@@ -386,12 +391,13 @@ class InAppYouTubeExtractor internal constructor(
         var source: TrailerPlaybackSource? = null
         try {
             source = try {
-                attemptExtraction(youtubeUrl, forceRefreshConfig = false, singleUrl, maxVideoHeight, askLast)
+                attemptExtraction(youtubeUrl, forceRefreshConfig = freshConfig, singleUrl, maxVideoHeight)
             } catch (e: StaleConfigException) {
+                if (freshConfig) throw e
                 // Only a stale visitor id is fixed by a fresh watch page. Other failures would
                 // fail the same way again, and every extra request counts toward YouTube's limit.
                 Log.d(TAG, "Every client asked to sign in, retrying with a fresh watch config")
-                attemptExtraction(youtubeUrl, forceRefreshConfig = true, singleUrl, maxVideoHeight, askLast)
+                attemptExtraction(youtubeUrl, forceRefreshConfig = true, singleUrl, maxVideoHeight)
             }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
             // A timeout is a failed attempt, not a cancellation of the caller.
@@ -425,18 +431,16 @@ class InAppYouTubeExtractor internal constructor(
         youtubeUrl: String,
         forceRefreshConfig: Boolean,
         singleUrl: Boolean,
-        maxVideoHeight: Int,
-        askLast: String?
+        maxVideoHeight: Int
     ): TrailerPlaybackSource? = withTimeout(EXTRACTOR_TIMEOUT_MS) {
-        extractPlaybackSourceInternal(youtubeUrl, forceRefreshConfig, singleUrl, maxVideoHeight, askLast)
+        extractPlaybackSourceInternal(youtubeUrl, forceRefreshConfig, singleUrl, maxVideoHeight)
     }
 
     private suspend fun extractPlaybackSourceInternal(
         youtubeUrl: String,
         forceRefreshConfig: Boolean,
         singleUrl: Boolean,
-        maxVideoHeight: Int,
-        askLast: String?
+        maxVideoHeight: Int
     ): TrailerPlaybackSource? {
         val videoId = extractVideoId(youtubeUrl) ?: return null
 
@@ -445,7 +449,7 @@ class InAppYouTubeExtractor internal constructor(
         Log.d(TAG, "Using config: apiKey=${config.apiKey.take(10)}... visitor=${!config.visitorData.isNullOrBlank()}")
 
         val streams = ClientStreams()
-        val pendingClients = CLIENTS.sortedBy { it.key == askLast }.iterator()
+        val pendingClients = CLIENTS.iterator()
         var loginRequiredCount = 0
         var botCheckCount = 0
 
@@ -508,6 +512,8 @@ class InAppYouTubeExtractor internal constructor(
         if (streams.isEmpty()) {
             // Every client was asked and none returned anything.
             if (botCheckCount > 0) {
+                // After the pause: a new watch page, not the visitor id that was refused.
+                invalidateConfig()
                 throw RateLimitedException("$botCheckCount of ${CLIENTS.size} clients hit the bot check")
             }
             if (loginRequiredCount == CLIENTS.size) {
@@ -525,7 +531,13 @@ class InAppYouTubeExtractor internal constructor(
         while (pendingClients.hasNext()) {
             queryNextClient()
         }
-        return pickPlaybackSource(streams, singleUrl, maxVideoHeight)
+        pickPlaybackSource(streams, singleUrl, maxVideoHeight)?.let { return it }
+        // Every client gave a link and none may be read to its end: that goes with the visitor id too.
+        if (maxVideoHeight == AUDIO_ONLY_HEIGHT && streams.adaptiveAudio.isNotEmpty()) {
+            invalidateConfig()
+            throw StaleConfigException()
+        }
+        return null
     }
 
     private fun parseCaptionTracks(playerResponse: Map<*, *>): List<TrailerSubtitleTrack> =
@@ -637,8 +649,9 @@ class InAppYouTubeExtractor internal constructor(
     ): TrailerPlaybackSource? {
         if (maxVideoHeight == AUDIO_ONLY_HEIGHT) {
             val ordered = sortCandidates(streams.adaptiveAudio).sortedBy { containerPreference(it.ext) }
-            for (candidate in ordered.take(3)) {
-                val url = resolveReachableUrl(candidate.url) ?: continue
+            // One for each client: when its best format is refused, its others are too.
+            for (candidate in ordered.distinctBy { it.client }.take(3)) {
+                val url = resolveReachableUrl(candidate.url, lastByteRange(candidate.url)) ?: continue
                 return TrailerPlaybackSource(videoUrl = url, audioUrl = null)
             }
             // no separate audio: a progressive file still plays as sound
@@ -1008,12 +1021,13 @@ class InAppYouTubeExtractor internal constructor(
      * Probes CDN nodes for the given googlevideo URL and returns the first reachable one.
      * Returns null if no CDN node responds successfully (all return 403/timeout).
      */
-    private suspend fun resolveReachableUrl(url: String): String? {
+    /** [range]: must be readable too; without it only the answer to a plain request counts. */
+    private suspend fun resolveReachableUrl(url: String, range: String? = null): String? {
         if (!url.contains("googlevideo.com")) return url
         val uri = Uri.parse(url)
-        val mnParam = uri.getQueryParameter("mn") ?: return url
+        val mnParam = uri.getQueryParameter("mn") ?: return url.takeIf { range == null || isUrlReachable(it, range) }
         val servers = mnParam.split(",").map { it.trim() }.filter { it.isNotBlank() }
-        if (servers.size < 2) return url
+        if (servers.size < 2) return url.takeIf { range == null || isUrlReachable(it, range) }
 
         val candidates = mutableListOf(url)
         for (server in servers) {
@@ -1031,14 +1045,14 @@ class InAppYouTubeExtractor internal constructor(
 
         if (candidates.size == 1) {
             // Single candidate — verify it's reachable
-            return if (isUrlReachable(candidates[0])) candidates[0] else null
+            return if (isUrlReachable(candidates[0], range)) candidates[0] else null
         }
 
         val result = CompletableDeferred<String>()
         val probeScope = CoroutineScope(Dispatchers.IO)
         candidates.forEach { candidate ->
             probeScope.launch {
-                val reachable = isUrlReachable(candidate)
+                val reachable = isUrlReachable(candidate, range)
                 if (reachable) result.complete(candidate)
             }
         }
@@ -1060,13 +1074,13 @@ class InAppYouTubeExtractor internal constructor(
             .build()
     }
 
-    private fun isUrlReachable(url: String): Boolean {
+    private fun isUrlReachable(url: String, range: String?): Boolean {
         return runCatching {
             val request = Request.Builder()
                 .url(url)
                 .get()
-                .header("Range", "bytes=0-0")
                 .headers(buildHeaders(DEFAULT_HEADERS))
+                .apply { if (range != null) header("Range", range) }
                 .build()
             probeClient.newCall(request).execute().use { response ->
                 response.code == 200 || response.code == 206
