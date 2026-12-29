@@ -34,7 +34,7 @@ internal fun LazyListScope.shontiExtraSettingsItems() {
         val context = LocalContext.current
         var on by remember { mutableStateOf(com.nuvio.tv.shonti.ShontiResumeRewind.isEnabled(context)) }
         SettingsToggleRow(
-            title = com.nuvio.tv.shonti.heEn("חזרה אחורה אחרי השהיה", "Rewind after a pause"),
+            title = stringResource(R.string.shonti_rewind_after_pause_title),
             subtitle = com.nuvio.tv.shonti.heEn(
                 "אחרי השהיה של חצי דקה ומעלה, ההפעלה חוזרת 5 שניות אחורה כדי לא לפספס משפט",
                 "After a pause of half a minute or more, play goes back 5 seconds so you don't miss a line"

@@ -126,6 +126,7 @@ internal fun UsenetSettingsContent(
                 // Only the header: the reports stay separate lazy items so the remote can reach each one.
                 val open = UsenetSettingsSection.DIAGNOSTICS in expanded
                 val section = UsenetSettingsSection.DIAGNOSTICS
+                SettingsSearchOpensGroup(stringResource(section.title), open) { toggle(section) }
                 SettingsActionRow(
                     title = stringResource(section.title),
                     subtitle = stringResource(section.description),

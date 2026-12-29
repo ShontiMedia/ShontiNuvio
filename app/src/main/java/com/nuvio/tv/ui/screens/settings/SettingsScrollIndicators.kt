@@ -37,6 +37,7 @@ internal fun BoxScope.SettingsVerticalScrollIndicators(
     forceBackward: Boolean = false,
     forceForward: Boolean = false
 ) {
+    SettingsSearchScroll(state)
     AnimatedVisibility(
         visible = (state.canScrollBackward || forceBackward) && !suppressBackward,
         modifier = modifier

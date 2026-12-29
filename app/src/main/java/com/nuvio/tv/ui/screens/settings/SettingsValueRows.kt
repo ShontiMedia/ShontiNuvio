@@ -171,6 +171,7 @@ private fun SliderSettingsItemLayout(
     Card(
         onClick = { },
         modifier = modifier
+            .settingsSearchRow(title)
             .fillMaxWidth()
             .onFocusChanged { state ->
                 val nowFocused = state.isFocused
@@ -364,6 +365,7 @@ internal fun ColorSettingsItem(
     Card(
         onClick = { if (enabled) onClick() },
         modifier = Modifier
+            .settingsSearchRow(title)
             .fillMaxWidth()
             .onFocusChanged { state ->
                 val nowFocused = state.isFocused
