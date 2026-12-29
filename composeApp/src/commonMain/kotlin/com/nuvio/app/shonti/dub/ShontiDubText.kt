@@ -100,17 +100,62 @@ internal object ShontiDubText {
     )
 
     private fun speakable(text: String): String = numbersToWords(
-        text.replace(points, "")
-            .replace('\u05be', '-')
-            .replace('\u05f3', '\'').replace('\u05f4', '"')
+        inFull(
+            text.replace(points, "")
+                .replace('\u05be', '-')
+                .replace('\u05f3', '\'').replace('\u2019', '\'')
+                .replace('\u05f4', '"').replace('\u201d', '"'),
+        )
             .replace(" / ", " ")
             .replace(prefixedNumber, "$1$2")
             .replace(acronym) { match -> match.value.map { LETTERS.getValue(it) }.joinToString(" ") },
     ).replace(spaces, " ").trim()
 
+    /** "גב' כהן" to "גברת כהן": the voice would read the short form as a word ("gav"). */
+    private fun inFull(text: String): String {
+        if ('\'' !in text && '"' !in text) return text
+        return text
+            .replace(shortForm) { match ->
+                val word = SHORT_FORMS[match.groupValues[2]]
+                val counted = text.take(match.range.first).trimEnd(' ', '-').lastOrNull()?.isDigit() == true
+                if (word == null || (match.value in AFTER_NUMBER && !counted)) match.value else match.groupValues[1] + word
+            }
+            .replace(day) { match -> match.groupValues[1] + DAYS.getValue(match.groupValues[2][0]) }
+            .replace(letter) { match ->
+                val name = match.groupValues[2][0]
+                match.groupValues[1] + if (name == 'ה' && match.groupValues[1].isEmpty()) "השם" else LETTER_NAMES.getValue(name)
+            }
+    }
+
+    private val SHORT_FORMS = mapOf(
+        "גב'" to "גברת", "ד\"ר" to "דוקטור", "דר'" to "דוקטור", "פרופ'" to "פרופסור", "עו\"ד" to "עורך דין",
+        "יו\"ר" to "יושב ראש", "ח\"כ" to "חבר כנסת", "רה\"מ" to "ראש הממשלה", "רס\"ן" to "רב סרן", "סא\"ל" to "סגן אלוף",
+        "אל\"מ" to "אלוף משנה", "ארה\"ב" to "ארצות הברית", "ת\"א" to "תל אביב", "מד\"א" to "מגן דוד אדום",
+        "בי\"ס" to "בית ספר", "ביה\"ס" to "בית הספר", "בי\"ח" to "בית חולים", "ביה\"ח" to "בית החולים",
+        "אח\"כ" to "אחר כך", "אחה\"צ" to "אחר הצהריים", "לפנה\"ס" to "לפני הספירה", "עפ\"י" to "על פי", "ע\"י" to "על ידי",
+        "בד\"כ" to "בדרך כלל", "ז\"א" to "זאת אומרת", "מו\"מ" to "משא ומתן", "ק\"מ" to "קילומטר", "ק\"ג" to "קילו",
+        "ס\"מ" to "סנטימטר", "מ\"מ" to "מילימטר", "מ\"ל" to "מיליליטר", "ש\"ח" to "שקלים", "ליש\"ט" to "לירות שטרלינג",
+        "וכו'" to "וכולי", "וגו'" to "וגומר", "וכד'" to "וכדומה", "מס'" to "מספר", "רח'" to "רחוב", "שד'" to "שדרות",
+        "עמ'" to "עמוד", "אונ'" to "אוניברסיטת", "דק'" to "דקות", "שנ'" to "שניות", "מע'" to "מעלות", "טל'" to "טלפון",
+    )
+
+    /** After a number these are units; elsewhere they are a hum ("מ\"מ") or another word. */
+    private val AFTER_NUMBER = setOf("מ\"מ", "מ\"ל", "מע'")
+
+    /** An opening quote before the word means the last sign may close it, so it stays. */
+    private val shortForm = Regex(
+        "(?<![\u05d0-\u05ea'\"])([\u05d5\u05e9\u05d4\u05d1\u05dc\u05db\u05de]{0,3}?)(" + SHORT_FORMS.keys.joinToString("|") + ")(?![\u05d0-\u05ea])",
+    )
+    private val day = Regex("((?<![\u05d0-\u05ea])[\u05d5\u05e9\u05d4\u05d1\u05dc\u05db\u05de]{0,2}(?:יום|ימי) )([\u05d0-\u05d5])'(?![\u05d0-\u05ea])")
+    private val letter = Regex("(כיתה |כיתות |שלב |קבוצה |תוכנית |חלק |סעיף )?(?<![\u05d0-\u05ea'\"])([\u05d0-\u05d9])'(?![\u05d0-\u05ea.\u2026-])")
+    private val DAYS = mapOf('א' to "ראשון", 'ב' to "שני", 'ג' to "שלישי", 'ד' to "רביעי", 'ה' to "חמישי", 'ו' to "שישי")
+    private val LETTER_NAMES = mapOf(
+        'א' to "אלף", 'ב' to "בט", 'ג' to "גימל", 'ד' to "דלת", 'ה' to "היי", 'ו' to "ואו", 'ז' to "זין", 'ח' to "חית", 'ט' to "טית", 'י' to "יוד",
+    )
+
     internal fun numbersToWords(text: String): String {
         if (text.none { it.isDigit() }) return text
-        val withClocks = text.replace(clock) { match ->
+        val withClocks = text.replace("%", " אחוז ").replace(clock) { match ->
             val minutes = match.groupValues[2].toInt()
             val hour = match.groupValues[1].toInt()
             if (minutes == 0) cardinal(hour.toLong()) else cardinal(hour.toLong()) + " ו" + cardinal(minutes.toLong())
@@ -123,15 +168,15 @@ internal object ShontiDubText {
                 whole.map { cardinal(it.digitToInt().toLong()) }.joinToString(" ")
             } else {
                 val next = withClocks.substring(match.range.last + 1).trimStart(' ', '-')
-                cardinal(whole.toLong(), masculine = next.substringBefore(' ').trimEnd('.', ',', '?', '!').endsWith("ים") &&
-                    next.substringBefore(' ').trimEnd('.', ',', '?', '!') !in FEMININE_IM)
+                val counted = next.substringBefore(' ').trimEnd('.', ',', '?', '!')
+                cardinal(whole.toLong(), masculine = counted in MASCULINE_UNITS || (counted.endsWith("ים") && counted !in FEMININE_IM))
             }
             val fraction = digits.substringAfter('.', "")
             val spokenFraction = if (fraction.isEmpty()) "" else
                 " נקודה " + fraction.map { cardinal(it.digitToInt().toLong()) }.joinToString(" ")
             val glued = match.range.first > 0 && withClocks[match.range.first - 1].isLetter()
             (if (glued) "" else " ") + words + spokenFraction + " "
-        }.replace("%", " אחוז ").replace(spaces, " ").replace(Regex(" ([.,!?;:])"), "$1").trim()
+        }.replace(spaces, " ").replace(Regex(" ([.,!?;:])"), "$1").trim()
     }
 
     internal fun cardinal(value: Long, masculine: Boolean = false): String {
@@ -179,6 +224,7 @@ internal object ShontiDubText {
         listOf("", "", "עשרים", "שלושים", "ארבעים", "חמישים", "שישים", "שבעים", "שמונים", "תשעים")
     private val THOUSANDS =
         listOf("שלושת", "ארבעת", "חמשת", "ששת", "שבעת", "שמונת", "תשעת", "עשרת")
+    private val MASCULINE_UNITS = setOf("אחוז", "קילומטר", "קילו", "סנטימטר", "מילימטר", "מיליליטר", "מטר", "שקל", "דולר", "אלף", "מיליון")
     private val FEMININE_IM = setOf("שנים", "נשים", "מילים", "פעמים", "ביצים", "ערים", "אבנים", "דרכים")
     private val LETTERS = mapOf(
         'A' to "איי", 'B' to "בי", 'C' to "סי", 'D' to "די", 'E' to "אי", 'F' to "אף", 'G' to "ג'י",

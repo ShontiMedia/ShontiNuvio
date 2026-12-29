@@ -45,6 +45,21 @@ class ShontiDubTest {
     }
 
     @Test
+    fun shortFormsAreReadInFull() {
+        val read = mapOf(
+            "גב' כהן, שבי." to "גברת כהן, שבי.",
+            "תגידי לגב׳ לוי" to "תגידי לגברת לוי",
+            "הד\"ר גר בארה״ב." to "הדוקטור גר בארצות הברית.",
+            "נסענו 5 ק\"מ ב-3%" to "נסענו חמישה קילומטר בשלושה אחוז",
+            "ביום ג' בכיתה ב'" to "ביום שלישי בכיתה בט",
+            "ברוך ה', המנכ\"ל הגיע" to "ברוך השם, המנכ\"ל הגיע",
+            "ג'... ג'ון, 'הגב' שלי כואב" to "ג'... ג'ון, 'הגב' שלי כואב",
+            "הפיצ' בקולג' וינטג'" to "הפיצ' בקולג' וינטג'",
+        )
+        for ((written, spoken) in read) assertEquals(listOf(spoken), texts(Triple(0L, 1_000L, written)))
+    }
+
+    @Test
     fun aYearJoinsItsPrefix() {
         val line = texts(Triple(0L, 2_000L, "זה קרה ב-1987.")).single()
         assertTrue("באלף" in line, line)
