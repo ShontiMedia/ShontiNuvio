@@ -3631,9 +3631,10 @@ private fun MetaDetailsContent(
         }
 
         if (isSharedTrailerOverlayVisible) {
+            val trailerTypeContext = LocalContext.current
             SharedTrailerOverlay(
                 title = selectedSharedTrailer?.name?.takeIf { it.isNotBlank() }
-                    ?: localizedTrailerType(selectedSharedTrailer?.type, strTabTrailer)
+                    ?: localizedTrailerType(selectedSharedTrailer?.type) { trailerTypeContext.getString(it) }
                     ?: strTabTrailer,
                 trailerUrl = sharedTrailerUrl,
                 trailerAudioUrl = sharedTrailerAudioUrl,

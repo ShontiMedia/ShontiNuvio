@@ -328,4 +328,29 @@
         <item quantity="other">תנו לה שם. יהיו בה %d ערוצים.</item>
     </plurals>
     <string name="subtitle_font_hebrew_builtin">גופנים עבריים מובנים</string>
+    <string name="library_added_to_status">נוסף אל %1$s</string>
+    <string name="settings_content_discovery_addons_list_subtitle">התקנה, הסרה וסידור של התוספים</string>
+    <string name="settings_content_discovery_section_sources">מקורות</string>
+    <string name="settings_content_discovery_section_home">מסך הבית</string>
+    <string name="layout_background_mode">סגנון הרקע</string>
+    <string name="layout_background_mode_sub">איך תמונת הרקע מוצגת מאחורי הדף.</string>
+    <string name="layout_background_mode_normal">רגיל</string>
+    <string name="layout_background_mode_normal_desc">הרקע הרגיל של האפליקציה.</string>
+    <string name="layout_background_mode_cinematic">קולנועי</string>
+    <string name="layout_background_mode_cinematic_desc">תמונת רקע רכה ומטושטשת מאחורי הדף.</string>
+    <string name="layout_background_mode_dominant_color">הצבע הבולט</string>
+    <string name="layout_background_mode_dominant_color_desc">צבע הדף מותאם לצבע הראשי של תמונת הרקע.</string>
+    <string name="usenet_indexer_advanced_description">התאמת כותרות, קטגוריות, זמן המתנה ו-User-Agent</string>
+    <string name="usenet_user_agent_global">ההגדרה הכללית (%1$s)</string>
+    <string name="usenet_user_agent_use_global">שימוש בהגדרה הכללית</string>
+    <string name="usenet_indexer_search_user_agent_description">נשלח לאינדקסר הזה בחיפושים, בבדיקות יכולות ובבדיקות חיבור. כדאי להשאיר על ההגדרה הכללית, אלא אם האינדקסר מבקש ערך אחר.</string>
+    <string name="usenet_indexer_download_user_agent_description">נשלח בהורדת קובצי NZB מהאינדקסר הזה. כדאי להשאיר על ההגדרה הכללית, אלא אם האינדקסר מבקש ערך אחר.</string>
+    <string name="usenet_indexer_movie_categories">קטגוריות לסרטים</string>
+    <string name="usenet_indexer_tv_categories">קטגוריות לסדרות</string>
+    <string name="usenet_indexer_categories_hint">מספרי קטגוריות של Newznab, מופרדים בפסיקים. שדה ריק יחפש %1$s לסרטים ו-%2$s לסדרות. אפשר להוסיף קטגוריות של האינדקסר עצמו אם חלק מהגרסאות נמצאות מחוץ להן.</string>
+    <string name="usenet_indexer_categories_invalid">יש להזין מספרי קטגוריות מופרדים בפסיקים, למשל 2000,2100.</string>
+    <string name="usenet_indexer_timeout">זמן המתנה לבקשה</string>
+    <string name="usenet_indexer_timeout_description">כמה זמן כל בקשה לאינדקסר הזה יכולה להימשך לפני שהיא נחשבת כישלון.</string>
+    <string name="usenet_indexer_timeout_default">ברירת מחדל (%1$d שנ׳)</string>
+    <string name="usenet_seconds">%1$d שנ׳</string>
 </resources>

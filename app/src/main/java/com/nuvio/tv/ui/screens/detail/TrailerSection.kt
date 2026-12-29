@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.detail
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,6 +29,7 @@ import androidx.compose.foundation.relocation.BringIntoViewResponder
 import androidx.compose.foundation.relocation.bringIntoViewResponder
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -43,15 +45,30 @@ import com.nuvio.tv.domain.model.MetaTrailer
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.ui.components.GridContentCard
 import com.nuvio.tv.ui.components.PosterCardStyle
+import java.util.Locale
 
 private data class TrailerListItem(
     val trailer: MetaTrailer,
     val preview: MetaPreview
 )
 
-internal fun localizedTrailerType(type: String?, trailerLabel: String): String? {
+/** The text for a video kind the catalog names in English, or null for a kind we have no text for. */
+@StringRes
+internal fun trailerTypeStringRes(type: String?): Int? = when (type?.trim()?.lowercase(Locale.ROOT)) {
+    "trailer" -> R.string.detail_tab_trailer
+    "teaser" -> R.string.trailer_type_teaser
+    "clip" -> R.string.trailer_type_clip
+    "featurette" -> R.string.trailer_type_featurette
+    "behind the scenes" -> R.string.trailer_type_behind_the_scenes
+    "bloopers" -> R.string.trailer_type_bloopers
+    "opening credits" -> R.string.trailer_type_opening_credits
+    else -> null
+}
+
+/** Kinds without a text of ours are shown the way the catalog wrote them. */
+internal fun localizedTrailerType(type: String?, textOf: (Int) -> String): String? {
     val label = type?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    return if (label.equals("Trailer", ignoreCase = true)) trailerLabel else label
+    return trailerTypeStringRes(label)?.let(textOf) ?: label
 }
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
@@ -76,7 +93,8 @@ fun TrailerSection(
     if (trailers.isEmpty()) return
 
     val trailerFallbackTitle = stringResource(R.string.detail_tab_trailer)
-    val trailerItems = remember(trailers, trailerFallbackTitle, fallbackThumbnail) {
+    val context = LocalContext.current
+    val trailerItems = remember(trailers, trailerFallbackTitle, fallbackThumbnail, context) {
         val orderedTrailers = if (AppFeaturePolicy.youTubeTrailerPlaybackEnabled) {
             trailers
         } else {
@@ -86,7 +104,7 @@ fun TrailerSection(
             val key = trailer.playbackKey ?: return@mapNotNull null
             val ytId = trailer.ytId?.trim()?.takeIf { it.isNotBlank() }
             val title = trailer.name?.takeIf { it.isNotBlank() }
-                ?: localizedTrailerType(trailer.type, trailerFallbackTitle)
+                ?: localizedTrailerType(trailer.type) { context.getString(it) }
                 ?: trailerFallbackTitle
             val description = trailer.description
                 ?.lines()
@@ -95,7 +113,7 @@ fun TrailerSection(
                 ?.joinToString(" • ")
                 ?.takeIf(String::isNotBlank)
             val subtitle = description ?: buildList {
-                localizedTrailerType(trailer.type, trailerFallbackTitle)?.let(::add)
+                localizedTrailerType(trailer.type) { context.getString(it) }?.let(::add)
                 trailer.lang?.takeIf { it.isNotBlank() }?.uppercase()?.let(::add)
             }.joinToString(" • ")
 
