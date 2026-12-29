@@ -1,5 +1,6 @@
 package com.nuvio.tv.data.repository
 
+import com.nuvio.tv.core.diagnostics.deviceLogText
 import com.nuvio.tv.data.mapper.realMeta
 
 import android.content.Context
@@ -224,7 +225,7 @@ class MetaRepositoryImpl @Inject constructor(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "getMeta failed for $url: ${e.message}")
+                    Log.w(TAG, deviceLogText("getMeta failed for $url: ${e.message}"))
                     null
                 } finally {
                     inFlightMeta.remove(cacheKey)
@@ -392,7 +393,7 @@ class MetaRepositoryImpl @Inject constructor(
                         }
 
                         val url = buildMetaUrl(addon.baseUrl, candidateType, id)
-                        Log.d(TAG, "Trying meta addonId=${addon.id} addonName=${addon.name} type=$candidateType id=$id url=$url")
+                        Log.d(TAG, deviceLogText("Trying meta addonId=${addon.id} addonName=${addon.name} type=$candidateType id=$id url=$url"))
                         loopAddonNames += addon.displayName
                         attempted++
                         try {
@@ -549,7 +550,7 @@ class MetaRepositoryImpl @Inject constructor(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "Primary meta fetch failed for $url: ${e.message}")
+                    Log.w(TAG, deviceLogText("Primary meta fetch failed for $url: ${e.message}"))
                     null
                 } finally {
                     inFlightPrimaryMeta.remove(cacheKey)

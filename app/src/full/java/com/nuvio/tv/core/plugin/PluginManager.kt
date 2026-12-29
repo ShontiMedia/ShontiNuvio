@@ -1,9 +1,12 @@
 package com.nuvio.tv.core.plugin
 
+import com.nuvio.tv.core.diagnostics.deviceLogText
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.nuvio.tv.core.device.DeviceMemoryTier
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.plugin.cloudstream.toNuvioType
+import com.nuvio.tv.core.plugin.cloudstream.securePluginUrl
 import com.nuvio.tv.core.plugin.cloudstream.tvTypeFromString
 import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionLoader
 import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionRunner
@@ -89,6 +92,12 @@ class PluginManager @Inject constructor(
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    /** For what decides which code runs here (repository manifests and scraper files): a redirect may not leave https. */
+    @VisibleForTesting
+    internal var codeClient = httpClient.newBuilder()
+        .followSslRedirects(false)
+        .build()
+
     private fun sha256Hex(text: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
         val sb = StringBuilder(digest.size * 2)
@@ -153,7 +162,7 @@ class PluginManager @Inject constructor(
                 if (response.code in 301..302) {
                     val location = response.header("Location")
                     if (!location.isNullOrBlank()) {
-                        Log.d(TAG, "Short code '$code' resolved to: ${pluginLogText(location)}")
+                        Log.d(TAG, "Short code '$code' resolved to: ${deviceLogText(location)}")
                         return sanitizeScheme(location)
                     }
                 }
@@ -175,7 +184,7 @@ class PluginManager @Inject constructor(
             httpClient.newCall(request).execute().use { response ->
                 val finalUrl = response.request.url.toString()
                 if (finalUrl != "https://cutt.ly/$code" && response.isSuccessful) {
-                    Log.d(TAG, "Short code '$code' resolved via redirect chain to: ${pluginLogText(finalUrl)}")
+                    Log.d(TAG, "Short code '$code' resolved via redirect chain to: ${deviceLogText(finalUrl)}")
                     sanitizeScheme(finalUrl)
                 } else {
                     null
@@ -338,7 +347,7 @@ class PluginManager @Inject constructor(
         try {
             // Resolve short codes (e.g. "cspr", "0094") via cutt.ly redirect
             val resolvedUrl = if (isShortCode(manifestUrl)) {
-                Log.d(TAG, "Input looks like a short code: '${pluginLogText(manifestUrl)}'")
+                Log.d(TAG, "Input looks like a short code: '${deviceLogText(manifestUrl)}'")
                 resolveShortCode(manifestUrl.trim())
                     ?: return@withContext Result.failure(
                         Exception("Failed to resolve short code: $manifestUrl")
@@ -360,7 +369,7 @@ class PluginManager @Inject constructor(
             // If the URL points to a specific .json file (not manifest.json),
             // try external format first to avoid a wasted 404 on the NuvioTV path.
             if (isExplicitJsonFile) {
-                Log.d(TAG, "URL ends in .json — trying external format first: ${pluginLogText(sanitizedUrl)}")
+                Log.d(TAG, "URL ends in .json — trying external format first: ${deviceLogText(sanitizedUrl)}")
                 val externalResult = externalRepoParser.tryParse(sanitizedUrl)
                 if (externalResult != null) {
                     return@withContext addExternalRepository(sanitizedUrl, externalResult)
@@ -369,7 +378,7 @@ class PluginManager @Inject constructor(
 
             // Try NuvioTV format (with canonicalized /manifest.json URL)
             val canonicalManifestUrl = canonicalizeManifestUrl(sanitizedUrl)
-            Log.d(TAG, "Trying NuvioTV manifest: ${pluginLogText(canonicalManifestUrl)}")
+            Log.d(TAG, "Trying NuvioTV manifest: ${deviceLogText(canonicalManifestUrl)}")
 
             val manifest = fetchManifest(canonicalManifestUrl)
             if (manifest != null) {
@@ -378,7 +387,7 @@ class PluginManager @Inject constructor(
 
             // If we haven't tried external format yet, try it now
             if (!isExplicitJsonFile) {
-                Log.d(TAG, "NuvioTV manifest not found, trying external format: ${pluginLogText(sanitizedUrl)}")
+                Log.d(TAG, "NuvioTV manifest not found, trying external format: ${deviceLogText(sanitizedUrl)}")
                 val externalResult = externalRepoParser.tryParse(sanitizedUrl)
                 if (externalResult != null) {
                     return@withContext addExternalRepository(sanitizedUrl, externalResult)
@@ -406,7 +415,7 @@ class PluginManager @Inject constructor(
 
             when (typeHint) {
                 RepositoryType.EXTERNAL_DEX -> {
-                    Log.d(TAG, "addRepositoryWithTypeHint: EXTERNAL_DEX hint, trying external format: ${pluginLogText(sanitizedUrl)}")
+                    Log.d(TAG, "addRepositoryWithTypeHint: EXTERNAL_DEX hint, trying external format: ${deviceLogText(sanitizedUrl)}")
                     val externalResult = externalRepoParser.tryParse(sanitizedUrl)
                     if (externalResult != null) {
                         return@withContext addExternalRepository(sanitizedUrl, externalResult)
@@ -415,7 +424,7 @@ class PluginManager @Inject constructor(
                     Log.w(TAG, "addRepositoryWithTypeHint: EXTERNAL_DEX hint failed, falling back to auto-detect")
                 }
                 RepositoryType.NUVIO_JS -> {
-                    Log.d(TAG, "addRepositoryWithTypeHint: NUVIO_JS hint, trying manifest: ${pluginLogText(sanitizedUrl)}")
+                    Log.d(TAG, "addRepositoryWithTypeHint: NUVIO_JS hint, trying manifest: ${deviceLogText(sanitizedUrl)}")
                     val canonicalManifestUrl = canonicalizeManifestUrl(sanitizedUrl)
                     val manifest = fetchManifest(canonicalManifestUrl)
                     if (manifest != null) {
@@ -441,7 +450,7 @@ class PluginManager @Inject constructor(
         val existingRepo = dataStore.repositories.first()
             .find { normalizeUrl(it.url) == normalizeUrl(canonicalManifestUrl) }
         if (existingRepo != null) {
-            Log.d(TAG, "NuvioTV repository already exists: ${existingRepo.name} (${pluginLogText(existingRepo.url)})")
+            Log.d(TAG, "NuvioTV repository already exists: ${existingRepo.name} (${deviceLogText(existingRepo.url)})")
             return Result.success(existingRepo)
         }
 
@@ -471,7 +480,7 @@ class PluginManager @Inject constructor(
         val existingRepo = dataStore.repositories.first()
             .find { normalizeUrl(it.url) == normalizeUrl(repoUrl) }
         if (existingRepo != null) {
-            Log.d(TAG, "External repository already exists: ${existingRepo.name} (${pluginLogText(existingRepo.url)})")
+            Log.d(TAG, "External repository already exists: ${existingRepo.name} (${deviceLogText(existingRepo.url)})")
             return Result.success(existingRepo)
         }
 
@@ -562,7 +571,7 @@ class PluginManager @Inject constructor(
             initialLocalRepos
                 .filter { normalizeUrl(it.url) !in remoteUrlSet }
                 .forEach { repo ->
-                    Log.d(TAG, "reconcile: removing local repo not in remote: ${repo.name} (${pluginLogText(repo.url)})")
+                    Log.d(TAG, "reconcile: removing local repo not in remote: ${repo.name} (${deviceLogText(repo.url)})")
                     removeRepositoryLocked(repo.id)
                 }
         }
@@ -574,7 +583,7 @@ class PluginManager @Inject constructor(
                 }
                 val result = addRepositoryWithTypeHint(remotePlugin.url, typeHint)
                 if (result.isFailure) {
-                    Log.e(TAG, "reconcile: failed to add repo ${pluginLogText(remotePlugin.url)}: ${result.exceptionOrNull()?.message}")
+                    Log.e(TAG, "reconcile: failed to add repo ${deviceLogText(remotePlugin.url)}: ${result.exceptionOrNull()?.message}")
                 }
             }
         }
@@ -1143,13 +1152,18 @@ class PluginManager @Inject constructor(
     
     private suspend fun fetchManifest(url: String): PluginManifest? = withContext(Dispatchers.IO) {
         try {
+            val secureUrl = securePluginUrl(url)
+            if (secureUrl == null) {
+                Log.w(TAG, "Manifest has no https address, not read: ${deviceLogText(url)}")
+                return@withContext null
+            }
             val request = Request.Builder()
-                .url(url)
+                .url(secureUrl)
                 .header("User-Agent", pluginUserAgent)
                 .header("Cache-Control", "no-cache")
                 .build()
             
-            httpClient.newCall(request).execute().use { response ->
+            codeClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     Log.e(TAG, "Failed to fetch manifest: ${response.code}")
                     return@withContext null
@@ -1182,10 +1196,16 @@ class PluginManager @Inject constructor(
         
         scraperInfos.forEach { info ->
             try {
-                val codeUrl = if (info.filename.startsWith("http")) {
+                val address = if (info.filename.startsWith("http")) {
                     info.filename
                 } else {
                     "$baseUrl/${info.filename}"
+                }
+                // The code that is already installed stays as it is.
+                val codeUrl = securePluginUrl(address)
+                if (codeUrl == null) {
+                    Log.w(TAG, "Scraper ${info.name} has no https address, not downloaded")
+                    return@forEach
                 }
                 
                 // Check response size before downloading
@@ -1195,7 +1215,7 @@ class PluginManager @Inject constructor(
                     .header("Cache-Control", "no-cache")
                     .build()
                 
-                val contentLength = httpClient.newCall(headRequest).execute().use { headResponse ->
+                val contentLength = codeClient.newCall(headRequest).execute().use { headResponse ->
                     headResponse.header("Content-Length")?.toLongOrNull() ?: 0
                 }
                 
@@ -1211,7 +1231,7 @@ class PluginManager @Inject constructor(
                     .header("Cache-Control", "no-cache")
                     .build()
                 
-                val code = httpClient.newCall(codeRequest).execute().use { codeResponse ->
+                val code = codeClient.newCall(codeRequest).execute().use { codeResponse ->
                     if (!codeResponse.isSuccessful) {
                         Log.e(TAG, "Failed to download scraper ${info.name}: ${codeResponse.code}")
                         return@forEach
@@ -1226,7 +1246,7 @@ class PluginManager @Inject constructor(
                         code.contains("[Hrefli]", ignoreCase = false)
                     Log.d(
                         TAG,
-                        "Downloaded scraper code: ${info.name}(${info.id}) bytes=${code.toByteArray(Charsets.UTF_8).size} sha256=${sha.take(12)} hrefliLogs=$hasHrefliLogs url=${pluginLogText(codeUrl)}"
+                        "Downloaded scraper code: ${info.name}(${info.id}) bytes=${code.toByteArray(Charsets.UTF_8).size} sha256=${sha.take(12)} hrefliLogs=$hasHrefliLogs url=${deviceLogText(codeUrl.toString())}"
                     )
                 } catch (_: Exception) {
                     // ignore

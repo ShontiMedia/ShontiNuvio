@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -40,6 +41,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import kotlin.io.path.createTempDirectory
+
+private const val SECURE_REPO_URL = "https://repo.example/manifest.json"
 
 class PluginManagerRefreshTest {
     @Test
@@ -60,13 +63,13 @@ class PluginManagerRefreshTest {
         val repo = PluginRepository(
             id = "repo-1",
             name = "Cached repo",
-            url = server.url("/manifest.json").toString(),
+            url = SECURE_REPO_URL,
         )
         val dataStore = mockk<PluginDataStore>(relaxed = true)
         every { dataStore.repositories } returns flowOf(listOf(repo))
         every { dataStore.scrapers } returns flowOf(emptyList())
 
-        val manager = newManager(dataStore)
+        val manager = newManager(dataStore, server = server)
 
         manager.refreshAllRepositories()
 
@@ -103,7 +106,7 @@ class PluginManagerRefreshTest {
         val dataStore = profileDataStore(activeProfileId, filesDir)
         withContext(PluginSyncProfile(1)) {
             dataStore.saveRepositories(
-                listOf(PluginRepository(id = "repo-1", name = "First", url = server.url("/manifest.json").toString())),
+                listOf(PluginRepository(id = "repo-1", name = "First", url = SECURE_REPO_URL)),
             )
         }
         withContext(PluginSyncProfile(2)) {
@@ -113,7 +116,7 @@ class PluginManagerRefreshTest {
             dataStore.saveScrapers(listOf(scraper("repo-2")))
         }
 
-        newManager(dataStore).refreshAllRepositories()
+        newManager(dataStore, server = server).refreshAllRepositories()
 
         assertEquals(2, activeProfileId.value)
         assertEquals(
@@ -149,7 +152,7 @@ class PluginManagerRefreshTest {
         val repo = PluginRepository(
             id = "repo-recent",
             name = "Recent repo",
-            url = server.url("/manifest.json").toString(),
+            url = SECURE_REPO_URL,
             lastUpdated = System.currentTimeMillis(),
             scraperCount = 1,
         )
@@ -157,7 +160,7 @@ class PluginManagerRefreshTest {
         every { dataStore.repositories } returns flowOf(listOf(repo))
         every { dataStore.scrapers } returns flowOf(listOf(scraper("repo-recent")))
 
-        newManager(dataStore).refreshAllRepositories()
+        newManager(dataStore, server = server).refreshAllRepositories()
 
         assertEquals(0, server.requestCount)
         server.shutdown()
@@ -180,7 +183,7 @@ class PluginManagerRefreshTest {
         val repo = PluginRepository(
             id = "repo-missing",
             name = "Cached repo",
-            url = server.url("/manifest.json").toString(),
+            url = SECURE_REPO_URL,
             lastUpdated = System.currentTimeMillis(),
             scraperCount = 2,
         )
@@ -188,7 +191,7 @@ class PluginManagerRefreshTest {
         every { dataStore.repositories } returns flowOf(listOf(repo))
         every { dataStore.scrapers } returns flowOf(listOf(scraper("repo-missing")))
 
-        newManager(dataStore).refreshAllRepositories()
+        newManager(dataStore, server = server).refreshAllRepositories()
 
         assertEquals(3, server.requestCount)
         coVerify { dataStore.saveScraperCode("repo-missing:scraper", code) }
@@ -303,7 +306,7 @@ class PluginManagerRefreshTest {
         val repo = PluginRepository(
             id = "repo-js",
             name = "JS repo",
-            url = server.url("/manifest.json").toString(),
+            url = SECURE_REPO_URL,
             scraperCount = 2,
         )
         val dataStore = mockk<PluginDataStore>(relaxed = true)
@@ -318,7 +321,7 @@ class PluginManagerRefreshTest {
         val savedSlot = slot<List<ScraperInfo>>()
         coEvery { dataStore.saveScrapers(capture(savedSlot)) } returns Unit
 
-        newManager(dataStore).refreshRepository("repo-js")
+        newManager(dataStore, server = server).refreshRepository("repo-js")
 
         assertEquals(
             setOf("repo-js:kept", "repo-js:added", "repo-other:scraper"),
@@ -350,7 +353,7 @@ class PluginManagerRefreshTest {
         val repo = PluginRepository(
             id = "repo-js",
             name = "JS repo",
-            url = server.url("/manifest.json").toString(),
+            url = SECURE_REPO_URL,
             scraperCount = 2,
         )
         val dataStore = mockk<PluginDataStore>(relaxed = true)
@@ -364,7 +367,7 @@ class PluginManagerRefreshTest {
         val savedSlot = slot<List<ScraperInfo>>()
         coEvery { dataStore.saveScrapers(capture(savedSlot)) } returns Unit
 
-        newManager(dataStore).refreshRepository("repo-js")
+        newManager(dataStore, server = server).refreshRepository("repo-js")
 
         assertEquals(listOf("repo-js:kept"), savedSlot.captured.map { it.id })
         coVerify(exactly = 1) { dataStore.deleteScraperCode("repo-js:removed") }
@@ -390,7 +393,7 @@ class PluginManagerRefreshTest {
         val repo = PluginRepository(
             id = "repo-js",
             name = "JS repo",
-            url = server.url("/manifest.json").toString(),
+            url = SECURE_REPO_URL,
             scraperCount = 1,
         )
         val dataStore = mockk<PluginDataStore>(relaxed = true)
@@ -404,7 +407,7 @@ class PluginManagerRefreshTest {
         val savedSlot = slot<List<ScraperInfo>>()
         coEvery { dataStore.saveScrapers(capture(savedSlot)) } returns Unit
 
-        newManager(dataStore).refreshRepository("repo-js")
+        newManager(dataStore, server = server).refreshRepository("repo-js")
 
         assertEquals(listOf("repo-js:added"), savedSlot.captured.map { it.id })
         assertFalse(savedSlot.captured.single().enabled)
@@ -433,7 +436,7 @@ class PluginManagerRefreshTest {
         val repo = PluginRepository(
             id = "repo-js-off",
             name = "Disabled JS repo",
-            url = server.url("/manifest.json").toString(),
+            url = SECURE_REPO_URL,
             scraperCount = 1,
         )
         val dataStore = mockk<PluginDataStore>(relaxed = true)
@@ -444,7 +447,7 @@ class PluginManagerRefreshTest {
         val savedSlot = slot<List<ScraperInfo>>()
         coEvery { dataStore.saveScrapers(capture(savedSlot)) } returns Unit
 
-        newManager(dataStore).refreshRepository("repo-js-off")
+        newManager(dataStore, server = server).refreshRepository("repo-js-off")
 
         assertEquals(2, savedSlot.captured.size)
         assertTrue(savedSlot.captured.none { it.enabled })
@@ -471,7 +474,7 @@ class PluginManagerRefreshTest {
         val repo = PluginRepository(
             id = "repo-partial",
             name = "Partial JS repo",
-            url = server.url("/manifest.json").toString(),
+            url = SECURE_REPO_URL,
             scraperCount = 2,
         )
         val dataStore = mockk<PluginDataStore>(relaxed = true)
@@ -489,7 +492,7 @@ class PluginManagerRefreshTest {
         val savedSlot = slot<List<ScraperInfo>>()
         coEvery { dataStore.saveScrapers(capture(savedSlot)) } returns Unit
 
-        newManager(dataStore).refreshRepository("repo-partial")
+        newManager(dataStore, server = server).refreshRepository("repo-partial")
 
         val byId = savedSlot.captured.associateBy { it.id }
         assertFalse(byId.getValue("repo-partial:disabled-in-manifest").enabled)
@@ -552,10 +555,34 @@ class PluginManagerRefreshTest {
         assertFalse(savedSlot.captured.any { it.enabled })
     }
 
+    @Test
+    fun `a repository without https is not read and what is installed stays`() = runBlocking {
+        val server = MockWebServer()
+        server.start()
+        val repo = PluginRepository(
+            id = "repo-plain",
+            name = "Plain repo",
+            url = server.url("/manifest.json").toString(),
+            scraperCount = 1,
+        )
+        val dataStore = mockk<PluginDataStore>(relaxed = true)
+        every { dataStore.repositories } returns flowOf(listOf(repo))
+        every { dataStore.scrapers } returns flowOf(listOf(scraper("repo-plain")))
+
+        val result = newManager(dataStore).refreshRepository("repo-plain")
+
+        assertTrue(result.isFailure)
+        assertEquals(0, server.requestCount)
+        coVerify(exactly = 0) { dataStore.deleteScraperCode(any()) }
+        coVerify(exactly = 0) { dataStore.saveScrapers(any()) }
+        server.shutdown()
+    }
+
     private fun newManager(
         dataStore: PluginDataStore,
         externalRepoParser: ExternalRepoParser = mockk(relaxed = true),
         externalExtensionLoader: ExternalExtensionLoader = mockk(relaxed = true),
+        server: MockWebServer? = null,
     ): PluginManager = PluginManager(
         dataStore = dataStore,
         runtime = mockk(relaxed = true),
@@ -564,7 +591,18 @@ class PluginManagerRefreshTest {
         externalRepoParser = externalRepoParser,
         externalExtensionLoader = externalExtensionLoader,
         externalExtensionRunner = mockk<ExternalExtensionRunner>(relaxed = true),
-    )
+    ).apply {
+        if (server != null) codeClient = answeredBy(server)
+    }
+
+    /** The test server speaks plain http, so requests to [SECURE_REPO_URL] are handed to it. */
+    private fun answeredBy(server: MockWebServer): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val asked = chain.request()
+            check(asked.url.isHttps) { "Plugin code was asked for without https" }
+            chain.proceed(asked.newBuilder().url(server.url(asked.url.encodedPath)).build())
+        }
+        .build()
 
     private fun profileDataStore(activeProfileId: MutableStateFlow<Int>, filesDir: File): PluginDataStore {
         val stores = mutableMapOf<Int, TestPreferencesStore>()
