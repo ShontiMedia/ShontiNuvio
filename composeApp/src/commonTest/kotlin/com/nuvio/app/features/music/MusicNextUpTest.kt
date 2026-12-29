@@ -14,7 +14,8 @@ class MusicNextUpTest {
 
     @Test fun asksOnceTheSongIsLoadedOrNearItsEnd() {
         assertTrue(ask())
-        assertFalse(ask(loaded = false))
+        assertFalse(ask(loaded = false, positionMs = 30_000))
+        assertTrue(ask(loaded = false, positionMs = 45_000))
         assertTrue(ask(loaded = false, positionMs = 170_000))
     }
 
@@ -57,5 +58,15 @@ class MusicNextUpTest {
         nextUp.offline("b", 0)
         assertFalse(ask(nowMs = 1_000))
         assertTrue(ask(nowMs = MusicNextUp.OFFLINE_WAIT_MS))
+    }
+
+    @Test fun aRefusedSongIsAskedForOnceMoreAfterAWhile() {
+        nextUp.asking("b")
+        nextUp.refused("b", 0)
+        assertFalse(ask(nowMs = 1_000))
+        assertTrue(ask(nowMs = MusicNextUp.REFUSED_WAIT_MS))
+        nextUp.asking("b")
+        nextUp.refused("b", 100_000)
+        assertFalse(ask(nowMs = 1_000_000))
     }
 }

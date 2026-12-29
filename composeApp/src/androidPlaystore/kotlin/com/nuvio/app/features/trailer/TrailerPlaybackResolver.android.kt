@@ -7,5 +7,7 @@ actual object TrailerPlaybackResolver {
 
     actual suspend fun resolveAudioUrlFromYouTubeUrl(youtubeUrl: String, refusedUrl: String?): String? = null
 
+    actual fun songWasRefused(): Boolean = false
+
     actual suspend fun captionTracksForYouTubeUrl(youtubeUrl: String): List<YouTubeCaptionTrack> = emptyList()
 }

@@ -26,6 +26,9 @@ internal class MusicOfflinePolicy(
 
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
         val usual = super.getRetryDelayMsFor(loadErrorInfo)
+        val refused = (loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode in REFUSED
+        // A refused link stays refused: straight to a new one, instead of seconds of silence.
+        if (refused) return C.TIME_UNSET
         // The server answered, or the file can't be read: not a matter of waiting.
         if (usual == C.TIME_UNSET || loadErrorInfo.exception is HttpDataSource.InvalidResponseCodeException) return usual
         return if (waitItOut()) RETRY_MS else usual
@@ -54,6 +57,7 @@ internal class MusicOfflinePolicy(
 
     companion object {
         private const val NEVER = -1L
+        private val REFUSED = listOf(403, 404, 410)
         const val CHECK_EVERY_MS = 500L
         const val RETRY_MS = 2_000L
         const val BACK_ONLINE_MS = 10_000L
