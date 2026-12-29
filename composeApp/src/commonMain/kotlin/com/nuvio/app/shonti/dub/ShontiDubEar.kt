@@ -190,6 +190,8 @@ internal class ShontiDubEar(
     private val pitch: ShontiDubPitch,
     /** Turns mel features (frames x 80) into a voice print, or null when there is no such model. */
     private val print: ((FloatArray, Int) -> FloatArray)?,
+    /** The same features to how much the voice is a woman's: above 0 a woman, below 0 a man. Pitch alone when null. */
+    private val sex: ((FloatArray, Int) -> Float)? = null,
 ) {
     private class Heard(val score: Float, val print: FloatArray?)
 
@@ -224,15 +226,19 @@ internal class ShontiDubEar(
         val to = line.endMs + shiftMs
         if (line.startMs in heard || !pitch.covers(from, to)) return false
         val sound = pitch.sound.read(from, minOf(to, from + MAX_MS))
-        val vector = if (print == null || sound == null || sound.size < MIN_SAMPLES) null else {
-            print.invoke(ShontiDubMel.features(sound), ShontiDubMel.frames(sound.size)).also { vector ->
+        val features = if (sound == null || sound.size < MIN_SAMPLES) null else ShontiDubMel.features(sound)
+        val frames = ShontiDubMel.frames(sound?.size ?: 0)
+        val vector = if (print == null || features == null) null else {
+            print.invoke(features, frames).also { vector ->
                 var length = 0f
                 for (value in vector) length += value * value
                 length = sqrt(length).coerceAtLeast(1e-6f)
                 for (i in vector.indices) vector[i] /= length
             }
         }
-        val sounds = score(pitch.voiced(from, to))
+        // A young man in a comedy talks as high as a woman, so the pitch only tells that somebody speaks.
+        val tone = score(pitch.voiced(from, to))
+        val sounds = if (sex == null || features == null || tone == 0f) tone else (sex.invoke(features, frames) / 2).coerceIn(-3f, 3f)
         // "אני שמחה" is said by a woman, however low her voice is.
         heard[line.startMs] = Heard(
             when (ShontiDubText.saidBy(line.text)) {
@@ -268,7 +274,7 @@ internal class ShontiDubEar(
         }
         return when {
             weight == 0f -> ShontiDubGender.UNKNOWN
-            total / weight > WOMAN_ABOVE -> ShontiDubGender.WOMAN
+            total / weight > (if (sex == null) WOMAN_ABOVE else 0f) -> ShontiDubGender.WOMAN
             else -> ShontiDubGender.MAN
         }
     }

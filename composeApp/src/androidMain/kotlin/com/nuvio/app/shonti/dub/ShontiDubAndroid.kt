@@ -2,6 +2,7 @@ package com.nuvio.app.shonti.dub
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.res.AssetManager
 import android.os.Build
 import android.os.Process
 import android.os.SystemClock
@@ -22,6 +23,7 @@ internal object ShontiDubAndroid : ShontiDubPlatform {
     private const val MIN_SPEED = 1.8f
 
     private lateinit var directory: File
+    private lateinit var assets: AssetManager
     private val downloading = AtomicBoolean(false)
     @Volatile private var cancelled = false
     val pitch = ShontiDubPitch()
@@ -29,6 +31,7 @@ internal object ShontiDubAndroid : ShontiDubPlatform {
 
     fun initialize(context: Context) {
         if (ShontiDub.platform != null) return
+        assets = context.applicationContext.assets
         directory = File(context.applicationContext.filesDir, "shonti-dub/v1")
         val downloaded = ShontiDubModels.isReady(directory)
         ShontiDub.install(
@@ -107,7 +110,7 @@ internal object ShontiDubAndroid : ShontiDubPlatform {
 
     @Synchronized
     override fun speak(lines: List<ShontiDubLine>, voices: ShontiDubVoices, duck: (Float) -> Unit) {
-        val current = speaker ?: ShontiDubSpeaker(directory, pitch) { activity ->
+        val current = speaker ?: ShontiDubSpeaker(directory, pitch, { assets.open("shonti-dub/${ShontiDubModels.SEX_GRAPH}") }) { activity ->
             ShontiDub.update { it.copy(activity = activity) }
         }.also {
             speaker = it

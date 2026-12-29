@@ -9,6 +9,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import java.io.File
+import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
@@ -19,6 +20,8 @@ import kotlin.math.abs
 internal class ShontiDubSpeaker(
     private val directory: File,
     private val pitch: ShontiDubPitch,
+    /** The man/woman model's graph, see [ShontiDubModels.SEX_GRAPH]. */
+    private val sexGraph: () -> InputStream,
     private val onActivity: (ShontiDubActivity) -> Unit,
 ) {
     private class Clip(val line: ShontiDubLine, val slotMs: Long, val samples: ShortArray)
@@ -108,14 +111,21 @@ internal class ShontiDubSpeaker(
         Process.setThreadPriority(5)
         var synth: ShontiDubSynth? = null
         var prints: ShontiDubSession? = null
+        var sex: ShontiDubSession? = null
         try {
             onActivity(ShontiDubActivity.LOADING)
             synth = ShontiDubSynth(directory)
             val model = ShontiDubSession(File(directory, ShontiDubModels.VOICE_PRINT), 2).also { prints = it }
-            val ear = ShontiDubEar(pitch) { mel, frames ->
-                val input = ShontiDubSession.Tensor("x", mel, 1, frames.toLong(), ShontiDubMel.BANDS.toLong())
-                model.run(arrayOf("embedding"), input)[0]
-            }
+            val graph = File(directory, ShontiDubModels.SEX_GRAPH)
+            sexGraph().use { input -> graph.outputStream().use(input::copyTo) }
+            val sexes = ShontiDubSession(graph, 2).also { sex = it }
+            fun ShontiDubSession.hear(mel: FloatArray, frames: Int, output: String) =
+                run(arrayOf(output), ShontiDubSession.Tensor("x", mel, 1, frames.toLong(), ShontiDubMel.BANDS.toLong()))[0]
+            val ear = ShontiDubEar(
+                pitch,
+                print = { mel, frames -> model.hear(mel, frames, "embedding") },
+                sex = { mel, frames -> sexes.hear(mel, frames, "sex").let { it[1] - it[0] } },
+            )
             if (stopped) return
             onActivity(ShontiDubActivity.SPEAKING)
             var lastVoice = ShontiDubGender.UNKNOWN
@@ -137,7 +147,7 @@ internal class ShontiDubSpeaker(
                 var fresh = 0
                 for (index in from until current.lines.size) {
                     val ahead = current.lines[index]
-                    if (ahead.startMs > now + LISTEN_MS || fresh >= 10 || stopped) break
+                    if (ahead.startMs > now + LISTEN_MS || fresh >= 6 || stopped) break
                     if (ear.listen(ahead)) fresh++
                 }
                 ear.align(current.lines)
@@ -172,6 +182,7 @@ internal class ShontiDubSpeaker(
         } finally {
             synth?.close()
             prints?.close()
+            sex?.close()
         }
     }
 

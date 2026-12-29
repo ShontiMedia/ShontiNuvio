@@ -12,8 +12,11 @@ import java.net.URL
  * The dub's model files, downloaded once from their makers' Hugging Face pages when the viewer asks for the dub.
  * Pinned to a commit, size and SHA-256, so the files can't change under us.
  *
+ * The man/woman model is a PyTorch weights file. Its graph, which only points into that file, is an asset of the
+ * app ([SEX_GRAPH]) and must lie next to it.
+ *
  * RenikudPlus and the voice print model (3D-Speaker CAM++): Apache-2.0. BlueV3: MIT, its voices made from
- * LibriTTS-R (CC BY 4.0). Credits are in composeResources/files/licenses/shonti_dub_NOTICE.md.
+ * LibriTTS-R (CC BY 4.0). Voice gender classifier: MIT. Credits are in composeResources/files/licenses/shonti_dub_NOTICE.md.
  */
 internal object ShontiDubModels {
     const val PRONUNCIATION = "renikud.int8.onnx"
@@ -22,6 +25,7 @@ internal object ShontiDubModels {
     const val FLOW = "vector_estimator.int8.onnx"
     const val VOCODER = "vocoder.onnx"
     const val VOICE_PRINT = "voice-print.onnx"
+    const val SEX_GRAPH = "voice-sex-1.onnx"
 
     fun voiceFile(voice: ShontiDubVoice) = "voice-${voice.id}.json"
 
@@ -32,6 +36,9 @@ internal object ShontiDubModels {
 
     private const val PRINTS =
         "https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/7829dca2f727a909e19d85983779c16db91a8f98/"
+
+    private const val SEX =
+        "https://huggingface.co/JaesungHuh/voice-gender-classifier/resolve/db1222153bd60337e900be22add7af180452adc0/"
 
     private class Remote(val url: String, val asset: Asset)
 
@@ -45,6 +52,7 @@ internal object ShontiDubModels {
             PRINTS + "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
             Asset("voice-print.onnx", 28_281_165L, "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b"),
         ),
+        Remote(SEX + "model.safetensors", Asset("voice-sex.safetensors", 61_907_512L, "2d8e0be1fdf159d60d5087416e6f6277c5e30ce9e33a61c767a9a409e6c503c5")),
         Remote(BLUE + "voices/noa.json", Asset("voice-noa.json", 287_992L, "34fea6e7746dc16399640604c8de87564bd759659ee91c536c1d30a3e9bab49d")),
         Remote(BLUE + "voices/maya.json", Asset("voice-maya.json", 288_319L, "e0e1ab7de876c6097b2c3e378ed4add4aef2744d98a7755c38e684f2d3760c41")),
         Remote(BLUE + "voices/shira.json", Asset("voice-shira.json", 288_188L, "b42d26f1cb8d6ae58b0df074eba753442b56291aaf8d6e5ad2ac45ab66efcd53")),

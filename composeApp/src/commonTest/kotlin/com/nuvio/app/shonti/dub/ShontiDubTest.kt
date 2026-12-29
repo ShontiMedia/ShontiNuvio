@@ -142,7 +142,7 @@ class ShontiDubTest {
         }
         val lines = List(4) { ShontiDubLine(it, it * 2_000L + 100, it * 2_000L + 1_800, "כן") }
         val alone = ShontiDubEar(pitch, null)
-        val together = ShontiDubEar(pitch) { _, _ -> floatArrayOf(3f, 4f) }
+        val together = ShontiDubEar(pitch, print = { _, _ -> floatArrayOf(3f, 4f) })
         lines.forEach { assertTrue(alone.listen(it)) }
         lines.forEach { assertTrue(together.listen(it)) }
         assertFalse(together.listen(lines[0]))
@@ -156,6 +156,22 @@ class ShontiDubTest {
         val genders = listOf(ShontiDubGender.MAN, ShontiDubGender.WOMAN)
         assertEquals(ShontiDubGender.WOMAN, ShontiDubPitch.listener(lines, genders, 0))
         assertEquals(ShontiDubGender.UNKNOWN, ShontiDubPitch.listener(lines, List(2) { ShontiDubGender.MAN }, 0))
+    }
+
+    @Test
+    fun aManWithAHighVoiceIsAMan() {
+        val rate = 48_000
+        val pitch = ShontiDubPitch()
+        val sound = FloatArray(rate * 2) { i -> (1..5).sumOf { sin(2 * PI * 215.0 * it * i / rate) / it }.toFloat() * 0.2f }
+        for (from in sound.indices step 4_800) {
+            pitch.accept(sound.copyOfRange(from, from + 4_800), 4_800, rate, from * 1_000_000L / rate)
+        }
+        val line = ShontiDubLine(0, 100, 1_800, "כן")
+        val byPitch = ShontiDubEar(pitch, null)
+        val byVoice = ShontiDubEar(pitch, null) { _, _ -> -4f }
+        assertTrue(byPitch.listen(line) && byVoice.listen(line))
+        assertEquals(ShontiDubGender.WOMAN, byPitch.gender(line))
+        assertEquals(ShontiDubGender.MAN, byVoice.gender(line))
     }
 
     @Test
