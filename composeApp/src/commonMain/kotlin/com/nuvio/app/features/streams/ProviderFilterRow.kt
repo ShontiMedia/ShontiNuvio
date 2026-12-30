@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -67,6 +69,7 @@ import nuvio.composeapp.generated.resources.streams_unpin_source
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.ui.glass.ambientLiquidGlass
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun ProviderFilterRow(
     groups: List<AddonStreamGroup>,
@@ -102,6 +105,15 @@ internal fun ProviderFilterRow(
     }
     if (addonGroups.isEmpty() && onRefresh == null) return
 
+    // Shonti: the screen can open on the add-on tab used last time. That tab may sit outside the visible part
+    // of the row, and the list then looks as if it holds every source there is. The row scrolls to the selected
+    // tab when it is first laid out and whenever another tab is selected.
+    val selectedTab = remember { BringIntoViewRequester() }
+    val selectedShown = selectedFilter != null && addonGroups.any { it.addonId == selectedFilter }
+    LaunchedEffect(selectedFilter, selectedShown) {
+        if (selectedShown) runCatching { selectedTab.bringIntoView() }
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -114,7 +126,10 @@ internal fun ProviderFilterRow(
         }
         chip(null, selectedFilter == null) { onFilterSelected(null) }
         addonGroups.forEach { group ->
-            chip(group, selectedFilter == group.addonId) { onFilterSelected(group.addonId) }
+            val selected = selectedFilter == group.addonId
+            Box(modifier = if (selected) Modifier.bringIntoViewRequester(selectedTab) else Modifier) {
+                chip(group, selected) { onFilterSelected(group.addonId) }
+            }
         }
     }
 
