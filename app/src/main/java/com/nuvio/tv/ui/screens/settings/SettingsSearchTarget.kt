@@ -16,7 +16,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onPlaced
 import kotlinx.coroutines.delay
 
 /** The row a search result leads to, by the texts on screen. A null [row] only opens the page. */
@@ -96,9 +99,16 @@ internal fun Modifier.settingsSearchRow(title: String): Modifier {
     val target = LocalSettingsSearchTarget.current ?: return this
     val section = LocalSettingsSearchSection.current
     val requester = remember { FocusRequester() }
-    val wanted = target.settled && target.wants(title, section)
+    // The list composes rows ahead of the scroll. Such a row accepts focus while it is not on screen, and the
+    // search would end there with nothing highlighted.
+    var placed by remember { mutableStateOf(false) }
+    // A switched off row can't be focused. The search still leads to it, so its text says why it is off.
+    var opened by remember { mutableStateOf(false) }
+    var hadFocus by remember { mutableStateOf(false) }
+    val wanted = placed && target.settled && target.wants(title, section)
     LaunchedEffect(wanted) {
         if (!wanted) return@LaunchedEffect
+        opened = true
         repeat(ROW_FOCUS_FRAMES) {
             if (runCatching { requester.requestFocus() }.getOrDefault(false)) {
                 target.reached()
@@ -106,8 +116,16 @@ internal fun Modifier.settingsSearchRow(title: String): Modifier {
             }
             withFrameNanos { }
         }
+        opened = false
     }
-    return this.focusRequester(requester)
+    return this
+        .onPlaced { placed = true }
+        .focusRequester(requester)
+        .onFocusChanged { state ->
+            if (hadFocus && !state.hasFocus) opened = false
+            hadFocus = state.hasFocus
+        }
+        .focusProperties { if (opened) canFocus = true }
 }
 
 /** Opens a closed group when the search is after something inside it. */
@@ -132,6 +150,8 @@ internal fun SettingsSearchScroll(state: ScrollableState) {
         var checksLeft = END_CHECKS
         while (checksLeft > 0) {
             repeat(FRAMES_PER_SCROLL) { withFrameNanos { } }
+            // The row took focus and this effect is about to end: one more step would scroll it away.
+            if (target.pending != hit) return@LaunchedEffect
             val step = (list?.layoutInfo?.viewportSize?.height ?: 0) * SCROLL_STEP
             val moved = if (list != null && step > 0f) list.scrollBy(step) else 0f
             if (moved == 0f) {
@@ -139,6 +159,8 @@ internal fun SettingsSearchScroll(state: ScrollableState) {
                 delay(END_CHECK_MS)
             }
         }
+        // The page takes focus on its first row, which a list left at its end no longer holds.
+        list?.scrollToItem(0)
         target.notFound()
     }
 }
