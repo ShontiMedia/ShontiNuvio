@@ -42,4 +42,10 @@ class InAppYouTubeExtractorSingleUrlTest {
         assertNull(extractor.extractSingleUrl("   "))
         assertNull(TrailerPlaybackResolver.resolveSingleUrlFromYouTubeUrl(""))
     }
+
+    @Test
+    fun `a song link is checked at its last byte`() {
+        assertEquals("bytes=999-999", lastByteRange("https://r1.googlevideo.com/videoplayback?expire=1&clen=1000&itag=140"))
+        assertEquals("bytes=0-0", lastByteRange("https://r1.googlevideo.com/videoplayback?expire=1"))
+    }
 }

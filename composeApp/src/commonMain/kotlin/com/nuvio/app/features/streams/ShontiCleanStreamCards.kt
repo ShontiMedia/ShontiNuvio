@@ -453,14 +453,17 @@ internal fun ShontiCleanStreamCard(
                 }
                 // The same file can come from two add-ons: the add-on's name tells the two cards apart.
                 val headline = ShontiCleanCards.headline(stream, info)
-                if (stream.addonName.isNotBlank() && stream.addonName != headline) {
+                // With the file type, so the same film as mp4 and as mkv does not look like one card twice, and
+                // "אפשרות 2" for a card that would otherwise look the same as an earlier one. The add-on's name is
+                // left out here only when it already is the line above.
+                val sourceLine = listOfNotNull(
+                    stream.addonName.takeIf { it.isNotBlank() && it != headline },
+                    ShontiCleanCards.fileType(stream),
+                    copyNumber?.let { heEn("אפשרות $it", "Option $it") },
+                ).joinToString(" · ")
+                if (sourceLine.isNotBlank()) {
                     Text(
-                        // With the file type, so the same film as mp4 and as mkv does not look like one card twice.
-                        text = listOfNotNull(
-                            stream.addonName,
-                            ShontiCleanCards.fileType(stream),
-                            copyNumber?.let { heEn("אפשרות $it", "Option $it") },
-                        ).joinToString(" · "),
+                        text = sourceLine,
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textMuted,
                         maxLines = 2,

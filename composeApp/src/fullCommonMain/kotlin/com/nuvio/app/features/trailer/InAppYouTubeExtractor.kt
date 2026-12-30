@@ -1,7 +1,9 @@
 package com.nuvio.app.features.trailer
 
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -11,6 +13,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.concurrent.Volatile
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.TimeSource
 
 internal const val TRAILER_EXTRACTOR_TAG = "InAppYouTubeExtractor"
 internal const val TRAILER_REQUEST_TIMEOUT_MS = 20_000L
@@ -161,10 +166,14 @@ private val CLIENTS = listOf(
     ),
 )
 
-/** The client (its key in [CLIENTS]) a googlevideo link was given to: the link names it in its `c` value. */
-internal fun clientOfStream(url: String?): String? {
-    val name = url?.substringAfter('?', "")?.split('&')?.firstOrNull { it.startsWith("c=") }?.substring(2) ?: return null
-    return CLIENTS.firstOrNull { it.context.stringValue("clientName").equals(name, ignoreCase = true) }?.key
+/**
+ * The range that asks for the last byte of a googlevideo file (its size is the link's `clen` value). Some links
+ * give the first megabyte and refuse the rest: asking for the first byte says nothing about them.
+ */
+internal fun lastByteRange(url: String): String {
+    val size = url.substringAfter('?', "").split('&').firstOrNull { it.startsWith("clen=") }?.substring(5)?.toLongOrNull()
+    val last = if (size != null && size > 0) size - 1 else 0
+    return "bytes=$last-$last"
 }
 
 class InAppYouTubeExtractor {
@@ -218,22 +227,123 @@ class InAppYouTubeExtractor {
     /**
      * ShontiNuvio music screen: one URL with the song's sound only (AAC/M4A first, which both
      * ExoPlayer and AVPlayer play), falling back to a muxed file or the HLS playlist.
-     * [refusedUrl]: the link that stopped working mid-song; the client that gave it is used last.
+     * One request for the page and one for the song in the usual case, and one for each song while the page is
+     * remembered: YouTube blocks a device that asks a lot. The link is checked to its end before it is given out.
+     * [refusedUrl]: the link that stopped working mid-song; the page it came with isn't used again.
      */
-    suspend fun extractAudioUrl(youtubeUrl: String, refusedUrl: String? = null): String? =
-        extract(youtubeUrl, singleUrl = false, audioOnly = true, useLast = clientOfStream(refusedUrl))?.videoUrl
+    suspend fun extractAudioUrl(youtubeUrl: String, refusedUrl: String? = null): String? {
+        songWasRefused = false
+        val videoId = extractVideoId(youtubeUrl) ?: return null
+        if (refusedUrl != null) songPage = null
+        return try {
+            withContext(Dispatchers.Default) {
+                withTimeout(EXTRACTOR_TIMEOUT_MS) {
+                    val remembered = songPage != null
+                    // With a remembered page a refusal may only mean that it got old: once more with a new one.
+                    findSong(videoId) ?: if (remembered && songWasRefused && !askedTooMuch) findSong(videoId) else null
+                }
+            }
+        } catch (e: TimeoutCancellationException) {
+            log.w { "audio-only: timed out" }
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            log.w { "audio-only failed: ${e.message}" }
+            null
+        }
+    }
+
+    /** The last song had no link because YouTube refused, not because there is no such song: worth a later try. */
+    @Volatile
+    var songWasRefused = false
+        private set
+    /** YouTube answered with its "not a bot" question: no more requests for this song now. */
+    @Volatile
+    private var askedTooMuch = false
+    @Volatile
+    private var songPage: SongPage? = null
+
+    private class SongPage(val config: WatchConfig) {
+        private val readAt = TimeSource.Monotonic.markNow()
+        fun isOld(): Boolean = readAt.elapsedNow() > 3.hours
+    }
+
+    private suspend fun findSong(videoId: String): String? {
+        songWasRefused = false
+        askedTooMuch = false
+        val page = songPage?.takeUnless { it.isOld() } ?: readSongPage(videoId)
+        val apiKey = page?.config?.apiKey
+        // Not kept when YouTube refuses with it.
+        songPage = null
+        if (page == null || apiKey == null) {
+            songWasRefused = true
+            return null
+        }
+        val progressive = mutableListOf<StreamCandidate>()
+        val manifestUrls = mutableListOf<Triple<String, Int, String>>()
+        for (client in CLIENTS) {
+            val answer = try {
+                fetchPlayerResponse(apiKey, videoId, client, page.config.visitorData)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log.w { "client=" + client.key + " failed: " + (e.message ?: "unknown") }
+                songWasRefused = true
+                continue
+            }
+            val playability = answer.objectValue("playabilityStatus")
+            val reason = playability?.stringValue("reason").orEmpty()
+            log.i { "audio-only client=" + client.key + " playability=" + playability?.stringValue("status") + " reason=" + reason }
+            if (reason.contains("not a bot", ignoreCase = true)) {
+                songWasRefused = true
+                askedTooMuch = true
+                return null
+            }
+            rememberCaptions(videoId, parseCaptionTracks(answer))
+            val streamingData = answer.objectValue("streamingData") ?: continue
+            val audio = mutableListOf<StreamCandidate>()
+            addStreams(client, streamingData, progressive, mutableListOf(), audio, manifestUrls)
+            val url = resolveAudioOnly(audio)
+            if (url != null) {
+                songPage = page
+                return url
+            }
+            if (audio.isNotEmpty()) songWasRefused = true
+        }
+        val rejectedClients = mutableSetOf<String>()
+        val url = resolveProgressive(progressive, rejectedClients)?.videoUrl
+            ?.let { TrailerExtractionPlatform.resolvePlayableUrl(it, lastByteRange(it)) }
+            ?: resolveHls(manifestUrls, rejectedClients)?.videoUrl
+        if (url != null) songWasRefused = false else log.w { "audio-only: no playable candidate" }
+        if (!songWasRefused) songPage = page
+        return url
+    }
+
+    private suspend fun readSongPage(videoId: String): SongPage? {
+        val response = TrailerExtractionPlatform.performRequest(
+            url = "https://www.youtube.com/watch?v=$videoId&hl=en",
+            method = "GET",
+            headers = TrailerExtractionPlatform.defaultHeaders,
+            body = null,
+            timeoutMillis = TRAILER_REQUEST_TIMEOUT_MS,
+        )
+        if (!response.ok) {
+            log.w { "audio-only: watch page ${response.status}" }
+            return null
+        }
+        return SongPage(getWatchConfig(response.body))
+    }
 
     private suspend fun extract(
         youtubeUrl: String,
         singleUrl: Boolean,
-        audioOnly: Boolean = false,
-        useLast: String? = null,
     ): TrailerPlaybackSource? = withContext(Dispatchers.Default) {
         if (youtubeUrl.isBlank()) return@withContext null
 
         runCatching {
             withTimeout(EXTRACTOR_TIMEOUT_MS) {
-                extractPlaybackSourceInternal(youtubeUrl, singleUrl, audioOnly, useLast)
+                extractPlaybackSourceInternal(youtubeUrl, singleUrl)
             }
         }.onFailure {
             log.w { "Trailer extractor failed for $youtubeUrl: ${it.message}" }
@@ -243,8 +353,6 @@ class InAppYouTubeExtractor {
     private suspend fun extractPlaybackSourceInternal(
         youtubeUrl: String,
         singleUrl: Boolean,
-        audioOnly: Boolean = false,
-        useLast: String? = null,
     ): TrailerPlaybackSource? {
         val videoId = extractVideoId(youtubeUrl) ?: return null
 
@@ -293,93 +401,7 @@ class InAppYouTubeExtractor {
                     log.w { "client=" + client.key + " returned no streamingData" }
                     return@runCatching
                 }
-                val hlsManifestUrl = streamingData.stringValue("hlsManifestUrl")
-                if (!hlsManifestUrl.isNullOrBlank()) {
-                    manifestUrls += Triple(client.key, client.priority, hlsManifestUrl)
-                }
-
-                for (format in streamingData.listObjectValue("formats")) {
-                    val url = format.stringValue("url") ?: continue
-                    val mimeType = format.stringValue("mimeType").orEmpty()
-                    if (!mimeType.contains("video/") && mimeType.isNotBlank()) continue
-
-                    val height = (
-                        format.numberValue("height")
-                            ?: parseQualityLabel(format.stringValue("qualityLabel"))?.toDouble()
-                            ?: 0.0
-                        ).toInt()
-                    val fps = (format.numberValue("fps") ?: 0.0).toInt()
-                    val bitrate = format.numberValue("bitrate")
-                        ?: format.numberValue("averageBitrate")
-                        ?: 0.0
-
-                    progressive += StreamCandidate(
-                        client = client.key,
-                        priority = client.priority,
-                        itag = (format.numberValue("itag") ?: 0.0).toInt(),
-                        url = url,
-                        score = videoScore(height, fps, bitrate),
-                        hasN = hasNParam(url),
-                        height = height,
-                        fps = fps,
-                        ext = if (mimeType.contains("webm")) "webm" else "mp4",
-                    )
-                }
-
-                for (format in streamingData.listObjectValue("adaptiveFormats")) {
-                    val url = format.stringValue("url") ?: continue
-                    val mimeType = format.stringValue("mimeType").orEmpty()
-                    val hasVideo = mimeType.contains("video/")
-                    val hasAudio = mimeType.contains("audio/") || mimeType.startsWith("audio/")
-
-                    if (hasVideo) {
-                        val height = (
-                            format.numberValue("height")
-                                ?: parseQualityLabel(format.stringValue("qualityLabel"))?.toDouble()
-                                ?: 0.0
-                            ).toInt()
-                        val fps = (format.numberValue("fps") ?: 0.0).toInt()
-                        val bitrate = format.numberValue("bitrate")
-                            ?: format.numberValue("averageBitrate")
-                            ?: 0.0
-
-                        adaptiveVideo += StreamCandidate(
-                            client = client.key,
-                            priority = client.priority,
-                            itag = (format.numberValue("itag") ?: 0.0).toInt(),
-                            url = url,
-                            score = videoScore(height, fps, bitrate),
-                            hasN = hasNParam(url),
-                            height = height,
-                            fps = fps,
-                            ext = if (mimeType.contains("webm")) "webm" else "mp4",
-                        )
-                    } else if (hasAudio) {
-                        val bitrate = format.numberValue("bitrate")
-                            ?: format.numberValue("averageBitrate")
-                            ?: 0.0
-                        val audioSampleRate = format.numberValue("audioSampleRate") ?: 0.0
-                        // Multi-language uploads (common for major-studio trailers)
-                        // expose each dub as a separate adaptiveFormats entry with an
-                        // audioTrack.audioIsDefault flag. Formats with no audioTrack
-                        // are the only audio for that video, so treat them as default.
-                        val isDefaultAudioTrack = format.objectValue("audioTrack")
-                            ?.booleanValue("audioIsDefault") ?: true
-
-                        adaptiveAudio += StreamCandidate(
-                            client = client.key,
-                            priority = client.priority,
-                            itag = (format.numberValue("itag") ?: 0.0).toInt(),
-                            url = url,
-                            score = audioScore(bitrate, audioSampleRate),
-                            hasN = hasNParam(url),
-                            height = 0,
-                            fps = 0,
-                            ext = if (mimeType.contains("webm")) "webm" else "m4a",
-                            isDefaultAudioTrack = isDefaultAudioTrack,
-                        )
-                    }
-                }
+                addStreams(client, streamingData, progressive, adaptiveVideo, adaptiveAudio, manifestUrls)
             }.onFailure { error ->
                 log.w { "client=" + client.key + " failed: " + (error.message ?: "unknown") }
             }
@@ -391,13 +413,6 @@ class InAppYouTubeExtractor {
         }
 
         val rejectedClients = mutableSetOf<String>()
-        if (audioOnly) {
-            resolveAudioOnly(adaptiveAudio, useLast)?.let { return it }
-            resolveProgressive(progressive, rejectedClients)?.let { return it }
-            resolveHls(manifestUrls, rejectedClients)?.let { return it }
-            log.w { "audio-only: no playable candidate" }
-            return null
-        }
         if (singleUrl) {
             // Single-source players (upstream's YouTube stream resolver) need one URL that
             // carries both video and audio: the HLS master playlist first, then a muxed
@@ -415,24 +430,112 @@ class InAppYouTubeExtractor {
         return null
     }
 
-    private suspend fun resolveAudioOnly(audio: List<StreamCandidate>, useLast: String?): TrailerPlaybackSource? {
-        val ordered = audio
-            .filter { it.isDefaultAudioTrack && it.client in TOKEN_FREE_CLIENTS }
-            .sortedWith(
-                compareBy<StreamCandidate> { it.client == useLast }
-                    .thenBy { if (it.ext == "m4a") 0 else 1 }
-                    .thenBy { it.priority }
-                    .thenByDescending { it.score },
-            )
-        var probes = 0
-        for (candidate in ordered) {
-            if (probes >= MAX_ADAPTIVE_PROBES) break
-            probes++
-            val url = TrailerExtractionPlatform.resolvePlayableUrl(candidate.url) ?: continue
-            log.i { "using audio-only client=" + candidate.client + " itag=" + candidate.itag }
-            return TrailerPlaybackSource(videoUrl = url, audioUrl = null)
+    private fun addStreams(
+        client: YouTubeClient,
+        streamingData: JsonObject,
+        progressive: MutableList<StreamCandidate>,
+        adaptiveVideo: MutableList<StreamCandidate>,
+        adaptiveAudio: MutableList<StreamCandidate>,
+        manifestUrls: MutableList<Triple<String, Int, String>>,
+    ) {
+        val hlsManifestUrl = streamingData.stringValue("hlsManifestUrl")
+        if (!hlsManifestUrl.isNullOrBlank()) {
+            manifestUrls += Triple(client.key, client.priority, hlsManifestUrl)
         }
-        return null
+
+        for (format in streamingData.listObjectValue("formats")) {
+            val url = format.stringValue("url") ?: continue
+            val mimeType = format.stringValue("mimeType").orEmpty()
+            if (!mimeType.contains("video/") && mimeType.isNotBlank()) continue
+
+            val height = (
+                format.numberValue("height")
+                    ?: parseQualityLabel(format.stringValue("qualityLabel"))?.toDouble()
+                    ?: 0.0
+                ).toInt()
+            val fps = (format.numberValue("fps") ?: 0.0).toInt()
+            val bitrate = format.numberValue("bitrate")
+                ?: format.numberValue("averageBitrate")
+                ?: 0.0
+
+            progressive += StreamCandidate(
+                client = client.key,
+                priority = client.priority,
+                itag = (format.numberValue("itag") ?: 0.0).toInt(),
+                url = url,
+                score = videoScore(height, fps, bitrate),
+                hasN = hasNParam(url),
+                height = height,
+                fps = fps,
+                ext = if (mimeType.contains("webm")) "webm" else "mp4",
+            )
+        }
+
+        for (format in streamingData.listObjectValue("adaptiveFormats")) {
+            val url = format.stringValue("url") ?: continue
+            val mimeType = format.stringValue("mimeType").orEmpty()
+            val hasVideo = mimeType.contains("video/")
+            val hasAudio = mimeType.contains("audio/") || mimeType.startsWith("audio/")
+
+            if (hasVideo) {
+                val height = (
+                    format.numberValue("height")
+                        ?: parseQualityLabel(format.stringValue("qualityLabel"))?.toDouble()
+                        ?: 0.0
+                    ).toInt()
+                val fps = (format.numberValue("fps") ?: 0.0).toInt()
+                val bitrate = format.numberValue("bitrate")
+                    ?: format.numberValue("averageBitrate")
+                    ?: 0.0
+
+                adaptiveVideo += StreamCandidate(
+                    client = client.key,
+                    priority = client.priority,
+                    itag = (format.numberValue("itag") ?: 0.0).toInt(),
+                    url = url,
+                    score = videoScore(height, fps, bitrate),
+                    hasN = hasNParam(url),
+                    height = height,
+                    fps = fps,
+                    ext = if (mimeType.contains("webm")) "webm" else "mp4",
+                )
+            } else if (hasAudio) {
+                val bitrate = format.numberValue("bitrate")
+                    ?: format.numberValue("averageBitrate")
+                    ?: 0.0
+                val audioSampleRate = format.numberValue("audioSampleRate") ?: 0.0
+                // Multi-language uploads (common for major-studio trailers)
+                // expose each dub as a separate adaptiveFormats entry with an
+                // audioTrack.audioIsDefault flag. Formats with no audioTrack
+                // are the only audio for that video, so treat them as default.
+                val isDefaultAudioTrack = format.objectValue("audioTrack")
+                    ?.booleanValue("audioIsDefault") ?: true
+
+                adaptiveAudio += StreamCandidate(
+                    client = client.key,
+                    priority = client.priority,
+                    itag = (format.numberValue("itag") ?: 0.0).toInt(),
+                    url = url,
+                    score = audioScore(bitrate, audioSampleRate),
+                    hasN = hasNParam(url),
+                    height = 0,
+                    fps = 0,
+                    ext = if (mimeType.contains("webm")) "webm" else "m4a",
+                    isDefaultAudioTrack = isDefaultAudioTrack,
+                )
+            }
+        }
+    }
+
+    /** One client's sound: its best M4A, else its best other format, checked to its last byte. */
+    private suspend fun resolveAudioOnly(audio: List<StreamCandidate>): String? {
+        val best = audio
+            .filter { it.isDefaultAudioTrack && it.client in TOKEN_FREE_CLIENTS }
+            .sortedWith(compareBy<StreamCandidate> { if (it.ext == "m4a") 0 else 1 }.thenByDescending { it.score })
+            .firstOrNull() ?: return null
+        val url = TrailerExtractionPlatform.resolvePlayableUrl(best.url, lastByteRange(best.url))
+        log.i { "audio-only client=" + best.client + " itag=" + best.itag + (if (url == null) " refused" else " ok") }
+        return url
     }
 
     private suspend fun resolveAdaptive(

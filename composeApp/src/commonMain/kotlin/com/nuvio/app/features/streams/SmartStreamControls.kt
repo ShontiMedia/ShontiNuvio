@@ -188,7 +188,7 @@ internal fun SmartStreamControls(
                         text = summary,
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.onAccent.copy(alpha = 0.75f),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -373,9 +373,10 @@ private fun SmartBarButton(
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, lineHeight = 15.sp),
             color = colors.textPrimary,
-            maxLines = 1,
+            // Two lines: "ההתאמה הטובה ביותר" did not fit in one on a narrow phone even in the wider button.
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
