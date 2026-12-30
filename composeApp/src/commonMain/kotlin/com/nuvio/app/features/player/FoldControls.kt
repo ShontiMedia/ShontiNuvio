@@ -39,7 +39,6 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -120,7 +119,6 @@ internal fun FoldControls(
     partyActive: Boolean,
     onDiscTitlesClick: (() -> Unit)? = null,
     onNextEpisodeClick: (() -> Unit)?,
-    onLiveChannelsClick: (() -> Unit)? = null,
     onTogglePlayback: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
@@ -159,14 +157,7 @@ internal fun FoldControls(
         animationSpec = tween(durationMillis = if (dimmed) 700 else 150),
         label = "foldControlsAlpha",
     )
-    val actions = listOfNotNull(
-        onLiveChannelsClick?.let {
-            PlayerControlAction(
-                stringResource(Res.string.compose_player_channels), it,
-                icon = Icons.Rounded.Tv,
-            )
-        },
-    ) + playerControlActions(
+    val actions = playerControlActions(
         playbackSnapshot = playbackSnapshot,
         resizeMode = resizeMode,
         onSubtitleClick = onSubtitleClick,
