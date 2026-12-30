@@ -1069,6 +1069,9 @@ internal fun PlayerRuntimeController.initializePlayer(
                     playbackSpeedAwareAudioSink = it
                     // Muting the commentator works on decoded audio: keep this new sink on PCM too.
                     if (commentatorMuteAudioProcessor.isEnabled()) it.setShontiForcePcm(COMMENTATOR_PCM_REASON, true)
+                    if (cachedDecoderPriority != 0) {
+                        it.decodedFormats = rawAudioStallMemory.decodedFormats(currentAudioOutputRoute?.key)
+                    }
                 },
                 onFfmpegAudioRendererChanged = { renderer ->
                     ffmpegAudioRenderer = renderer
@@ -1568,6 +1571,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                             }
                             maybeScheduleFirstFrameWatchdog()
                             maybeScheduleTunnelAvSyncWatchdog() // Nuvio RS hook: Arc formats
+                            watchForRawAudioStall()
                         } else if (playbackState == Player.STATE_ENDED || playbackState == Player.STATE_IDLE) {
                             cancelFirstFrameWatchdog()
                             cancelTunnelAvSyncWatchdog() // Nuvio RS hook: Arc formats

@@ -66,6 +66,10 @@ internal class PlaybackSpeedAwareAudioSink(
     @Volatile
     private var currentInputFormat: Format? = null
 
+    /** Formats this output takes raw but never plays ([RawAudioStallMemory]). */
+    @Volatile
+    var decodedFormats: Set<String> = emptySet()
+
     val activeInputFormat: Format?
         get() = currentInputFormat
 
@@ -328,7 +332,7 @@ internal class PlaybackSpeedAwareAudioSink(
         if (playbackSpeed != 1f) {
             return true
         }
-        return isPolicyDeniedPassthrough(format)
+        return format.sampleMimeType in decodedFormats || isPolicyDeniedPassthrough(format)
     }
 
     fun isPolicyDeniedPassthrough(format: Format): Boolean {

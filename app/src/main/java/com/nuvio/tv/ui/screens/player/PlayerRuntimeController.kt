@@ -507,6 +507,8 @@ class PlayerRuntimeController(
     internal var tunnelStallStrike: PlayerTunnelAvSyncPolicy.StallStrike? = null
     internal var isTunnelingActiveForCurrentPlayback: Boolean = false
     internal var tunnelAvSyncWatchdogJob: Job? = null
+    internal var rawAudioStallJob: Job? = null
+    internal var rawAudioStallPlayer: androidx.media3.common.Player? = null
     internal var lastOutputChangeForTunnelMs: Long = 0L
     internal var formatsVideoDecoderName: String? = null
     internal var currentAudioPathDescription: String? = null
