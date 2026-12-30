@@ -184,6 +184,7 @@ import com.nuvio.tv.domain.model.MemberAccess
 import com.nuvio.tv.domain.model.ProfileBackgroundSelection
 import com.nuvio.tv.domain.model.resolveProfileBackgroundSelection
 import com.nuvio.tv.domain.model.SettingsUiStyle
+import com.nuvio.tv.domain.model.SidebarGlass
 import com.nuvio.tv.domain.model.resolveAppTheme
 import com.nuvio.tv.domain.model.resolveCustomThemeColors
 import com.nuvio.tv.domain.deeplink.AppDeepLink
@@ -276,7 +277,7 @@ private data class MainUiPrefs(
     val addonSetupSkipped: Boolean = false,
     val sidebarCollapsed: Boolean = false,
     val modernSidebarEnabled: Boolean = false,
-    val modernSidebarBlurPref: Boolean = false,
+    val modernSidebarGlass: SidebarGlass = SidebarGlass.NONE,
     val discoverLocation: DiscoverLocation? = null,
     val hideCalendar: Boolean = false,
     val smoothBringIntoViewEnabled: Boolean = true,
@@ -620,18 +621,18 @@ open class MainActivity : ComponentActivity() {
                     layoutPreferenceDataStore.hasChosenLayout,
                     layoutPreferenceDataStore.sidebarCollapsedByDefault,
                     layoutPreferenceDataStore.modernSidebarEnabled,
-                    layoutPreferenceDataStore.modernSidebarBlurEnabled,
+                    layoutPreferenceDataStore.modernSidebarGlass,
                     combine(
                         layoutPreferenceDataStore.discoverLocation,
                         layoutPreferenceDataStore.hideCalendar,
                         ::Pair
                     ),
-                ) { hasChosenLayout, sidebarCollapsed, modernSidebarEnabled, modernSidebarBlurPref, (discoverLocation, hideCalendar) ->
+                ) { hasChosenLayout, sidebarCollapsed, modernSidebarEnabled, modernSidebarGlass, (discoverLocation, hideCalendar) ->
                     MainUiPrefs(
                         hasChosenLayout = hasChosenLayout,
                         sidebarCollapsed = sidebarCollapsed,
                         modernSidebarEnabled = modernSidebarEnabled,
-                        modernSidebarBlurPref = modernSidebarBlurPref,
+                        modernSidebarGlass = modernSidebarGlass,
                         discoverLocation = discoverLocation,
                         hideCalendar = hideCalendar,
                     )
@@ -667,7 +668,7 @@ open class MainActivity : ComponentActivity() {
                         hasChosenLayout = layoutPrefs.hasChosenLayout,
                         sidebarCollapsed = layoutPrefs.sidebarCollapsed,
                         modernSidebarEnabled = layoutPrefs.modernSidebarEnabled,
-                        modernSidebarBlurPref = layoutPrefs.modernSidebarBlurPref,
+                        modernSidebarGlass = layoutPrefs.modernSidebarGlass,
                         discoverLocation = layoutPrefs.discoverLocation,
                         hideCalendar = layoutPrefs.hideCalendar,
                         addonSetupSkipped = extraPrefs.addonSetupSkipped,
@@ -994,8 +995,11 @@ open class MainActivity : ComponentActivity() {
                     } else {
                     val sidebarCollapsed = mainUiPrefs.sidebarCollapsed
                     val modernSidebarEnabled = mainUiPrefs.modernSidebarEnabled
-                    val modernSidebarBlurEnabled =
-                        mainUiPrefs.modernSidebarBlurPref && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                    val modernSidebarGlass = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        mainUiPrefs.modernSidebarGlass
+                    } else {
+                        SidebarGlass.NONE
+                    }
                     val hideBuiltInHeadersForFloatingPill = modernSidebarEnabled && !sidebarCollapsed
 
                     val startDestination = when {
@@ -1404,7 +1408,7 @@ open class MainActivity : ComponentActivity() {
                                         selectedDrawerRoute = selectedDrawerRoute,
                                         selectedDrawerItem = selectedDrawerItem,
                                         sidebarCollapsed = sidebarCollapsed,
-                                        modernSidebarBlurEnabled = modernSidebarBlurEnabled,
+                                        modernSidebarGlass = modernSidebarGlass,
                                         hideBuiltInHeaders = hideBuiltInHeadersForFloatingPill,
                                         activeProfileName = activeProfile?.name ?: "",
                                         activeProfileColorHex = activeProfile?.avatarColorHex ?: "#1E88E5",
@@ -2166,7 +2170,7 @@ private fun ModernSidebarScaffold(
     selectedDrawerRoute: String?,
     selectedDrawerItem: DrawerItem,
     sidebarCollapsed: Boolean,
-    modernSidebarBlurEnabled: Boolean,
+    modernSidebarGlass: SidebarGlass,
     hideBuiltInHeaders: Boolean,
     activeProfileName: String,
     activeProfileColorHex: String,
@@ -2291,6 +2295,7 @@ private fun ModernSidebarScaffold(
         animationSpec = tween(durationMillis = if (isSidebarExpanded) 280 else 200, easing = animationEasing),
         label = "sidebarSurfaceAlpha"
     )
+    val modernSidebarBlurEnabled = modernSidebarGlass != SidebarGlass.NONE
     val shouldApplySidebarHaze = showSidebar && modernSidebarBlurEnabled
     val sidebarTransition = updateTransition(
         targetState = isSidebarExpanded,
@@ -2536,7 +2541,7 @@ private fun ModernSidebarScaffold(
                         sidebarLabelAlpha = sidebarLabelAlpha,
                         sidebarIconScale = sidebarIconScale,
                         sidebarExpandProgressState = sidebarExpandProgressState,
-                        blurEnabled = modernSidebarBlurEnabled,
+                        glass = modernSidebarGlass,
                         sidebarHazeState = sidebarHazeState,
                         panelShape = panelShape,
                         drawerItemFocusRequesters = drawerItemFocusRequesters,
@@ -2581,7 +2586,7 @@ private fun ModernSidebarScaffold(
                     iconRes = selectedDrawerItem.iconRes,
                     icon = selectedDrawerItem.icon,
                     iconOnly = isFloatingPillIconOnly && !keepFloatingPillExpanded,
-                    blurEnabled = modernSidebarBlurEnabled,
+                    glass = modernSidebarGlass,
                     hazeState = if (modernSidebarBlurEnabled) sidebarHazeState else null,
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -2618,7 +2623,7 @@ private fun CollapsedSidebarPill(
     iconRes: Int?,
     icon: ImageVector?,
     iconOnly: Boolean,
-    blurEnabled: Boolean,
+    glass: SidebarGlass,
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
     onExpand: () -> Unit
@@ -2629,13 +2634,10 @@ private fun CollapsedSidebarPill(
     val bgCard = colors.BackgroundCard
     val borderBase = colors.Border
     val mediaColors = colors.media
-    val pillBackgroundBrush = remember(blurEnabled) {
-        val alpha = if (blurEnabled) 0.65f else 0.96f
-        Brush.verticalGradient(listOf(
-            Color(0xFF1C1C1E).copy(alpha = alpha),
-            Color(0xFF1C1C1E).copy(alpha = alpha)
-        ))
-    }
+    val blurEnabled = glass != SidebarGlass.NONE
+    val pillColor = sidebarGlassColor(glass, Color(0xFF1C1C1E).copy(alpha = if (blurEnabled) 0.65f else 0.96f))
+    val pillBackgroundBrush = remember(pillColor) { Brush.verticalGradient(listOf(pillColor, pillColor)) }
+    val behindGlass = colors.Background
 
     Row(
         modifier = modifier
@@ -2657,6 +2659,7 @@ private fun CollapsedSidebarPill(
                         Modifier.hazeEffect(state = hazeState) {
                             blurRadius = 24.dp
                             inputScale = HazeInputScale.Fixed(0.66f)
+                            applySidebarGlass(glass, behindGlass)
                         }
                     } else {
                         Modifier

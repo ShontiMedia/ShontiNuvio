@@ -118,7 +118,8 @@ val shontiLite = truthy(providers.gradleProperty("shontiLite").orNull)
 // R8 for the debug build is OFF again: autosync.58 (R8 on) installed but would not open on a Hisense TV
 // (2026-12-05). Turn back on with -PshontiMinify=true only after a device test.
 val shontiMinify = shontiLite && truthy(providers.gradleProperty("shontiMinify").orNull)
-val useDebugReleaseSigning = env("CI_USE_DEBUG_SIGNING").equals("true", ignoreCase = true)
+val prCi = providers.gradleProperty("prCi").orNull.toBoolean()
+val useDebugReleaseSigning = prCi || env("CI_USE_DEBUG_SIGNING").equals("true", ignoreCase = true)
 val useLocalFfmpegDecoder = truthy(
     providers.gradleProperty("useLocalFfmpegDecoder").orNull
         ?: env("USE_LOCAL_FFMPEG_DECODER")
@@ -146,9 +147,9 @@ android {
         targetSdk = 36
         // ShontiNuvio: CI stamps each build (SHONTI_BUILD_NUMBER = run number) so the in-app
         // updater sees 1.2.0-beta.8-autosync.N as newer than the installed build.
-        val shontiBaseVersion = "1.2.0-beta.10"
+        val shontiBaseVersion = "1.2.0-beta.11"
         val shontiBuildNumber = System.getenv("SHONTI_BUILD_NUMBER")?.trim()?.toIntOrNull()
-        versionCode = if (shontiBuildNumber != null) 1100 + shontiBuildNumber else 1089
+        versionCode = if (shontiBuildNumber != null) 1100 + shontiBuildNumber else 1090
         versionName = if (shontiBuildNumber != null) "$shontiBaseVersion-autosync.$shontiBuildNumber" else shontiBaseVersion
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
@@ -238,7 +239,7 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName(if (prCi) "debug" else "release")
             isDebuggable = parseBooleanProperty(providers.gradleProperty("debuggable").orNull)
             isMinifyEnabled = shontiMinify
             isShrinkResources = shontiMinify
@@ -325,7 +326,7 @@ android {
 
     splits {
         abi {
-            isEnable = !buildingAppBundle
+            isEnable = !buildingAppBundle && !prCi
             reset()
             if (testerArm32Only) {
                 include("armeabi-v7a")
@@ -389,6 +390,13 @@ android {
                 "lib/*/libswscale.so",
                 "lib/*/libswresample.so"
             )
+        }
+    }
+
+    if (prCi) {
+        lint {
+            baseline = file("lint-baseline.xml")
+            ignoreWarnings = true
         }
     }
 
@@ -659,6 +667,7 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     testImplementation("io.mockk:mockk:1.13.12")
     testImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
+    testRuntimeOnly("org.json:json:20250517")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
