@@ -1392,7 +1392,7 @@ open class MainActivity : ComponentActivity() {
                                     com.nuvio.tv.ui.reshaped.pillnav.PillNavScaffold(
                                         longPressBackHeld = longPressBackHeld, navController = navController, startDestination = startDestination,
                                         currentRoute = currentRoute, rootRoutes = rootRoutes, drawerItems = drawerItems, selectedDrawerRoute = selectedDrawerRoute,
-                                        blurEnabled = modernSidebarBlurEnabled, activeProfileName = activeProfile?.name ?: "",
+                                        blurEnabled = modernSidebarGlass != SidebarGlass.NONE, activeProfileName = activeProfile?.name ?: "",
                                         activeProfileColorHex = activeProfile?.avatarColorHex ?: "#1E88E5", activeProfileAvatarImageUrl = activeProfileAvatarImageUrl,
                                         showProfileSelector = profiles.size > 1, onSwitchProfile = handleSwitchProfile, onNavigate = { optimisticRoute = it }, onExitApp = handleExitApp,
                                         topBannerVisible = updateBannerState.showBanner && updateBannerState.update != null
