@@ -329,7 +329,9 @@ internal class ShontiDubSpeaker(
         const val DUCK_STEP = 0.08f
         const val JUMP_MS = 700L
         const val AHEAD_MS = 25_000L
-        const val DECIDE_MS = 12_000L
+
+        /** After a jump the sound arrives only a few seconds ahead; a line takes about a second to prepare. */
+        const val DECIDE_MS = 5_000L
         const val LISTEN_MS = 75_000L
         const val MIN_NOTICE_MS = 400L
         const val KEEP_BEHIND_MS = 20_000L
