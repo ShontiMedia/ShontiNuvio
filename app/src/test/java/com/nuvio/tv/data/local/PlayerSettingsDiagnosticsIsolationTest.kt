@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -145,6 +146,10 @@ class PlayerSettingsDiagnosticsIsolationTest {
             assertEquals(2, playerSettingsEmissions.size)
             assertEquals(130, playerSettingsEmissions[0].subtitleStyle.size)
             assertEquals(135, playerSettingsEmissions[1].subtitleStyle.size)
+
+            // The two collectors run on their own. Without waiting, the next write can come before this one saw the
+            // subtitle size, and the store shows it only the latest value.
+            withTimeout(5_000) { while (useLibassEmissions.size < 2) delay(5) }
 
             // Now flip useLibass and verify only initial + subtitleSize + useLibass (no diagnostics writes)
             harness.dataStore.setUseLibass(false)
