@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.ui.DialogButton
 import com.nuvio.app.core.ui.DialogButtons
 import com.nuvio.app.core.ui.DialogOption
@@ -49,6 +50,7 @@ internal fun SubtitleFontPicker(selectedId: String, onSelect: (String) -> Unit, 
     val scope = rememberCoroutineScope()
     val importFont = rememberSubtitleFontImporter { result ->
         importFailed = result.isFailure
+        result.exceptionOrNull()?.let { InAppLogger.warn("Fonts", "subtitle font import failed: ${it.message ?: it::class.simpleName}") }
         result.getOrNull()?.let {
             fonts = SubtitleFonts.installed()
             onSelect(it.id)
