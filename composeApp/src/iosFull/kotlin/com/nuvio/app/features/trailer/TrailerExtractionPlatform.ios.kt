@@ -74,17 +74,17 @@ internal object TrailerExtractionPlatform {
         )
     }
 
-    suspend fun resolvePlayableUrl(url: String): String? = withContext(Dispatchers.Default) {
+    suspend fun resolvePlayableUrl(url: String, range: String = "bytes=0-0"): String? = withContext(Dispatchers.Default) {
         if (!url.contains("googlevideo.com")) return@withContext url
 
         val candidates = buildHostCandidates(url)
         if (candidates.size == 1) {
-            return@withContext if (isUrlReachable(candidates[0])) candidates[0] else null
+            return@withContext if (isUrlReachable(candidates[0], range)) candidates[0] else null
         }
 
         coroutineScope {
             val probes = candidates.map { candidate ->
-                async { if (isUrlReachable(candidate)) candidate else null }
+                async { if (isUrlReachable(candidate, range)) candidate else null }
             }
             withTimeoutOrNull(PROBE_TIER_TIMEOUT_MS) {
                 probes.awaitAll().firstOrNull { !it.isNullOrBlank() }
@@ -110,13 +110,13 @@ internal object TrailerExtractionPlatform {
         return candidates
     }
 
-    private suspend fun isUrlReachable(url: String): Boolean {
+    private suspend fun isUrlReachable(url: String, range: String): Boolean {
         val response = runCatching {
             performRequest(
                 url = url,
                 method = "GET",
                 headers = mapOf(
-                    "range" to "bytes=0-0",
+                    "range" to range,
                     "user-agent" to defaultHeaders.getValue("user-agent"),
                 ),
                 body = null,
