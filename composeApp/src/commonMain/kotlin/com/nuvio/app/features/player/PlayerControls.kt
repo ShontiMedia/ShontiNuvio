@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.VoiceOverOff
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Flag
@@ -55,6 +57,8 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VideoLibrary
+import com.nuvio.app.shonti.dub.ShontiDub
+import com.nuvio.app.shonti.heEn
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -156,6 +160,7 @@ internal fun PlayerControlsShell(
     onSpeedPickerDismiss: () -> Unit = {},
     onSubtitleClick: (() -> Unit)? = null,
     onAudioClick: (() -> Unit)? = null,
+    onDubClick: (() -> Unit)? = null,
     onVideoSettingsClick: (() -> Unit)? = null,
     onCastClick: (() -> Unit)? = null,
     isCasting: Boolean = false,
@@ -221,6 +226,7 @@ internal fun PlayerControlsShell(
             onScrubFinished = onScrubFinished,
             onSubtitleClick = onSubtitleClick ?: {},
             onAudioClick = onAudioClick ?: {},
+            onDubClick = onDubClick,
             onSourcesClick = onSourcesClick,
             onEpisodesClick = onEpisodesClick,
             onChaptersClick = onChaptersClick,
@@ -437,6 +443,7 @@ internal fun PlayerControlsShell(
                     onSpeedPickerDismiss = onSpeedPickerDismiss,
                     onSubtitleClick = onSubtitleClick,
                     onAudioClick = onAudioClick,
+                    onDubClick = onDubClick,
                     onSourcesClick = onSourcesClick,
                     onEpisodesClick = onEpisodesClick,
                     chapters = chapters,
@@ -531,6 +538,7 @@ internal fun PlayerControlsShell(
                         resizeMode = resizeMode,
                         onSubtitleClick = { onSubtitleClick?.invoke() },
                         onAudioClick = { onAudioClick?.invoke() },
+                        onDubClick = onDubClick,
                         onSourcesClick = onSourcesClick,
                         onEpisodesClick = onEpisodesClick,
                         onChaptersClick = onChaptersClick,
@@ -1064,6 +1072,7 @@ private fun ProgressControls(
     onSpeedPickerDismiss: () -> Unit = {},
     onSubtitleClick: (() -> Unit)? = null,
     onAudioClick: (() -> Unit)? = null,
+    onDubClick: (() -> Unit)? = null,
     onSourcesClick: (() -> Unit)? = null,
     onEpisodesClick: (() -> Unit)? = null,
     chapters: List<PlayerChapter> = emptyList(),
@@ -1201,6 +1210,17 @@ private fun ProgressControls(
                                                 label = stringResource(Res.string.compose_player_audio),
                                                 painter = audioPainter,
                                                 onClick = onAudioClick,
+                                            )
+                                        }
+                                    }
+                                    LegacyBottomButton.DUB -> {
+                                        if (onDubClick != null) {
+                                            val dubOn by ShontiDub.enabled.collectAsState()
+                                            PlayerActionPillButton(
+                                                label = heEn("דיבוב", "Dub"),
+                                                icon = if (dubOn) Icons.Rounded.RecordVoiceOver else Icons.Rounded.VoiceOverOff,
+                                                onClick = onDubClick,
+                                                tint = if (dubOn) MaterialTheme.colorScheme.primary else Color.White,
                                             )
                                         }
                                     }
@@ -1655,6 +1675,7 @@ private fun PlayerActionPillButton(
     onClick: () -> Unit,
     icon: ImageVector? = null,
     painter: Painter? = null,
+    tint: Color = Color.White,
 ) {
     Row(
         modifier = Modifier
@@ -1668,21 +1689,21 @@ private fun PlayerActionPillButton(
             painter != null -> Icon(
                 painter = painter,
                 contentDescription = label,
-                tint = Color.White,
+                tint = tint,
                 modifier = Modifier.size(18.dp),
             )
 
             icon != null -> Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = Color.White,
+                tint = tint,
                 modifier = Modifier.size(18.dp),
             )
         }
         Text(
             text = label,
             style = MaterialTheme.nuvioTypeScale.labelSm,
-            color = Color.White,
+            color = tint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             softWrap = false,

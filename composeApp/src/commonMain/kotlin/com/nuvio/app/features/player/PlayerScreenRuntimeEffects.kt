@@ -274,6 +274,7 @@ internal fun PlayerScreenRuntime.BindPlayerRuntimeEffects() {
     BindAudioDelayEffects()
     BindAudioAmplificationEffects()
     BindNightModeEffects()
+    BindShontiDubEffect() // ShontiNuvio: a local Hebrew voice reads the Hebrew subtitles
     BindShontiEmbeddedSubsEffect(addonSubtitles) // ShontiNuvio: translate the file's own track when no Hebrew exists
 
     LaunchedEffect(selectedAddonSubtitleId, useCustomSubtitles, activeSourceUrl) {

@@ -73,6 +73,13 @@ interface PlayerEngineController {
     fun setCenterMixLevelDb(db: Int) {}
     /** Lifts dialogue and quiet sounds by the [mode]'s level; [NightMode.OFF] leaves the audio as mixed. */
     fun setNightMode(mode: NightMode) {}
+    /** ShontiNuvio: whether the local AI dub can read this engine's subtitles and lower its audio. */
+    val supportsShontiDub: Boolean get() = false
+    fun setShontiDubActive(active: Boolean) {}
+    /** Lowers the film under the dub's voice; 1 is the normal level. */
+    fun setShontiDubGain(gain: Float) {}
+    /** The shown external subtitle as (start ms, end ms, text); the same list object while it is unchanged. */
+    fun shontiDubCues(): List<Triple<Long, Long, String>> = emptyList()
     fun configureIosVideoOutput(settings: PlayerSettingsUiState) {}
     fun updateNowPlayingMetadata(info: PlayerNowPlayingInfo) {}
     fun clearNowPlayingInfo() {}

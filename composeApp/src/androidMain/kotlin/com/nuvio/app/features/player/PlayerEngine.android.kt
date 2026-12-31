@@ -1,5 +1,10 @@
 package com.nuvio.app.features.player
 
+import androidx.media3.extractor.text.CuesWithTiming
+import com.nuvio.app.shonti.dub.ShontiDubTap
+import com.nuvio.app.shonti.dub.ShontiDubAndroid
+import com.nuvio.app.shonti.dub.ShontiDub
+import com.nuvio.app.shonti.dub.shontiDubHidesSubtitles
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 
@@ -488,15 +493,18 @@ private fun ExoPlayerSurface(
             } as ExtractorsFactory
             ).let { factory -> // AutoSync hook: no observation while disabled.
                 AutoSyncPreferencesRepository.ensureLoaded()
+                // ShontiNuvio: the local dub hears who speaks. Also before its voices are downloaded: that may
+                // happen while this film plays, and an extractor can't be wrapped later.
+                val dub = ShontiDub.state.value.supported
                 if (AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value) {
                     AudioSyncFallback.initialize(context)
-                    val audioDelegate = if (AudioSyncSettings.fallbackEnabled.value) {
+                    val audioDelegate = if (AudioSyncSettings.fallbackEnabled.value || dub) {
                         AudioSyncTaps.wrapExtractors(factory, sourceUrl)
                     } else {
                         factory
                     }
                     AutoSyncExtractorsFactory(audioDelegate, sourceUrl)
-                } else factory
+                } else if (dub) AudioSyncTaps.wrapExtractors(factory, sourceUrl) else factory
             }
             .let { factory -> aiostreamsAss?.extractors(factory) ?: factory }
     }
@@ -1700,6 +1708,38 @@ private fun ExoPlayerSurface(
                     nowPlayingController.clear()
                 }
 
+                // ShontiNuvio: the local dub reads the subtitle shown now over the lowered film.
+                private var dubGain = 1f
+                private var dubSource: List<CuesWithTiming>? = null
+                private var dubCues: List<Triple<Long, Long, String>> = emptyList()
+
+                override val supportsShontiDub = true
+
+                override fun setShontiDubActive(active: Boolean) =
+                    if (active) ShontiDubTap.start(sourceUrl, ShontiDubAndroid.pitch) else ShontiDubTap.stop()
+
+                override fun setShontiDubGain(gain: Float) {
+                    dubGain = gain
+                    exoPlayer.volume = gain
+                }
+
+                override fun shontiDubCues(): List<Triple<Long, Long, String>> {
+                    val source = sidecarController.sidecarTimedCues
+                    if (source !== dubSource) {
+                        dubSource = source
+                        dubCues = source.mapNotNull { entry ->
+                            val text = entry.cues.mapNotNull { it.text?.toString() }.joinToString("\n")
+                            val endUs = when {
+                                entry.endTimeUs != C.TIME_UNSET -> entry.endTimeUs
+                                entry.durationUs != C.TIME_UNSET -> entry.startTimeUs + entry.durationUs
+                                else -> return@mapNotNull null
+                            }
+                            Triple(entry.startTimeUs / 1_000L, endUs / 1_000L, text)
+                        }
+                    }
+                    return dubCues
+                }
+
                 override fun currentPlayerVolume(): PlayerAudioLevel {
                     val current = volumeBoostAudioProcessor.level.coerceIn(0f, 2f)
                     return PlayerAudioLevel(
@@ -1712,7 +1752,7 @@ private fun ExoPlayerSurface(
                     val target = level.coerceIn(0f, 2f)
                     if (target != lastAppliedVolume) {
                         lastAppliedVolume = target
-                        exoPlayer.volume = 1f
+                        exoPlayer.volume = dubGain
                         volumeBoostAudioProcessor.level = target
                     }
                     return PlayerAudioLevel(
@@ -2057,6 +2097,7 @@ private fun ExoPlayerSurface(
         }
     }
 
+    val dubHidesSubtitles = shontiDubHidesSubtitles()
     Box(modifier = modifier) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -2103,6 +2144,7 @@ private fun ExoPlayerSurface(
                 if (resizeChanged && !sidecarController.isSidecarActive()) {
                     cueNormalizingOutputRef.get()?.reapplyCurrentCues()
                 }
+                playerView.subtitleView?.alpha = if (dubHidesSubtitles) 0f else 1f
                 sidecarController.bindSubtitleView(playerView.subtitleView)
                 syncPlayerViewKeepScreenOn()
                 playerView.syncLibassOverlay(
@@ -2120,13 +2162,15 @@ private fun ExoPlayerSurface(
                 playerView.updateSubtitleBottomPaddingForControls(currentSubtitleStyle, controlsVisible)
             },
         )
-        StyledSubtitleOverlay(
-            subtitlePresenter.cues,
-            currentSubtitleStyle,
-            videoAspectRatio = videoAspectRatio,
-            videoResizeMode = resizeMode,
-            controlsVisible = controlsVisible,
-        )
+        if (!dubHidesSubtitles) {
+            StyledSubtitleOverlay(
+                subtitlePresenter.cues,
+                currentSubtitleStyle,
+                videoAspectRatio = videoAspectRatio,
+                videoResizeMode = resizeMode,
+                controlsVisible = controlsVisible,
+            )
+        }
     }
 }
 

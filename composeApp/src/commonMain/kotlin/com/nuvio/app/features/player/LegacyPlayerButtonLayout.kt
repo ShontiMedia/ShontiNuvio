@@ -5,6 +5,7 @@ enum class LegacyBottomButton(val storageId: String) {
     SPEED("speed"),
     SUBTITLES("subtitles"),
     AUDIO("audio"),
+    DUB("dub"),
     SOURCES("sources"),
     CHAPTERS("chapters"),
     EPISODES("episodes"),

@@ -29,6 +29,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +40,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.shonti.dub.ShontiDub
+import com.nuvio.app.shonti.dub.ShontiDubSection
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_player_audio_amplification
 import nuvio.composeapp.generated.resources.compose_player_audio_amplification_keep
@@ -81,6 +85,7 @@ fun AudioTrackModal(
     showNightMode: Boolean = false,
     nightMode: NightMode = NightMode.OFF,
     onNightModeChanged: (NightMode) -> Unit = {},
+    showShontiDub: Boolean = false,
 ) {
     PlayerOverlayScaffold(
         visible = visible,
@@ -92,8 +97,12 @@ fun AudioTrackModal(
             val railWidth = minOf(maxWidth, 444.dp)
             val railMaxHeight = (maxHeight - 64.dp).coerceAtLeast(120.dp).coerceAtMost(620.dp)
             val panelMaxHeight = maxHeight
-            val hasAdjustments = showAudioDelay || showAudioAmplification || showCenterMix || showNightMode
+            val dubState by ShontiDub.state.collectAsState()
+            val dubVisible = showShontiDub && dubState.supported
+            val hasAdjustments = showAudioDelay || showAudioAmplification || showCenterMix || showNightMode || dubVisible
             val adjustments: @Composable () -> Unit = {
+                if (dubVisible) ShontiDubSection(dubState, Modifier.padding(top = 12.dp))
+
                 if (showAudioDelay) {
                     AudioDelaySection(
                         delayMs = audioDelayMs,
@@ -361,7 +370,7 @@ private fun AudioAmplificationSection(
 }
 
 @Composable
-private fun AudioToggleChip(
+internal fun AudioToggleChip(
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -375,7 +384,7 @@ private fun AudioToggleChip(
 
 /** A chip that is highlighted with a check mark while [checked]; [interaction] makes it clickable. */
 @Composable
-private fun AudioChip(
+internal fun AudioChip(
     label: String,
     checked: Boolean,
     interaction: Modifier,

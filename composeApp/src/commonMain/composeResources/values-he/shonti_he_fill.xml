@@ -481,6 +481,7 @@
     <string name="settings_playback_toolbar_placement_arrow">חץ</string>
     <string name="settings_playback_toolbar_placement_off">כבוי</string>
     <string name="player_toolbar_button_resize">גודל תמונה</string>
+    <string name="player_toolbar_button_dub">דיבוב AI לעברית (אנדרואיד, טלפונים חזקים)</string>
     <string name="player_toolbar_button_quality">איכות</string>
     <string name="player_night_mode">מצב לילה</string>
     <string name="player_night_mode_on">פועל</string>

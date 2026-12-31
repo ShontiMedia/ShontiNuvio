@@ -676,6 +676,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         val portraitPlayback by PlayerOrientationPreference.portrait.collectAsStateWithLifecycle()
         val pipAvailable = isIos && playerSettingsUiState.miniPlayerEnabled &&
             playerController?.isPictureInPictureSupported() == true
+        val dubSupported = com.nuvio.app.shonti.dub.ShontiDub.state.collectAsState().value
+            .let { it.supported && !it.tooSlow }
         PlayerControlsShell(
             title = if (isLiveTvPlayback) activeStreamTitle else title,
             titleLogo = playerTitleLogo,
@@ -747,6 +749,14 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                 refreshTracks()
                 showAudioModal = true
             },
+            onDubClick = if (dubSupported && !isLiveTvPlayback && playbackSnapshot.castDeviceName == null) {
+                {
+                    if (!toggleShontiDub()) {
+                        refreshTracks()
+                        showAudioModal = true
+                    }
+                }
+            } else null,
             onCastClick = if (playbackSnapshot.castAvailable || playbackSnapshot.castDeviceName != null) {
                 { playerController?.showCastDialog() }
             } else null,
@@ -1213,6 +1223,7 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
         showNightMode = playerController?.supportsNightMode == true,
         nightMode = playerSettingsUiState.nightMode,
         onNightModeChanged = { mode -> setNightMode(mode) },
+        showShontiDub = !isLiveTvPlayback,
         showSubtitleModal = showSubtitleModal,
         subtitleTracks = serverSubtitleTracks.ifEmpty { subtitleTracks },
         selectedSubtitleIndex = if (serverSubtitleTracks.isEmpty()) {

@@ -11,3 +11,10 @@ add_library(nuvio_swvideo SHARED sw_video.c)
 target_include_directories(nuvio_swvideo PRIVATE ffmpeg)
 target_compile_options(nuvio_swvideo PRIVATE -O3 -Wall)
 target_link_libraries(nuvio_swvideo PRIVATE android dl log)
+
+# ShontiNuvio: the local dub. onnxruntime/ holds the C API header (MIT, version 16 of the API, which newer
+# runtimes still serve); the library itself is the one sherpa-onnx already ships.
+add_library(shonti_dub SHARED shonti_dub.c)
+target_include_directories(shonti_dub PRIVATE onnxruntime)
+target_compile_options(shonti_dub PRIVATE -O2 -Wall)
+target_link_libraries(shonti_dub PRIVATE dl)
