@@ -46,6 +46,9 @@ object StreamsRepository {
 
     private var activeJob: Job? = null
     private var activeRequestKey: String? = null
+
+    /** The list on screen misses sources, as playback started before its search ended. */
+    private var searchInterrupted = false
     private var deferredBadges: DeferredStreamBadges? = null
 
     init {
@@ -111,8 +114,10 @@ object StreamsRepository {
         )
         val requestKey = "$requestToken::pluginsGrouped=${pluginUiState.groupStreamsByRepository}"
         val currentState = _uiState.value
+        val resuming = !forceRefresh && activeRequestKey == requestKey && searchInterrupted
         if (
             !forceRefresh &&
+            !resuming &&
             activeRequestKey == requestKey &&
             (currentState.groups.isNotEmpty() || currentState.emptyStateReason != null || currentState.isAnyLoading)
         ) {
@@ -126,7 +131,10 @@ object StreamsRepository {
         activeJob?.cancel()
         deferredBadges?.cancel()
         deferredBadges = null
-        _uiState.value = StreamsUiState(requestToken = requestToken)
+        searchInterrupted = false
+        // Back from playback, the sources already found stay on screen while the rest of the search joins them.
+        val shownGroups = if (resuming) currentState.groups.associateBy { it.addonId } else emptyMap()
+        if (!resuming) _uiState.value = StreamsUiState(requestToken = requestToken)
 
         PlayerSettingsRepository.ensureLoaded()
         val playerSettings = PlayerSettingsRepository.uiState.value
@@ -139,10 +147,12 @@ object StreamsRepository {
         )
         val autoPlayMode = playerSettings.streamAutoPlayMode
         val smartSettings = SmartStreamSettingsRepository.state.value
-        val smartAutoPlay = !manualSelection && smartSettings.autoPlay
+        // Coming back from a film must not start one again.
+        val autoPlayAllowed = !manualSelection && !resuming
+        val smartAutoPlay = autoPlayAllowed && smartSettings.autoPlay
         val smartDevice = if (smartAutoPlay) currentSmartDeviceProfile() else null
         val isAutoPlayEnabled = smartAutoPlay || (
-            !manualSelection && autoPlayMode != StreamAutoPlayMode.MANUAL &&
+            autoPlayAllowed && autoPlayMode != StreamAutoPlayMode.MANUAL &&
                 !(autoPlayMode == StreamAutoPlayMode.REGEX_MATCH &&
                     !StreamAutoPlayPolicy.isRegexSelectionConfigured(playerSettings.streamAutoPlayRegex))
             )
@@ -163,7 +173,7 @@ object StreamsRepository {
 
         // Enable direct auto-play flow if normal auto-play is enabled,
         // OR if we have a persisted binge group in MANUAL mode
-        val bingeGroupDirectFlow = !manualSelection &&
+        val bingeGroupDirectFlow = autoPlayAllowed &&
             persistedBingeGroup != null &&
             autoPlayMode == StreamAutoPlayMode.MANUAL
         val isDirectAutoPlayFlow = isAutoPlayEnabled || bingeGroupDirectFlow
@@ -325,6 +335,7 @@ object StreamsRepository {
             )
         } + serverSources.map { it.loadingGroup() } + listOfNotNull(usenetSource?.loadingGroup()),
             installedAddonOrder, preferredGroupIds)
+            .map { group -> shownGroups[group.addonId]?.copy(isLoading = true) ?: group }
         val initialGroups = listOfNotNull(downloadedGroup, cloudGroup) + placeholderGroups
         val isInitiallyLoading = initialGroups.any { it.isLoading }
         _uiState.value = StreamsUiState(
@@ -336,6 +347,7 @@ object StreamsRepository {
             isDirectAutoPlayFlow = isDirectAutoPlayFlow,
             autoPlayDecided = true,
             showDirectAutoPlayOverlay = isDirectAutoPlayFlow,
+            selectedFilter = currentState.selectedFilter.takeIf { resuming },
         )
 
         val badges = DeferredStreamBadges(scope, streamBadgeRules) { matched ->
@@ -351,6 +363,7 @@ object StreamsRepository {
                 .associate { it.addonId to it.scrapers.size }
                 .toMutableMap()
             val pluginFirstErrorByAddonId = mutableMapOf<String, String>()
+            val pluginStreamsByAddonId = mutableMapOf<String, List<StreamItem>>()
                 pluginProviderGroups.sumOf { it.scrapers.size } +
                 serverSources.size
 
@@ -594,6 +607,9 @@ object StreamsRepository {
                         if (!completion.error.isNullOrBlank() && pluginFirstErrorByAddonId[completion.addonId].isNullOrBlank()) {
                             pluginFirstErrorByAddonId[completion.addonId] = completion.error
                         }
+                        val found = pluginStreamsByAddonId[completion.addonId].orEmpty() +
+                            StreamBadgePresentation.applyToStreams(completion.streams, streamBadgeRules)
+                        pluginStreamsByAddonId[completion.addonId] = found
 
                         _uiState.update { current ->
                             val updated = StreamAutoPlaySelector.orderAddonStreams(
@@ -601,13 +617,12 @@ object StreamsRepository {
                                     if (group.addonId != completion.addonId) {
                                         group
                                     } else {
-                                        val mergedStreams = if (completion.streams.isEmpty()) {
-                                            group.streams
-                                        } else {
-                                            (group.streams + StreamBadgePresentation.applyToStreams(completion.streams, streamBadgeRules))
-                                                .sortedForGroupedDisplay()
-                                        }
                                         val stillLoading = remaining > 0
+                                        val mergedStreams = pluginStreamsToShow(
+                                            shown = group.streams,
+                                            found = found,
+                                            stillLoading = stillLoading,
+                                        )
                                         val finalError = if (mergedStreams.isEmpty() && !stillLoading) {
                                             pluginFirstErrorByAddonId[completion.addonId]
                                         } else {
@@ -715,6 +730,7 @@ object StreamsRepository {
         PluginRepository.setLocalPluginSearchPaused(true)
         activeJob?.cancel()
         activeJob = null
+        if (_uiState.value.isAnyLoading) searchInterrupted = true
         // This hands over to playback: badges wait so they don't slow its start.
         deferredBadges?.pause()
         _uiState.update { current ->
@@ -744,6 +760,7 @@ object StreamsRepository {
         deferredBadges?.cancel()
         deferredBadges = null
         activeRequestKey = null
+        searchInterrupted = false
         _uiState.value = StreamsUiState()
     }
 
@@ -792,5 +809,12 @@ object StreamsRepository {
         )
     }
 }
+
+/**
+ * The streams of a plugin group after one more of its scrapers answered. A search joined again reports its
+ * results from the start, so the longer list already on screen stays until [found] caught up with it.
+ */
+internal fun pluginStreamsToShow(shown: List<StreamItem>, found: List<StreamItem>, stillLoading: Boolean): List<StreamItem> =
+    if (stillLoading && found.size <= shown.size) shown else found.sortedForGroupedDisplay()
 
 private const val SMART_AUTOPLAY_UNLIMITED_WAIT_MS = 60_000L
