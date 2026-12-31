@@ -1,1 +1,0 @@
-• 📻 Music: when the queue ends, similar songs go on playing by themselves. You can turn this off on the "Now playing" screen, where a "More like this" button also builds a queue from the playing song.

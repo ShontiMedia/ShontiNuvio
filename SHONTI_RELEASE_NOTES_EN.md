@@ -1,5 +1,34 @@
 <!-- English notes, shown in the phone app's update window when the app language is not Hebrew. Keep in step with SHONTI_RELEASE_NOTES.md. -->
 What's new in this version:
+• Sources already found are kept when playback starts before the search ends
+• The skip button stays readable while the controls are hidden
+• The speed picker shows in the fold layout
+• The custom background stays out of the launch animation
+• Keys inside add-on links are hidden in the logs
+• 🎵 Music: "next" is quicker in the middle of a song too, and a song YouTube refuses for a moment gets another try instead of being skipped.
+• ⏭️ Skip intro works in more shows, and skip credits in more movies.
+• 🔄 Trakt moved its sign-in address, and the app now uses the new one.
+• 🔑 Disconnecting a Gemini key also deletes it from our server and disconnects every device linked to it.
+• 🛡️ The privacy policy is updated, and Settings > About links to it.
+• Sources screen: a "Full cards" switch in the filter sheet brings back the file name, release group and every detail on each card. Your choice is kept.
+• 📁 Folders that said "Addon not found" after signing in to a Nuvio account now open with their titles, and a new Nuvio account gets the Shonti build by itself. An account with add-ons you added yourself stays as it is.
+• 🎭 The Keshet 12, Reshet 13, Kan 11 and Kan Educational folders now have a row per genre (reality, drama, comedy and more), like on the TV.
+• The audio track stays when an ASS subtitle rebuilds the player
+• The next-episode card shows even after a short credits tail
+• Trakt and Simkl get only the missing episodes when you mark several as watched, and Trakt downloads only lists that changed
+• Profile fixes: plugins, Debrid settings and the cloud library stay with the right profile
+• Debrid keys are removed at sign-out
+• Folders no longer keep requesting a page that failed
+• A video file served at a playlist address plays
+• ✈️ Connecting Telegram: when the code or password is wrong, Telegram asks to wait, or there is no answer, the app says what happened and you can try again
+• ▶️ Changing the source before the film started goes on from your saved place, not from the beginning
+• 🎵 Music: you can link your Real-Debrid account with a short code, on the music add-ons screen, and play the music saved in it.
+• 📻 Music: when the queue ends, similar songs go on playing by themselves. You can turn this off on the "Now playing" screen, where a "More like this" button also builds a queue from the playing song.
+• 🎤 Music: a window with the song's lyrics that follows the line being sung when timing exists. The lyrics can be translated to a language you choose, on your own Gemini key.
+• 🎵 Music: a non-Hebrew song that is already in your debrid cloud (TorBox, Premiumize or Real-Debrid) plays from there instead of YouTube.
+• 🎵 Music: the next song is made ready ahead, so there is less waiting between songs.
+• 🎵 Music on Android: a song is loaded ahead to its end, and keeps playing when the internet drops in the middle.
+• 🧩 Changing your add-ons on the phone no longer undoes changes made on the TV or another device, and is kept when there is no internet
 • 📶 When the network returns after a longer cut, the video goes on sooner, Telegram films included
 • 📶 A short Wi-Fi drop no longer stops the video: the app reconnects and continues from the same point
 • ✈️ Telegram live broadcasts: the list is kept and opens at once next time, also after leaving a broadcast or the app. The first time, each broadcast shows as soon as it is found, without waiting for the whole check.

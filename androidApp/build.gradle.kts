@@ -226,7 +226,8 @@ abstract class CargoNdkBuild @Inject constructor(private val exec: ExecOperation
 val native = rootProject.layout.projectDirectory.dir("native")
 val rust = tasks.register<CargoNdkBuild>("buildRust") {
     workspace = native
-    sources.from(fileTree(native) { exclude("target/**", "**/*.md") })
+    // The usenet library is Go, built by its own task, which downloads into its folder while this one hashes its inputs.
+    sources.from(fileTree(native) { exclude("target/**", "usenet/**", "**/*.md") })
     crate = "aiostreams-native-android"
     abis = shontiAbis
     minSdk = libs.versions.android.minSdk.get().toInt()
