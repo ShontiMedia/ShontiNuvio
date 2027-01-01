@@ -20,7 +20,7 @@
     <string name="shonti_launcher_competing">Another app also takes the Home button: %1$s. Turn it off on the same TV screen, or the two will fight over it.</string>
     <string name="shonti_launcher_open_accessibility_other">Open that TV screen</string>
     <string name="shonti_launcher_apps_row_toggle">\"My apps\" row on Home</string>
-    <string name="shonti_launcher_apps_row_toggle_hint">Your apps (YouTube, Netflix…) at the bottom of the Home screen.</string>
+    <string name="shonti_launcher_apps_row_toggle_hint">Your apps (YouTube, Netflix…) on the Home screen, under \"Continue Watching\".</string>
     <string name="shonti_launcher_how_it_works">How it works: Home on the remote takes you back to ShontiNuvio. All the TV\'s apps, the TV settings and HDMI inputs are under \"Apps\" in the side menu. To go back to the TV\'s usual screen, turn off the switch above.</string>
 
     <string name="shonti_launcher_apps_title">Apps</string>

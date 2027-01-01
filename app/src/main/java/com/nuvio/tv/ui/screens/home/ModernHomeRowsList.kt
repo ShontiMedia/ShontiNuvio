@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +57,10 @@ import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
 import com.nuvio.tv.domain.model.FocusedPosterTrailerPlaybackTarget
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.isPlaceholder
+import com.nuvio.tv.shonti.launcher.LAUNCHER_APPS_ROW_KEY
+import com.nuvio.tv.shonti.launcher.LauncherAppsRow
+import com.nuvio.tv.shonti.launcher.LauncherAppsSlot
+import com.nuvio.tv.shonti.launcher.rememberLauncherAppsRowFilled
 import com.nuvio.tv.ui.util.StableList
 import com.nuvio.tv.ui.util.StableMap
 import com.nuvio.tv.ui.util.StableRef
@@ -167,6 +170,12 @@ internal fun ModernHomeRowsList(
     val layoutDirection = LocalLayoutDirection.current
     val verticalPrefetchImageLoader = context.imageLoader
     val latestCarouselRowsForImagePrefetch = rememberUpdatedState(carouselRows)
+    // ShontiNuvio launcher mode: "My apps" sits between the rows, so list indices and row indices differ.
+    val showLauncherAppsRow = showLauncherApps && rememberLauncherAppsRowFilled()
+    val appsSlot = remember(carouselRows, showLauncherAppsRow) {
+        LauncherAppsSlot(if (showLauncherAppsRow) carouselRows.list.launcherAppsSlot() else null)
+    }
+    val latestAppsSlot = rememberUpdatedState(appsSlot)
 
     LaunchedEffect(
         verticalPrefetchImageLoader,
@@ -189,8 +198,8 @@ internal fun ModernHomeRowsList(
             .collect { lastVisibleRowIndex ->
                 withContext(Dispatchers.IO) {
                     for (rowOffset in 1..prefetchAheadRows) {
-                        val row = latestCarouselRowsForImagePrefetch.value.list
-                            .getOrNull(lastVisibleRowIndex + rowOffset) ?: continue
+                        val rowIndex = latestAppsSlot.value.rowIndexAt(lastVisibleRowIndex + rowOffset) ?: continue
+                        val row = latestCarouselRowsForImagePrefetch.value.list.getOrNull(rowIndex) ?: continue
                         for (i in 0 until minOf(prefetchItemsPerRow, row.items.list.size)) {
                             val item = row.items.list[i]
                             val url = item.imageUrl ?: continue
@@ -238,7 +247,7 @@ internal fun ModernHomeRowsList(
             delay(240)
             val rows = latestCarouselRowsForLazy.value
             for (idx in firstVisible.coerceAtLeast(0)..(lastVisible + prefetchAheadForLazy)) {
-                val row = rows.list.getOrNull(idx) ?: continue
+                val row = latestAppsSlot.value.rowIndexAt(idx)?.let { rows.list.getOrNull(it) } ?: continue
                 if (row.isLoading && row.items.list.firstOrNull()?.imageUrl.isPlaceholder()) {
                     val legacyKey = catalogRowLegacyKey(
                         row.addonId ?: continue,
@@ -269,7 +278,8 @@ internal fun ModernHomeRowsList(
         snapshotFlow {
             val rows = latestCarouselRowsForLazy.value.list
             verticalRowListState.layoutInfo.visibleItemsInfo.any { visibleRow ->
-                rows.getOrNull(visibleRow.index)?.showsPlaceholderShimmer() == true
+                latestAppsSlot.value.rowIndexAt(visibleRow.index)
+                    ?.let { rows.getOrNull(it) }?.showsPlaceholderShimmer() == true
             }
         }
             .distinctUntilChanged()
@@ -282,7 +292,6 @@ internal fun ModernHomeRowsList(
     val lastRapidNavRowKeyRef = remember { arrayOfNulls<String>(1) }
     val rowFadeDistancePx = with(LocalDensity.current) { 160.dp.toPx() }
 
-    val showLauncherAppsRow = showLauncherApps && com.nuvio.tv.shonti.launcher.rememberLauncherAppsRowVisible() // ShontiNuvio launcher mode
     CompositionLocalProvider(
         LocalBringIntoViewSpec provides verticalRowBringIntoViewSpec,
         LocalFastScrollActive provides isFastScrolling,
@@ -333,7 +342,7 @@ internal fun ModernHomeRowsList(
                     onFastScrollingChanged = onFastScrollingChanged,
                     shouldHaltForward = {
                         val info = verticalRowListState.layoutInfo
-                        val lastIdx = carouselRows.list.size - 1
+                        val lastIdx = appsSlot.lazyIndexOf(carouselRows.list.size - 1)
                         val lastVisible = info.visibleItemsInfo.lastOrNull { it.index == lastIdx }
                         lastIdx >= 0 && lastVisible != null &&
                             lastVisible.offset + lastVisible.size <= info.viewportEndOffset
@@ -341,7 +350,7 @@ internal fun ModernHomeRowsList(
                     resolveVerticalLanding = { sign ->
                         val layoutInfo = verticalRowListState.layoutInfo
                         val visibleItems = layoutInfo.visibleItemsInfo
-                        val lastIdx = carouselRows.list.size - 1
+                        val lastIdx = appsSlot.lazyIndexOf(carouselRows.list.size - 1)
                         val viewportEnd = layoutInfo.viewportEndOffset
                         val lastRowAtBottom = lastIdx >= 0 &&
                             visibleItems.lastOrNull { it.index == lastIdx }?.let {
@@ -360,7 +369,11 @@ internal fun ModernHomeRowsList(
                                     ?: visibleItems.firstOrNull()?.index
                                     ?: verticalRowListState.firstVisibleItemIndex
                         }
-                        val targetRow = carouselRows.list.getOrNull(targetRowIndex)
+                        // "My apps" has no saved focus of its own: the row under it takes the landing.
+                        val targetRow = carouselRows.list.getOrNull(
+                            appsSlot.rowIndexAt(targetRowIndex)
+                                ?: targetRowIndex.coerceAtMost(carouselRows.list.lastIndex)
+                        )
                         if (targetRow == null) null
                         else {
                             val savedIdx = (focusedItemByRowMap[targetRow.key] ?: 0)
@@ -377,18 +390,45 @@ internal fun ModernHomeRowsList(
             contentPadding = PaddingValues(bottom = rowsViewportHeight),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl)
         ) {
-            itemsIndexed(
-                items = carouselRows.list,
-                key = { index, row -> "${row.key}_$index" },
-                contentType = { _, row ->
+            items(
+                count = carouselRows.list.size + (if (appsSlot.slot != null) 1 else 0),
+                key = { lazyIndex ->
+                    appsSlot.rowIndexAt(lazyIndex)?.let { index -> "${carouselRows.list[index].key}_$index" }
+                        ?: LAUNCHER_APPS_ROW_KEY
+                },
+                contentType = { lazyIndex ->
+                    val row = appsSlot.rowIndexAt(lazyIndex)?.let { carouselRows.list[it] }
                     when {
+                        row == null -> LAUNCHER_APPS_ROW_KEY
                         row.key == MODERN_CONTINUE_WATCHING_ROW_KEY || row.key == MODERN_UPCOMING_ROW_KEY -> "modern_cw_row"
                         row.key == com.nuvio.tv.ui.reshaped.livetv.LIVE_NOW_ROW_KEY -> "shonti_live_now_row"
                         row.items.list.firstOrNull()?.payload is ModernPayload.CollectionFolder -> "modern_collection_row"
                         else -> "modern_catalog_row"
                     }
                 }
-            ) { _, row ->
+            ) { lazyIndex ->
+                val rowBottomPx = remember { mutableFloatStateOf(Float.MAX_VALUE) }
+                val fadeAtTop = Modifier
+                    .onPlaced { rowBottomPx.floatValue = it.positionInParent().y + it.size.height }
+                    .graphicsLayer {
+                        val visible = (rowBottomPx.floatValue / rowFadeDistancePx).coerceIn(0f, 1f)
+                        alpha = visible * visible
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    }
+                val rowIndex = appsSlot.rowIndexAt(lazyIndex)
+                if (rowIndex == null) {
+                    // ShontiNuvio launcher mode: "My apps", under Continue watching.
+                    LauncherAppsRow(
+                        modifier = fadeAtTop,
+                        // An app is no title: the last one does not stay open or play on over the apps.
+                        onFocused = {
+                            if (focusedCatalogSelection.value != null) onFocusedCatalogSelectionChange(null)
+                            if (expandedCatalogFocusKey.value != null) onExpandedCatalogFocusKeyChange(null)
+                        }
+                    )
+                    return@items
+                }
+                val row = carouselRows.list[rowIndex]
                 val stableOnContinueWatchingOptions = remember(onContinueWatchingOptions) {
                     { item: ContinueWatchingItem -> onContinueWatchingOptions(item) }
                 }
@@ -452,16 +492,7 @@ internal fun ModernHomeRowsList(
                         }
                     }
                 }
-                val rowBottomPx = remember { mutableFloatStateOf(Float.MAX_VALUE) }
-                Box(
-                    modifier = Modifier
-                        .onPlaced { rowBottomPx.floatValue = it.positionInParent().y + it.size.height }
-                        .graphicsLayer {
-                            val visible = (rowBottomPx.floatValue / rowFadeDistancePx).coerceIn(0f, 1f)
-                            alpha = visible * visible
-                            compositingStrategy = CompositingStrategy.ModulateAlpha
-                        }
-                ) {
+                Box(modifier = fadeAtTop) {
                     ModernRowSection(
                         row = row,
                         isActiveRow = isActiveRowLambda,
@@ -519,12 +550,6 @@ internal fun ModernHomeRowsList(
                             StableRef(mutableMapOf())
                         }
                     )
-                }
-            }
-            // ShontiNuvio launcher mode: "My apps" after the last row (after the rows, so row indices stay as they are).
-            if (showLauncherAppsRow) {
-                item(key = com.nuvio.tv.shonti.launcher.LAUNCHER_APPS_ROW_KEY, contentType = "shonti_launcher_apps_row") {
-                    com.nuvio.tv.shonti.launcher.LauncherAppsRow()
                 }
             }
         }

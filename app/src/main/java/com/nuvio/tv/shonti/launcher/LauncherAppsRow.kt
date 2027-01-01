@@ -42,6 +42,31 @@ fun rememberLauncherAppsRowVisible(): Boolean {
     return enabled == true && appsRow != false
 }
 
+/** [rememberLauncherAppsRowVisible], and there are apps to show: an empty row between two others is a gap. */
+@Composable
+fun rememberLauncherAppsRowFilled(): Boolean {
+    if (!rememberLauncherAppsRowVisible()) return false
+    val viewModel: InstalledAppsViewModel = hiltViewModel()
+    val apps by viewModel.homeApps.collectAsStateWithLifecycle()
+    return apps.isNotEmpty()
+}
+
+/**
+ * Where "My apps" sits in a list of Home rows: [slot] rows come before it, the others after it. Null means it is
+ * not shown. Everything that reads the lazy list's indices goes through here, as they count "My apps" too.
+ */
+internal data class LauncherAppsSlot(val slot: Int?) {
+    /** The row at this place of the lazy list; null for "My apps" itself. */
+    fun rowIndexAt(lazyIndex: Int): Int? = when {
+        slot == null || lazyIndex < slot -> lazyIndex
+        lazyIndex == slot -> null
+        else -> lazyIndex - 1
+    }
+
+    /** The place of this row in the lazy list. */
+    fun lazyIndexOf(rowIndex: Int): Int = if (slot == null || rowIndex < slot) rowIndex else rowIndex + 1
+}
+
 /**
  * ShontiNuvio launcher mode: "My apps" on the Home screen. OK opens an app; the full list (and moving or hiding apps)
  * is on the Apps page in the side menu.
