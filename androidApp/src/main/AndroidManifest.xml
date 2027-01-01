@@ -250,15 +250,25 @@
             android:foregroundServiceType="mediaPlayback"
             android:stopWithTask="false" />
 
-        <!-- ShontiNuvio music screen: notification + lock-screen controls, plays in the background -->
+        <!-- ShontiNuvio music screen: notification + lock-screen controls, plays in the background; Android Auto -->
         <service
             android:name="com.nuvio.app.features.music.ShontiMusicService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <!-- The covers in the car's lists: Android Auto reads them from here -->
+        <provider
+            android:name="com.nuvio.app.features.music.CarArtProvider"
+            android:authorities="${applicationId}.carart"
+            android:exported="true" />
 
         <receiver
             android:name="com.nuvio.app.features.player.PlayerNowPlayingActionReceiver"

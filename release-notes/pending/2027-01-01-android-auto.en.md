@@ -1,0 +1,1 @@
+• 🚗 Android Auto: pick and play your music and podcasts from the car's screen, also by voice search. For the app to show up in the car, turn on "Unknown sources" once in Android Auto's developer settings
