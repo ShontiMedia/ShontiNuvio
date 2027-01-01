@@ -38,6 +38,9 @@ data class MusicPlayerState(
     val current: MusicTrack? get() = queue.getOrNull(index)
     val hasNext: Boolean get() = index in 0 until queue.lastIndex
     val hasPrevious: Boolean get() = index > 0
+
+    /** A podcast episode, not a song: no radio, lyrics, clip or likes. */
+    val isPodcast: Boolean get() = current?.isPodcast == true
 }
 
 /** What the lock screen / notification shows for the playing song. */
@@ -63,6 +66,10 @@ object MusicPlayer : MusicEngineListener {
     private const val LONGEST_WAIT_MS = 65_000L
     private const val RADIO_WAIT_MS = 15_000L
     private const val RADIO_RETRY_MS = 30_000L
+    private const val NOTE_EVERY_MS = 15_000L
+    /** Podcasts: how far the two skip buttons (also a headset's next / previous) go. */
+    const val SKIP_BACK_MS = 15_000L
+    const val SKIP_ON_MS = 30_000L
     private val youtube by lazy { InAppYouTubeExtractor() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val stateFlow = MutableStateFlow(MusicPlayerState())
@@ -108,6 +115,11 @@ object MusicPlayer : MusicEngineListener {
     private var radioThenNext = false
     /** Links that came from the viewer's debrid cloud. */
     private val debridUrls = mutableSetOf<String>()
+    /** The episode's place as it was last written down, and when. */
+    private var notedMs = -1L
+    private var notedAt = 0L
+    /** The episode was heard to its end: where the player stands says nothing any more. */
+    private var episodeDone = false
 
     private fun ensureListener() {
         if (!listenerSet) {
@@ -121,6 +133,7 @@ object MusicPlayer : MusicEngineListener {
         if (tracks.isEmpty()) return
         ensureListener()
         forgetRadio()
+        noteEpisode()
         originalOrder = tracks
         val queue: List<MusicTrack>
         val index: Int
@@ -133,6 +146,7 @@ object MusicPlayer : MusicEngineListener {
             index = startIndex.coerceIn(0, tracks.lastIndex)
         }
         stateFlow.value = stateFlow.value.copy(queue = queue, index = index, shuffle = shuffle, error = null)
+        if (stateFlow.value.isPodcast) stateFlow.value = stateFlow.value.copy(repeatOne = false)
         skipsInARow = 0
         refusedWaits = 0
         retrying = false
@@ -157,6 +171,7 @@ object MusicPlayer : MusicEngineListener {
     fun jumpTo(index: Int) {
         val s = stateFlow.value
         if (index !in s.queue.indices) return
+        noteEpisode()
         stateFlow.value = s.copy(index = index)
         skipsInARow = 0
         refusedWaits = 0
@@ -167,6 +182,7 @@ object MusicPlayer : MusicEngineListener {
 
     fun togglePlay() {
         val s = stateFlow.value
+        episodeDone = false
         when {
             s.current == null -> Unit
             // Offline: ask again now instead of at the next check.
@@ -186,7 +202,7 @@ object MusicPlayer : MusicEngineListener {
 
     fun next() {
         val s = stateFlow.value
-        if (s.hasNext) jumpTo(s.index + 1) else if (s.queue.isNotEmpty()) {
+        if (s.hasNext) jumpTo(s.index + 1) else if (s.queue.isNotEmpty() && !s.isPodcast) {
             MusicAudioEngine.pause()
             MusicAudioEngine.seekTo(0)
             goOnWithRadio()
@@ -196,6 +212,11 @@ object MusicPlayer : MusicEngineListener {
 
     fun previous() {
         val s = stateFlow.value
+        if (s.isPodcast) {
+            // Starting an hour-long episode over by a slip of the finger would lose the place in it.
+            if (s.hasPrevious) jumpTo(s.index - 1)
+            return
+        }
         // like every player: past 3 seconds "previous" restarts the song
         if (MusicAudioEngine.positionMs() > 3_000 || !s.hasPrevious) {
             seekTo(0)
@@ -205,9 +226,42 @@ object MusicPlayer : MusicEngineListener {
     }
 
     fun seekTo(positionMs: Long) {
+        episodeDone = false
         if (!engineHasCurrent) startAtMs = positionMs.coerceAtLeast(0)
         MusicAudioEngine.seekTo(positionMs)
         refreshNow()
+    }
+
+    /** [byMs] on, or back when it is negative. */
+    fun skip(byMs: Long) {
+        val s = stateFlow.value
+        if (s.current == null) return
+        val from = if (engineHasCurrent) MusicAudioEngine.positionMs() else startAtMs
+        val to = (from + byMs).coerceAtLeast(0)
+        // Not past the end: that would mark it as heard.
+        seekTo(if (s.durationMs > 0) to.coerceAtMost((s.durationMs - 1_000).coerceAtLeast(0)) else to)
+    }
+
+    fun setPodcastSpeed(speed: Float) {
+        PodcastLibrary.setSpeed(speed)
+        if (engineHasCurrent && stateFlow.value.isPodcast) MusicAudioEngine.setSpeed(speed)
+    }
+
+    /** Writes down where the episode is. The queue must still be at it. */
+    private fun noteEpisode() {
+        val s = stateFlow.value
+        val episode = s.current?.takeIf { it.isPodcast } ?: return
+        if (!engineHasCurrent || episodeDone) return
+        notedMs = MusicAudioEngine.positionMs()
+        notedAt = now()
+        PodcastLibrary.noteProgress(episode, notedMs, MusicAudioEngine.durationMs())
+    }
+
+    /** Every few seconds while it plays, and once it is paused or moved. */
+    private fun noteEpisodeInTime() {
+        if (!stateFlow.value.isPodcast || !engineHasCurrent || episodeDone) return
+        val moved = MusicAudioEngine.positionMs() != notedMs
+        if (moved && (now() - notedAt >= NOTE_EVERY_MS || !MusicAudioEngine.wantsToPlay())) noteEpisode()
     }
 
     fun toggleShuffle() {
@@ -227,6 +281,7 @@ object MusicPlayer : MusicEngineListener {
     }
 
     fun stop() {
+        noteEpisode()
         loadJob?.cancel()
         forgetNext()
         forgetRadio()
@@ -240,8 +295,13 @@ object MusicPlayer : MusicEngineListener {
         stateFlow.value = MusicPlayerState()
     }
 
-    private fun startCurrent(fromMs: Long = 0) {
+    private fun startCurrent(from: Long? = null) {
         val track = stateFlow.value.current ?: return
+        // An episode carries on from where it was stopped last time.
+        val fromMs = from ?: if (track.isPodcast) PodcastLibrary.startMs(track) else 0
+        notedMs = -1
+        notedAt = now()
+        episodeDone = false
         loadJob?.cancel()
         // Being looked up already (it was the next song): wait for that answer instead of asking twice.
         val underWay = nextJob?.takeIf { it.isActive && nextJobSong == track.key() }
@@ -260,7 +320,7 @@ object MusicPlayer : MusicEngineListener {
             if (ready != null) {
                 stateFlow.value = stateFlow.value.copy(youtubeId = ready.youtubeId)
                 playFrom(track, ready.url)
-                MusicLibrary.notePlayed(track)
+                if (!track.isPodcast) MusicLibrary.notePlayed(track)
                 return@launch
             }
             val link = findMusicLink(
@@ -273,9 +333,9 @@ object MusicPlayer : MusicEngineListener {
             when (link) {
                 is MusicLink.Found -> {
                     playFrom(track, link.url)
-                    MusicLibrary.notePlayed(track)
+                    if (!track.isPodcast) MusicLibrary.notePlayed(track)
                 }
-                MusicLink.None -> failed(heEn("אין מקור לשיר הזה", "No source for this song"))
+                MusicLink.None -> failed(if (track.isPodcast) episodeMessage() else heEn("אין מקור לשיר הזה", "No source for this song"))
                 MusicLink.Offline -> stayOffline()
             }
         }
@@ -301,7 +361,7 @@ object MusicPlayer : MusicEngineListener {
             ) { lookUp(track, refused, onVideo = ::showVideo) }
             when (link) {
                 is MusicLink.Found -> playFrom(track, link.url)
-                MusicLink.None -> failed(heEn("השיר נקטע ולא נמצא לו קישור חדש", "The song broke off and no new link was found"))
+                MusicLink.None -> failed(if (track.isPodcast) episodeMessage() else heEn("השיר נקטע ולא נמצא לו קישור חדש", "The song broke off and no new link was found"))
                 MusicLink.Offline -> stayOffline()
             }
         }
@@ -309,6 +369,7 @@ object MusicPlayer : MusicEngineListener {
 
     /** YouTube refused for now, and the song may wait for it once more instead of being skipped. */
     private fun waitForYouTube(): Boolean {
+        if (stateFlow.value.isPodcast) return false
         if (!youtube.isRateLimited() || youtube.rateLimitRemainingMs() > LONGEST_WAIT_MS || refusedWaits >= 1) return false
         refusedWaits++
         stateFlow.value = stateFlow.value.copy(error = heEn("יוטיוב לא עונה כרגע. מנסים שוב תוך דקה", "YouTube isn't answering right now. Trying again within a minute"))
@@ -328,7 +389,11 @@ object MusicPlayer : MusicEngineListener {
         stateFlow.value = stateFlow.value.copy(isLoading = false, isPlaying = false, error = heEn("אין חיבור לאינטרנט", "No internet connection"))
     }
 
-    private fun offlineMessage() = heEn("אין חיבור לאינטרנט. השיר ימשיך כשהחיבור יחזור", "No internet connection. The song carries on when it is back")
+    private fun episodeMessage() = heEn("לא הצלחנו לנגן את הפרק הזה. נסו שוב עוד מעט", "Could not play this episode. Try again in a while")
+
+    private fun offlineMessage() = if (stateFlow.value.isPodcast) {
+        heEn("אין חיבור לאינטרנט. הפרק ימשיך כשהחיבור יחזור", "No internet connection. The episode carries on when it is back")
+    } else heEn("אין חיבור לאינטרנט. השיר ימשיך כשהחיבור יחזור", "No internet connection. The song carries on when it is back")
 
     private fun playFrom(track: MusicTrack, url: String) {
         currentUrl = url
@@ -338,6 +403,7 @@ object MusicPlayer : MusicEngineListener {
             startAtMs,
             paused = startPaused,
         )
+        MusicAudioEngine.setSpeed(if (track.isPodcast) PodcastLibrary.speed.value else 1f)
         startPaused = false
         engineHasCurrent = true
         engineHasNext = false
@@ -397,7 +463,7 @@ object MusicPlayer : MusicEngineListener {
     /** The last song is playing: similar ones join the queue in good time, so that the next one can be made ready too. */
     private fun extendWithRadio() {
         val s = stateFlow.value
-        if (s.hasNext || s.repeatOne || !MusicRadio.auto.value || !engineHasCurrent) return
+        if (s.isPodcast || s.hasNext || s.repeatOne || !MusicRadio.auto.value || !engineHasCurrent) return
         if (radioJob?.isActive == true || radioAsked == songKey() || now() < radioNotBefore) return
         if (!MusicAudioEngine.isPlaying() || MusicAudioEngine.positionMs() < MusicNextUp.SETTLED_MS) return
         askRadio(seeds = s.queue.asReversed(), replace = false)
@@ -406,7 +472,7 @@ object MusicPlayer : MusicEngineListener {
     /** Nothing is left to play: wait for the radio's first song, if there may be one. */
     private fun goOnWithRadio() {
         val s = stateFlow.value
-        if (!MusicRadio.auto.value || s.repeatOne) return
+        if (s.isPodcast || !MusicRadio.auto.value || s.repeatOne) return
         val place = songKey()
         if (radioJob?.isActive != true || radioFor != place) {
             if (radioAsked == place) return
@@ -484,6 +550,7 @@ object MusicPlayer : MusicEngineListener {
     }
 
     private suspend fun resolveSound(track: MusicTrack, refusedUrl: String?, onVideo: (String) -> Unit): String? {
+        if (track.isPodcast) return episodeSound(track, refusedUrl)
         // Our own add-on always answers with YouTube: no need to wait for it before looking in the debrid cloud.
         val ours = track.addonBase == MusicLibrary.SHONTI_MUSIC_URL
         if (ours) debridSound(track, refusedUrl)?.let { return it }
@@ -495,6 +562,13 @@ object MusicPlayer : MusicEngineListener {
         }
         onVideo(youtubeId)
         return youtube.extractAudioUrl("https://www.youtube.com/watch?v=$youtubeId", refusedUrl)
+    }
+
+    /** An episode's sound is a plain file. One that stopped working may have moved: its feed knows. */
+    private suspend fun episodeSound(track: MusicTrack, refusedUrl: String?): String? {
+        if (refusedUrl == null) return track.streamUrl
+        val show = PodcastLibrary.shows.value.firstOrNull { it.id == track.albumId } ?: track.albumId?.let { PodcastDirectory.show(it) }
+        return show?.let { PodcastDirectory.episodes(it, fresh = true) }?.firstOrNull { it.track.sameAs(track) }?.track?.streamUrl ?: track.streamUrl
     }
 
     /** The song from the viewer's debrid cloud. Null (not there, too slow, just failed): YouTube has it. */
@@ -557,6 +631,7 @@ object MusicPlayer : MusicEngineListener {
         tickJob = scope.launch {
             while (isActive) {
                 refreshNow()
+                noteEpisodeInTime()
                 prepareNext()
                 extendWithRadio()
                 delay(500)
@@ -585,11 +660,16 @@ object MusicPlayer : MusicEngineListener {
         if (!engineHasCurrent) return
         val s = stateFlow.value
         val at = MusicAudioEngine.positionMs()
-        val listedMs = (s.current?.durationSec ?: 0) * 1000L
+        // A feed's length is often wrong: the host puts advertisements into the file.
+        val listedMs = if (s.isPodcast) 0 else (s.current?.durationSec ?: 0) * 1000L
         if (recovery.endedEarly(songKey(), at, MusicAudioEngine.durationMs(), listedMs)) {
             Log.w(TAG, "ended early at ${at / 1000} s, getting a new link")
             recoverCurrent(at, paused = false)
             return
+        }
+        s.current?.takeIf { it.isPodcast }?.let {
+            PodcastLibrary.noteDone(it, MusicAudioEngine.durationMs())
+            episodeDone = true
         }
         when {
             s.repeatOne -> {
@@ -600,6 +680,10 @@ object MusicPlayer : MusicEngineListener {
             else -> {
                 // Play must not go on to a song that has left the queue.
                 forgetNext()
+                if (s.isPodcast) {
+                    MusicAudioEngine.pause()
+                    MusicAudioEngine.seekTo(0)
+                }
                 goOnWithRadio()
                 refreshNow()
             }
@@ -623,7 +707,7 @@ object MusicPlayer : MusicEngineListener {
         engineHasCurrent = false
         stateFlow.value = s.copy(isLoading = false, isPlaying = false, error = message)
         // Paused, or its clip is on screen: nothing else starts playing by itself.
-        if (startPaused) return
+        if (startPaused || s.isPodcast) return
         // a song with no source is skipped, but at most 2 in a row: when YouTube blocks for a while
         // ("confirm you're not a bot") every song fails, so go back to the first one and stop there
         // instead of racing through the queue
@@ -652,7 +736,7 @@ object MusicPlayer : MusicEngineListener {
 
     private fun blockedMessage() = heEn("יוטיוב חוסם כרגע. נסו שוב בעוד כמה דקות", "YouTube is blocking for now. Try again in a few minutes")
 
-    override fun onRemoteNext() = next()
-    override fun onRemotePrevious() = previous()
+    override fun onRemoteNext() = if (stateFlow.value.isPodcast) skip(SKIP_ON_MS) else next()
+    override fun onRemotePrevious() = if (stateFlow.value.isPodcast) skip(-SKIP_BACK_MS) else previous()
     override fun onRemotePlayPause() = togglePlay()
 }

@@ -194,6 +194,9 @@ object MusicAudioEngine {
     fun positionMs(): Long = exo?.currentPosition ?: 0
     fun durationMs(): Long = exo?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0
 
+    /** 1: as recorded. Stays for what plays after this, until it is set again. */
+    fun setSpeed(speed: Float) { exo?.takeIf { it.playbackParameters.speed != speed }?.setPlaybackSpeed(speed) }
+
     fun setListener(listener: MusicEngineListener) {
         this.listener = listener
     }
