@@ -147,9 +147,11 @@ android {
         targetSdk = 36
         // ShontiNuvio: CI stamps each build (SHONTI_BUILD_NUMBER = run number) so the in-app
         // updater sees 1.2.0-beta.8-autosync.N as newer than the installed build.
+        // Official is at 1.2.0 (01.01), but a name without a pre-release part makes a fresh install pick the
+        // Stable channel, which skips our pre-release GitHub releases. Keep beta.11 until the updater is changed.
         val shontiBaseVersion = "1.2.0-beta.11"
         val shontiBuildNumber = System.getenv("SHONTI_BUILD_NUMBER")?.trim()?.toIntOrNull()
-        versionCode = if (shontiBuildNumber != null) 1100 + shontiBuildNumber else 1090
+        versionCode = if (shontiBuildNumber != null) 1100 + shontiBuildNumber else 1091
         versionName = if (shontiBuildNumber != null) "$shontiBaseVersion-autosync.$shontiBuildNumber" else shontiBaseVersion
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
