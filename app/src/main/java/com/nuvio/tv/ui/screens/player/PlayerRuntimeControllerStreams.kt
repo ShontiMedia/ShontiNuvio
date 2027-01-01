@@ -2261,6 +2261,13 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                 playerSettings.streamAutoPlayTimeoutSeconds != 0 &&
                 (watchedPassesFilters || currentStreamBingeGroup != null)
 
+            // Shonti: Telegram answers first; it does not win the next episode while debrid is still searching.
+            val telegramHold = com.nuvio.tv.shonti.ShontiTelegramHold(
+                watchingTelegram = watchedAddonName != null &&
+                    com.nuvio.tv.shonti.ShontiSourceTiers.isTelegramName(watchedAddonName),
+                instantPick = playerSettings.streamAutoPlayTimeoutSeconds == 0
+            )
+
             fun watchedAddonOnly(data: List<AddonStreams>): List<AddonStreams> =
                 if (watchedAddonName == null) {
                     emptyList()
@@ -2286,7 +2293,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                     preferredServerNames,
                     watchedAddonName
                 )
-                val allStreams = orderedStreams.flattenInSearchOrder()
+                val allStreams = telegramHold.order(orderedStreams.flattenInSearchOrder())
                 StreamAutoPlaySelector.selectAutoPlayStreamAsync(
                     streams = allStreams,
                     mode = effectiveMode,
@@ -2393,7 +2400,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
 
             suspend fun selectFromResults() {
                 if (autoSelectTriggered) return
-                lastSuccessData?.let { data -> tryFinalSelect(data)?.let { recordSelection(it) } }
+                lastSuccessData?.let { data -> tryFinalSelect(telegramHold.ready(data))?.let { recordSelection(it) } }
             }
 
             val timeoutSeconds = playerSettings.streamAutoPlayTimeoutSeconds
@@ -2417,10 +2424,11 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                                 holdForWatchedAddon = false
                             }
                             if (!autoSelectTriggered && !holdForWatchedAddon) {
+                                val ready = telegramHold.ready(result.data)
                                 val candidate = when {
-                                    timeoutElapsed -> tryWatchedAddon(result.data) ?: trySelectStream(result.data)
+                                    timeoutElapsed -> tryWatchedAddon(ready) ?: trySelectStream(ready)
                                     playerSettings.streamAutoPlayPreferBingeGroupForNextEpisode ->
-                                        tryBingeGroupOnly(result.data)
+                                        tryBingeGroupOnly(ready)
                                     else -> null
                                 }
                                 if (candidate != null) recordSelection(candidate)
@@ -2433,6 +2441,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                 // Every addon has responded: take whatever matched, then settle so
                 // the waiting code below resumes even if nothing was selected.
                 holdForWatchedAddon = false
+                telegramHold.release()
                 if (!autoSelectTriggered) {
                     lastSuccessData?.let { data ->
                         (tryWatchedAddon(data) ?: trySelectStream(data))?.let { recordSelection(it) }
@@ -2453,6 +2462,12 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                     withTimeoutOrNull(timeoutMs) { searchSettled.await() }
                     selectFromResults()
                 }
+                // Only Telegram so far: give the other sources a little longer, then play it after all.
+                if (!autoSelectTriggered && telegramHold.isHoldingBack(lastSuccessData)) {
+                    withTimeoutOrNull(com.nuvio.tv.shonti.ShontiTelegramHold.EXTRA_WAIT_MS) { searchSettled.await() }
+                    telegramHold.release()
+                    selectFromResults()
+                }
                 innerJob.cancel()
             } else if (timeoutSeconds == 0) {
                 timeoutElapsed = true
@@ -2464,6 +2479,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                 innerJob.cancel()
             } else {
                 withTimeoutOrNull(NEXT_EPISODE_HARD_TIMEOUT_MS) { searchSettled.await() }
+                telegramHold.release()
                 selectFromResults()
                 innerJob.cancel()
             }
