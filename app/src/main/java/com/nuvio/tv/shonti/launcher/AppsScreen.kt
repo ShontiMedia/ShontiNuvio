@@ -255,9 +255,19 @@ private fun AppActionsDialog(
 ) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    // The dialog opens on a long press of OK, while OK is still held. Its release then landed on the first
+    // button ("Open"), which opened the app at once. So OK/Enter only count after a fresh press here.
+    var okArmed by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
+                .onPreviewKeyEvent { event ->
+                    if (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter) {
+                        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) okArmed = true
+                        if (!okArmed) return@onPreviewKeyEvent true
+                    }
+                    false
+                }
                 .background(NuvioTheme.colors.BackgroundCard, RoundedCornerShape(16.dp))
                 .padding(24.dp)
                 .width(360.dp),

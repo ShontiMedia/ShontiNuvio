@@ -358,6 +358,17 @@ internal fun List<HeroCarouselRow>.withLiveNowRow(
     return toMutableList().apply { add(leading.coerceAtLeast(1), row) }
 }
 
+/**
+ * ShontiNuvio launcher mode: how many rows come before "My apps". It follows Continue watching, Upcoming and
+ * "Live now", as in the Netflix look. Without them it is the second row: the first one takes the focus when Home opens.
+ */
+internal fun List<HeroCarouselRow>.launcherAppsSlot(): Int {
+    val leading = count { it.key == MODERN_CONTINUE_WATCHING_ROW_KEY || it.key == MODERN_UPCOMING_ROW_KEY }
+        .coerceAtLeast(1)
+    val liveNowNext = getOrNull(leading)?.key == com.nuvio.tv.ui.reshaped.livetv.LIVE_NOW_ROW_KEY
+    return (if (liveNowNext) leading + 1 else leading).coerceAtMost(size)
+}
+
 private fun buildLiveNowItem(entry: com.nuvio.tv.reshaped.livetv.LiveNowEntry, context: Context): ModernCarouselItem {
     val now = entry.now
     val next = entry.next?.let {

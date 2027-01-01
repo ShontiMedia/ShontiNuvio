@@ -20,7 +20,7 @@
     <string name="shonti_launcher_competing">עוד אפליקציה תופסת את כפתור הבית: %1$s. כבו אותה באותו מסך של הטלוויזיה, אחרת השתיים יריבו עליו.</string>
     <string name="shonti_launcher_open_accessibility_other">פתיחת המסך הזה</string>
     <string name="shonti_launcher_apps_row_toggle">שורת \"האפליקציות שלי\" בדף הבית</string>
-    <string name="shonti_launcher_apps_row_toggle_hint">האפליקציות שלכם (יוטיוב, נטפליקס…) בתחתית דף הבית.</string>
+    <string name="shonti_launcher_apps_row_toggle_hint">האפליקציות שלכם (יוטיוב, נטפליקס…) בדף הבית, מתחת ל\"המשך צפייה\".</string>
     <string name="shonti_launcher_how_it_works">איך זה עובד: כפתור הבית בשלט מחזיר לשונטי. כל האפליקציות של הטלוויזיה, הגדרות הטלוויזיה וכניסות ה-HDMI נמצאות ב\"אפליקציות\" בתפריט הצד. כדי לחזור למסך הרגיל של הטלוויזיה, כבו את המתג למעלה.</string>
 
     <string name="shonti_launcher_apps_title">אפליקציות</string>
