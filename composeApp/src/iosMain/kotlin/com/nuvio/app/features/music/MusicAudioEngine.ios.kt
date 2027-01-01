@@ -60,6 +60,7 @@ actual object MusicAudioEngine {
     /** Where the sound was when it last moved, and when: a stream that lost its network can hang without failing. */
     private var movedToMs = -1L
     private var movedAtMs = 0L
+    private var speed = 1f
 
     actual fun setListener(listener: MusicEngineListener) {
         this.listener = listener
@@ -126,6 +127,7 @@ actual object MusicAudioEngine {
 
     private fun startPlaying() {
         player?.play()
+        if (speed != 1f) player?.rate = speed
         playingAtMs = now()
         movedToMs = -1L
         movedAtMs = now()
@@ -195,6 +197,14 @@ actual object MusicAudioEngine {
         return seconds(item.duration.useContents { if (timescale > 0) value.toDouble() / timescale else 0.0 })
     }
 
+    /** Setting the rate of a paused player starts it. */
+    actual fun setSpeed(speed: Float) {
+        if (speed == this.speed) return
+        this.speed = speed
+        if (isPlaying()) player?.rate = speed
+        updateNowPlaying()
+    }
+
     private const val STALLED_MS = 20_000L
     private const val LOAD_AHEAD_SECONDS = 30 * 60.0
 
@@ -227,7 +237,7 @@ actual object MusicAudioEngine {
             MPMediaItemPropertyTitle to now.title,
             MPMediaItemPropertyArtist to now.artist,
             MPNowPlayingInfoPropertyElapsedPlaybackTime to elapsed,
-            MPNowPlayingInfoPropertyPlaybackRate to if (isPlaying()) 1.0 else 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate to if (isPlaying()) speed.toDouble() else 0.0,
         )
         now.album?.let { map[MPMediaItemPropertyAlbumTitle] = it }
         if (duration > 0) map[MPMediaItemPropertyPlaybackDuration] = duration / 1000.0

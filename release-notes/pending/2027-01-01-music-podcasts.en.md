@@ -1,0 +1,1 @@
+• 🎙️ Podcasts: the music screen now has a separate podcasts tab, with the top shows in Israel and worldwide, search and "My podcasts". Every episode carries on from the minute you stopped, you can change the speed and skip 30 seconds on or 15 back, and episodes never mix with your songs

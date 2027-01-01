@@ -15,8 +15,8 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 
 /**
  * Android music sound: one ExoPlayer inside a media3 session. [ShontiMusicService] carries the session, so the
@@ -35,11 +35,18 @@ actual object MusicAudioEngine {
     private const val TOO_LATE_MS = 5_000L
     /** Longer than nearly any song: the whole song is loaded ahead. Memory stays capped by the usual 13 MB. */
     private const val LOAD_AHEAD_MS = 30 * 60_000
-    internal var session: MediaSession? = null
+    internal var session: MediaLibraryService.MediaLibrarySession? = null
         private set
+    internal val isInitialized: Boolean get() = appContext != null
 
     fun initialize(context: Context) {
         appContext = context.applicationContext
+    }
+
+    /** The session, also when nothing has played yet: a car connects to it first and picks a song after that. */
+    internal fun sessionForCar(): MediaLibraryService.MediaLibrarySession? {
+        player()
+        return session
     }
 
     private fun player(): ExoPlayer? {
@@ -107,7 +114,8 @@ actual object MusicAudioEngine {
             override fun hasNextMediaItem(): Boolean = true
             override fun hasPreviousMediaItem(): Boolean = true
         }
-        session = MediaSession.Builder(context, forwarding).setId("shonti_music").build()
+        session = MediaLibraryService.MediaLibrarySession.Builder(context, forwarding, CarMusic).setId("shonti_music").build()
+            .also { CarMusic.follow(it) }
         exo = p
         return p
     }
@@ -181,19 +189,25 @@ actual object MusicAudioEngine {
     actual fun positionMs(): Long = exo?.currentPosition ?: 0
     actual fun durationMs(): Long = exo?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0
 
+    actual fun setSpeed(speed: Float) { exo?.takeIf { it.playbackParameters.speed != speed }?.setPlaybackSpeed(speed) }
+
     actual fun setListener(listener: MusicEngineListener) {
         this.listener = listener
     }
 }
 
-/** Holds the music session: media3 turns it into the notification + lock-screen controls (foreground while playing). */
-class ShontiMusicService : MediaSessionService() {
+/**
+ * Holds the music session: media3 turns it into the notification + lock-screen controls (foreground while playing),
+ * and Android Auto connects to it for the lists in [CarMusic].
+ */
+class ShontiMusicService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
+        CarMusic.start(applicationContext)
         MusicAudioEngine.session?.let { addSession(it) }
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = MusicAudioEngine.session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = MusicAudioEngine.sessionForCar()
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         // swiping the app away while paused ends the music; while playing it keeps going (like other players)

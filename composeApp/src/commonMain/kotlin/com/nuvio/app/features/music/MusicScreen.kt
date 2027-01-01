@@ -95,11 +95,16 @@ private sealed interface MusicPage {
     data class Artist(val artist: MusicArtist) : MusicPage
     data class Tracks(val title: String, val tracks: List<MusicTrack>) : MusicPage
     data class Playlist(val id: String) : MusicPage
+    data class PodcastSearch(val query: String) : MusicPage
+    data class Podcast(val show: PodcastShow) : MusicPage
     data object Addons : MusicPage
     data object NowPlaying : MusicPage
 }
 
-private val MusicPink = Color(0xFFE5446D)
+internal val MusicPink = Color(0xFFE5446D)
+
+/** The music screen's two halves: songs, and podcasts on their own. Stays as it was for the next visit. */
+private var podcastsTab by mutableStateOf(false)
 
 /** The song the "add to playlist" picker is open for (one picker for the whole screen). */
 private var playlistPickFor by mutableStateOf<MusicTrack?>(null)
@@ -128,6 +133,7 @@ fun MusicScreen(
     }
     val openAlbum: (MusicAlbum) -> Unit = { open(MusicPage.Album(it)) }
     val openArtist: (MusicArtist) -> Unit = { open(MusicPage.Artist(it)) }
+    val openPodcast: (PodcastShow) -> Unit = { open(MusicPage.Podcast(it)) }
 
     val title = when (page) {
         MusicPage.Home -> heEn("מוזיקה", "Music")
@@ -136,6 +142,8 @@ fun MusicScreen(
         is MusicPage.Artist -> page.artist.name
         is MusicPage.Tracks -> page.title
         is MusicPage.Playlist -> MusicLibrary.playlist(page.id)?.name ?: heEn("פלייליסט", "Playlist")
+        is MusicPage.PodcastSearch -> "\"${page.query}\""
+        is MusicPage.Podcast -> page.show.title
         MusicPage.Addons -> heEn("תוספי מוזיקה", "Music add-ons")
         MusicPage.NowPlaying -> heEn("מתנגן עכשיו", "Now playing")
     }
@@ -144,7 +152,7 @@ fun MusicScreen(
         NuvioScreen(modifier = Modifier.fillMaxSize()) {
             stickyHeader(key = "music_header") {
                 NuvioScreenHeader(title = title, onBack = goBack) {
-                    if (page == MusicPage.Home) {
+                    if (page == MusicPage.Home && !podcastsTab) {
                         NuvioIconActionButton(
                             icon = Icons.Rounded.Extension,
                             contentDescription = heEn("תוספי מוזיקה", "Music add-ons"),
@@ -154,13 +162,22 @@ fun MusicScreen(
                 }
             }
             when (page) {
-                MusicPage.Home -> homePage(
-                    onSearch = { open(MusicPage.Search(it)) },
-                    onPlay = playTracks,
-                    onOpenAlbum = openAlbum,
-                    onOpenList = { t, list -> open(MusicPage.Tracks(t, list)) },
-                    onOpenPlaylist = { open(MusicPage.Playlist(it.id)) },
-                )
+                MusicPage.Home -> {
+                    item(key = "tabs") { MusicTabs(podcasts = podcastsTab, onPick = { podcastsTab = it }) }
+                    if (podcastsTab) {
+                        podcastHomePage(onSearch = { open(MusicPage.PodcastSearch(it)) }, onOpen = openPodcast)
+                    } else homePage(
+                        onSearch = { open(MusicPage.Search(it)) },
+                        onPlay = playTracks,
+                        onOpenAlbum = openAlbum,
+                        onOpenList = { t, list -> open(MusicPage.Tracks(t, list)) },
+                        onOpenPlaylist = { open(MusicPage.Playlist(it.id)) },
+                    )
+                }
+                is MusicPage.PodcastSearch -> item(key = "podcasts_${page.query}") {
+                    PodcastSearchResults(page.query, onOpen = openPodcast)
+                }
+                is MusicPage.Podcast -> item(key = "podcast_${page.show.id}") { PodcastPage(page.show) }
                 is MusicPage.Playlist -> item(key = "playlist_${page.id}") {
                     UserPlaylistPage(page.id, onPlay = playTracks, onDeleted = goBack)
                 }
@@ -178,7 +195,7 @@ fun MusicScreen(
                 }
                 MusicPage.Addons -> item(key = "addons") { AddonsPage() }
                 MusicPage.NowPlaying -> item(key = "now") {
-                    NowPlayingPage(player, onOpenArtist = openArtist)
+                    if (player.isPodcast) EpisodePlayingPage(player, onOpen = openPodcast) else NowPlayingPage(player, onOpenArtist = openArtist)
                 }
             }
             // room for the mini player
@@ -245,21 +262,29 @@ private fun LazyListScope.homePage(
     onOpenList: (String, List<MusicTrack>) -> Unit,
     onOpenPlaylist: (MusicUserPlaylist) -> Unit,
 ) {
-    item(key = "search_box") { SearchBox(onSearch) }
+    item(key = "search_box") { SearchBox(onSearch = onSearch) }
     item(key = "mine") { MyMusicRow(onPlay = onPlay, onOpenList = onOpenList) }
     item(key = "my_playlists") { MyPlaylistsRow(onOpenPlaylist) }
     item(key = "shelves") { Shelves(onPlay = onPlay, onOpenAlbum = onOpenAlbum, onOpenList = onOpenList) }
 }
 
 @Composable
-private fun SearchBox(onSearch: (String) -> Unit) {
+private fun MusicTabs(podcasts: Boolean, onPick: (Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pill(heEn("שירים", "Songs"), filled = !podcasts) { onPick(false) }
+        Pill(heEn("פודקאסטים", "Podcasts"), filled = podcasts) { onPick(true) }
+    }
+}
+
+@Composable
+internal fun SearchBox(hint: String = heEn("חיפוש שיר, זמר או אלבום", "Search a song, artist or album"), onSearch: (String) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     OutlinedTextField(
         value = text,
         onValueChange = { text = it },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
-        placeholder = { Text(heEn("חיפוש שיר, זמר או אלבום", "Search a song, artist or album")) },
+        placeholder = { Text(hint) },
         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { if (text.isNotBlank()) onSearch(text.trim()) }),
@@ -781,8 +806,12 @@ private fun MiniPlayer(state: MusicPlayerState, onOpen: () -> Unit, modifier: Mo
                     Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, heEn("ניגון", "Play"), tint = tokens.colors.textPrimary)
                 }
             }
-            IconButton(onClick = MusicPlayer::next, enabled = state.hasNext || autoRadio) {
-                Icon(Icons.Rounded.SkipNext, heEn("הבא", "Next"), tint = tokens.colors.textPrimary)
+            if (state.isPodcast) {
+                SkipButton(MusicPlayer.SKIP_ON_MS, size = 24.dp)
+            } else {
+                IconButton(onClick = MusicPlayer::next, enabled = state.hasNext || autoRadio) {
+                    Icon(Icons.Rounded.SkipNext, heEn("הבא", "Next"), tint = tokens.colors.textPrimary)
+                }
             }
             IconButton(onClick = MusicPlayer::stop) {
                 Icon(Icons.Rounded.ExpandMore, heEn("סגירה", "Close"), tint = tokens.colors.textMuted)
@@ -1041,7 +1070,7 @@ private fun TrackRow(track: MusicTrack, number: Int?, showArtwork: Boolean, play
 }
 
 @Composable
-private fun CoverCard(title: String, subtitle: String, artwork: String?, rank: Int? = null, onClick: () -> Unit) {
+internal fun CoverCard(title: String, subtitle: String, artwork: String?, rank: Int? = null, onClick: () -> Unit) {
     val tokens = MaterialTheme.nuvio
     Column(
         modifier = Modifier.width(132.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
@@ -1077,7 +1106,7 @@ private fun ArtistBubble(artist: MusicArtist, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Artwork(url: String?, modifier: Modifier, corner: Int) {
+internal fun Artwork(url: String?, modifier: Modifier, corner: Int) {
     val tokens = MaterialTheme.nuvio
     Box(
         contentAlignment = Alignment.Center,
@@ -1091,7 +1120,7 @@ private fun Artwork(url: String?, modifier: Modifier, corner: Int) {
 }
 
 @Composable
-private fun Pill(text: String, filled: Boolean, onClick: () -> Unit) {
+internal fun Pill(text: String, filled: Boolean, onClick: () -> Unit) {
     val tokens = MaterialTheme.nuvio
     Text(
         text,
@@ -1106,24 +1135,26 @@ private fun Pill(text: String, filled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier = modifier, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.nuvio.colors.textPrimary)
 }
 
 @Composable
-private fun Note(text: String) {
+internal fun Note(text: String) {
     Text(text, color = MaterialTheme.nuvio.colors.textSecondary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
 }
 
 @Composable
-private fun Loading() {
+internal fun Loading() {
     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(color = MusicPink)
     }
 }
 
-private fun formatTime(ms: Long): String {
+internal fun formatTime(ms: Long): String {
     val total = (ms / 1000).coerceAtLeast(0)
     val s = total % 60
-    return "${total / 60}:${if (s < 10) "0" else ""}$s"
+    val m = total / 60
+    val seconds = s.toString().padStart(2, '0')
+    return if (m < 60) "$m:$seconds" else "${m / 60}:${(m % 60).toString().padStart(2, '0')}:$seconds"
 }

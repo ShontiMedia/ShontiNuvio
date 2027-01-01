@@ -17,9 +17,9 @@ internal object MusicPlatform {
 
     fun wallClockMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
-    /** HTTP status and body. */
-    suspend fun get(url: String, headers: Map<String, String> = emptyMap()): Pair<Int, String> =
-        httpRequestRaw("GET", url, headers = headers, body = "", maxResponseBodyBytes = MAX_BODY_BYTES).let { it.status to it.body }
+    /** HTTP status and body; only its first [maxBytes] when it is longer. */
+    suspend fun get(url: String, headers: Map<String, String> = emptyMap(), maxBytes: Int = MAX_BODY_BYTES): Pair<Int, String> =
+        httpRequestRaw("GET", url, headers = headers, body = "", maxResponseBodyBytes = maxBytes).let { it.status to it.body }
 
     suspend fun post(url: String, contentType: String, body: String, headers: Map<String, String> = emptyMap()): Pair<Int, String> =
         httpRequestRaw("POST", url, headers = headers + ("Content-Type" to contentType), body = body).let { it.status to it.body }
