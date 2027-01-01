@@ -22,6 +22,7 @@ import com.nuvio.app.features.streams.StreamAutoPlaySource
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.usenet.UsenetPlayback
 import com.nuvio.app.features.watching.domain.isShortPlaceholderDuration
+import com.nuvio.app.shonti.ShontiTelegramHold
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -89,6 +90,8 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
     contentType: String?,
     settings: PlayerSettingsUiState,
     currentStreamBingeGroup: String?,
+    /** The episode that is ending plays from Telegram, so the next one may too. */
+    watchingTelegram: Boolean,
     onDownloadedEpisodeSelected: (DownloadItem, MetaVideo) -> Unit,
     /** The source auto-play picked, the episode, and the sources tried before the source. */
     onEpisodeStreamSelected: (StreamItem, MetaVideo, PlayerSourceFallbackTried) -> Unit,
@@ -203,6 +206,12 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
         var autoSelectTriggered = false
         var timeoutElapsed = false
         var selectedStream: StreamItem? = null
+        // Shonti: Telegram answers first; it does not win the next episode while debrid is still searching.
+        val telegramHold = ShontiTelegramHold(
+            watchingTelegram = watchingTelegram,
+            instantPick = timeoutSeconds <= 0,
+            keepDubbed = smartSettings.autoPlay,
+        )
         val autoSelectSettled = CompletableDeferred<Unit>()
 
         fun settleAutoSelect() {
@@ -233,7 +242,7 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
                     preferredBingeGroup = currentStreamBingeGroup,
                 ).ranked.firstOrNull()?.stream
             } else StreamAutoPlaySelector.selectAutoPlayStream(
-                streams = streams,
+                streams = telegramHold.order(streams),
                 mode = effectiveMode,
                 regexPattern = effectiveRegex,
                 source = effectiveSource,
@@ -269,7 +278,9 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
             PlayerStreamsRepository.episodeStreamsState.collectLatest { state ->
                 if (state.groups.isEmpty() && state.isAnyLoading) return@collectLatest
 
-                val allStreams = state.groups.flatMap { it.streams }
+                // Every source has answered: Telegram may be picked now if there is nothing better.
+                if (!state.isAnyLoading) telegramHold.release()
+                val allStreams = telegramHold.ready(state.groups.flatMap { it.streams })
 
                 if (autoSelectTriggered) {
                     // Already resolved.
@@ -314,12 +325,13 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
             if (settled == null) {
                 timeoutElapsed = true
                 if (!autoSelectTriggered) {
-                    val allStreams = PlayerStreamsRepository.episodeStreamsState.value.groups.flatMap { it.streams }
-                    if (allStreams.isNotEmpty()) {
-                        val candidate = trySelectStream(allStreams)
-                        if (candidate != null) {
-                            selectStream(candidate)
-                        }
+                    fun foundStreams() = PlayerStreamsRepository.episodeStreamsState.value.groups.flatMap { it.streams }
+                    trySelectStream(telegramHold.ready(foundStreams()))?.let(::selectStream)
+                    // Only Telegram so far: give the other sources a little longer, then play it after all.
+                    if (!autoSelectTriggered && telegramHold.isHoldingBack(foundStreams())) {
+                        withTimeoutOrNull(ShontiTelegramHold.EXTRA_WAIT_MS) { autoSelectSettled.await() }
+                        telegramHold.release()
+                        if (!autoSelectTriggered) trySelectStream(foundStreams())?.let(::selectStream)
                     }
                 }
             }
@@ -330,7 +342,9 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
         } else {
             timeoutElapsed = true
             if (!autoSelectTriggered) {
-                val allStreams = PlayerStreamsRepository.episodeStreamsState.value.groups.flatMap { it.streams }
+                val allStreams = telegramHold.ready(
+                    PlayerStreamsRepository.episodeStreamsState.value.groups.flatMap { it.streams },
+                )
                 if (allStreams.isNotEmpty()) {
                     trySelectStream(allStreams)?.let(::selectStream)
                 }

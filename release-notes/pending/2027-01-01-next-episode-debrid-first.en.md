@@ -1,0 +1,1 @@
+• ⏭️ The next episode no longer starts from Telegram just because it answered first: the player waits a little longer for your debrid source and uses Telegram only when nothing else is found. If you are watching from Telegram, it goes on from Telegram
