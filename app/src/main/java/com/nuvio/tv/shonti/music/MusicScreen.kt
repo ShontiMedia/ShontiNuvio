@@ -89,13 +89,16 @@ import com.nuvio.tv.shonti.heEn
 /** The music screen's route (side menu entry). */
 const val MUSIC_ROUTE = "shonti_music"
 
-private val MusicPink = Color(0xFFE5446D)
+internal val MusicPink = Color(0xFFE5446D)
+
+/** The music screen's two halves: songs, and podcasts on their own. Stays as it was for the next visit. */
+private var podcastsTab by mutableStateOf(false)
 
 /** The song whose actions dialog is open (long press on a song). */
 private var actionsFor by mutableStateOf<MusicTrack?>(null)
 
 /** The bottom bar's "Open" button while the bar shows: a sideways press on a song row goes straight to it. */
-private val LocalBarFocus = androidx.compose.runtime.staticCompositionLocalOf<FocusRequester?> { null }
+internal val LocalBarFocus = androidx.compose.runtime.staticCompositionLocalOf<FocusRequester?> { null }
 
 private sealed interface MusicPage {
     data object Home : MusicPage
@@ -104,6 +107,8 @@ private sealed interface MusicPage {
     data class Artist(val artist: MusicArtist) : MusicPage
     data class Tracks(val title: String, val tracks: List<MusicTrack>) : MusicPage
     data class Playlist(val id: String) : MusicPage
+    data class PodcastSearch(val query: String) : MusicPage
+    data class Podcast(val show: PodcastShow) : MusicPage
     data object Addons : MusicPage
     data object NowPlaying : MusicPage
 }
@@ -162,6 +167,7 @@ fun MusicScreen() {
     val heroShelf = shelves?.let { list -> list.firstOrNull { it.key.contains("top-il") && it.tracks.isNotEmpty() } ?: list.firstOrNull { it.key.contains("top-") && it.tracks.isNotEmpty() } }
     val openAlbum: (MusicAlbum) -> Unit = { open(MusicPage.Album(it)) }
     val openArtist: (MusicArtist) -> Unit = { open(MusicPage.Artist(it)) }
+    val openPodcast: (PodcastShow) -> Unit = { open(MusicPage.Podcast(it)) }
 
     val title = when (page) {
         MusicPage.Home -> heEn("מוזיקה", "Music")
@@ -170,6 +176,8 @@ fun MusicScreen() {
         is MusicPage.Artist -> page.artist.name
         is MusicPage.Tracks -> page.title
         is MusicPage.Playlist -> MusicLibrary.playlist(page.id)?.name ?: heEn("פלייליסט", "Playlist")
+        is MusicPage.PodcastSearch -> "\"${page.query}\""
+        is MusicPage.Podcast -> page.show.title
         MusicPage.Addons -> heEn("תוספי מוזיקה", "Music add-ons")
         MusicPage.NowPlaying -> heEn("מתנגן עכשיו", "Now playing")
     }
@@ -220,7 +228,11 @@ fun MusicScreen() {
                         onOpenAlbum = openAlbum,
                         onOpenList = { t, list -> open(MusicPage.Tracks(t, list)) },
                         onOpenPlaylist = { open(MusicPage.Playlist(it.id)) },
+                        onSearchPodcasts = { open(MusicPage.PodcastSearch(it)) },
+                        onOpenPodcast = openPodcast,
                     )
+                    is MusicPage.PodcastSearch -> item(key = "podcasts_${page.query}") { PodcastSearchResults(page.query, openPodcast) }
+                    is MusicPage.Podcast -> item(key = "podcast_${page.show.id}") { PodcastPage(page.show) }
                     is MusicPage.Playlist -> item(key = "playlist_${page.id}") {
                         UserPlaylistPage(page.id, playTracks, onDeleted = { if (stack.size > 1) stack.removeAt(stack.lastIndex) })
                     }
@@ -238,7 +250,10 @@ fun MusicScreen() {
                         }
                     }
                     MusicPage.Addons -> item(key = "addons") { AddonsPage() }
-                    MusicPage.NowPlaying -> item(key = "now") { NowPlayingPage(player, listState, playFocus, openArtist) }
+                    MusicPage.NowPlaying -> item(key = "now") {
+                        if (player.isPodcast) EpisodePlayingPage(player, listState, playFocus, openPodcast)
+                        else NowPlayingPage(player, listState, playFocus, openArtist)
+                    }
                 }
             }
             if (showBar) {
@@ -392,8 +407,12 @@ private fun LazyListScope.homePage(
     onOpenAlbum: (MusicAlbum) -> Unit,
     onOpenList: (String, List<MusicTrack>) -> Unit,
     onOpenPlaylist: (MusicUserPlaylist) -> Unit,
+    onSearchPodcasts: (String) -> Unit,
+    onOpenPodcast: (PodcastShow) -> Unit,
 ) {
     if (player.current != null) item(key = "now_playing") { HomeNowPlaying(player, playerFocus, onOpenPlayer) }
+    item(key = "tabs") { MusicTabs() }
+    if (podcastsTab) return podcastHomePage(listState, onSearchPodcasts, onOpenPodcast)
     if (heroShelf != null) item(key = "hero") { HomeHero(heroShelf, onOpenList) }
     item(key = "tiles") { HomeTiles(onSearch, onOpenList, onAddons) }
     item(key = "my_playlists") { MyPlaylistsRow(onOpenPlaylist) }
@@ -492,6 +511,14 @@ private fun HomeHero(shelf: MusicShelf, onOpenList: (String, List<MusicTrack>) -
 }
 
 /** Big coloured tiles under the hero: search, liked songs, recently played, add-ons. */
+@Composable
+private fun MusicTabs() {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+        Pill(heEn("🎵 שירים", "🎵 Songs"), filled = !podcastsTab) { podcastsTab = false }
+        Pill(heEn("🎙️ פודקאסטים", "🎙️ Podcasts"), filled = podcastsTab) { podcastsTab = true }
+    }
+}
+
 @Composable
 private fun HomeTiles(onSearch: (String) -> Unit, onOpenList: (String, List<MusicTrack>) -> Unit, onAddons: () -> Unit) {
     val liked by MusicLibrary.liked.collectAsState()
@@ -934,11 +961,12 @@ private fun PlayingBars(playing: Boolean) {
  * "next" sits on the left and has to point left too ([rtl]); the glyphs do not flip by themselves.
  */
 @Composable
-private fun towards(ltr: String, rtl: String): String =
+internal fun towards(ltr: String, rtl: String): String =
     if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) rtl else ltr
 
 @Composable
 private fun Controls(state: MusicPlayerState) {
+    if (state.isPodcast) return EpisodeControls(state)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Pill(towards("⏮", "⏭"), filled = false) { MusicPlayer.previous() }
         Pill(
@@ -955,7 +983,7 @@ private fun Controls(state: MusicPlayerState) {
 
 /** A round player button: white and big for play / pause, smaller and glassy for the others. */
 @Composable
-private fun RoundButton(text: String, size: androidx.compose.ui.unit.Dp, main: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun RoundButton(text: String, size: androidx.compose.ui.unit.Dp, main: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         modifier = modifier.size(size),
@@ -1241,7 +1269,7 @@ private fun TrackActionsDialog(track: MusicTrack, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun NameDialog(
+internal fun NameDialog(
     title: String,
     initial: String,
     placeholder: String = heEn("שם הפלייליסט", "Playlist name"),
@@ -1364,7 +1392,7 @@ private fun TrackRow(track: MusicTrack, playing: Boolean, sidewaysToBar: Boolean
 }
 
 @Composable
-private fun CoverCard(
+internal fun CoverCard(
     title: String,
     subtitle: String,
     artwork: String?,
@@ -1438,25 +1466,27 @@ internal fun Pill(text: String, filled: Boolean, modifier: Modifier = Modifier, 
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleLarge, color = NuvioTheme.colors.TextPrimary, fontWeight = FontWeight.Bold)
 }
 
 @Composable
-private fun Note(text: String) {
+internal fun Note(text: String) {
     Text(text, color = NuvioTheme.colors.TextSecondary, modifier = Modifier.padding(vertical = 8.dp))
 }
 
 @Composable
-private fun focusBorder(shape: Shape) = CardDefaults.border(
+internal fun focusBorder(shape: Shape) = CardDefaults.border(
     border = Border(border = BorderStroke(0.dp, Color.Transparent), shape = shape),
     focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = shape),
 )
 
-private fun formatTime(ms: Long): String {
+internal fun formatTime(ms: Long): String {
     val total = (ms / 1000).coerceAtLeast(0)
     val s = total % 60
-    return "${total / 60}:${if (s < 10) "0" else ""}$s"
+    val m = total / 60
+    val seconds = s.toString().padStart(2, '0')
+    return if (m < 60) "$m:$seconds" else "${m / 60}:${(m % 60).toString().padStart(2, '0')}:$seconds"
 }
 
 /** The 🎵 side menu entry (hidden in kids profiles and when the profile turned it off). */

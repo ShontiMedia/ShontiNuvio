@@ -100,6 +100,7 @@ import com.nuvio.tv.shonti.launcher.ShontiQuickSettingsDialog
 import com.nuvio.tv.shonti.music.MUSIC_ROUTE
 import com.nuvio.tv.shonti.music.MusicPlayer
 import com.nuvio.tv.shonti.music.MusicTrack
+import com.nuvio.tv.shonti.music.isPodcast
 import com.nuvio.tv.shonti.sports.rememberSportsEnabled
 import com.nuvio.tv.ui.navigation.Screen
 import com.nuvio.tv.ui.reshaped.pillnav.PillNavMetrics
@@ -522,7 +523,7 @@ private fun MusicCard(card: TopCard.Music, item: @Composable (Int) -> Modifier, 
             if (card.playing) heEn("השהיה", "Pause") else heEn("ניגון", "Play"),
             item(1),
         ) { MusicPlayer.togglePlay() }
-        if (card.hasNext) IconButton(Icons.Default.SkipNext, heEn("השיר הבא", "Next song"), item(2)) { MusicPlayer.next() }
+        if (card.hasNext) IconButton(Icons.Default.SkipNext, if (card.track.isPodcast) heEn("הפרק הבא", "Next episode") else heEn("השיר הבא", "Next song"), item(2)) { MusicPlayer.next() }
     }
 }
 
