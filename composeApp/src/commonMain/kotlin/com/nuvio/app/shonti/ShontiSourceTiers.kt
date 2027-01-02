@@ -82,6 +82,9 @@ object ShontiSourceTiers {
         return name.equals("Telegram", ignoreCase = true) || telegramNames.containsMatchIn(name)
     }
 
+    /** The same by the add-on's name alone, for the source that is playing. */
+    fun isTelegramName(addonName: String): Boolean = telegramNames.containsMatchIn(addonName)
+
     /** "Stremiogram" is spelled without "telegram"/"streamgram", so it needs its own name. */
     private val telegramNames = Regex("(?i)telegram|streamgram|stremiogram|stremio-?gram")
 
