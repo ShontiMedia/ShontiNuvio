@@ -21,12 +21,14 @@ import com.nuvio.tv.data.remote.api.TmdbMovieReleaseDatesResponse
 import com.nuvio.tv.data.remote.api.TmdbNetwork
 import com.nuvio.tv.data.remote.api.TmdbNetworkDetailsResponse
 import com.nuvio.tv.data.remote.api.TmdbPersonCreditCast
+import com.nuvio.tv.data.remote.api.TmdbPersonCreditCrew
 import com.nuvio.tv.data.remote.api.TmdbPersonCreditsResponse
 import com.nuvio.tv.data.remote.api.TmdbPersonResponse
 import com.nuvio.tv.data.remote.api.TmdbSeasonResponse
 import com.nuvio.tv.data.remote.api.TmdbTvContentRatingsResponse
 import com.nuvio.tv.data.remote.api.TmdbVideosResponse
 import com.nuvio.tv.domain.model.ContentType
+import com.nuvio.tv.domain.model.PersonRole
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -908,6 +910,43 @@ class TmdbMetadataServiceTest {
             setOf("Jane Doe Tonight", "Crime Drama"),
             detail?.tvCredits?.map { it.name }?.toSet()
         )
+    }
+
+    @Test
+    fun `fetchPersonDetail splits the titles by role`() = runTest {
+        val api = mockk<TmdbApi>()
+        coEvery { api.getPersonDetails(700, any(), "en") } returns Response.success(
+            TmdbPersonResponse(id = 700, name = "Jane Doe", knownForDepartment = "Directing")
+        )
+        fun crew(id: Int, title: String, job: String) =
+            TmdbPersonCreditCrew(id = id, title = title, mediaType = "movie", posterPath = "/$id.jpg", job = job)
+        coEvery { api.getPersonCombinedCredits(700, any(), "en") } returns Response.success(
+            TmdbPersonCreditsResponse(
+                cast = listOf(TmdbPersonCreditCast(id = 1, title = "Played", mediaType = "movie", posterPath = "/1.jpg")),
+                crew = listOf(
+                    crew(2, "Directed", "Director"),
+                    crew(2, "Directed", "Screenplay"),
+                    crew(3, "Produced", "Executive Producer"),
+                    crew(4, "Assisted", "Assistant Director")
+                )
+            )
+        )
+        val service = TmdbMetadataService(api)
+
+        val opened = service.fetchPersonDetail(personId = 700, language = "en")!!
+        assertEquals(
+            mapOf(
+                PersonRole.ACTING to listOf("Played"),
+                PersonRole.DIRECTING to listOf("Directed"),
+                PersonRole.WRITING to listOf("Directed"),
+                PersonRole.PRODUCING to listOf("Produced"),
+                PersonRole.CREW to listOf("Assisted")
+            ),
+            opened.roles.associate { r -> r.role to r.movies.map { it.name } }
+        )
+        assertEquals(PersonRole.DIRECTING, opened.initialRole)
+        val fromCast = service.fetchPersonDetail(personId = 700, preferCrewCredits = false, language = "en")!!
+        assertEquals(PersonRole.ACTING, fromCast.initialRole)
     }
 
     @Test

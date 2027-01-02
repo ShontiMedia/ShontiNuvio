@@ -82,7 +82,13 @@ class CastDetailViewModel @Inject constructor(
                     val overlaidDetail = if (effectivePattern.isNotBlank()) {
                         detail.copy(
                             movieCredits = detail.movieCredits.withCustomPosterUrls(effectivePattern),
-                            tvCredits = detail.tvCredits.withCustomPosterUrls(effectivePattern)
+                            tvCredits = detail.tvCredits.withCustomPosterUrls(effectivePattern),
+                            roles = detail.roles.map {
+                                it.copy(
+                                    movies = it.movies.withCustomPosterUrls(effectivePattern),
+                                    series = it.series.withCustomPosterUrls(effectivePattern)
+                                )
+                            }
                         )
                     } else detail
                     _uiState.value = CastDetailUiState.Success(overlaidDetail)

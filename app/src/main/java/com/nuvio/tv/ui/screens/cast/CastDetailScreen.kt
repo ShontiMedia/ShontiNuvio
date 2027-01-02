@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -92,6 +93,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PersonDetail
+import com.nuvio.tv.domain.model.PersonRole
 import com.nuvio.tv.ui.components.GridContentCard
 import com.nuvio.tv.ui.components.PosterCardStyle
 import com.nuvio.tv.ui.components.PosterCardDefaults
@@ -188,16 +190,23 @@ private fun CastDetailContent(
     val backgroundColor = NuvioTheme.colors.Background
     val accentColor = NuvioTheme.colors.Secondary
 
-    val allCredits = remember(person.movieCredits, person.tvCredits) {
-        (person.movieCredits + person.tvCredits)
+    var selectedRoleName by rememberSaveable(person.tmdbId) { mutableStateOf(person.initialRole?.name) }
+    val selectedRole = person.roles.firstOrNull { it.role.name == selectedRoleName } ?: person.roles.firstOrNull()
+    val roleMovies = selectedRole?.movies ?: person.movieCredits
+    val roleSeries = selectedRole?.series ?: person.tvCredits
+    val showRoles = person.roles.size > 1
+    val roleTabFocusRequesters = remember { PersonRole.entries.associateWith { FocusRequester() } }
+
+    val allCredits = remember(roleMovies, roleSeries) {
+        (roleMovies + roleSeries)
             .distinctBy { it.id }
             .sortedByDescending { releaseYearSortKey(it.releaseInfo) }
     }
-    val movieCredits = remember(person.movieCredits) {
-        person.movieCredits.sortedByDescending { releaseYearSortKey(it.releaseInfo) }
+    val movieCredits = remember(roleMovies) {
+        roleMovies.sortedByDescending { releaseYearSortKey(it.releaseInfo) }
     }
-    val seriesCredits = remember(person.tvCredits) {
-        person.tvCredits.sortedByDescending { releaseYearSortKey(it.releaseInfo) }
+    val seriesCredits = remember(roleSeries) {
+        roleSeries.sortedByDescending { releaseYearSortKey(it.releaseInfo) }
     }
     val showFilmographyFilter = movieCredits.isNotEmpty() && seriesCredits.isNotEmpty()
     var filmographyFilter by rememberSaveable(person.tmdbId) { mutableStateOf(FilmographyFilter.ALL) }
@@ -205,6 +214,8 @@ private fun CastDetailContent(
     // Posters sit under the portrait, so geometric focus search would skip the tabs on D-pad up.
     val filmographyUpFocusRequester = if (showFilmographyFilter) {
         filterTabFocusRequesters.getValue(filmographyFilter)
+    } else if (showRoles && selectedRole != null) {
+        roleTabFocusRequesters.getValue(selectedRole.role)
     } else {
         FocusRequester.Default
     }
@@ -315,15 +326,29 @@ private fun CastDetailContent(
                             count = visibleCredits.size
                         ) {
                             if (showFilmographyFilter) {
-                                FilmographyFilterTabs(
+                                CastTabs(
+                                    tabs = FilmographyFilter.entries,
                                     selected = filmographyFilter,
+                                    label = { stringResource(filmographyFilterLabel(it)) },
                                     tabFocusRequesters = filterTabFocusRequesters,
                                     onSelect = { filmographyFilter = it }
                                 )
+                                Spacer(modifier = Modifier.width(NuvioTheme.spacing.lg))
+                            }
+                            if (showRoles && selectedRole != null) {
+                                Box(modifier = Modifier.weight(1f, fill = false)) {
+                                    CastTabs(
+                                        tabs = person.roles.map { it.role },
+                                        selected = selectedRole.role,
+                                        label = { stringResource(personRoleLabel(it)) },
+                                        tabFocusRequesters = roleTabFocusRequesters,
+                                        onSelect = { selectedRoleName = it.name }
+                                    )
+                                }
                             }
                         }
-                        // Recreate the row per filter so it starts scrolled to the beginning.
-                        key(filmographyFilter) {
+                        // Recreate the row per role and filter so it starts scrolled to the beginning.
+                        key(selectedRole?.role, filmographyFilter) {
                             FilmographyRow(
                                 credits = visibleCredits,
                                 posterCardStyle = filmographyPosterStyle,
@@ -587,7 +612,7 @@ private fun HeroSection(
 private fun SectionHeader(
     title: String,
     count: Int,
-    trailingContent: @Composable () -> Unit = {}
+    trailingContent: @Composable RowScope.() -> Unit = {}
 ) {
     Row(
         modifier = Modifier
@@ -621,31 +646,42 @@ private fun SectionHeader(
 
 private enum class FilmographyFilter { ALL, MOVIES, SERIES }
 
+private fun filmographyFilterLabel(filter: FilmographyFilter): Int = when (filter) {
+    FilmographyFilter.ALL -> R.string.cast_detail_filter_all
+    FilmographyFilter.MOVIES -> R.string.type_movies
+    FilmographyFilter.SERIES -> R.string.type_series_plural
+}
+
+private fun personRoleLabel(role: PersonRole): Int = when (role) {
+    PersonRole.ACTING -> R.string.cast_detail_role_acting
+    PersonRole.DIRECTING -> R.string.cast_detail_role_directing
+    PersonRole.WRITING -> R.string.cast_detail_role_writing
+    PersonRole.PRODUCING -> R.string.cast_detail_role_producing
+    PersonRole.CREW -> R.string.cast_detail_role_crew
+}
+
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun FilmographyFilterTabs(
-    selected: FilmographyFilter,
-    tabFocusRequesters: Map<FilmographyFilter, FocusRequester>,
-    onSelect: (FilmographyFilter) -> Unit
+private fun <T> CastTabs(
+    tabs: List<T>,
+    selected: T,
+    label: @Composable (T) -> String,
+    tabFocusRequesters: Map<T, FocusRequester>,
+    onSelect: (T) -> Unit
 ) {
-    val filters = FilmographyFilter.entries
     TabRow(
-        selectedTabIndex = filters.indexOf(selected),
+        selectedTabIndex = tabs.indexOf(selected),
         modifier = Modifier.focusRestorer { tabFocusRequesters.getValue(selected) }
     ) {
-        filters.forEach { filter ->
+        tabs.forEach { tab ->
             Tab(
-                selected = filter == selected,
-                onFocus = { onSelect(filter) },
-                onClick = { onSelect(filter) },
-                modifier = Modifier.focusRequester(tabFocusRequesters.getValue(filter))
+                selected = tab == selected,
+                onFocus = { onSelect(tab) },
+                onClick = { onSelect(tab) },
+                modifier = Modifier.focusRequester(tabFocusRequesters.getValue(tab))
             ) {
                 Text(
-                    text = when (filter) {
-                        FilmographyFilter.ALL -> stringResource(R.string.cast_detail_filter_all)
-                        FilmographyFilter.MOVIES -> stringResource(R.string.type_movies)
-                        FilmographyFilter.SERIES -> stringResource(R.string.type_series_plural)
-                    },
+                    text = label(tab),
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.padding(
                         horizontal = NuvioTheme.spacing.lg,

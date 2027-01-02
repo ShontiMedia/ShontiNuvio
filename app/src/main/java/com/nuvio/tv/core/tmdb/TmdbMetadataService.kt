@@ -22,6 +22,9 @@ import com.nuvio.tv.domain.model.MetaCompany
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.MetaTrailer
 import com.nuvio.tv.domain.model.PersonDetail
+import com.nuvio.tv.domain.model.PersonRole
+import com.nuvio.tv.domain.model.PersonRoleCredits
+import com.nuvio.tv.domain.model.initialPersonRole
 import com.nuvio.tv.domain.model.PosterShape
 import java.time.LocalDate
 import java.util.Locale
@@ -1406,6 +1409,21 @@ class TmdbMetadataService(
                     else -> crewTvCredits
                 }
 
+                val roles = buildList {
+                    add(PersonRoleCredits(PersonRole.ACTING, castMovieCredits, castTvCredits))
+                    credits?.crew.orEmpty().groupBy { PersonRole.ofCrewJob(it.job) }.entries
+                        .sortedBy { it.key }
+                        .forEach { (role, jobs) ->
+                            add(
+                                PersonRoleCredits(
+                                    role = role,
+                                    movies = mapMovieCreditsFromCrew(jobs, normalizedLanguage, englishTitlesById),
+                                    series = mapTvCreditsFromCrew(jobs, normalizedLanguage, englishTitlesById)
+                                )
+                            )
+                        }
+                }.filter { it.movies.isNotEmpty() || it.series.isNotEmpty() }
+
                 val detail = PersonDetail(
                     tmdbId = person.id,
                     name = resolvedPersonName,
@@ -1416,7 +1434,9 @@ class TmdbMetadataService(
                     profilePhoto = buildImageUrl(person.profilePath, "w500"),
                     knownFor = person.knownForDepartment?.takeIf { it.isNotBlank() },
                     movieCredits = movieCredits,
-                    tvCredits = tvCredits
+                    tvCredits = tvCredits,
+                    roles = roles,
+                    initialRole = initialPersonRole(roles, preferCrewFilmography)
                 )
                 personCache[cacheKey] = detail
                 detail
