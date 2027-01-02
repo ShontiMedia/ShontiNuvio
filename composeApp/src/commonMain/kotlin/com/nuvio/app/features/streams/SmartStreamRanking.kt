@@ -407,14 +407,17 @@ internal object SmartStreamRanking {
                 val info = infoOf(stream)
                 SmartRankedStream(stream, info, score(info, device, target, runtime), index)
             }
-        val good = candidates.filterNot { it.info.isLowQuality }.ifEmpty { candidates }
+        val filters = settings.filters
+        // Shonti (owner 2027-01-02): "play best" picks only from what the viewer's filters let through. CAM copies are
+        // left out below, and only while there is anything else.
+        val allowed = candidates.filter { matches(it.info, filters.copy(hideLowQuality = false)) }
+        val good = allowed.filterNot { it.info.isLowQuality }.ifEmpty { allowed }
         // Shonti: not one that just failed on this phone, unless there is nothing else. The list keeps its order.
         val decent = good.filterNot { FailedSources.contains(it.stream) }.ifEmpty { good }
         val order = orderFor(settings, device)
         val top = dubbedPick(decent) ?: decent.minWithOrNull(order)
         val best = top?.let { SmartPick(it.stream, it.info, reasons(it.info, device, target)) }
 
-        val filters = settings.filters
         // Shonti (owner rule 2026-12-12): the "מתי יגיע לרשת?" card is never filtered out and is always first.
         val filteredGroups = listState.groups.map { group ->
             val kept = group.streams.filter { ShontiReleaseCard.isReleaseCard(it) || matches(infoOf(it), filters) }

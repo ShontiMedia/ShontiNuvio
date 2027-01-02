@@ -1679,6 +1679,11 @@ Therefore, duplicate the values-he directory as values-iw. Keep both directories
     <string name="person_latest">אחרונים</string>
     <string name="person_load_failed">לא ניתן היה לטעון פרטים עבור %1$s</string>
     <string name="person_popular">פופולריים</string>
+    <string name="person_role_acting">משחק</string>
+    <string name="person_role_directing">בימוי</string>
+    <string name="person_role_writing">כתיבה</string>
+    <string name="person_role_producing">הפקה</string>
+    <string name="person_role_crew">צוות</string>
     <string name="person_something_wrong">משהו השתבש</string>
     <string name="person_upcoming">בקרוב</string>
     <string name="pin_backspace">מחיקת תו</string>
