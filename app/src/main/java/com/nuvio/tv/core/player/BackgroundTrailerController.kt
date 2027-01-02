@@ -31,6 +31,7 @@ class BackgroundTrailerRequest(
     val seekDeltaMs: Long = 0L,
     val bounds: Rect? = null,
     val overscanZoom: Float = 1f,
+    val stallTimeoutMs: Long = TrailerStallWatch.PREVIEW_TIMEOUT_MS,
     val alpha: () -> Float = { 1f },
     val onEnded: () -> Unit = {},
     val onFirstFrameRendered: () -> Unit = {},
@@ -49,6 +50,7 @@ class BackgroundTrailerRequest(
         seekDeltaMs = seekDeltaMs,
         bounds = bounds,
         overscanZoom = overscanZoom,
+        stallTimeoutMs = stallTimeoutMs,
         alpha = alpha,
         onEnded = onEnded,
         onFirstFrameRendered = onFirstFrameRendered,
@@ -67,7 +69,8 @@ class BackgroundTrailerRequest(
             seekRequestToken == other.seekRequestToken &&
             seekDeltaMs == other.seekDeltaMs &&
             bounds == other.bounds &&
-            overscanZoom == other.overscanZoom
+            overscanZoom == other.overscanZoom &&
+            stallTimeoutMs == other.stallTimeoutMs
 }
 
 interface TrailerSurround {

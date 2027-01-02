@@ -158,6 +158,7 @@ fun BackgroundTrailerLayer(
                     autoCropLetterbox = request.autoCropLetterbox,
                     detectLetterbox = true,
                     showHandoffAtOnce = true,
+                    stallTimeoutMs = request.stallTimeoutMs,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {

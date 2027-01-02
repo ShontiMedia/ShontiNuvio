@@ -358,6 +358,7 @@ private fun MusicClipScreen(state: MusicPlayerState, onClose: () -> Unit) {
                     if (state.hasNext) MusicPlayer.next() else { position = 0; close() }
                 },
                 onError = { close() },
+                stallTimeoutMs = com.nuvio.tv.core.player.TrailerStallWatch.VIEWER_TIMEOUT_MS,
                 onFirstFrameRendered = {
                     // start the clip where the sound was
                     if (!started && startAt > 3_000) {

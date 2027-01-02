@@ -31,6 +31,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import android.net.Uri
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -44,7 +45,9 @@ import com.nuvio.tv.core.player.LetterboxSampler
 import com.nuvio.tv.core.player.LetterboxTracker
 import com.nuvio.tv.core.player.LocalTrailerPlayerPool
 import com.nuvio.tv.core.player.TrailerPlayerPool
+import com.nuvio.tv.core.player.TrailerStallWatch
 import com.nuvio.tv.data.local.SubtitleStyleSettings
+import com.nuvio.tv.data.trailer.TrailerLinks
 import com.nuvio.tv.data.trailer.TrailerSubtitleTrack
 import com.nuvio.tv.ui.screens.player.SUBTITLE_BASE_TEXT_SP
 import com.nuvio.tv.ui.screens.player.StyledSubtitleCues
@@ -92,7 +95,8 @@ fun TrailerPlayer(
     isPlaying: Boolean,
     isPaused: Boolean = false,
     onEnded: () -> Unit,
-    onError: () -> Unit = {},
+    // ShontiNuvio: a trailer that fails ends, so no caller is left with a frozen or black picture.
+    onError: () -> Unit = onEnded,
     onFirstFrameRendered: () -> Unit = {},
     muted: Boolean = false,
     seekRequestToken: Int = 0,
@@ -104,6 +108,7 @@ fun TrailerPlayer(
     autoCropLetterbox: Boolean = false,
     detectLetterbox: Boolean = false,
     showHandoffAtOnce: Boolean = false,
+    stallTimeoutMs: Long = TrailerStallWatch.PREVIEW_TIMEOUT_MS,
     modifier: Modifier = Modifier,
     enter: EnterTransition = fadeIn(animationSpec = tween(800)),
     exit: ExitTransition = fadeOut(animationSpec = tween(500)),
@@ -293,6 +298,22 @@ fun TrailerPlayer(
         currentOnProgressChanged(0L, 0L)
     }
 
+    LaunchedEffect(trailerPlayer, trailerUrl, isPlaying, isPaused, hasRenderedFirstFrame, stallTimeoutMs) {
+        val player = trailerPlayer ?: return@LaunchedEffect
+        if (!isPlaying || isPaused || !hasRenderedFirstFrame) return@LaunchedEffect
+        val watch = TrailerStallWatch(stallTimeoutMs)
+        while (true) {
+            delay(TrailerStallWatch.CHECK_INTERVAL_MS)
+            val waitingForData = player.playWhenReady &&
+                player.playbackState == Player.STATE_BUFFERING &&
+                resolvedPool?.isOwnerOrFree(ownerToken) != false
+            if (watch.isStalled(SystemClock.elapsedRealtime(), waitingForData, player.bufferedPosition)) {
+                currentOnError()
+                return@LaunchedEffect
+            }
+        }
+    }
+
     DisposableEffect(activityLifecycleOwner, trailerPlayer) {
         val player = trailerPlayer ?: return@DisposableEffect onDispose {}
         subtitleCues = trailerStyledSubtitleCues(player.currentCues.cues)
@@ -329,6 +350,9 @@ fun TrailerPlayer(
             // caller stays in its trailer layout over a transparent player.
             override fun onPlayerError(error: PlaybackException) {
                 subtitleCues = StyledSubtitleCues()
+                if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
+                    currentTrailerUrl?.let(TrailerLinks::markRejected)
+                }
                 if (currentIsPlaying) {
                     currentOnError()
                 }

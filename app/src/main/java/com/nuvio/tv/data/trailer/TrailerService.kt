@@ -112,8 +112,12 @@ class TrailerService(
 
         cache[cacheKey]?.let { cached ->
             val hit = cached !== NEGATIVE_CACHE
-            Log.d(TAG, "Cache hit for $cacheKey: $hit")
-            return@withContext if (hit) cached else null
+            if (!hit || isPlayable(cached)) {
+                Log.d(TAG, "Cache hit for $cacheKey: $hit")
+                return@withContext if (hit) cached else null
+            }
+            // ShontiNuvio: the address expired or was refused, look the trailer up again.
+            cache.remove(cacheKey, cached)
         }
 
         try {
@@ -480,13 +484,16 @@ class TrailerService(
         val expired = cached.expiresAt?.let { now.isAfter(it) }
             ?: (Duration.between(cached.cachedAt, now) > YOUTUBE_SOURCE_CACHE_TTL)
 
-        if (!expired) {
+        if (!expired && isPlayable(cached.playbackSource)) {
             return cached.playbackSource
         }
 
         youtubeSourceCache.remove(youtubeKey, cached)
         return null
     }
+
+    private fun isPlayable(source: TrailerPlaybackSource): Boolean =
+        TrailerLinks.isUsable(source.videoUrl, clock.millis())
 
     fun clearCache() {
         cache.clear()

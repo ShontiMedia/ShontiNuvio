@@ -11,6 +11,7 @@ import com.nuvio.tv.core.poster.patternForScreen
 import com.nuvio.tv.core.poster.withCustomPosterUrls
 import com.nuvio.tv.core.tmdb.TmdbEnrichment
 import com.nuvio.tv.data.mediaserver.ServerItemRef
+import com.nuvio.tv.data.trailer.TrailerLinks
 import com.nuvio.tv.data.trailer.TrailerPlaybackSource
 import com.nuvio.tv.domain.model.BackgroundMode
 import com.nuvio.tv.domain.model.FocusedPosterTrailerPlaybackTarget
@@ -501,7 +502,13 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
     val requestVersion = trailerPreviewRequestVersion
 
     if (trailerPreviewNegativeCache.contains(itemId)) return
-    if (trailerPreviewUrlsState.containsKey(itemId)) return
+    trailerPreviewUrlsState[itemId]?.let { url ->
+        if (TrailerLinks.isUsable(url)) return
+        // ShontiNuvio: the kept address expired or was refused, look the trailer up again.
+        trailerPreviewUrlsState.remove(itemId)
+        trailerPreviewAudioUrlsState.remove(itemId)
+        trailerPreviewYoutubeKeys.remove(itemId)
+    }
     if (!trailerPreviewLoadingIds.add(itemId)) return
 
     trailerPreviewJob?.cancel()

@@ -46,6 +46,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.core.player.TrailerStallWatch
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.TrailerPlayer
 import kotlinx.coroutines.delay
@@ -68,6 +69,35 @@ fun SharedTrailerOverlay(
     errorMessage: String?,
     onDismiss: () -> Unit,
     onRetry: () -> Unit
+) {
+    var playbackFailed by remember(trailerUrl) { mutableStateOf(false) }
+    SharedTrailerOverlayContent(
+        title = title,
+        trailerUrl = trailerUrl,
+        trailerAudioUrl = trailerAudioUrl,
+        isLoading = isLoading,
+        errorMessage = errorMessage
+            ?: if (playbackFailed) stringResource(R.string.detail_trailer_error) else null,
+        onDismiss = onDismiss,
+        onRetry = {
+            playbackFailed = false
+            onRetry()
+        },
+        onPlaybackError = { playbackFailed = true }
+    )
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun SharedTrailerOverlayContent(
+    title: String,
+    trailerUrl: String?,
+    trailerAudioUrl: String?,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onRetry: () -> Unit,
+    onPlaybackError: () -> Unit
 ) {
     var isPaused by remember { mutableStateOf(false) }
     var seekOverlayVisible by remember { mutableStateOf(false) }
@@ -203,6 +233,8 @@ fun SharedTrailerOverlay(
                         seekOverlayState.durationMs = duration
                     },
                     onEnded = onDismiss,
+                    onError = onPlaybackError,
+                    stallTimeoutMs = TrailerStallWatch.VIEWER_TIMEOUT_MS,
                     modifier = Modifier.fillMaxSize()
                 )
             }
