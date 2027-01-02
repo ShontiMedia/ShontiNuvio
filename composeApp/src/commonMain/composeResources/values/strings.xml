@@ -2021,6 +2021,11 @@
     <string name="person_latest">Latest</string>
     <string name="person_load_failed">Could not load details for %1$s</string>
     <string name="person_popular">Popular</string>
+    <string name="person_role_acting">Acting</string>
+    <string name="person_role_directing">Directing</string>
+    <string name="person_role_writing">Writing</string>
+    <string name="person_role_producing">Producing</string>
+    <string name="person_role_crew">Crew</string>
     <string name="person_something_wrong">Something went wrong</string>
     <string name="person_upcoming">Upcoming</string>
     <string name="pin_backspace">Backspace</string>

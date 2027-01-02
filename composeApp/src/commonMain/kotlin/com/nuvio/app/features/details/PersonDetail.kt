@@ -13,4 +13,7 @@ data class PersonDetail(
     val knownFor: String?,
     val movieCredits: List<MetaPreview>,
     val tvCredits: List<MetaPreview>,
+    /** The titles by what the person did in them, empty roles left out. */
+    val roles: List<PersonRoleCredits> = emptyList(),
+    val initialRole: PersonRole? = null,
 )

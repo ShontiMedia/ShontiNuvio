@@ -10,6 +10,9 @@ import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.details.MoreLikeThisPage
 import com.nuvio.app.features.details.MoreLikeThisSource
 import com.nuvio.app.features.details.PersonDetail
+import com.nuvio.app.features.details.PersonRole
+import com.nuvio.app.features.details.PersonRoleCredits
+import com.nuvio.app.features.details.initialPersonRole
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.PosterShape
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -213,6 +216,21 @@ object TmdbMetadataService {
                 )
             }
 
+            val roles = buildList {
+                add(PersonRoleCredits(PersonRole.ACTING, castMovieCredits, castTvCredits))
+                credits?.crew.orEmpty().groupBy { PersonRole.ofCrewJob(it.job) }.entries
+                    .sortedBy { it.key }
+                    .forEach { (role, jobs) ->
+                        add(
+                            PersonRoleCredits(
+                                role = role,
+                                movies = mapPersonMovieCreditsFromCrew(jobs, language, englishTitlesById),
+                                series = mapPersonTvCreditsFromCrew(jobs, language, englishTitlesById),
+                            ),
+                        )
+                    }
+            }.filter { it.movies.isNotEmpty() || it.series.isNotEmpty() }
+
             val detail = PersonDetail(
                 tmdbId = person.id ?: personId,
                 name = resolvePersonName(
@@ -237,6 +255,8 @@ object TmdbMetadataService {
                     castCredits = castTvCredits,
                     crewCredits = crewTvCredits,
                 ),
+                roles = roles,
+                initialRole = initialPersonRole(roles, preferCrew),
             )
             personCache[cacheKey] = detail
             detail

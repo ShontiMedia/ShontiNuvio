@@ -189,7 +189,7 @@ fun com.nuvio.app.features.tmdb.TmdbEntityBrowseData.withCustomPosterUrls(
 }
 
 /**
- * Applies custom poster URL overlay to [movieCredits] and [tvCredits]
+ * Applies custom poster URL overlay to [movieCredits], [tvCredits] and [roles]
  * inside a [PersonDetail].
  */
 fun com.nuvio.app.features.details.PersonDetail.withCustomPosterUrls(
@@ -199,5 +199,8 @@ fun com.nuvio.app.features.details.PersonDetail.withCustomPosterUrls(
     return copy(
         movieCredits = movieCredits.withCustomPosterUrls(pattern),
         tvCredits = tvCredits.withCustomPosterUrls(pattern),
+        roles = roles.map {
+            it.copy(movies = it.movies.withCustomPosterUrls(pattern), series = it.series.withCustomPosterUrls(pattern))
+        },
     )
 }

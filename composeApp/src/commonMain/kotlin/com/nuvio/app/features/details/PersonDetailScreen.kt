@@ -7,6 +7,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +43,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -201,8 +204,11 @@ private fun PersonDetailContent(
     }
     val accentColor = MaterialTheme.colorScheme.primary
 
-    val allCredits = remember(person.movieCredits, person.tvCredits) {
-        (person.movieCredits + person.tvCredits)
+    var selectedRoleName by rememberSaveable(person.tmdbId) { mutableStateOf(person.initialRole?.name) }
+    val selectedRole = person.roles.firstOrNull { it.role.name == selectedRoleName } ?: person.roles.firstOrNull()
+    val onSelectRole: (PersonRole) -> Unit = { selectedRoleName = it.name }
+    val allCredits = remember(person, selectedRole) {
+        (selectedRole?.let { it.movies + it.series } ?: (person.movieCredits + person.tvCredits))
             .distinctBy { it.id }
     }
 
@@ -283,6 +289,8 @@ private fun PersonDetailContent(
                 if (useWideLayout) {
                     WidePersonDetailContent(
                         person = person,
+                        selectedRole = selectedRole?.role,
+                        onSelectRole = onSelectRole,
                         popularCredits = popularCredits,
                         latestCredits = latestCredits,
                         upcomingCredits = upcomingCredits,
@@ -310,6 +318,16 @@ private fun PersonDetailContent(
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
                         )
+
+                        if (person.roles.size > 1) {
+                            Spacer(modifier = Modifier.height(20.dp))
+                            PersonRoleChips(
+                                roles = person.roles,
+                                selected = selectedRole?.role,
+                                onSelect = onSelectRole,
+                                horizontalPadding = 20.dp,
+                            )
+                        }
 
                         if (popularCredits.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(24.dp))
@@ -365,6 +383,8 @@ private const val HAPTIC_TRIGGER_SCROLL_THRESHOLD_PX = 56
 @OptIn(ExperimentalSharedTransitionApi::class)
 private fun WidePersonDetailContent(
     person: PersonDetail,
+    selectedRole: PersonRole?,
+    onSelectRole: (PersonRole) -> Unit,
     popularCredits: List<MetaPreview>,
     latestCredits: List<MetaPreview>,
     upcomingCredits: List<MetaPreview>,
@@ -407,6 +427,15 @@ private fun WidePersonDetailContent(
                 .padding(start = 40.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(34.dp),
         ) {
+            if (person.roles.size > 1) {
+                PersonRoleChips(
+                    roles = person.roles,
+                    selected = selectedRole,
+                    onSelect = onSelectRole,
+                    horizontalPadding = 0.dp,
+                )
+            }
+
             if (popularCredits.isNotEmpty()) {
                 DetailPosterRailSection(
                     title = stringResource(Res.string.person_popular),
@@ -478,8 +507,9 @@ private fun PersonIdentitySidebar(
     } else {
         Modifier
     }
-    val credits = remember(person.movieCredits, person.tvCredits) {
-        (person.movieCredits + person.tvCredits).distinctBy { it.id }
+    val credits = remember(person) {
+        (person.roles.flatMap { it.movies + it.series }.ifEmpty { person.movieCredits + person.tvCredits })
+            .distinctBy { it.id }
     }
     val creditSummary = remember(credits) {
         buildCreditSummary(credits)
@@ -572,6 +602,43 @@ private fun PersonIdentitySidebar(
                     collapsedMaxLines = 12,
                 )
             }
+        }
+    }
+}
+
+/** Acting, directing, writing...: shown when the person has more than one. */
+@Composable
+private fun PersonRoleChips(
+    roles: List<PersonRoleCredits>,
+    selected: PersonRole?,
+    onSelect: (PersonRole) -> Unit,
+    horizontalPadding: Dp,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = horizontalPadding),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        roles.forEach { credits ->
+            FilterChip(
+                selected = credits.role == selected,
+                onClick = { onSelect(credits.role) },
+                label = {
+                    Text(
+                        stringResource(
+                            when (credits.role) {
+                                PersonRole.ACTING -> Res.string.person_role_acting
+                                PersonRole.DIRECTING -> Res.string.person_role_directing
+                                PersonRole.WRITING -> Res.string.person_role_writing
+                                PersonRole.PRODUCING -> Res.string.person_role_producing
+                                PersonRole.CREW -> Res.string.person_role_crew
+                            },
+                        ),
+                    )
+                },
+            )
         }
     }
 }
