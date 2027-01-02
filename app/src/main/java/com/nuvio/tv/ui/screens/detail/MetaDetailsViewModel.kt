@@ -54,6 +54,7 @@ import com.nuvio.tv.domain.repository.WatchProgressRepository
 import com.nuvio.tv.data.local.WatchedItemsPreferences
 import com.nuvio.tv.data.local.TrailerSettingsDataStore
 import com.nuvio.tv.data.mediaserver.ServerItemRef
+import com.nuvio.tv.data.trailer.TrailerLinks
 import com.nuvio.tv.data.trailer.TrailerService
 import com.nuvio.tv.core.util.withAppLocale
 import com.nuvio.tv.core.util.isUnreleased
@@ -196,6 +197,8 @@ class MetaDetailsViewModel @Inject constructor(
     private var trailerHasPlayed = false
     private var trailerHandoffActive = false
     private var trailerUrlIsExternal = false
+    private var refreshedTrailerUrl: String? = null
+    private var playTrailerAfterRefresh = false
     private var handoffTrailerYoutubeKey: String? = null
     private var seasonSelectionMode = SeasonSelectionMode.FOLLOW_PROGRESS
 
@@ -3424,10 +3427,28 @@ class MetaDetailsViewModel @Inject constructor(
             if (url != null && isPlayButtonFocused && AppFeaturePolicy.inAppTrailerPlaybackEnabled) {
                 startIdleTimer()
             }
+            if (playTrailerAfterRefresh) {
+                playTrailerAfterRefresh = false
+                handleTrailerButtonClick()
+            }
             if (inAppMissedWhileRateLimited) {
                 scheduleTrailerRetryAfterRateLimit()
             }
         }
+    }
+
+    /**
+     * ShontiNuvio: looks the trailer up again when its address expired or was refused. Once per address, so an
+     * add-on trailer that is always refused cannot loop. Returns false when there is nothing to refresh.
+     */
+    private fun refreshStaleTrailerUrl(playWhenReady: Boolean): Boolean {
+        val url = _uiState.value.trailerUrl ?: return false
+        if (trailerUrlIsExternal || TrailerLinks.isUsable(url) || refreshedTrailerUrl == url) return false
+        refreshedTrailerUrl = url
+        trailerHandoffActive = false
+        playTrailerAfterRefresh = playWhenReady
+        fetchTrailerUrl()
+        return true
     }
 
     /** Tries the in-app trailer again once YouTube's pause is over, so autoplay comes back. */
@@ -3469,6 +3490,8 @@ class MetaDetailsViewModel @Inject constructor(
             }
             return
         }
+        // Comes back here with the new address.
+        if (refreshStaleTrailerUrl(playWhenReady = false)) return
 
         idleTimerJob = viewModelScope.launch {
             delay(trailerDelayMs)
@@ -3511,6 +3534,7 @@ class MetaDetailsViewModel @Inject constructor(
     private fun handleLifecyclePause() {
         idleTimerJob?.cancel()
         isPlayButtonFocused = false
+        playTrailerAfterRefresh = false
         dismissSharedTrailerOverlay()
         val state = _uiState.value
         if ((state.isTrailerPlaying && !state.showTrailerControls) || state.isBackgroundTrailerPlaying) {
@@ -3528,6 +3552,7 @@ class MetaDetailsViewModel @Inject constructor(
         }
         idleTimerJob?.cancel()
         isPlayButtonFocused = false
+        if (refreshStaleTrailerUrl(playWhenReady = true)) return
         setTrailerPlaybackState(
             isPlaying = true,
             showControls = true,
@@ -3543,6 +3568,8 @@ class MetaDetailsViewModel @Inject constructor(
             showControls = false,
             hideLogo = false
         )
+        // Ended because the address was refused: have a working one ready for the trailer button.
+        refreshStaleTrailerUrl(playWhenReady = false)
     }
 
     private fun handleTrailerBackPress() {

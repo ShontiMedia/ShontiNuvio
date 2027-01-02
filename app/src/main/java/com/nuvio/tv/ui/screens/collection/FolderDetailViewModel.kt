@@ -11,6 +11,7 @@ import com.nuvio.tv.core.tmdb.TmdbCollectionSourceResolver
 import com.nuvio.tv.core.util.hasNoReleaseInfo
 import com.nuvio.tv.core.util.isUnreleased
 import com.nuvio.tv.core.trakt.TraktPublicListSourceResolver
+import com.nuvio.tv.data.trailer.TrailerLinks
 import com.nuvio.tv.data.trailer.TrailerPlaybackSource
 import com.nuvio.tv.data.trailer.TrailerService
 import com.nuvio.tv.data.local.CollectionsDataStore
@@ -1574,7 +1575,13 @@ class FolderDetailViewModel @Inject constructor(
             trailerPreviewRequestVersion++
         }
         if (itemId in trailerPreviewNegativeCache) return
-        if (_trailerPreviewUrls.value.containsKey(itemId)) return
+        _trailerPreviewUrls.value[itemId]?.let { url ->
+            if (TrailerLinks.isUsable(url)) return
+            // ShontiNuvio: the kept address expired or was refused, look the trailer up again.
+            _trailerPreviewUrls.update { it - itemId }
+            _trailerPreviewAudioUrls.update { it - itemId }
+            trailerPreviewYoutubeKeys.remove(itemId)
+        }
         if (!trailerPreviewLoadingIds.add(itemId)) return
 
         val requestVersion = trailerPreviewRequestVersion

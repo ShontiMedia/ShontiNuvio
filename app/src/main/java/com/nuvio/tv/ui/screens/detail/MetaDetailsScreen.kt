@@ -88,6 +88,7 @@ import androidx.compose.ui.draw.drawBehind
 import com.nuvio.tv.ui.components.BackgroundTrailerRequestEffect
 import com.nuvio.tv.core.player.LocalBackgroundTrailerController
 import com.nuvio.tv.core.player.BackgroundTrailerRequest
+import com.nuvio.tv.core.player.TrailerStallWatch
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.runtime.State
@@ -3867,6 +3868,11 @@ private fun BackdropLayer(
                     autoCropLetterbox = isBackgroundTrailerPlaying,
                     seekRequestToken = if (showTrailerControls) trailerSeekToken else 0,
                     seekDeltaMs = if (showTrailerControls) trailerSeekDeltaMs else 0L,
+                    stallTimeoutMs = if (showTrailerControls) {
+                        TrailerStallWatch.VIEWER_TIMEOUT_MS
+                    } else {
+                        TrailerStallWatch.PREVIEW_TIMEOUT_MS
+                    },
                     alpha = {
                         val trailerAlpha = trailerAlphaState.value
                         if (background.painter != null && trailerAlpha > 0f) 1f else trailerAlpha
@@ -3892,6 +3898,11 @@ private fun BackdropLayer(
                 isPaused = isTrailerPlaybackPaused,
                 seekRequestToken = if (showTrailerControls) trailerSeekToken else 0,
                 seekDeltaMs = if (showTrailerControls) trailerSeekDeltaMs else 0L,
+                stallTimeoutMs = if (showTrailerControls) {
+                    TrailerStallWatch.VIEWER_TIMEOUT_MS
+                } else {
+                    TrailerStallWatch.PREVIEW_TIMEOUT_MS
+                },
                 onRemoteKey = onTrailerControlKey,
                 onProgressChanged = onTrailerProgressChanged,
                 onEnded = onTrailerEnded,

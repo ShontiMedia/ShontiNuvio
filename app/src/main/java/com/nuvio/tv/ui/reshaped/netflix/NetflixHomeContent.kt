@@ -362,7 +362,8 @@ private fun NetflixHomeContent(
     if (uiState.focusedPosterBackdropTrailerEnabled) {
         LaunchedEffect(Unit) {
             snapshotFlow { focusedCatalogItem.value }.collectLatest { item ->
-                if (item == null || latestTrailerPreviewUrls.value.containsKey(item.id)) return@collectLatest
+                // The view model skips titles whose trailer address is still good.
+                if (item == null) return@collectLatest
                 delay(150)
                 latestOnRequestTrailerPreview(item)
             }
